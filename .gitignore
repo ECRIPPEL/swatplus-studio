@@ -69,3 +69,6 @@ tests/fixtures/txtinout_uru_min/
 
 # --- Local scratch (not committed) ---
 .git-commit-msg*.tmp
+
+# --- Per-project telemetry / cache dirs (never committed) ---
+.swatplus-ai/
