@@ -4,8 +4,8 @@ import {
   Geography,
   Marker,
 } from "react-simple-maps";
-
-const GEO_URL = "https://cdn.jsdelivr.net/npm/world-atlas@3/countries-110m.json";
+// Bundled from the local world-atlas package: no CDN request at runtime.
+import countries from "world-atlas/countries-110m.json";
 
 interface WorldMiniMapProps {
   lat: number;
@@ -23,7 +23,7 @@ export default function WorldMiniMap({ lat, lon, label }: WorldMiniMapProps) {
         height={380}
         style={{ width: "100%", height: "auto" }}
       >
-        <Geographies geography={GEO_URL}>
+        <Geographies geography={countries}>
           {({ geographies }) =>
             geographies.map((geo) => (
               <Geography

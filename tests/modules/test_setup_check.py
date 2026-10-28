@@ -13,13 +13,14 @@ from collections.abc import AsyncIterator, Sequence
 from pathlib import Path
 from typing import Any
 
+import httpx
 import pytest
 from typer.testing import CliRunner
 
 from swatplus_ai.cli import app as root_app
 from swatplus_ai.diagnostics.finding import Finding
 from swatplus_ai.llm.backends.mock import MockBackend
-from swatplus_ai.llm.interface import LLMResponse, Message
+from swatplus_ai.llm.interface import LLMError, LLMResponse, Message
 from swatplus_ai.modules import SetupCheckResult, run_setup_check
 from swatplus_ai.prompts import ProjectSummary, StaticPassage
 
@@ -72,6 +73,40 @@ class FakeStreamingBackend:
         self.stream_model = model
         for chunk in self._chunks:
             yield chunk
+
+
+class RaisingBackend:
+    """Backend whose ``complete`` and ``stream`` both raise ``exc``.
+
+    ``stream`` yields one chunk first so the mid-stream failure path is
+    exercised, not just a failure before the first token.
+    """
+
+    def __init__(self, exc: Exception) -> None:
+        self._exc = exc
+
+    async def complete(
+        self,
+        messages: list[Message],
+        *,
+        model: str | None = None,
+        max_tokens: int = 1024,
+        temperature: float = 0.7,
+    ) -> LLMResponse:
+        del messages, model, max_tokens, temperature
+        raise self._exc
+
+    async def stream(
+        self,
+        messages: list[Message],
+        *,
+        model: str | None = None,
+        max_tokens: int = 1024,
+        temperature: float = 0.7,
+    ) -> AsyncIterator[str]:
+        del messages, model, max_tokens, temperature
+        yield "partial "
+        raise self._exc
 
 
 async def test_run_setup_check_returns_frozen_result(minimal_project_path: Path) -> None:
@@ -133,6 +168,42 @@ async def test_run_setup_check_parses_known_citations(
     result = await run_setup_check(minimal_project_path, backend=backend, skip_llm=False)
     assert result.response is not None
     assert "fabricated_handle" in result.response.unknown_citations
+
+
+@pytest.mark.parametrize("stream", [False, True], ids=["complete", "stream"])
+async def test_run_setup_check_keeps_findings_when_llm_call_raises(
+    minimal_project_path: Path,
+    stream: bool,
+) -> None:
+    # httpx.ReadTimeout stringifies to "" here, so the description falls
+    # back to the exception type name.
+    backend = RaisingBackend(httpx.ReadTimeout(""))
+    result = await run_setup_check(
+        minimal_project_path, backend=backend, skip_llm=False, stream=stream
+    )
+    assert len(result.findings) > 0
+    assert result.response is None
+    assert result.llm_error == "ReadTimeout"
+
+
+async def test_run_setup_check_llm_error_includes_message(
+    minimal_project_path: Path,
+) -> None:
+    backend = RaisingBackend(LLMError("upstream overloaded"))
+    result = await run_setup_check(
+        minimal_project_path, backend=backend, skip_llm=False, stream=False
+    )
+    assert result.llm_error == "LLMError: upstream overloaded"
+
+
+async def test_run_setup_check_success_leaves_llm_error_none(
+    minimal_project_path: Path,
+) -> None:
+    result = await run_setup_check(
+        minimal_project_path, backend=MockBackend(replies=["ok"]), skip_llm=False
+    )
+    assert result.response is not None
+    assert result.llm_error is None
 
 
 async def test_run_setup_check_bad_path_raises(tmp_path: Path) -> None:

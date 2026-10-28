@@ -2,15 +2,18 @@
 
 from __future__ import annotations
 
+from importlib.metadata import version
+
 from typer.testing import CliRunner
 
 from swatplus_ai import __version__
 from swatplus_ai.cli import app
 
 
-def test_version_is_string() -> None:
-    assert isinstance(__version__, str)
-    assert __version__
+def test_version_matches_installed_metadata() -> None:
+    # Single source of truth is pyproject.toml; __version__ must mirror
+    # the installed distribution, not a hardcoded literal.
+    assert __version__ == version("swatplus-ai")
 
 
 def test_cli_version_command() -> None:

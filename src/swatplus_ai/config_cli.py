@@ -2,7 +2,10 @@
 
 Four sibling commands:
 
-* ``config set-key <provider> <key>`` — store a key.
+* ``config set-key <provider>``: store a key. The key is read from a
+  hidden prompt (or from stdin when passed as ``-``) so it never lands
+  in shell history; an explicit ``<key>`` argument still works for
+  scripting.
 * ``config show-key <provider>`` — report ``present`` / ``unset``
   without ever echoing the key or a prefix of it. That is a deliberate
   security floor, not an ergonomic regression: printing even the first
@@ -22,6 +25,8 @@ service, so a single keyring inspection shows every stored key.
 """
 
 from __future__ import annotations
+
+import sys
 
 import typer
 
@@ -72,15 +77,32 @@ def _store() -> TokenStore:
 @app.command("set-key")
 def set_key(
     provider: str = typer.Argument(..., help="Provider id: anthropic | openai."),
-    key: str = typer.Argument(..., help="API key string to store."),
+    key: str | None = typer.Argument(
+        None,
+        help=(
+            "API key. Omit it to be prompted with hidden input (recommended: "
+            "keeps the key out of shell history). Pass '-' to read it from stdin."
+        ),
+        show_default=False,
+    ),
 ) -> None:
-    """Persist an API key for ``provider`` to the OS keychain."""
+    """Persist an API key for ``provider`` to the OS keychain.
+
+    Run ``swatplus-ai config set-key <provider>`` and paste the key at
+    the hidden prompt.
+    """
     normalized = _validate_provider(provider)
+    # Resolve the store first so a missing keyring install fails before
+    # the user is asked to paste a secret.
+    store = _store()
+    if key is None:
+        key = typer.prompt(f"{normalized} API key", hide_input=True)
+    elif key == "-":
+        key = sys.stdin.read()
     trimmed = key.strip()
     if not trimmed:
         typer.echo("API key is empty after stripping whitespace; refusing to store.")
         raise typer.Exit(code=2)
-    store = _store()
     store.set(_key_name(normalized), trimmed)
     typer.echo(f"{normalized}: key stored ({len(trimmed)} chars).")
 

@@ -3,6 +3,10 @@
 Mirrors the isolation fixtures under ``tests/modules/`` so CLI tests
 don't touch the user's real home, don't leak telemetry state into each
 other, and — crucially — never reach the OS keychain.
+
+``_stub_retrieval`` autouses the root ``no_real_retrieval`` fixture (see
+``tests/conftest.py``): every ``check`` run without ``--skip-llm`` would
+otherwise build the grounded prompt against the real I/O docs fetcher.
 """
 
 from __future__ import annotations
@@ -24,6 +28,11 @@ def reset_telemetry_state(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(telemetry, "_SESSION_ID", None)
     monkeypatch.setattr(telemetry, "_BUFFER", deque(maxlen=telemetry._BUFFER_MAXLEN))
     monkeypatch.setattr(telemetry, "_SINK_FAILURE_WARNED", False)
+
+
+@pytest.fixture(autouse=True)
+def _stub_retrieval(no_real_retrieval: None) -> None:
+    del no_real_retrieval
 
 
 @pytest.fixture

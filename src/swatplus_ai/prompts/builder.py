@@ -27,6 +27,9 @@ _TEMPLATE_RESOURCE = "module1_system.md"
 
 _SEVERITY_ORDER: tuple[Severity, ...] = ("error", "warning", "info")
 
+# ``object.cnt`` reports ``tot_area`` in hectares (SWAT+ I/O docs).
+_HA_PER_KM2 = 100.0
+
 _USER_OPENING = (
     "Based on the structured findings and project summary above, please "
     "provide a diagnostic report: (1) summarize the project, (2) list "
@@ -76,7 +79,7 @@ class ProjectSummary(BaseModel):
             n_aquifers=obj.aqu if obj is not None else None,
             n_subbasins=obj.rtu if obj is not None else None,
             pet_method=project.codes_bsn.pet,
-            basin_area_km2=obj.tot_area if obj is not None else None,
+            basin_area_km2=obj.tot_area / _HA_PER_KM2 if obj is not None else None,
         )
 
 

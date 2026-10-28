@@ -18,6 +18,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
+from swatplus_ai import __version__
 from swatplus_ai.api.server import create_app
 
 FIXTURES_DIR = Path(__file__).parent.parent / "fixtures"
@@ -100,6 +101,12 @@ def test_unimplemented_endpoints_return_501_with_detail(client: TestClient, path
     assert "detail" in body
     assert path in body["detail"]
     assert "not implemented" in body["detail"]
+
+
+def test_app_version_matches_package_version() -> None:
+    # The OpenAPI document must advertise the installed package version,
+    # not a literal that drifts from pyproject.toml.
+    assert create_app(MINIMAL).version == __version__
 
 
 def test_ready_to_run_is_false_when_setup_has_errors() -> None:

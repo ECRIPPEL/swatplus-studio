@@ -12,7 +12,9 @@ Three concerns, one module:
 2. :class:`SetupCheckResult` — the frozen bundle every caller receives.
    Carries the project path, the condensed :class:`ProjectSummary`, the
    deterministic findings, the parsed LLM response (``None`` when
-   ``skip_llm=True``), and the wall-clock of the whole orchestration.
+   ``skip_llm=True`` or when the LLM call failed, in which case
+   ``llm_error`` describes the failure), and the wall-clock of the
+   whole orchestration.
 3. :func:`render_setup_check_result` — the Rich renderer. Kept in the
    same file as the orchestrator because the two evolve together; when
    we add a field to the result we almost always add a row or panel
@@ -33,7 +35,7 @@ from rich.table import Table
 from rich.text import Text
 
 from swatplus_ai.diagnostics import DiagnosticEngine, Finding
-from swatplus_ai.llm.interface import LLMBackend
+from swatplus_ai.llm.interface import LLMBackend, Message
 from swatplus_ai.parser.txtinout import TxtInOutProject
 from swatplus_ai.prompts import (
     FormattedResponse,
@@ -63,6 +65,9 @@ class SetupCheckResult:
     findings: tuple[Finding, ...]
     response: FormattedResponse | None
     duration_ms: int
+    # ``"<ExceptionType>: <message>"`` when the LLM call raised. The
+    # findings above are still valid in that case; ``response`` is None.
+    llm_error: str | None = None
 
 
 async def run_setup_check(
@@ -109,6 +114,11 @@ async def run_setup_check(
     model:
         Model id to request. ``None`` lets the backend use its
         ``DEFAULT_MODEL``.
+
+    Parse and rule-engine failures propagate. An exception raised by
+    the backend call does not: the result keeps its findings, carries
+    ``response=None``, and sets ``llm_error`` to
+    ``"<ExceptionType>: <message>"``.
     """
     t0 = time.perf_counter()
     project = TxtInOutProject.read(path)
@@ -117,6 +127,7 @@ async def run_setup_check(
     summary = ProjectSummary.from_project(project)
 
     response: FormattedResponse | None = None
+    llm_error: str | None = None
     if not skip_llm:
         passages: tuple[StaticPassage, ...] = ()
         try:
@@ -136,18 +147,19 @@ async def run_setup_check(
                 exc,
             )
             messages = build_module1_prompt(list(findings), summary)
-        if stream:
-            chunks: list[str] = []
-            async for delta in backend.stream(messages, model=model):
-                chunks.append(delta)
-                if on_delta is not None:
-                    on_delta(delta)
-            raw_text = "".join(chunks)
+        try:
+            raw_text = await _dispatch(
+                backend, messages, stream=stream, on_delta=on_delta, model=model
+            )
+        except Exception as exc:
+            # The findings are deterministic and already computed; a
+            # timeout, auth failure or provider outage must not hide
+            # them. Record the failure so the renderer can show it.
+            llm_error = _describe_exception(exc)
+            _LOG.warning("LLM call failed (%s); returning findings without a response", llm_error)
         else:
-            llm_response = await backend.complete(messages, model=model)
-            raw_text = llm_response.text
-        known = collect_handles(findings, passages)
-        response = format_module1_response(raw_text, known)
+            known = collect_handles(findings, passages)
+            response = format_module1_response(raw_text, known)
 
     duration_ms = round((time.perf_counter() - t0) * 1000)
     return SetupCheckResult(
@@ -156,7 +168,36 @@ async def run_setup_check(
         findings=findings,
         response=response,
         duration_ms=duration_ms,
+        llm_error=llm_error,
     )
+
+
+async def _dispatch(
+    backend: LLMBackend,
+    messages: list[Message],
+    *,
+    stream: bool,
+    on_delta: Callable[[str], None] | None,
+    model: str | None,
+) -> str:
+    """Send ``messages`` to ``backend`` and return the full reply text."""
+    if stream:
+        chunks: list[str] = []
+        async for delta in backend.stream(messages, model=model):
+            chunks.append(delta)
+            if on_delta is not None:
+                on_delta(delta)
+        return "".join(chunks)
+    llm_response = await backend.complete(messages, model=model)
+    return llm_response.text
+
+
+def _describe_exception(exc: BaseException) -> str:
+    # Some transport errors (e.g. ``httpx.ReadTimeout``) stringify to an
+    # empty message; the type name alone is still actionable.
+    message = str(exc).strip()
+    name = type(exc).__name__
+    return f"{name}: {message}" if message else name
 
 
 def _render_summary_panel(summary: ProjectSummary, project_path: Path) -> Panel:
@@ -205,6 +246,15 @@ def _render_response_panel(response: FormattedResponse) -> Panel:
     return Panel(body, title=title, border_style="green")
 
 
+def _render_llm_error_panel(llm_error: str) -> Panel:
+    # Text (not markup) so brackets in a provider error message are
+    # printed verbatim instead of being parsed as Rich styles.
+    body = Text()
+    body.append(f"LLM unavailable: {llm_error}", style="bold red")
+    body.append("\nThe findings above come from the rule engine and are unaffected.")
+    return Panel(body, title="LLM error", border_style="red")
+
+
 def render_setup_check_result(result: SetupCheckResult, console: Console) -> None:
     """Print ``result`` to ``console`` in a three-section Rich layout.
 
@@ -212,12 +262,15 @@ def render_setup_check_result(result: SetupCheckResult, console: Console) -> Non
     response panel — with citations highlighted and unknown handles
     called out in the title. The LLM panel is omitted when
     ``result.response is None`` (offline / ``--skip-llm`` runs) so the
-    output stays honest about what ran.
+    output stays honest about what ran. When the LLM call failed, a red
+    "LLM unavailable" panel takes its place.
     """
     console.print(_render_summary_panel(result.summary, result.project_path))
     console.print(_render_findings_table(result.findings))
     if result.response is not None:
         console.print(_render_response_panel(result.response))
+    elif result.llm_error is not None:
+        console.print(_render_llm_error_panel(result.llm_error))
     console.print(f"[dim]completed in {result.duration_ms} ms[/dim]")
 
 

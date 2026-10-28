@@ -1,11 +1,11 @@
 """End-to-end pins for :func:`swatplus_ai.retrieval.retrieve`.
 
 Every test primes the cache directory with the committed fixture and
-a matching manifest so the fetcher's SHA check short-circuits to the
-cache. No network traffic is allowed — if a test accidentally triggers
-an HTTP request, the missing ``httpx.get`` monkeypatch will surface as
-a real-world failure and the suite won't silently depend on gitbook
-uptime.
+a matching manifest (``primed_cache`` in ``tests/conftest.py``) so the
+fetcher's SHA check short-circuits to the cache. No network traffic is
+allowed: the root conftest's real-network guard fails any test that
+reaches a real httpx transport, so the suite never silently depends on
+gitbook uptime.
 """
 
 from __future__ import annotations
@@ -14,44 +14,8 @@ import hashlib
 import json
 from pathlib import Path
 
-import pytest
-
 from swatplus_ai.retrieval import RetrievedPassage, retrieve
 from swatplus_ai.retrieval.sources.io_docs import IO_DOCS_URL
-
-_FIXTURE = Path(__file__).parent / "fixtures" / "io_docs_excerpt.txt"
-
-
-@pytest.fixture
-def primed_cache(tmp_path: Path) -> Path:
-    """Return a cache_dir pre-populated with the committed fixture.
-
-    The fetcher's SHA check will succeed, so ``retrieve`` never
-    attempts a network call during the test.
-    """
-    cache_dir = tmp_path / "cache"
-    cache_dir.mkdir()
-    payload = _FIXTURE.read_bytes()
-    (cache_dir / "llms-full.txt").write_bytes(payload)
-    manifest = {
-        "url": IO_DOCS_URL,
-        "sha256": hashlib.sha256(payload).hexdigest(),
-        "size_bytes": len(payload),
-        "fetched_at": "2026-04-21T00:00:00Z",
-    }
-    (cache_dir / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
-    return cache_dir
-
-
-@pytest.fixture(autouse=True)
-def _no_network(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Hard guard: any attempt at HTTP from this module fails loudly."""
-    from swatplus_ai.retrieval.sources import io_docs
-
-    def blown(url: str, **kwargs: object) -> None:
-        raise AssertionError(f"retrieve() attempted HTTP GET {url}; cache prime failed")
-
-    monkeypatch.setattr(io_docs.httpx, "get", blown)
 
 
 def test_retrieve_end_to_end_returns_passages(primed_cache: Path) -> None:

@@ -51,13 +51,12 @@ def enable_telemetry(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("swatplus_ai.telemetry.config.is_enabled", _always_enabled)
 
 
-# Keep model names short in these mocks: the redactor's token heuristic
-# collapses anything ≥24 chars with digits inside to ``<REDACTED>``, and
-# the real Anthropic default (``claude-haiku-4-5-20251001``, 25 chars)
-# trips it. Short names still round-trip through the ``model`` field and
-# keep the assertions honest.
-_SHORT_ANTHROPIC_MODEL = "claude-haiku-5"
-_SHORT_OPENAI_MODEL = "gpt-4o-mini"
+# The real defaults on purpose: the Anthropic id (``claude-haiku-4-5-20251001``)
+# is long and dated, which is exactly the shape the redactor's token
+# heuristic used to erase. ``model`` is an identifier field, so it must
+# round-trip through telemetry intact.
+_ANTHROPIC_MODEL = AnthropicBackend.DEFAULT_MODEL
+_OPENAI_MODEL = OpenAIBackend.DEFAULT_MODEL
 
 
 def _anthropic_ok(_request: httpx.Request) -> httpx.Response:
@@ -67,7 +66,7 @@ def _anthropic_ok(_request: httpx.Request) -> httpx.Response:
             "id": "msg_01",
             "type": "message",
             "role": "assistant",
-            "model": _SHORT_ANTHROPIC_MODEL,
+            "model": _ANTHROPIC_MODEL,
             "content": [{"type": "text", "text": "hello"}],
             "stop_reason": "end_turn",
             "usage": {"input_tokens": 4, "output_tokens": 1},
@@ -81,7 +80,7 @@ def _openai_ok(_request: httpx.Request) -> httpx.Response:
         json={
             "id": "chatcmpl-1",
             "object": "chat.completion",
-            "model": "gpt-4o-mini",
+            "model": _OPENAI_MODEL,
             "choices": [
                 {
                     "index": 0,
@@ -104,7 +103,7 @@ async def test_anthropic_complete_emits_llm_call(enable_telemetry: None) -> None
     client = httpx.AsyncClient(transport=httpx.MockTransport(_anthropic_ok))
     try:
         backend = AnthropicBackend(api_key="sk-test", client=client)
-        await backend.complete(_MESSAGES, model=_SHORT_ANTHROPIC_MODEL)
+        await backend.complete(_MESSAGES, model=_ANTHROPIC_MODEL)
     finally:
         await client.aclose()
 
@@ -112,7 +111,7 @@ async def test_anthropic_complete_emits_llm_call(enable_telemetry: None) -> None
     assert len(events) == 1
     fields = events[0].fields
     assert fields["provider"] == "anthropic"
-    assert fields["model"] == _SHORT_ANTHROPIC_MODEL
+    assert fields["model"] == _ANTHROPIC_MODEL
     assert fields["input_tokens"] == 4
     assert fields["output_tokens"] == 1
     assert fields["finish_reason"] == "stop"
@@ -137,7 +136,7 @@ async def test_openai_complete_emits_llm_call(enable_telemetry: None) -> None:
     assert len(events) == 1
     fields = events[0].fields
     assert fields["provider"] == "openai"
-    assert fields["model"] == "gpt-4o-mini"
+    assert fields["model"] == _OPENAI_MODEL
     assert fields["input_tokens"] == 7
     assert fields["output_tokens"] == 3
     assert fields["finish_reason"] == "stop"
@@ -190,7 +189,7 @@ async def test_auth_error_emits_llm_call_with_finish_reason_error(
     try:
         backend = AnthropicBackend(api_key="sk-bad", client=client)
         with pytest.raises(AuthError):
-            await backend.complete(_MESSAGES, model=_SHORT_ANTHROPIC_MODEL)
+            await backend.complete(_MESSAGES, model=_ANTHROPIC_MODEL)
     finally:
         await client.aclose()
 
@@ -201,7 +200,7 @@ async def test_auth_error_emits_llm_call_with_finish_reason_error(
     assert fields["exception"] == "AuthError"
     # Error path: ``model`` is the resolved target (the one we tried
     # to call), not a response model — the response never arrived.
-    assert fields["model"] == _SHORT_ANTHROPIC_MODEL
+    assert fields["model"] == _ANTHROPIC_MODEL
     assert fields["input_tokens"] == 0
     assert fields["output_tokens"] == 0
 
@@ -294,7 +293,7 @@ async def test_stream_emits_llm_call_anthropic(enable_telemetry: None) -> None:
     client = httpx.AsyncClient(transport=httpx.MockTransport(sse_handler))
     try:
         backend = AnthropicBackend(api_key="sk-test", client=client)
-        chunks = [chunk async for chunk in backend.stream(_MESSAGES, model=_SHORT_ANTHROPIC_MODEL)]
+        chunks = [chunk async for chunk in backend.stream(_MESSAGES, model=_ANTHROPIC_MODEL)]
     finally:
         await client.aclose()
 
@@ -303,7 +302,7 @@ async def test_stream_emits_llm_call_anthropic(enable_telemetry: None) -> None:
     assert len(events) == 1
     fields = events[0].fields
     assert fields["provider"] == "anthropic"
-    assert fields["model"] == _SHORT_ANTHROPIC_MODEL
+    assert fields["model"] == _ANTHROPIC_MODEL
     assert fields["streaming"] is True
     assert fields["input_tokens"] == 5
     # message_delta's output_tokens must win over message_start's — final, not initial.
@@ -348,7 +347,7 @@ async def test_stream_emits_llm_call_openai(enable_telemetry: None) -> None:
     client = httpx.AsyncClient(transport=httpx.MockTransport(sse_handler))
     try:
         backend = OpenAIBackend(api_key="sk-test", client=client)
-        chunks = [chunk async for chunk in backend.stream(_MESSAGES, model=_SHORT_OPENAI_MODEL)]
+        chunks = [chunk async for chunk in backend.stream(_MESSAGES, model=_OPENAI_MODEL)]
     finally:
         await client.aclose()
 
@@ -357,7 +356,7 @@ async def test_stream_emits_llm_call_openai(enable_telemetry: None) -> None:
     assert len(events) == 1
     fields = events[0].fields
     assert fields["provider"] == "openai"
-    assert fields["model"] == _SHORT_OPENAI_MODEL
+    assert fields["model"] == _OPENAI_MODEL
     assert fields["streaming"] is True
     assert fields["input_tokens"] == 9
     assert fields["output_tokens"] == 4
@@ -377,7 +376,7 @@ async def test_stream_emits_llm_call_on_error(enable_telemetry: None) -> None:
     try:
         backend = OpenAIBackend(api_key="sk-bad", client=client)
         with pytest.raises(AuthError):
-            async for _ in backend.stream(_MESSAGES, model=_SHORT_OPENAI_MODEL):
+            async for _ in backend.stream(_MESSAGES, model=_OPENAI_MODEL):
                 pass
     finally:
         await client.aclose()
@@ -386,7 +385,7 @@ async def test_stream_emits_llm_call_on_error(enable_telemetry: None) -> None:
     assert len(events) == 1
     fields = events[0].fields
     assert fields["provider"] == "openai"
-    assert fields["model"] == _SHORT_OPENAI_MODEL
+    assert fields["model"] == _OPENAI_MODEL
     assert fields["streaming"] is True
     assert fields["finish_reason"] == "error"
     assert fields["exception"] == "AuthError"

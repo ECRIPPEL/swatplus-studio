@@ -27,6 +27,7 @@ from fastapi import FastAPI
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
+from swatplus_ai import __version__
 from swatplus_ai.api.adapters import (
     to_finding_vm,
     to_landuse_slices,
@@ -66,7 +67,7 @@ def create_app(project_path: Path, *, static_dir: Path | None = None) -> FastAPI
     app = FastAPI(
         title="swatplus-ai",
         description="Local API for the SWAT+ai UI.",
-        version="0.0.1",
+        version=__version__,
     )
 
     @lru_cache(maxsize=1)

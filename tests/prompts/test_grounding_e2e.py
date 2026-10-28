@@ -1,7 +1,7 @@
 """End-to-end pin: diagnostic findings → real BM25 → prompt → formatter.
 
 Exercises the full grounding pipeline against the committed retrieval
-fixture (same pattern as ``tests/retrieval/test_api.py``): fetcher is
+fixture (the shared ``primed_cache`` in ``tests/conftest.py``): fetcher is
 short-circuited by a pre-populated cache dir, BM25 builds and ranks for
 real, and the formatter validates citations against the handles that
 actually came back from retrieval. No network, no LLM — the LLM reply
@@ -12,47 +12,13 @@ invented one, so we can pin both the "real handle survives" and
 
 from __future__ import annotations
 
-import hashlib
-import json
 from pathlib import Path
-
-import pytest
 
 from swatplus_ai.diagnostics.finding import Finding
 from swatplus_ai.prompts.builder import ProjectSummary
 from swatplus_ai.prompts.formatter import collect_handles, format_module1_response
 from swatplus_ai.prompts.grounding import build_grounded_module1_prompt
 from swatplus_ai.retrieval import retrieve
-from swatplus_ai.retrieval.sources.io_docs import IO_DOCS_URL
-
-_FIXTURE = Path(__file__).parent.parent / "retrieval" / "fixtures" / "io_docs_excerpt.txt"
-
-
-@pytest.fixture
-def primed_cache(tmp_path: Path) -> Path:
-    cache_dir = tmp_path / "cache"
-    cache_dir.mkdir()
-    payload = _FIXTURE.read_bytes()
-    (cache_dir / "llms-full.txt").write_bytes(payload)
-    manifest = {
-        "url": IO_DOCS_URL,
-        "sha256": hashlib.sha256(payload).hexdigest(),
-        "size_bytes": len(payload),
-        "fetched_at": "2026-04-21T00:00:00Z",
-    }
-    (cache_dir / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
-    return cache_dir
-
-
-@pytest.fixture(autouse=True)
-def _no_network(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Any HTTP attempt in this file is a bug, not a warning."""
-    from swatplus_ai.retrieval.sources import io_docs
-
-    def blown(url: str, **kwargs: object) -> None:
-        raise AssertionError(f"grounding e2e attempted HTTP GET {url}; cache prime failed")
-
-    monkeypatch.setattr(io_docs.httpx, "get", blown)
 
 
 def test_grounded_prompt_retrieves_real_passages_from_io_spec(

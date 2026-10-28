@@ -39,6 +39,34 @@ def test_set_key_writes_to_store(store: MemoryTokenStore) -> None:
     assert "key stored" in result.stdout
 
 
+def test_set_key_without_key_argument_prompts_with_hidden_input(
+    store: MemoryTokenStore,
+) -> None:
+    # The recommended form: no secret on the command line, so nothing
+    # lands in shell history.
+    result = CliRunner().invoke(app, ["set-key", "anthropic"], input="sk-prompted\n")
+    assert result.exit_code == 0, result.stdout
+    assert store.get(_key_name("anthropic")) == "sk-prompted"
+    assert "API key" in result.stdout
+    # hide_input=True: the typed key is never echoed back.
+    assert "sk-prompted" not in result.stdout
+
+
+def test_set_key_dash_reads_key_from_stdin(store: MemoryTokenStore) -> None:
+    result = CliRunner().invoke(app, ["set-key", "openai", "-"], input="  sk-from-stdin \n")
+    assert result.exit_code == 0, result.stdout
+    # Surrounding whitespace and the trailing newline are stripped.
+    assert store.get(_key_name("openai")) == "sk-from-stdin"
+    assert "sk-from-stdin" not in result.stdout
+
+
+def test_set_key_dash_rejects_empty_stdin(store: MemoryTokenStore) -> None:
+    result = CliRunner().invoke(app, ["set-key", "anthropic", "-"], input="  \n")
+    assert result.exit_code == 2
+    assert "empty" in result.stdout.lower()
+    assert store.get(_key_name("anthropic")) is None
+
+
 def test_show_key_never_leaks_key_material(store: MemoryTokenStore) -> None:
     store.set(_key_name("anthropic"), "sk-secret-abcdef")
     result = _run(["show-key", "anthropic"])

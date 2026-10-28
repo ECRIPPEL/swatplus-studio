@@ -109,3 +109,30 @@ def test_redact_walks_nested_structures() -> None:
     }
     # Ensure tuples are rebuilt as tuples (not lists).
     assert isinstance(clean["tuple"], tuple)
+
+
+def test_dated_model_id_survives_in_identifier_fields() -> None:
+    # 25 chars with digits: the token heuristic would erase it, but model
+    # ids are public identifiers and ``model`` is an exempt field.
+    fields = {
+        "provider": "anthropic",
+        "model": "claude-haiku-4-5-20251001",
+        "finish_reason": "stop",
+    }
+    assert redact(fields) == fields
+
+
+def test_api_keys_in_identifier_fields_are_still_redacted() -> None:
+    dirty = {
+        "model": "sk-ant-abc123def456ghi789jkl012mno",
+        "provider": "sk-proj-abc123def456ghi789jklmno",
+        "rule_id": "sk-abcdef0123456789abcdef0123",
+    }
+    assert redact(dirty) == dict.fromkeys(dirty, REDACTED_MARKER)
+
+
+def test_identifier_exemption_is_scoped_to_field_name() -> None:
+    # Outside the identifier fields the token heuristic still applies,
+    # so the same string in a free-form field is redacted.
+    assert redact({"message": "claude-haiku-4-5-20251001"}) == {"message": REDACTED_MARKER}
+    assert redact("claude-haiku-4-5-20251001") == REDACTED_MARKER

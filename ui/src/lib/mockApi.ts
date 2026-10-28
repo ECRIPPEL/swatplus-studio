@@ -181,7 +181,7 @@ Both are consistent with **CN2 bound too tight** for a clay-loam basin. Recommen
 
 This follows Arnold et al. 2012 and the broader Moriasi 2015 guidance for humid subtropical basins.`,
 
-  `Daily NSE of **0.58** sits right at the Moriasi 2007 boundary between *satisfactory* (≥ 0.50) and *good* (> 0.75). For a 412 km² basin on clay-loam dominant soils, expect to land in the 0.65–0.75 band with a well-calibrated parameter set — above 0.80 on daily streamflow is rare.
+  `Daily NSE of **0.58** is *satisfactory* under Moriasi et al. 2015 (> 0.50), below the *good* threshold (> 0.70). For a 412 km² basin on clay-loam dominant soils, expect to land in the 0.65–0.75 band with a well-calibrated parameter set; above 0.80 on daily streamflow is rare.
 
 Progression over the last 10 iterations (0.51 → 0.58) shows the sensitivity surface flattening. If the next widened run adds less than +0.02, consider pivoting to a different structural assumption (e.g. plant uptake or soil AWC) rather than squeezing more out of CN2.`,
 
@@ -191,9 +191,9 @@ Don't extend just because the early years look odd — **those are already exclu
 
   `Draft paragraph for the results section:
 
-> The model was calibrated against daily discharge at the outlet (cha033) over 2011–2016 and validated on 2017–2019. The final calibration achieved NSE = 0.58, KGE = 0.54, and PBIAS = −8.3% — *satisfactory* for NSE and *good* for PBIAS per Moriasi et al. 2007. Residual analysis indicates systematic under-prediction of storm peaks (mean peak residual −19%), consistent with reports for humid subtropical clay-dominated basins (Arnold et al. 2012).
+> The model was calibrated against daily discharge at the outlet (cha033) over 2011–2016 and validated on 2017–2019. The final calibration achieved NSE = 0.58, KGE = 0.54, and PBIAS = −8.3%: *satisfactory* for NSE and *good* for PBIAS per Moriasi et al. 2015 (which does not rate KGE). Residual analysis indicates systematic under-prediction of storm peaks (mean peak residual −19%), consistent with reports for humid subtropical clay-dominated basins (Arnold et al. 2012).
 
-Citations carried: \`Moriasi 2007\`, \`Arnold 2012\`, \`Daggupati 2015\`, \`White 2014\`.`,
+Citations carried: \`Moriasi 2015\`, \`Arnold 2012\`, \`Daggupati 2015\`, \`White 2014\`.`,
 ];
 
 export async function streamAssistantReply(

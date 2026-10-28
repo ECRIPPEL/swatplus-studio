@@ -5,6 +5,8 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+import pytest
+
 from swatplus_ai.diagnostics.finding import Finding
 from swatplus_ai.llm.interface import Message
 from swatplus_ai.parser.txtinout import TxtInOutProject
@@ -109,7 +111,18 @@ def test_project_summary_from_project_extracts_fields(minimal_project_path: Path
     assert s.n_channels == project.object_cnt.cha
     assert s.n_aquifers == project.object_cnt.aqu
     assert s.n_subbasins == project.object_cnt.rtu
-    assert s.basin_area_km2 == project.object_cnt.tot_area
+    assert s.basin_area_km2 == pytest.approx(project.object_cnt.tot_area / 100.0)
+
+
+def test_project_summary_converts_tot_area_hectares_to_km2(minimal_project_path: Path) -> None:
+    # object.cnt stores tot_area in hectares; the minimal fixture ships
+    # 200.00 ha, which is 2.0 km2. Pinning the literal catches a
+    # regression back to the raw hectare value (200.0).
+    project = TxtInOutProject.read(minimal_project_path)
+    assert project.object_cnt is not None
+    assert project.object_cnt.tot_area == pytest.approx(200.0)
+    s = ProjectSummary.from_project(project)
+    assert s.basin_area_km2 == pytest.approx(2.0)
 
 
 def test_project_summary_tolerates_missing_object_cnt(minimal_project_path: Path) -> None:

@@ -22,6 +22,7 @@ def _result(
     *,
     findings: tuple[Finding, ...] = (),
     response: FormattedResponse | None = None,
+    llm_error: str | None = None,
 ) -> SetupCheckResult:
     summary = ProjectSummary(
         sim_start_year=2001,
@@ -40,6 +41,7 @@ def _result(
         findings=findings,
         response=response,
         duration_ms=42,
+        llm_error=llm_error,
     )
 
 
@@ -132,6 +134,20 @@ def test_render_llm_panel_flags_unknown_citations() -> None:
     # catches citations pointing outside the allowlist.
     assert "unknown_handle" in out
     assert "unknown" in out.lower()
+
+
+def test_render_shows_llm_error_panel_after_findings() -> None:
+    out = _render(_result(llm_error="AuthError: invalid [x-api-key]"))
+    # Brackets survive verbatim: the message is rendered as Text, not markup.
+    assert "LLM unavailable: AuthError: invalid [x-api-key]" in out
+    assert out.index("Project summary") < out.index("Diagnostic findings")
+    assert out.index("Diagnostic findings") < out.index("LLM unavailable")
+    assert "LLM response" not in out
+
+
+def test_render_omits_llm_error_panel_when_no_error() -> None:
+    out = _render(_result())
+    assert "LLM unavailable" not in out
 
 
 def test_render_prints_duration_footer() -> None:

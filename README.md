@@ -39,14 +39,14 @@ Requires Python 3.11+ and a SWAT+ project saved from Editor v3.0 or newer.
 ```bash
 git clone https://github.com/ECRIPPEL/swatplus-ai
 cd swatplus-ai
-uv sync --extra dev          # or: pip install -e ".[dev]"
+uv sync --extra dev --extra secrets
 
 # parsing + rules only, no LLM
-swatplus-ai check /path/to/TxtInOut --skip-llm
+uv run swatplus-ai check /path/to/TxtInOut --skip-llm
 
-# with LLM (needs Anthropic or OpenAI key)
-swatplus-ai config set-key anthropic
-swatplus-ai check /path/to/TxtInOut
+# with LLM (needs Anthropic or OpenAI key; you are prompted for it)
+uv run swatplus-ai config set-key anthropic
+uv run swatplus-ai check /path/to/TxtInOut
 ```
 
 Use `swatplus-ai --help` for the full command surface.

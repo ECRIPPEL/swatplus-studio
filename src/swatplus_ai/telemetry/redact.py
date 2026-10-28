@@ -24,6 +24,14 @@ Patterns, applied to every string in order:
 Non-string scalars (``int``, ``float``, ``bool``, ``None``) pass through
 unchanged; :class:`pathlib.Path` objects are shortened to their basename
 string; ``dict`` / ``list`` / ``tuple`` are recursed and rebuilt.
+
+Identifier fields: string values under the dict keys in
+:data:`IDENTIFIER_FIELDS` (``model``, ``provider``, ``rule_id``, ...)
+skip pattern 4 only. A dated model id such as
+``claude-haiku-4-5-20251001`` is a public, non-secret value that the
+token heuristic would otherwise erase from every ``llm_call`` event.
+Patterns 1-3 still run on those fields, so an API key that ends up in
+one of them is redacted all the same.
 """
 
 from __future__ import annotations
@@ -35,6 +43,11 @@ from typing import Any
 REDACTED_MARKER = "<REDACTED>"
 
 _ANTHROPIC_KEY = re.compile(r"sk-ant-[A-Za-z0-9_-]{20,}")
+# Scoped OpenAI keys (``sk-proj-...``, ``sk-svcacct-...``, ``sk-admin-...``)
+# have a hyphen after the scope, which stops ``_OPENAI_KEY``. Elsewhere the
+# token heuristic catches them, but identifier fields skip that heuristic,
+# so they need an explicit pattern.
+_OPENAI_SCOPED_KEY = re.compile(r"sk-(?:proj|svcacct|admin)-[A-Za-z0-9_-]{20,}")
 _OPENAI_KEY = re.compile(r"sk-[A-Za-z0-9]{20,}")
 _EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 # Windows: drive letter + separator + non-space run. Stops at whitespace or
@@ -55,6 +68,13 @@ _TOKEN = re.compile(
     r"(?<![A-Za-z0-9+/=_-])(?=[A-Za-z0-9+/=_-]*[0-9])[A-Za-z0-9+/=_-]{24,}(?![A-Za-z0-9+/=_-])"
 )
 
+# Dict keys whose string values are public identifiers, never secrets.
+# They skip the ``_TOKEN`` heuristic (which would erase dated model ids)
+# but still go through the API-key, email and path patterns.
+IDENTIFIER_FIELDS: frozenset[str] = frozenset(
+    {"event_type", "finish_reason", "model", "provider", "rule_id"}
+)
+
 
 def _path_to_basename(match: re.Match[str]) -> str:
     # pathlib's .name is OS-dependent (a POSIX Path won't split backslashes),
@@ -64,14 +84,22 @@ def _path_to_basename(match: re.Match[str]) -> str:
     return parts[-1] if parts else raw
 
 
-def _redact_string(value: str) -> str:
+def _redact_string(value: str, *, token_heuristic: bool = True) -> str:
     value = _ANTHROPIC_KEY.sub(REDACTED_MARKER, value)
+    value = _OPENAI_SCOPED_KEY.sub(REDACTED_MARKER, value)
     value = _OPENAI_KEY.sub(REDACTED_MARKER, value)
     value = _EMAIL.sub(REDACTED_MARKER, value)
     value = _WIN_PATH.sub(_path_to_basename, value)
     value = _POSIX_PATH.sub(_path_to_basename, value)
-    value = _TOKEN.sub(REDACTED_MARKER, value)
+    if token_heuristic:
+        value = _TOKEN.sub(REDACTED_MARKER, value)
     return value
+
+
+def _redact_field(key: Any, value: Any) -> Any:
+    if isinstance(value, str) and key in IDENTIFIER_FIELDS:
+        return _redact_string(value, token_heuristic=False)
+    return redact(value)
 
 
 def redact(obj: Any) -> Any:
@@ -81,7 +109,7 @@ def redact(obj: Any) -> Any:
     if isinstance(obj, Path):
         return obj.name
     if isinstance(obj, dict):
-        return {k: redact(v) for k, v in obj.items()}
+        return {k: _redact_field(k, v) for k, v in obj.items()}
     if isinstance(obj, list):
         return [redact(v) for v in obj]
     if isinstance(obj, tuple):
@@ -89,4 +117,4 @@ def redact(obj: Any) -> Any:
     return obj
 
 
-__all__ = ["REDACTED_MARKER", "redact"]
+__all__ = ["IDENTIFIER_FIELDS", "REDACTED_MARKER", "redact"]

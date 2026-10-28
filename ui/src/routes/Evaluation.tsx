@@ -20,8 +20,11 @@ import {
   classify,
   classBadgeVariant,
   classLabel,
+  isRated,
   MoriasiBadge,
   moriasiThresholdsLabel,
+  overallClass,
+  thresholdsFor,
   type MetricKind,
   type MoriasiClass,
 } from "@/lib/moriasi";
@@ -31,9 +34,9 @@ import { cn, formatNumber } from "@/lib/utils";
 
 const DRAFT_CITATIONS: Citation[] = [
   {
-    id: "m07",
-    label: "Moriasi 2007",
-    source: "Moriasi et al., Trans. ASABE 50(3), 2007 — model evaluation guidelines.",
+    id: "m15",
+    label: "Moriasi 2015",
+    source: "Moriasi et al., Trans. ASABE 58(6), 2015: performance measures and evaluation criteria.",
   },
   {
     id: "a12",
@@ -82,10 +85,7 @@ export default function Evaluation() {
 
   const overall = useMemo<MoriasiClass | null>(() => {
     if (!metrics) return null;
-    const classes = metrics.map((m) => classify(m.value, m.kind));
-    if (classes.includes("unacceptable")) return "unacceptable";
-    if (classes.every((c) => c === "good")) return "good";
-    return "satisfactory";
+    return overallClass(metrics.map((m) => classify(m.value, m.kind)));
   }, [metrics]);
 
   const hydroWindow = useMemo(() => {
@@ -98,7 +98,7 @@ export default function Evaluation() {
       <PageHeader
         overline="Module 3 · Evaluation"
         title="Evaluation"
-        desc="Final metrics classified against Moriasi 2007 guidance for daily streamflow. Residuals grounded against literature for comparable basins."
+        desc="Final metrics classified against the Moriasi et al. (2015) streamflow criteria. Residuals grounded against literature for comparable basins."
         status={
           overall ? (
             <Badge variant={classBadgeVariant(overall)}>
@@ -242,7 +242,8 @@ export default function Evaluation() {
             Moriasi classification
           </CardTitle>
           <div className="text-[11.5px] text-muted-foreground">
-            Current metric placed inside the Moriasi 2007 daily-streamflow bands
+            Current metric placed inside the Moriasi et al. (2015) streamflow
+            bands. KGE has no Moriasi rating.
           </div>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -287,8 +288,9 @@ export default function Evaluation() {
               2017–2019. The final calibration achieved NSE = 0.58, KGE = 0.54,
               and PBIAS = −8.3%
               <CitePop n={1} citation={DRAFT_CITATIONS[0]} />
-              {" "}(Moriasi et al. 2007 classification: <em>satisfactory</em>
-              {" "}for NSE, KGE and <em>good</em> for PBIAS).
+              {" "}(Moriasi et al. 2015 classification: <em>satisfactory</em>
+              {" "}for NSE and <em>good</em> for PBIAS; KGE is not rated by
+              {" "}Moriasi 2015).
             </p>
             <p>
               Residual analysis indicates systematic under-prediction of storm
@@ -357,24 +359,33 @@ function ClassificationBar({
   display: string;
 }) {
   const cls = classify(value, kind);
-  let unacceptPct: number;
-  let satPct: number;
-  let goodPct: number;
+  // Band widths in %, left to right: unsatisfactory, satisfactory, good,
+  // very good. Null for metrics Moriasi 2015 does not rate (KGE).
+  let bands: [number, number, number, number] | null = null;
   let markerPct: number;
 
   if (kind === "pbias") {
-    unacceptPct = 100 / 3;
-    satPct = 100 / 3;
-    goodPct = 100 - unacceptPct - satPct;
-    const abs = Math.min(30, Math.abs(value));
-    markerPct = 100 - (abs / 30) * 100;
+    // |PBIAS| axis runs right to left: 0 at the right edge, PBIAS_MAX at the left.
+    const PBIAS_MAX = 30;
+    const [vg, good, sat] = thresholdsFor("pbias");
+    const pct = (n: number) => (n / PBIAS_MAX) * 100;
+    bands = [pct(PBIAS_MAX - sat), pct(sat - good), pct(good - vg), pct(vg)];
+    const abs = Math.min(PBIAS_MAX, Math.abs(value));
+    markerPct = 100 - pct(abs);
   } else {
-    unacceptPct = 50;
-    satPct = 25;
-    goodPct = 25;
+    if (isRated(kind)) {
+      const [vg, good, sat] = thresholdsFor(kind);
+      bands = [sat * 100, (good - sat) * 100, (vg - good) * 100, (1 - vg) * 100];
+    }
     const clamped = Math.max(0, Math.min(1, value));
     markerPct = clamped * 100;
   }
+  const bandColors = [
+    "bg-red-500/22",
+    "bg-amber-500/22",
+    "bg-emerald-500/22",
+    "bg-emerald-500/40",
+  ];
 
   return (
     <div>
@@ -390,24 +401,27 @@ function ClassificationBar({
         </span>
       </div>
       <div className="relative h-2.5 w-full overflow-hidden rounded-full border">
-        <div
-          className="absolute inset-y-0 left-0 bg-red-500/22"
-          style={{ width: `${unacceptPct}%` }}
-        />
-        <div
-          className="absolute inset-y-0 bg-amber-500/22"
-          style={{ left: `${unacceptPct}%`, width: `${satPct}%` }}
-        />
-        <div
-          className="absolute inset-y-0 bg-emerald-500/22"
-          style={{ left: `${unacceptPct + satPct}%`, width: `${goodPct}%` }}
-        />
+        {bands ? (
+          bands.map((width, i) => {
+            const left = bands.slice(0, i).reduce((sum, w) => sum + w, 0);
+            return (
+              <div
+                key={i}
+                className={cn("absolute inset-y-0", bandColors[i])}
+                style={{ left: `${left}%`, width: `${width}%` }}
+              />
+            );
+          })
+        ) : (
+          <div className="absolute inset-0 bg-muted" />
+        )}
         <span
           className={cn(
             "absolute top-[-3px] bottom-[-3px] w-[2px] rounded-sm",
-            cls === "good" && "bg-emerald-600",
+            (cls === "very_good" || cls === "good") && "bg-emerald-600",
             cls === "satisfactory" && "bg-amber-600",
-            cls === "unacceptable" && "bg-red-600"
+            cls === "unsatisfactory" && "bg-red-600",
+            cls === null && "bg-muted-foreground"
           )}
           style={{ left: `calc(${markerPct}% - 1px)` }}
         />

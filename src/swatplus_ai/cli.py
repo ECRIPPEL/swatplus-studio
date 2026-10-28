@@ -108,7 +108,7 @@ def _select_backend(
         if not key:
             console.print(
                 f"[bold red]no {provider} key configured.[/bold red] "
-                f"run [cyan]swatplus-ai config set-key {provider} <key>[/cyan] and retry."
+                f"run [cyan]swatplus-ai config set-key {provider}[/cyan] and retry."
             )
             raise typer.Exit(code=1)
         if provider == "anthropic":
@@ -123,7 +123,7 @@ def _select_backend(
         return OpenAIBackend(api_key=openai_key)
     console.print(
         "[yellow]no credentials configured — falling back to MockBackend. "
-        "run [cyan]swatplus-ai config set-key <provider> <key>[/cyan] to wire a real provider.[/yellow]"
+        "run [cyan]swatplus-ai config set-key <provider>[/cyan] to wire a real provider.[/yellow]"
     )
     return MockBackend()
 
