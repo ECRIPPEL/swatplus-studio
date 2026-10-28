@@ -8,8 +8,8 @@ Two public helpers:
 - :func:`stream_sse` — open an SSE stream and yield ``{event, data}``
   dicts, terminating on the OpenAI-style ``[DONE]`` sentinel.
 
-Both API-key and OAuth backends reuse these so retry-on-401 wrappers
-only need to re-supply the auth header, not the request body.
+The API-key backends reuse these, so each backend only supplies its
+endpoint, body and auth headers, never its own transport or error mapping.
 """
 
 from __future__ import annotations

@@ -9,7 +9,7 @@ Three endpoints are wired today — ``/api/project``, ``/api/findings``,
 other endpoint the UI ``api.ts`` calls returns HTTP 501 with a stable
 JSON body so the UI's ``EndpointNotImplementedError`` renders a clean
 placeholder. The unimplemented list shrinks as later phases land
-(hydrograph/iterations in Phase 3 calibration, chat in Phase 2 LLM).
+(hydrograph/iterations in Phase 3 calibration).
 
 Caching note: parsing a TxtInOut project touches ~60 input files, and
 three endpoints each need the parsed tree. We attach a per-app
@@ -40,7 +40,6 @@ _UNIMPLEMENTED_PATHS: tuple[str, ...] = (
     "/api/iterations",
     "/api/cal-parameters",
     "/api/activity",
-    "/api/chat-history",
 )
 
 _NOT_IMPLEMENTED_DETAIL = (

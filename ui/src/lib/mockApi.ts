@@ -2,12 +2,10 @@ import projectData from "@/mock/project.json";
 import findingsData from "@/mock/findings.json";
 import hydrographData from "@/mock/hydrograph.json";
 import iterationsData from "@/mock/iterations.json";
-import chatData from "@/mock/chat.json";
 import landuseData from "@/mock/landuse.json";
 import type {
   ActivityEntry,
   CalParameter,
-  ChatMessage,
   Finding,
   HydrographPoint,
   IterationResult,
@@ -35,11 +33,6 @@ export async function getHydrograph(): Promise<HydrographPoint[]> {
 export async function getIterations(): Promise<IterationResult[]> {
   await sleep(300);
   return iterationsData as IterationResult[];
-}
-
-export async function getChatHistory(): Promise<ChatMessage[]> {
-  await sleep(200);
-  return chatData as ChatMessage[];
 }
 
 export async function getLanduse(): Promise<LanduseClass[]> {

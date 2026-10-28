@@ -4,7 +4,7 @@
 // have always imported so none of the consumers need to rename on migration.
 // `FindingVM → Finding` and `LanduseSlice → LanduseClass` are purely
 // back-compat aliases — the generated interfaces are authoritative.
-import type { Citation } from "./schemas";
+import type { FindingVM } from "./schemas";
 
 export type {
   Citation,
@@ -13,7 +13,7 @@ export type {
   ProjectMeta,
 } from "./schemas";
 
-export type Severity = "error" | "warning" | "info";
+export type Severity = FindingVM["severity"];
 
 export interface HydrographPoint {
   date: string;
@@ -28,18 +28,6 @@ export interface IterationResult {
   pbias: number;
   r2: number;
 }
-
-export type ChatRole = "user" | "assistant";
-
-export interface ChatMessage {
-  id: string;
-  role: ChatRole;
-  content: string;
-  citations?: Citation[];
-  timestamp: string;
-}
-
-export type MoriasiClass = "good" | "satisfactory" | "unacceptable";
 
 export interface CalParameter {
   name: string;

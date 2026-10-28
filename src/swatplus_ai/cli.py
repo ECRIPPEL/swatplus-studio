@@ -42,7 +42,7 @@ def version() -> None:
     typer.echo(f"swatplus-ai {__version__}")
 
 
-@app.command()
+@app.command(hidden=True)
 def chat() -> None:
     """Start an interactive chat session (not yet implemented)."""
     typer.echo("chat: not yet implemented")

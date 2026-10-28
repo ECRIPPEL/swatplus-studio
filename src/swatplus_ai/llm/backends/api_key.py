@@ -46,9 +46,9 @@ class _BaseBackend:
 
     DEFAULT_MODEL: ClassVar[str] = ""
     # Provider tag for telemetry. Subclasses override; kept on the
-    # protocol class so both api-key and OAuth flavours of the same
-    # provider report the same ``provider`` value without each subclass
-    # re-declaring it (cf. the ``_AnthropicProtocol`` / OAuth split).
+    # protocol class (``_AnthropicProtocol`` / ``_OpenAIProtocol``) so
+    # every backend speaking the same wire protocol reports the same
+    # ``provider`` value without each subclass re-declaring it.
     PROVIDER: ClassVar[str] = ""
 
     def __init__(self, *, client: httpx.AsyncClient | None = None) -> None:

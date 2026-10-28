@@ -1,8 +1,8 @@
 """Provider-agnostic contracts for LLM backends.
 
 Modules never talk to a specific provider — they consume :class:`LLMBackend`
-and receive :class:`LLMResponse` objects. Swapping API-key for OAuth or local
-models later means implementing one more class, nothing else.
+and receive :class:`LLMResponse` objects. Adding another auth scheme or a
+local model later means implementing one more class, nothing else.
 """
 
 from __future__ import annotations

@@ -99,9 +99,7 @@ class WeatherWgnCli(ParsedFile):
         return None
 
 
-def _parse_monthly_row(
-    tokens: tuple[str, ...], *, path: Path, line_no: int, station_name: str
-) -> WgnMonth:
+def _parse_monthly_row(tokens: tuple[str, ...], *, path: Path, line_no: int) -> WgnMonth:
     values = [
         parse_float(tok, path=path, line_no=line_no, field=name)
         for name, tok in zip(_MONTHLY_HEADER, tokens, strict=True)
@@ -151,11 +149,7 @@ def parse_weather_wgn_cli(path: Path) -> WeatherWgnCli:
                     f"expected {_MONTHLY_COL_COUNT} tokens in monthly row for "
                     f"station {name!r}, got {len(m_line.tokens)}",
                 )
-            months.append(
-                _parse_monthly_row(
-                    m_line.tokens, path=path, line_no=m_line.line_no, station_name=name
-                )
-            )
+            months.append(_parse_monthly_row(m_line.tokens, path=path, line_no=m_line.line_no))
 
         stations.append(
             WgnStation(

@@ -16,7 +16,6 @@ import { ctxForRoute, streamAssistantReply, type ReplyMode, type RouteContext } 
 import type {
   ActivityEntry,
   CalParameter,
-  ChatMessage,
   Finding,
   HydrographPoint,
   IterationResult,
@@ -71,10 +70,6 @@ export async function getCalParameters(): Promise<CalParameter[]> {
 
 export async function getRecentActivity(): Promise<ActivityEntry[]> {
   return fetchJson<ActivityEntry[]>("/api/activity");
-}
-
-export async function getChatHistory(): Promise<ChatMessage[]> {
-  return fetchJson<ChatMessage[]>("/api/chat-history");
 }
 
 export { ctxForRoute, streamAssistantReply };

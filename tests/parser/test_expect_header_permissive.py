@@ -62,18 +62,6 @@ def test_missing_required_column_raises_with_extras_present() -> None:
         )
 
 
-def test_alias_matches_canonical_name() -> None:
-    """Canonical name is used in idx_map even when an alias matched."""
-    idx, unknowns = expect_header_permissive(
-        _line("a alt_b c"),
-        ("a", "b", "c"),
-        path=Path("dummy"),
-        aliases={"b": ("alt_b",)},
-    )
-    assert idx == {"a": 0, "b": 1, "c": 2}
-    assert unknowns == ()
-
-
 def test_case_insensitive_match() -> None:
     idx, unknowns = expect_header_permissive(
         _line("A B C"),

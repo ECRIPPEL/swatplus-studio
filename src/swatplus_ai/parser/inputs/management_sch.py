@@ -99,9 +99,7 @@ class ManagementSch(ParsedFile):
         return None
 
 
-def _parse_scheduled_op(
-    line_tokens: tuple[str, ...], *, path: Path, line_no: int, schedule_name: str
-) -> ScheduledOp:
+def _parse_scheduled_op(line_tokens: tuple[str, ...], *, path: Path, line_no: int) -> ScheduledOp:
     op_typ, mon_s, day_s, hu_s, d1, d2, d3 = line_tokens
     return ScheduledOp(
         op_typ=op_typ,
@@ -152,11 +150,7 @@ def parse_management_sch(path: Path) -> ManagementSch:
                     f"expected {_SCHEDULED_OP_COL_COUNT} tokens in scheduled-op row "
                     f"for schedule {name!r}, got {len(op_line.tokens)}",
                 )
-            ops.append(
-                _parse_scheduled_op(
-                    op_line.tokens, path=path, line_no=op_line.line_no, schedule_name=name
-                )
-            )
+            ops.append(_parse_scheduled_op(op_line.tokens, path=path, line_no=op_line.line_no))
 
         autos: list[AutoOp] = []
         for i in range(numb_auto):

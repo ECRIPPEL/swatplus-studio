@@ -91,7 +91,6 @@ def test_landuse_endpoint_returns_list_of_slices(client: TestClient) -> None:
         "/api/iterations",
         "/api/cal-parameters",
         "/api/activity",
-        "/api/chat-history",
     ],
 )
 def test_unimplemented_endpoints_return_501_with_detail(client: TestClient, path: str) -> None:

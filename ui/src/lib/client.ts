@@ -20,7 +20,6 @@ export const {
   getFindings,
   getHydrograph,
   getIterations,
-  getChatHistory,
   getLanduse,
   getCalParameters,
   getRecentActivity,

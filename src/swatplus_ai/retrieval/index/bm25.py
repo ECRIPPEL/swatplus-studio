@@ -25,7 +25,7 @@ from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import Any, Final
 
-from rank_bm25 import BM25Okapi  # type: ignore[import-untyped, unused-ignore]
+from rank_bm25 import BM25Okapi
 
 from swatplus_ai.retrieval.types import Chunk
 

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from swatplus_ai.llm.backends.api_key import AnthropicBackend, OpenAIBackend
 from swatplus_ai.llm.backends.mock import MockBackend
-from swatplus_ai.llm.backends.oauth import AnthropicOAuthBackend, OpenAIOAuthBackend
 from swatplus_ai.llm.interface import (
     AuthError,
     LLMBackend,
@@ -19,7 +18,6 @@ from swatplus_ai.llm.tokens import KeyringTokenStore, MemoryTokenStore, TokenSto
 
 __all__ = [
     "AnthropicBackend",
-    "AnthropicOAuthBackend",
     "AuthError",
     "KeyringTokenStore",
     "LLMBackend",
@@ -29,7 +27,6 @@ __all__ = [
     "Message",
     "MockBackend",
     "OpenAIBackend",
-    "OpenAIOAuthBackend",
     "RateLimitError",
     "Role",
     "TokenStore",

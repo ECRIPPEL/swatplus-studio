@@ -17,9 +17,8 @@ keyring package is optional — if it's missing, the default factory
 raises :class:`LLMError` with an install hint and the CLI maps that to
 exit 1 with a friendly message.
 
-Key naming: ``<provider>_api_key`` inside the keyring service — matches
-the ``<provider>_oauth_*`` convention already used by the OAuth
-backend so a single keyring inspection shows the full credential set.
+Key naming: ``<provider>_api_key`` inside the ``swatplus-ai`` keyring
+service, so a single keyring inspection shows every stored key.
 """
 
 from __future__ import annotations

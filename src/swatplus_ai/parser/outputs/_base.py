@@ -244,48 +244,6 @@ def map_columns_by_name(
     return name_to_idx, header_deduped, unknown_columns
 
 
-def expect_header_with_variable_suffix(
-    tokens: Sequence[str],
-    core_columns: Sequence[str],
-    *,
-    path: Path,
-    line_no: int,
-) -> tuple[dict[str, int], tuple[str, ...]]:
-    """Validate a SWAT+ output header against a stable core + variable suffix.
-
-    **Deprecated internally since slice 7.3k** — retained for backward
-    compatibility with any external caller that still depends on the
-    old positional-prefix contract. Internal output readers go through
-    :func:`map_columns_by_name`, which is order-agnostic.
-
-    The first ``len(core_columns)`` tokens must equal ``core_columns``
-    exactly, in order — any deviation (missing token, renamed column,
-    reordered prefix) raises :class:`OutputParseError`. Everything after
-    the core is returned as-is in ``optional_columns`` and the returned
-    ``idx_map`` covers both the core names and whatever trailing tokens
-    the writer happened to emit.
-    """
-    if len(tokens) < len(core_columns):
-        raise OutputParseError(
-            path,
-            line_no,
-            f"header too short: core schema requires {len(core_columns)} "
-            f"column(s), got {len(tokens)}",
-        )
-    for i, expected in enumerate(core_columns):
-        if tokens[i] != expected:
-            raise OutputParseError(
-                path,
-                line_no,
-                f"core header column {i}: expected {expected!r}, got {tokens[i]!r}",
-            )
-    idx_map: dict[str, int] = {name: i for i, name in enumerate(core_columns)}
-    optional = tuple(tokens[len(core_columns) :])
-    for i, name in enumerate(optional, start=len(core_columns)):
-        idx_map.setdefault(name, i)
-    return idx_map, optional
-
-
 def read_aa_output(
     path: Path,
     *,

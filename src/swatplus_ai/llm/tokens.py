@@ -10,10 +10,9 @@ Two implementations ship:
   constructing the store without the package installed raises
   :class:`LLMError` with an install hint rather than failing at import.
 
-Both stores share the same small protocol — ``get`` / ``set`` / ``delete``
-keyed by string — so API keys and OAuth tokens coexist in one place. The
-OAuth backend uses three keys per provider: ``<provider>_oauth_access``,
-``<provider>_oauth_refresh``, ``<provider>_oauth_expires_at``.
+Both stores share the same small protocol (``get`` / ``set`` / ``delete``
+keyed by string), so every credential lives in one place. API keys are
+stored under one key per provider: ``<provider>_api_key``.
 """
 
 from __future__ import annotations

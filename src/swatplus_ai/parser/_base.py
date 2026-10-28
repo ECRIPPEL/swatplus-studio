@@ -14,7 +14,7 @@ to the user as ``<path>:<line>: <reason>``.
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, TypeVar
@@ -133,23 +133,22 @@ def expect_header_permissive(
     expected: Sequence[str],
     *,
     path: Path,
-    aliases: Mapping[str, tuple[str, ...]] = {},
 ) -> tuple[dict[str, int], tuple[tuple[str, int], ...]]:
     """Validate expected column names are present; extra columns allowed.
 
     Returns ``(idx_map, unknown_columns)``:
 
-    - ``idx_map`` maps each expected column name (canonical) to its
-      0-based position in the actual header. If an alias from
-      ``aliases[canonical]`` matched instead, the canonical name is
-      still the key — downstream lookups stay stable.
+    - ``idx_map`` maps each expected column name (as spelled in
+      ``expected``) to its 0-based position in the actual header.
+      Matching is case-insensitive, so downstream lookups stay stable
+      regardless of the writer's casing.
     - ``unknown_columns`` is ``((name, position), ...)`` for every
-      header token not matched by any expected name or alias, in
-      header order. Callers record a :class:`DriftRecord` with
+      header token not matched by any expected name, in header order.
+      Callers record a :class:`DriftRecord` with
       ``category="unknown_column"`` per entry.
 
-    Raises :class:`ParseError` if any expected column (and none of its
-    aliases) is absent — missing columns are schema breakage, not drift.
+    Raises :class:`ParseError` if any expected column is absent: missing
+    columns are schema breakage, not drift.
 
     Unlike :func:`expect_tokens`, order and count are not enforced — a
     permissive parser tolerates superset headers and records the
@@ -157,11 +156,7 @@ def expect_header_permissive(
     where the SWAT+ Editor has evolved its column set faster than our
     baseline (e.g. ``pesticide.pes`` gaining ``pl_uptake``).
     """
-    canonical_for: dict[str, str] = {}
-    for name in expected:
-        canonical_for[name.lower()] = name
-        for alt in aliases.get(name, ()):
-            canonical_for[alt.lower()] = name
+    canonical_for: dict[str, str] = {name.lower(): name for name in expected}
 
     idx_map: dict[str, int] = {}
     unknowns: list[tuple[str, int]] = []
