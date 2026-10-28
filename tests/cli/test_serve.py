@@ -13,6 +13,7 @@ the test or leaking a port/thread — the things worth pinning here are:
 
 from __future__ import annotations
 
+import re
 import sys
 from pathlib import Path
 from typing import Any
@@ -23,14 +24,19 @@ from typer.testing import CliRunner
 
 from swatplus_ai.cli import app as root_app
 
+# Typer forces Rich styling when GITHUB_ACTIONS is set, so on CI the help
+# text carries ANSI escape codes between characters of option names.
+_ANSI = re.compile(r"\x1b\[[0-9;]*m")
+
 
 def test_serve_help_lists_host_port_static_dir() -> None:
     runner = CliRunner()
     result = runner.invoke(root_app, ["serve", "--help"])
     assert result.exit_code == 0, result.output
-    assert "--host" in result.output
-    assert "--port" in result.output
-    assert "--static-dir" in result.output
+    output = _ANSI.sub("", result.output)
+    assert "--host" in output
+    assert "--port" in output
+    assert "--static-dir" in output
 
 
 def test_serve_calls_uvicorn_run_with_create_app(
