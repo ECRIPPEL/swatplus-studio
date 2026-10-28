@@ -10,7 +10,7 @@ Only Module 1 (setup check) is usable end-to-end. Modules 2 (calibration) and 3 
 
 ## What's being developed
 
-SWAT+ projects involve hundreds of input files, dozens of physical parameters, and a calibration workflow that rewards experience. SWAT+ai is an experiment in using LLMs grounded in the SWAT+ I/O documentation to help interpret what a project is doing and flag obvious setup issues — a tool to assist, not replace, the modeller's judgement.
+SWAT+ projects involve hundreds of input files, dozens of physical parameters, and a calibration workflow that rewards experience. SWAT+ai is an experiment in using LLMs grounded in the SWAT+ I/O documentation to help interpret what a project is doing and flag obvious setup issues — a tool to assist the modeller's work.
 
 Planned scope:
 
