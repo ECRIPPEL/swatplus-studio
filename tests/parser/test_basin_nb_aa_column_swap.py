@@ -1,6 +1,6 @@
 """Regression tests for name-based column mapping in ``basin_nb_aa``.
 
-These tests pin the behaviour added in slice 7.3k: the parser reconciles
+These tests pin the name-based mapping behaviour: the parser reconciles
 canonical and on-disk header *by name*, so reordered headers — e.g. the
 ``nuptake`` / ``puptake`` swap observed between SWAT+ simulator revs
 2024 and 2026 — parse to the same DataFrame shape with values landing
@@ -32,7 +32,7 @@ _CANONICAL_HEADER = (
 
 # Swapped order: ``puptake`` appears before ``nuptake``. This emulates
 # the difference seen between Rev 2026.61.0.2.61 and Rev 2024.61.0.2 in
-# dogfood 2026-04-21.
+# real projects tested on 2026-04-21.
 _SWAPPED_HEADER = (
     "jday", "mon", "day", "yr", "unit", "gis_id", "name",
     "grzn", "grzp", "lab_min_p", "act_sta_p",

@@ -301,7 +301,7 @@ async def test_run_setup_check_grounded_validates_retrieved_handles(
     """Grounded end-to-end: the retrieval step returns a canonical I/O-spec
     passage, the LLM cites that handle *plus* a fabricated one, and the
     formatter validates the real handle while flagging the fake. This is
-    the core contract the slice closes — citations key against retrieval
+    the core grounding contract: citations key against retrieval
     instead of an always-empty allowlist.
     """
     retrieved = (
@@ -440,7 +440,7 @@ def test_check_cli_exit_zero_and_writes_session_log(
     assert len(sessions) == 1
     assert not (tmp_path / ".swatplus-ai").exists()
     # The first event must be session_start and the last session_end —
-    # log readers rely on those bookends to scope a session slice.
+    # log readers rely on those bookends to delimit a session.
     lines = [
         json.loads(line)
         for line in sessions[0].read_text(encoding="utf-8").splitlines()

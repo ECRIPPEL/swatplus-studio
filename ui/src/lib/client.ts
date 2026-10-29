@@ -2,9 +2,9 @@
 // HTTP adapter (`./api`). Every component imports from `@/lib/client`
 // so the wiring stays identical regardless of where the data comes from.
 //
-// `VITE_USE_MOCK=1` (set in `.env.development` during Etapa 3) forces
-// the mock. Clearing the flag routes every call through the FastAPI
-// `swatplus-ai serve` backend — see slice 3.3 of the UI refactor plan.
+// `VITE_USE_MOCK=1` (see `ui/.env.development`) forces the mock.
+// Without the flag every call goes through the FastAPI
+// `swatplus-ai serve` backend.
 //
 // The two adapters expose the same function names on purpose; the only
 // extra symbol is `EndpointNotImplementedError`, which components can

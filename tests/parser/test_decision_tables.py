@@ -1,4 +1,4 @@
-"""Tests for slice-9 decision-table parsers.
+"""Tests for the decision-table parsers.
 
 Covers the shared condition/action grid parser backing ``lum.dtl``
 (land-use management rules) and ``res_rel.dtl`` (reservoir / wetland

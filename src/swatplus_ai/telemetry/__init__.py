@@ -10,8 +10,8 @@ project.
 
 Four design rules govern this surface, all load-bearing:
 
-1. **Local-only.** No network sink exists, not even a disabled one. The
-   roadmap closes that door deliberately — future aggregate sharing is a
+1. **Local-only.** No network sink exists, not even a disabled one. That
+   door is closed deliberately: any future aggregate sharing would be a
    separate, opt-in feature.
 2. **No runtime feedback loop.** Nothing in the rest of the codebase
    reads past log files. The log informs humans between releases, not

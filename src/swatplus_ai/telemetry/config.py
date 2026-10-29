@@ -11,7 +11,7 @@ Resolution order for :func:`is_enabled`:
    disables telemetry no matter what the config file says. This is the
    escape hatch for CI jobs and quick shell overrides.
 2. Otherwise the TOML file is read; a missing file, missing section, or
-   unparseable file all default to *enabled* (the roadmap's stance is
+   unparseable file all default to *enabled* (the project's stance is
    "passive logging is on by default; disable is one CLI command away").
 
 Writing is intentionally dumb: the schema is two lines, so we hand-write

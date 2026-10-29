@@ -8,8 +8,8 @@ The ``diagnostics`` top-level package imports this subpackage for its
 side effect — callers constructing an engine via
 ``DiagnosticEngine.from_builtin_rules()`` therefore never have to import
 the check modules themselves. Submodules are split by rule namespace
-(``setup``, ``hru``, ``chan``, ``wx``, ...), mirroring the rule-id
-convention documented in ``swatplus-ai_architecture.md``.
+(``setup``, ``hru``, ``chan``, ``wx``, ...), mirroring the namespace
+prefix of the rule ids (``hru.fk_consistency`` is checked in ``hru``).
 """
 
 from __future__ import annotations

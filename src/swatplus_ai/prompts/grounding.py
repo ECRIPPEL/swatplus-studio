@@ -21,8 +21,8 @@ Design notes:
   rule that fires on 300 HRUs costs one query, not 300), ``k=3`` per
   call, dedup handles globally, cap the total at ``max_passages=12``.
   Refining the query (rule-specific templates, expansion, filtering by
-  ``file``) waits for real dogfood signal; anything else is premature
-  tuning.
+  ``file``) waits for evidence from real projects; anything else is
+  premature tuning.
 * Degrades gracefully on every known failure mode of :func:`retrieve`:
   exception per call, empty tuple, empty findings. The ``check`` CLI
   must never crash because retrieval did: a rule whose retrieval fails
@@ -193,8 +193,8 @@ def _to_static_passage(passage: RetrievedPassage) -> StaticPassage:
     # Strip the ``doc:`` marker prefix: the formatter treats ``doc:`` as
     # citation syntax (``[doc:<id>]``), so the ``<id>`` stored on the
     # passage must be the bare form. The ``io:`` source segment stays
-    # intact — that is how the formatter's handle allowlist will key off
-    # source when Phase 2 adds the litdb corpus.
+    # intact: that is how the formatter's handle allowlist will key off
+    # source once a SWAT Literature Database corpus is added.
     handle_id = passage.handle.removeprefix("doc:")
     return StaticPassage(
         id=handle_id,

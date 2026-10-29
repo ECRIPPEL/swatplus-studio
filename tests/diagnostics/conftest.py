@@ -57,10 +57,10 @@ def clean_setup_project(minimal_project: Path) -> TxtInOutProject:
     one — leaving the on-disk files untouched so other parser tests
     keep pinning the exact bytes they were written against:
 
-    * **Slice 4.2:** warm-up ratio (``nyskip=1, span=2`` → 0.50);
+    * **Period and counts:** warm-up ratio (``nyskip=1, span=2`` → 0.50);
       ``object.cnt.res=0`` but ``reservoir.con`` lists one row.
-    * **Slice 4.3:** ``codes.bsn.pet=1`` (Penman-Monteith) would fire
-      ``setup.pet_method_vs_climate`` because every station has
+    * **Cross-file references:** ``codes.bsn.pet=1`` (Penman-Monteith)
+      would fire ``setup.pet_method_vs_climate`` because every station has
       ``slr/hmd/wnd = sim``; the two HRU rows reference ``soil=soil1``
       which isn't in ``soils.sol``; the single ``chandeg.con`` row is a
       self-loop (``cha001 → cha001``) with ``out_tot=1`` and no outfall;

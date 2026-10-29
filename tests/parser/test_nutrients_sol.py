@@ -3,8 +3,8 @@
 Schema here mirrors the Fortran canonical ``soiltest_db`` type in
 ``soil_data_module.f90``. An earlier revision of this parser used an
 outdated SWAT+ Toolbox baseline schema (``dp_co / tot_n / ...``) that
-doesn't match any real project; that baseline was discarded in slice
-7.3g after source consultation.
+doesn't match any real project; that baseline was discarded after
+checking the Fortran source.
 """
 
 from __future__ import annotations

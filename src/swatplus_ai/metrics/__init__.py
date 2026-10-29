@@ -238,10 +238,10 @@ def r_factor(obs: ArrayLike, sim_lower: ArrayLike, sim_upper: ArrayLike) -> floa
 # monthly row is the caller's call. Table 9 footnote [b]: "flow" covers
 # stream flow, surface runoff, base flow and tile flow.
 #
-# Only streamflow and sediment are shipped in this slice. Nitrogen,
-# phosphorus, and the KGE metric are intentionally deferred — their
-# thresholds vary by constituent and by publication, and promoting them
-# should happen alongside the rule port that consumes them, not here.
+# Only streamflow and sediment are shipped. Nitrogen, phosphorus, and
+# the KGE metric are intentionally deferred: their thresholds vary by
+# constituent and by publication, and adding them should happen
+# alongside the diagnostic rule that consumes them, not here.
 
 _THRESHOLDS_MORIASI_2015: dict[tuple[MetricName, Constituent], tuple[float, float, float]] = {
     # streamflow, D-M-A for every metric
@@ -273,8 +273,8 @@ def classify(
         (classification is on absolute value). Must be finite.
     constituent
         ``"streamflow"`` (default) or ``"sediment"``. Nitrogen and
-        phosphorus are not yet implemented — add them alongside the
-        rule port that cites them. Moriasi et al. (2015) Table 9 rates
+        phosphorus are not yet implemented; add them alongside the
+        diagnostic rule that cites them. Moriasi et al. (2015) Table 9 rates
         streamflow at daily, monthly or annual steps, but sediment NSE
         and R2 at the monthly step only; the time step is not checked.
     version
@@ -294,12 +294,12 @@ def classify(
     if metric == "KGE":
         raise NotImplementedError(
             "Moriasi 2015 does not tabulate KGE thresholds; classify KGE against "
-            "a source-cited rule in the consumer slice rather than here"
+            "a source-cited rule in the calling code rather than here"
         )
     if constituent in ("nitrogen", "phosphorus"):
         raise NotImplementedError(
-            f"constituent={constituent!r} thresholds are deferred until the N/P "
-            "rule port slice verifies values against Moriasi 2015 Table 9"
+            f"constituent={constituent!r} thresholds are not supported yet; they "
+            "will be added once verified against Moriasi 2015 Table 9"
         )
     key = (metric, constituent)
     if key not in _THRESHOLDS_MORIASI_2015:

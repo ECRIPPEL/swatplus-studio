@@ -86,9 +86,10 @@ class ProjectSummary(BaseModel):
 class StaticPassage(BaseModel):
     """One static documentation snippet handed to the prompt builder.
 
-    Until a real retrieval layer lands (Phase 2), callers inline
-    passages by hand. Slice 6.1 defines the contract only; no retrieval
-    logic is implemented here.
+    Passages come from the retrieval layer (converted in
+    :mod:`swatplus_ai.prompts.grounding`) or are inlined by hand, e.g.
+    in tests. This model defines the contract only; no retrieval logic
+    is implemented here.
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid")

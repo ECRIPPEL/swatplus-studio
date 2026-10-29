@@ -2,17 +2,16 @@
 
 This subpackage sits alongside ``parser/inputs/`` but is intentionally
 different in shape: inputs are validated pydantic row-models, whereas
-outputs are pandas DataFrames. The motivation is Tier A of the three-tier
-output architecture described in ``swatplus-ai_architecture.md``: the
-per-year / annual-average files are small (one row per basin / HRU /
-channel / aquifer / reservoir / wetland) and are read eagerly into
-DataFrames for downstream analysis. Per-timestep Tier B files will be
-handled later via DuckDB, and Tier C streaming is for flow_duration /
-hydrograph detail.
+outputs are pandas DataFrames. The motivation is Tier A of a three-tier
+output design: the per-year / annual-average files are small (one row
+per basin / HRU / channel / aquifer / reservoir / wetland) and are read
+eagerly into DataFrames for downstream analysis. Per-timestep Tier B
+files are planned to go through DuckDB, and Tier C streaming is for
+flow_duration / hydrograph detail.
 
-``OutputsNamespace`` bundles the DataFrames produced by the 13 Slice A
-parsers and exposes a :meth:`read` constructor that tolerates missing
-files — a TxtInOut folder whose simulation hasn't been run yet, or one
+``OutputsNamespace`` bundles the DataFrames produced by the 13
+annual-average parsers and exposes a :meth:`read` constructor that
+tolerates missing files: a TxtInOut folder whose simulation hasn't been run yet, or one
 that only prints a subset of outputs, is still parseable. It also
 tolerates broken ones: a run that aborted early can leave a truncated
 output behind, and that must not stop a pre-run setup check. Each

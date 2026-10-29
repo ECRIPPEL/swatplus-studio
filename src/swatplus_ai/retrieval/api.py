@@ -10,8 +10,8 @@ signature. Module 1 consumes it through
 The contract is deliberately narrow: one source (SWAT+ I/O spec), one
 ranker (BM25), one handle shape (``doc:io:<file>:<slug>`` or the
 sub-chunk variant with a fourth segment). Embeddings, hybrid rerank,
-and the Phase 2 litdb source arrive as new public entry points in
-later slices, not as extra kwargs on this one.
+and a SWAT Literature Database source would arrive as new public entry
+points, not as extra kwargs on this one.
 
 Loaded indexes are memoised in-process per ``(cache dir, corpus
 SHA-256)``: a ``check`` run issues one query per rule, and only the
@@ -61,9 +61,9 @@ def retrieve(
         the index used.
     :param k: Maximum number of passages to return. Passes with BM25
         score ``0`` are always dropped, so ``k`` is an upper bound.
-    :param filters: Optional metadata equality predicate. R1 supports
-        ``{"file": "<swatplus_file>"}`` to restrict to chunks from a
-        single SWAT+ file (e.g. ``"print.prt"``).
+    :param filters: Optional metadata equality predicate. The documented
+        key is ``{"file": "<swatplus_file>"}``, which restricts results to
+        chunks from a single SWAT+ file (e.g. ``"print.prt"``).
     :param cache_dir: Directory for the corpus + index cache. ``check``
         passes ``<project>/.swatplus-ai/cache/retrieval``; the default
         applies the same rule to the current directory

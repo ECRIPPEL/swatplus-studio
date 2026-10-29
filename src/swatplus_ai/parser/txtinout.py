@@ -23,24 +23,24 @@ The five per-variable observed-weather
 index files (``pcp.cli``, ``tmp.cli``, ``slr.cli``, ``hmd.cli``,
 ``wnd.cli``) are optional because real projects only ship the ones
 they actually use — a WGN-only or reanalysis-driven project may have
-none of them. Slice 4 parameter / operation / lookup databases
+none of them. Parameter / operation / lookup databases
 (``fertilizer.frt``, ``tillage.til``, ``pesticide.pes``, ``*.ops``,
 ``cntable.lum``, ``cons_practice.lum``, ``ovn_table.lum``) are also
 optional because trimmed-down projects often omit DBs whose entries
-aren't actually referenced. Slice 6 routing-body files (``aquifer.aqu``,
+aren't actually referenced. Routing-body files (``aquifer.aqu``,
 ``channel-lte.cha``, ``hyd-sed-lte.cha``, ``nutrients.cha``, the
 ``*.res`` set, ``wetland.wet``, ``hydrology.wet``, and the three
 ``initial.{aqu,cha,res}`` files) are likewise optional — a channels-only
 project has no reservoirs; an HRU-only sketch has no routing bodies
-at all. Slice 7 HRU initial / chemistry files (``soil_plant.ini``,
+at all. HRU initial / chemistry files (``soil_plant.ini``,
 ``om_water.ini``) are optional for the same reason: projects that
 don't use HRU soil/plant initial-condition sets or organic-matter
-water states simply don't ship them. Slice 8 calibration / change files
+water states simply don't ship them. Calibration / change files
 (``cal_parms.cal`` plus the soft-calibration set ``codes.sft``,
 ``plant_gro.sft``, ``plant_parms.sft``, ``water_balance.sft``,
 ``wb_parms.sft``) are optional for the same reason — a project that
 only runs forward simulations without calibration may ship none of
-them. Slice 9 decision-table files (``lum.dtl``, ``res_rel.dtl``) are
+them. Decision-table files (``lum.dtl``, ``res_rel.dtl``) are
 optional because projects can drive management through operation
 schedules alone, and reservoir release logic is only present when a
 reservoir is actually modeled.
@@ -353,7 +353,7 @@ class TxtInOutProject(BaseModel):
     cons_practice_lum: ConsPracticeLum | None
     ovn_table_lum: OvnTableLum | None
 
-    # Connectivity / topology (slice 5) — spatial graph tying HRUs to
+    # Connectivity / topology: spatial graph tying HRUs to
     # routing units, channels, aquifers and reservoirs.
     hru_con: HruCon | None
     aquifer_con: AquiferCon | None
@@ -367,7 +367,7 @@ class TxtInOutProject(BaseModel):
     rout_unit_rtu: RoutUnitRtu | None
     aqu_catunit_ele: AquCatunitEle | None
 
-    # Routing bodies (slice 6) — physical aquifer / channel / reservoir /
+    # Routing bodies: physical aquifer / channel / reservoir /
     # wetland parameters plus their initial conditions.
     aquifer_aqu: AquiferAqu | None
     initial_aqu: InitialAny | None
@@ -383,13 +383,13 @@ class TxtInOutProject(BaseModel):
     wetland_wet: WetlandWet | None
     hydrology_wet: HydrologyWet | None
 
-    # HRU initial / chemistry (slice 7) — soil/plant initial-condition
+    # HRU initial / chemistry: soil/plant initial-condition
     # sets referenced from hru-data.hru, and organic-matter/water
     # initial states referenced from the initial.* files.
     soil_plant_ini: SoilPlantIni | None
     om_water_ini: OmWaterIni | None
 
-    # Calibration / change (slice 8) — hard-cal registry plus the
+    # Calibration / change: hard-cal registry plus the
     # soft-calibration switches, parameter bounds, and basin-scoped
     # water-balance and plant-growth targets.
     cal_parms_cal: CalParmsCal | None
@@ -399,7 +399,7 @@ class TxtInOutProject(BaseModel):
     plant_gro_sft: PlantGroSft | None
     plant_parms_sft: PlantParmsSft | None
 
-    # Decision tables (slice 9) — land-use management rules and
+    # Decision tables: land-use management rules and
     # reservoir / wetland release policies as condition/action grids.
     lum_dtl: LumDtl | None
     res_rel_dtl: ResRelDtl | None
@@ -417,7 +417,7 @@ class TxtInOutProject(BaseModel):
     hmd_cli: WeatherCli | None
     wnd_cli: WeatherCli | None
 
-    # Annual-average / yearly outputs (Step 3 Slice A). Every DataFrame
+    # Annual-average / yearly outputs. Every DataFrame
     # inside is optional — projects whose simulation hasn't been run
     # will have ``outputs`` present but all fields ``None``.
     outputs: OutputsNamespace

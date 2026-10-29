@@ -1,7 +1,7 @@
 """Frozen data contracts for the retrieval layer.
 
-:class:`RetrievedPassage` is the *external* shape — what callers (the
-prompt chat's Module 1 integration, any future module) receive from
+:class:`RetrievedPassage` is the *external* shape: what callers (the
+Module 1 prompt grounding, any future module) receive from
 :func:`swatplus_ai.retrieval.retrieve`. Its ``handle`` is a stable
 citation token the Module 1 formatter validates against an allowlist;
 every field is pinned by the retrieval API contract.

@@ -1,8 +1,8 @@
 """Tests for :mod:`swatplus_ai.api.adapters`.
 
 The adapters are pure functions over a parsed project / domain finding.
-These tests pin the three invariants that slice 3.3's server endpoints
-will lean on:
+These tests pin the three invariants that the ``serve`` API endpoints
+lean on:
 
 * :func:`to_project_meta` produces the UI-shaped ``ProjectMeta`` and
   copes with a minimal fixture that has neither climate nor biome.

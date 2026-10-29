@@ -30,10 +30,9 @@ def _collect_broken_fks(
     Columns checked: ``lu_mgt`` → ``landuse.lum``, ``soil`` → ``soils.sol``,
     ``topo`` → ``topography.hyd``, ``hydro`` → ``hydrology.hyd``. A
     ``None`` on the row is a legal "unused slot" and is skipped.
-    The weather-station FK referenced in an earlier spec draft lives on
-    ``hru.con`` rather than ``hru-data.hru`` (the parser's
-    :class:`HruDataRow` has no ``wst`` field), so it belongs to a
-    different rule in a later slice.
+    The weather-station FK lives on ``hru.con`` rather than
+    ``hru-data.hru`` (the parser's :class:`HruDataRow` has no ``wst``
+    field), so checking it belongs to a different rule.
     """
     location = f"hru-data.hru:row={row.id}"
     checks: tuple[tuple[str | None, str, str, Callable[[str], object | None]], ...] = (

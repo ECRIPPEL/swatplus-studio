@@ -8,24 +8,65 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-- `swatplus_ai.metrics` module — goodness-of-fit metrics for hydrologic model evaluation. Public surface: `nash_sutcliffe`, `kling_gupta` (2009 and 2012 variants), `pbias`, `r_squared`, `p_factor`, `r_factor`, and a `classify()` entry point that maps metric values to Moriasi et al. 2015 performance ratings (`unsatisfactory` / `satisfactory` / `good` / `very_good`). Classification shipped for streamflow and sediment; KGE, nitrogen, and phosphorus raise `NotImplementedError` and are deferred to the respective rule-port slices that cite the thresholds. Inputs accept any `ArrayLike` (list, tuple, `numpy.ndarray`, `pandas.Series`); NaN pairs are dropped pairwise; length mismatch / empty / zero-variance inputs raise `ValueError` with explicit messages. First slice of Phase 2 Module 3 (evaluation); no consumer wired yet — metrics stand alone with unit tests. `numpy>=1.26` added as an explicit runtime dependency (previously pulled in transitively by pandas).
+- **SWAT+ Editor project folders.** `check` and `serve` accept an Editor project root as well as a TxtInOut folder; the root resolves to `Scenarios/Default/TxtInOut` (or to the only scenario when there is just one).
+- **SWAT+ Editor v4 projects (SWAT+ rev 62) parse.** `print.prt` column 2 is read as `use_obj_lbls` from rev 61.0.2.61 on, `codes.bsn` accepts the optional `idc_till` and the SWAT+ Toolbox column labels.
+- **"Parser notes" footer** in `check` output: unknown columns, files that `file.cio` switches off or renames, and output files that failed to parse.
+- **Hidden key entry.** `swatplus-ai config set-key <provider>` prompts for the key with hidden input when it is omitted; `-` reads it from stdin. Passing the key as an argument still works.
+- **`--project` option** on `logs list`, `logs show` and `logs export`. `logs show` also displays LLM call details and rule errors.
+- **`sources:` field on rules and findings** for upstream URLs (e.g. the SWAT+ Fortran source). They reach the LLM prompt as plain links and the UI as citations labelled with the file name.
+- **Host-header check** in `serve` when bound to a loopback address (guards against DNS rebinding).
+- **Python 3.14** support; CI tests Python 3.11 to 3.14.
+
+### Changed
+- **`file.cio` is the manifest.** Each input file is read under the name its `file.cio` slot gives, as SWAT+ does. A slot set to `null` means the file is absent even if a default-named file sits in the folder, a renamed file is read under its new name, and a required file that is switched off or missing raises an error naming the file and the `file.cio` line.
+- **Logs and the retrieval cache live in the analysed project**, under `<project>/.swatplus-ai/` (`logs/` and `cache/retrieval/`), where `<project>` is the Editor project root or, for a bare TxtInOut folder, that folder. They used to be written relative to the directory the command was launched from. The telemetry on/off flag stays in `~/.swatplus-ai/config.toml`.
+- **Retrieval covers the full SWAT+ I/O documentation.** The fetcher follows every page of the paginated docs dump (about 1,190 pages) instead of only the first part (about 100 pages, which missed files such as `hru-data.hru`, `soils.sol` and `management.sch`). Caches written by the older fetcher are refetched automatically.
+- **One failing rule no longer hides the others.** A check that crashes, or a broken message template, yields one internal-error finding for that rule; the other rules still report.
+- **A failing LLM call no longer hides the findings.** On an authentication error, rate limit or timeout, `check` renders the rule findings followed by an "LLM unavailable" panel and exits 0. Transport errors name the provider and endpoint. Without `--provider`, a keyring that fails at runtime falls back to the mock backend instead of crashing.
+- **A malformed output file no longer aborts the project read.** That output is skipped and listed in the parser notes. Output rows with an unexpected width raise an error with path and line instead of losing or padding values silently.
+- **Declared record counts are trusted as SWAT+ does** (`cal_parms.cal`, `ls_unit.def`, soft-calibration files, decision tables): fewer records than declared raise an error, extra records are reported as drift.
+- **Single-record control files** (`codes.bsn`, `parameters.bsn`, `time.sim`, `object.cnt`, `codes.sft`, `print.prt`) are matched by column name, with aliases for labels written by other tools.
+- Finding ids are unique per finding (`<rule_id>#<n>`).
+- Input files are decoded as UTF-8, falling back to cp1252.
+- `serve` parses the project once at startup and exits with the reason when the project cannot be read; `--static-dir` must point to an existing directory.
+- A typo in a rule's `requires:` list raises an error naming the rule when the engine is built, instead of silently skipping the rule. `references:` holds citation handles only.
+- Retrieval runs one query per rule instead of one per finding, and loaded indexes are reused within a process.
+- The unimplemented `chat` command is hidden from `--help`.
+- **UI:** endpoints the server does not provide yet show a "not available yet" card instead of an endless loading skeleton. Outside mock mode the assistant bar is disabled and the sidebar no longer shows a placeholder model and cost. Moriasi ratings follow the same 2015 streamflow criteria as `metrics.classify()` (four classes; KGE is shown but not rated). Fonts are bundled locally, so the UI makes no Google Fonts request.
+
+### Fixed
+- The basin area sent to the LLM was 100 times too large (`object.cnt` hectares passed as km²).
+- Projects whose `file.cio` switches reservoirs off no longer get a false object-count finding from leftover reservoir files.
+- `wx.source_consistency` finds weather files through the `file.cio` path lines, as SWAT+ does, so weather data kept in a subfolder is no longer reported missing.
+- Moriasi et al. (2015) sediment NSE "satisfactory" threshold corrected to > 0.45 (was 0.50) after re-checking Table 9. `classify()` rejects NaN and infinite values.
+- Telemetry redaction no longer erases model ids (dated ids looked like API keys); scoped OpenAI keys, Windows paths with spaces and UNC paths are now redacted. Session logs record the real exit code.
+- `swatplus-ai version` and the API server reported 0.0.1 instead of the installed version.
+- Anthropic streaming stops at the end-of-message event, and the HTTP client is closed after `check`.
+- Citation handles in the retrieval corpus are unique, and field pages such as `name (weather_sta.cli)` no longer switch the file a passage is attributed to. An unreadable index cache is rebuilt.
+- A literal `null` in an optional text field is read as unset.
+- **UI:** the world mini-map draws countries again (it now uses the bundled map data), and `pnpm install --frozen-lockfile` works.
+
+### Removed
+- The experimental OAuth backend (it could not be selected from the CLI).
+- The placeholder `/api/chat-history` endpoint.
 
 ## [0.1.0a0] - 2026-04-21
 
 First public alpha. Module 1 (setup check) is functional end-to-end on real SWAT+ projects.
 
 ### Added
-- **`swatplus-ai check <path>`** — parses a TxtInOut folder, runs bundled setup-stage diagnostic rules, and (unless `--skip-llm`) invokes an LLM with a retrieval-grounded prompt to explain the findings. Renders results via Rich in the terminal.
+- **`swatplus-ai check <path>`**: parses a TxtInOut folder, runs bundled setup-stage diagnostic rules, and (unless `--skip-llm`) invokes an LLM with a retrieval-grounded prompt to explain the findings. Renders results via Rich in the terminal.
 - **Diagnostic rules.** Bundled setup-stage rules ship with the package: object-count consistency, PET method vs observed climate availability, warmup ratio sanity, `parameters.bsn` `day_lag_max` Editor-bug detection, land-use/HRU cross-checks. Rules are authored in YAML + Python and loaded from a bundled rule set.
 - **TxtInOut parser.** Covers control/inventory files (`time.sim`, `print.prt`, `file.cio`, `codes.bsn`, `parameters.bsn`, `object.cnt`), HRU-core (`hydrology.hyd`, `hru-data.hru`, `landuse.lum`, `plant.ini`, `soils.sol`, `topography.hyd`, `nutrients.sol`), weather (`weather-sta.cli`, `weather-wgn.cli`, generic `.cli` series), operations (`harv.ops`, `graze.ops`, `irr.ops`, `fire.ops`, `sweep.ops`, `chem_app.ops`), inputs (`fertilizer.frt`, `pesticide.pes`, `tillage.til`), routing, aquifers, reservoirs, wetlands, and the 13 annual-average output files.
 - **SWAT+ Editor version gate.** Projects written by Editor < v3.0 (format `rev.60.x`) are rejected with a concrete upgrade message instead of crashing deeper in the parse pipeline. Gate fails open on unparseable version strings so custom builds aren't silently blocked.
 - **Column-drift tolerance.** Output parsers reconcile on-disk headers against canonical schemas by name rather than position, so projects written by different SWAT+ simulator builds parse cleanly even when the Fortran binary reorders or adds physical columns between revisions. Unknown columns are recorded as drift records (four-category taxonomy: `spec_compliant`, `tool_bug`, `user_invalid`, `unknown_column`) without blocking the parse.
-- **Retrieval-grounded LLM responses.** Module 1 prompts fetch relevant passages from the SWAT+ I/O documentation via BM25 over a cached corpus; every `[doc:<id>]` citation in the LLM reply is validated against the exact passages the model was shown, and unknown citations are surfaced to the user. Retrieval failures degrade gracefully — the check still runs without citations rather than crashing.
+- **Retrieval-grounded LLM responses.** Module 1 prompts fetch relevant passages from the SWAT+ I/O documentation via BM25 over a cached corpus; every `[doc:<id>]` citation in the LLM reply is validated against the exact passages the model was shown, and unknown citations are surfaced to the user. Retrieval failures degrade gracefully: the check still runs without citations rather than crashing.
 - **LLM backends.** Anthropic, OpenAI, and a deterministic `mock` backend for offline / testing. Streaming on by default; `--no-stream` for a single-shot response.
 - **Secure API key storage.** `swatplus-ai config set-key <provider>` stores keys via the OS keyring (`keyring` extra). `show-key`, `delete-key`, `status` for inspection and rotation.
-- **Session telemetry.** Append-only per-session JSONL logs at `<project>/.swatplus-ai/logs/`. API-key patterns, emails, and absolute paths are redacted at write time. Inspect with `swatplus-ai logs list|show|export`. Disable with `swatplus-ai telemetry disable` or the one-shot `SWATPLUS_AI_NO_LOG=1` env var.
-- **`swatplus-ai serve`** (experimental) — local FastAPI server exposing `/api/project`, `/api/findings`, `/api/landuse` for a React UI. Unimplemented endpoints return HTTP 501 with a stable JSON body. Install with `pip install 'swatplus-ai[serve]'`.
-- **React UI** under `ui/` — Vite + React + TypeScript scaffold talking to the `serve` backend. Home, Setup Check, and Landuse views wired; Calibration and Evaluation views are placeholders.
+- **Session telemetry.** Append-only per-session JSONL logs in `.swatplus-ai/logs/` under the directory the command runs from. API-key patterns, emails, and absolute paths are redacted at write time. Inspect with `swatplus-ai logs list|show|export`. Disable with `swatplus-ai telemetry disable` or the one-shot `SWATPLUS_AI_NO_LOG=1` env var.
+- **Goodness-of-fit metrics module** (`swatplus_ai.metrics`): `nash_sutcliffe`, `kling_gupta` (2009 and 2012 variants), `pbias`, `r_squared`, `p_factor`, `r_factor`, and `classify()`, which maps metric values to Moriasi et al. (2015) performance ratings (`unsatisfactory` / `satisfactory` / `good` / `very_good`) for streamflow and sediment. KGE, nitrogen and phosphorus classification raise `NotImplementedError` until their thresholds are verified. Inputs accept any `ArrayLike` (list, tuple, `numpy.ndarray`, `pandas.Series`); NaN pairs are dropped pairwise; length mismatch, empty and zero-variance inputs raise `ValueError` with explicit messages. Not yet used by any command.
+- **`swatplus-ai serve`** (experimental): local FastAPI server exposing `/api/project`, `/api/findings`, `/api/landuse` for a React UI. Unimplemented endpoints return HTTP 501 with a stable JSON body. Install with `pip install 'swatplus-ai[serve]'`.
+- **React UI** under `ui/`: Vite + React + TypeScript scaffold talking to the `serve` backend. Home, Setup Check, and Landuse views wired; Calibration and Evaluation views are placeholders.
 
 ### Known limitations
 - **Calibration (Module 2) and Evaluation (Module 3) are not implemented.** Only the setup check is usable this release.
@@ -35,5 +76,5 @@ First public alpha. Module 1 (setup check) is functional end-to-end on real SWAT
 - **Windows + Unix only tested informally.** CI validates Linux; Windows works locally but isn't yet part of the CI matrix.
 
 ### Dependencies
-- Runtime: `pydantic>=2.6`, `typer>=0.12`, `rich>=13.7`, `pyyaml>=6.0`, `httpx>=0.27`, `pandas>=2.2`, `pyarrow>=16`, `rank-bm25>=0.2.2`.
+- Runtime: `pydantic>=2.6`, `typer>=0.12`, `rich>=13.7`, `pyyaml>=6.0`, `httpx>=0.27`, `numpy>=1.26`, `pandas>=2.2`, `pyarrow>=16`, `rank-bm25>=0.2.2`.
 - Optional: `keyring>=24` for API-key storage (`secrets` extra), `fastapi>=0.110` + `uvicorn[standard]>=0.29` for the UI backend (`serve` extra).

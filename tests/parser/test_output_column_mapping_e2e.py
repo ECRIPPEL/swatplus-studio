@@ -2,8 +2,8 @@
 
 Drives the whole ``read_aa_output`` → ``map_columns_by_name`` →
 ``_build_dataframe`` chain through ``basin_nb_aa`` against three
-synthetic fixtures the real-world dogfood (2026-04-21) surfaced as
-distinct failure modes before slice 7.3k:
+synthetic fixtures for the distinct failure modes that real projects
+(tested on 2026-04-21) showed before name-based mapping existed:
 
 1. **Canonical** — header matches the schema 1:1. Proves the refactor
    didn't regress the happy path.

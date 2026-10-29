@@ -4,12 +4,12 @@ Surfaces parser + diagnostics output as ``/api/*`` JSON endpoints consumed
 by ``ui/src/lib/api.ts``. Designed to run from ``swatplus-ai serve <path>``
 on localhost only by default (``127.0.0.1:8765``).
 
-Three endpoints are wired today — ``/api/project``, ``/api/findings``,
-``/api/landuse`` — matching slice 3.3 of the UI refactor plan. Every
-other endpoint the UI ``api.ts`` calls returns HTTP 501 with a stable
-JSON body so the UI's ``EndpointNotImplementedError`` renders a clean
-placeholder. The unimplemented list shrinks as later phases land
-(hydrograph/iterations in Phase 3 calibration).
+Three endpoints are wired today: ``/api/project``, ``/api/findings`` and
+``/api/landuse``. Every other endpoint the UI ``api.ts`` calls returns
+HTTP 501 with a stable JSON body so the UI's ``EndpointNotImplementedError``
+renders a clean placeholder. The unimplemented list shrinks as the backend
+grows (hydrograph and iterations arrive with the calibration and
+evaluation modules).
 
 Loading note: parsing a TxtInOut project touches ~60 input files, and
 three endpoints each need the parsed tree. :func:`create_app` parses the
@@ -58,7 +58,7 @@ _UNIMPLEMENTED_PATHS: tuple[str, ...] = (
 
 _NOT_IMPLEMENTED_DETAIL = (
     "{path} is not implemented by the current swatplus-ai serve. "
-    "Wait for a future migration slice — the UI renders a graceful placeholder."
+    "It will be added in a later release; the UI shows a placeholder until then."
 )
 
 

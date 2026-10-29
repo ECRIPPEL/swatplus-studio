@@ -425,9 +425,10 @@ def record_unknown_columns(
     Samples ``observed`` from the first data row at the unknown column's
     position when available, otherwise ``"<no rows>"``. ``source_ref`` and
     ``expected_by_fortran`` are left as ``"<pending>"`` / ``"<pending source
-    consultation>"``: the drift is a provisional marker until a follow-up
-    slice consults upstream and promotes the record to ``spec_compliant``,
-    ``tool_bug`` or ``user_invalid`` with a real reference.
+    consultation>"``: the drift is a provisional marker until the column
+    is checked against the upstream source and the record is promoted to
+    ``spec_compliant``, ``tool_bug`` or ``user_invalid`` with a real
+    reference.
 
     No-op when ``unknowns`` is empty or when no :class:`DriftRegistry` is
     active (the :func:`record_drift` call itself handles the latter).

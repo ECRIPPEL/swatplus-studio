@@ -3,12 +3,11 @@
 //
 // Endpoints that the FastAPI `serve` subcommand does not implement yet
 // throw `EndpointNotImplementedError`. The calling component renders a
-// graceful placeholder; see the Etapa 3 roadmap for migration order:
-// project / findings / landuse land in slice 3.4, the rest stay mock
-// until Phase 2 (LLM) / Phase 3 (calibration pipeline) of the canonical
-// roadmap.
+// graceful placeholder. Today the server implements project, findings
+// and landuse; the rest (hydrograph, iterations, calibration parameters,
+// activity) exist only in the mock until the backend provides them.
 //
-// The AskBar has no real backend yet (it is wired up in Phase 2), so
+// The AskBar has no real backend yet (no assistant endpoint), so
 // this adapter reports `assistantConnected = false`, gives route contexts
 // without any project-specific chips or suggestions, and rejects
 // `streamAssistantReply` with `AssistantNotConnectedError`. The canned
@@ -30,7 +29,7 @@ export class EndpointNotImplementedError extends Error {
   constructor(endpoint: string) {
     super(
       `${endpoint} is not implemented by the current swatplus-ai serve. ` +
-        `Re-run with VITE_USE_MOCK=1 for a local mock, or wait for a future migration slice.`
+        `Re-run with VITE_USE_MOCK=1 for a local mock; the endpoint will be added in a later release.`
     );
     this.name = "EndpointNotImplementedError";
   }

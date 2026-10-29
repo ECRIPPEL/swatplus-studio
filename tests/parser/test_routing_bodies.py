@@ -1,4 +1,4 @@
-"""Tests for slice-6 routing-body parsers.
+"""Tests for the routing-body parsers.
 
 Covers the physical and initial-condition parameter files for aquifers
 (``aquifer.aqu``, ``initial.aqu``), channels (``channel-lte.cha``,

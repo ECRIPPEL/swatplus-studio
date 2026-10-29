@@ -132,7 +132,7 @@ class _BaseBackend:
         except Exception as exc:
             # Emit before re-raising so the failure is on disk even if
             # the process dies inside the caller (JsonlFileSink flushes
-            # per line). Same pattern as parse_error in slice 4.5.2.
+            # per line). Same pattern as the parser's parse_error event.
             telemetry.emit(
                 "llm_call",
                 provider=self.PROVIDER,

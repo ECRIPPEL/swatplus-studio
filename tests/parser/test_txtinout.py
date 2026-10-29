@@ -60,7 +60,7 @@ def test_read_minimal(minimal_project: Path) -> None:
     assert p.nutrients_sol is not None
     assert len(p.nutrients_sol.rows) > 0
 
-    # Minimal fixture ships the slice-4 parameter / operation / lookup DBs.
+    # Minimal fixture ships the parameter / operation / lookup DBs.
     assert p.fertilizer_frt is not None
     assert p.tillage_til is not None
     assert p.pesticide_pes is not None
@@ -74,7 +74,7 @@ def test_read_minimal(minimal_project: Path) -> None:
     assert p.cons_practice_lum is not None
     assert p.ovn_table_lum is not None
 
-    # Minimal fixture ships the slice-5 connectivity / topology files.
+    # Minimal fixture ships the connectivity / topology files.
     assert p.hru_con is not None
     assert p.aquifer_con is not None
     assert p.chandeg_con is not None
@@ -87,7 +87,7 @@ def test_read_minimal(minimal_project: Path) -> None:
     assert p.rout_unit_rtu is not None
     assert p.aqu_catunit_ele is not None
 
-    # Minimal fixture ships the slice-6 routing-body files.
+    # Minimal fixture ships the routing-body files.
     assert p.aquifer_aqu is not None
     assert p.initial_aqu is not None
     assert p.channel_lte_cha is not None
@@ -102,13 +102,13 @@ def test_read_minimal(minimal_project: Path) -> None:
     assert p.wetland_wet is not None
     assert p.hydrology_wet is not None
 
-    # Minimal fixture ships the slice-7 HRU initial / chemistry files.
+    # Minimal fixture ships the HRU initial / chemistry files.
     assert p.soil_plant_ini is not None
     assert p.soil_plant_ini.by_name("soilplant1") is not None
     assert p.om_water_ini is not None
     assert p.om_water_ini.by_name("no_init") is not None
 
-    # Minimal fixture ships the slice-8 calibration / change files.
+    # Minimal fixture ships the calibration / change files.
     assert p.cal_parms_cal is not None
     assert len(p.cal_parms_cal.rows) > 0
     assert p.codes_sft is not None
@@ -119,7 +119,7 @@ def test_read_minimal(minimal_project: Path) -> None:
     assert p.plant_gro_sft is not None
     assert p.plant_parms_sft is not None
 
-    # Minimal fixture ships the slice-9 decision tables.
+    # Minimal fixture ships the decision tables.
     assert p.lum_dtl is not None
     assert len(p.lum_dtl.tables) > 0
     assert p.res_rel_dtl is not None
@@ -133,7 +133,7 @@ def test_read_minimal(minimal_project: Path) -> None:
     assert p.hmd_cli is None
     assert p.wnd_cli is None
 
-    # Slice A outputs are wired and tolerant of missing files.
+    # Annual-average outputs are wired and tolerant of missing files.
     assert p.outputs.folder == minimal_project
     assert p.outputs.basin_wb_aa is not None
     assert len(p.outputs.basin_wb_aa) == 1

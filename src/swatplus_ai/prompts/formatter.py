@@ -3,8 +3,8 @@
 Parses inline ``[doc:<handle>]`` citation markers from a raw LLM
 response and validates the handles against the set that was actually
 visible to the model at prompt time (finding references + static
-passage ids). The output is a frozen :class:`FormattedResponse` —
-downstream consumers (the Step 7 CLI renderer, chat mode, tests)
+passage ids). The output is a frozen :class:`FormattedResponse`:
+downstream consumers (the CLI renderer, a future chat mode, tests)
 read citations and flagged unknown handles without re-parsing.
 
 Pure library code: no telemetry, no I/O, no Rich / CLI concerns, and

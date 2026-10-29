@@ -7,11 +7,11 @@ named soil-test parameter set, eleven real columns plus a free-text
 does **not** validate column names — they're documentation only — so
 the header row is effectively a label for the writer's benefit.
 
-Historical note: the original 7.3 parser mapped this file against an
-outdated SWAT+ Toolbox baseline (``dp_co, tot_n, min_n, ...``). Source
-consultation for slice 7.3g confirmed the Fortran canonical schema is
-the one SWAT+ Editor v3.x writes verbatim, so the parser now aligns
-with Fortran and the Toolbox-baseline fixture was regenerated to match.
+Historical note: the first version of this parser mapped the file
+against an outdated SWAT+ Toolbox baseline (``dp_co, tot_n, min_n, ...``).
+Checking the Fortran source confirmed the canonical schema is the one
+SWAT+ Editor v3.x writes verbatim, so the parser now aligns with Fortran
+and the Toolbox-baseline fixture was regenerated to match.
 
 Physical bounds (positive concentrations, C:N / C:P ratio ranges) are
 enforced by the diagnostic-rule engine, not here.

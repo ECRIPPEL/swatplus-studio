@@ -1,8 +1,9 @@
 """Tests for the small ``*.ops`` operation databases.
 
 harv.ops, graze.ops, irr.ops, fire.ops, sweep.ops, chem_app.ops share
-the same flat-table + trailing-description shape as the slice-4
-parameter DBs. One test per file exercises the minimal fixture and
+the same flat-table + trailing-description shape as the other
+parameter DBs (``fertilizer.frt``, ``tillage.til``, ``pesticide.pes``).
+One test per file exercises the minimal fixture and
 one wrong-header path per file verifies error surfacing.
 """
 

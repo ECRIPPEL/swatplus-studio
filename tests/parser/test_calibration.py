@@ -1,4 +1,4 @@
-"""Tests for slice-8 calibration / change parsers.
+"""Tests for the calibration / change parsers.
 
 Covers the master calibratable-parameter registry (``cal_parms.cal``)
 and the five soft-calibration control files (``codes.sft``,

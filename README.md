@@ -6,17 +6,17 @@
 
 **Early alpha. Most of the planned functionality is not implemented yet.**
 
-Only Module 1 (setup check) is usable end-to-end. Modules 2 (calibration) and 3 (evaluation) are planned but not yet built. The UI is a placeholder-heavy prototype. Expect breaking changes throughout the `0.1.x` series.
+Module 1 (setup check) is usable end-to-end. Modules 2 (calibration) and 3 (evaluation) are under development. Expect breaking changes throughout the `0.1.x` series.
 
 ## What's being developed
 
-SWAT+ projects involve hundreds of input files, dozens of physical parameters, and a calibration workflow that rewards experience. SWAT+ai is an experiment in using LLMs grounded in the SWAT+ I/O documentation to help interpret what a project is doing and flag obvious setup issues — a tool to assist the modeller's work.
+SWAT+ projects involve hundreds of input files, dozens of physical parameters, and a calibration workflow that rewards experience. SWAT+ai is an experiment in using LLMs grounded in the SWAT+ I/O documentation to help interpret what a project is doing and flag obvious setup issues, a tool to assist the modeller's work.
 
 Planned scope:
 
-- **Setup check** — parse a TxtInOut folder, run diagnostic rules, explain the findings (working today, with caveats).
-- **Calibration assistant** — tool-agnostic helper for the iteration loop (not started).
-- **Evaluation** — goodness-of-fit metrics + results interpretation against literature (math layer shipped, no consumer wired yet).
+- **Setup check**: parse a TxtInOut folder, run diagnostic rules, explain the findings.
+- **Calibration assistant**: tool helper for the iteration loop.
+- **Evaluation**: goodness-of-fit metrics + results interpretation.
 
 Everything runs locally. Only the LLM call leaves your machine, and only when you ask for it.
 
@@ -24,17 +24,17 @@ Everything runs locally. Only the LLM call leaves your machine, and only when yo
 
 Module 1 (setup check) is functional end-to-end. Concretely, the codebase currently ships:
 
-- **~60 input file parsers** covering control / inventory, HRU core, weather stations and series, management schedules + operation databases, spatial connectivity, routing bodies, HRU chemistry initial conditions, calibration parameter registry, and decision tables.
+- **61 input file parsers** (67 input files, located through `file.cio` as SWAT+ does) covering control / inventory, HRU core, weather stations, weather generator and observed-series index files, management schedules + operation databases, land-use lookup tables, spatial connectivity, routing bodies, HRU chemistry initial conditions, calibration parameter registry and soft-calibration files, and decision tables.
 - **13 annual-average output parsers** with column-drift tolerance across SWAT+ simulator revisions (headers reconciled by name, not by position).
-- **10 setup-stage diagnostic rules** covering object-count consistency, simulation period and warmup sanity, PET-vs-climate availability, land-use / HRU cross-checks, and `parameters.bsn` Editor-bug detection.
+- **10 setup-stage diagnostic rules** covering object-count consistency, simulation period and warmup sanity, PET-vs-climate availability, HRU cross-references (land use, soils, topography, hydrology), management date order, channel routing topology, weather-file references, and `parameters.bsn` Editor-bug detection. Plus one evaluation-stage rule (basin ET / precipitation ratio), not run by any command yet.
 - **3 LLM backends**: Anthropic, OpenAI, and a deterministic mock. Streaming on by default; secure API-key storage via the OS keyring.
 - **BM25 retrieval** over the official SWAT+ I/O documentation, with citation validation against the passages the model was shown.
-- **Goodness-of-fit metrics module** — NSE, KGE (2009 and 2012), PBIAS, R², P-factor, R-factor, plus Moriasi et al. (2015) performance classification for streamflow and sediment. Math layer ready; no consumer wired yet.
+- **Goodness-of-fit metrics module**: NSE, KGE (2009 and 2012), PBIAS, R², P-factor, R-factor, plus Moriasi et al. (2015) performance classification for streamflow and sediment.
 - **Local session telemetry** (redacted JSONL logs) and an experimental FastAPI server for the React UI prototype.
 
 ## Quick start
 
-Requires Python 3.11+ and a SWAT+ project saved from Editor v3.0 or newer.
+Requires Python 3.11+ and a SWAT+ project saved from SWAT+ Editor v3.0 through v4.
 
 ```bash
 git clone https://github.com/ECRIPPEL/swatplus-ai
@@ -42,21 +42,22 @@ cd swatplus-ai
 uv sync --extra dev --extra secrets
 
 # parsing + rules only, no LLM
-uv run swatplus-ai check /path/to/TxtInOut --skip-llm
+# (the path is an Editor project folder or a TxtInOut folder)
+uv run swatplus-ai check /path/to/project --skip-llm
 
 # with LLM (needs Anthropic or OpenAI key; you are prompted for it)
 uv run swatplus-ai config set-key anthropic
-uv run swatplus-ai check /path/to/TxtInOut
+uv run swatplus-ai check /path/to/project
 ```
 
-Use `swatplus-ai --help` for the full command surface.
+Use `uv run swatplus-ai --help` for the full command surface.
 
 ## Known limitations
 
-- Modules 2 and 3 not implemented
-- SWAT+ Editor < v3.0 (format `rev.60.x`) is rejected at the version gate
+- Modules 2 and 3 have no command yet; evaluation so far is the metrics module plus one evaluation-stage rule, neither wired to the CLI
+- SWAT+ Editor < v3.0 (format `rev.60.x`) is rejected by design at the version gate
 - Retrieval grounding covers the SWAT+ I/O documentation only
-- UI is experimental; most endpoints return HTTP 501 with a placeholder
+- UI is experimental: `serve` provides only project, findings and land-use data, everything else shows "not available yet", and the assistant bar works only in mock mode (canned replies)
 - CI validates Linux only; Windows works locally but isn't yet part of the CI matrix
 
 ## License

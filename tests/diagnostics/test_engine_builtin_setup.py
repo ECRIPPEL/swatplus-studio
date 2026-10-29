@@ -1,5 +1,5 @@
 """End-to-end tests for ``DiagnosticEngine.from_builtin_rules()`` on the
-Module-1 rule set closed out in slice 4.3.
+bundled Module-1 rule set.
 
 Covers what the per-rule files cannot: that no two rules collide, that a
 clean project produces zero findings, that a deliberately-broken project

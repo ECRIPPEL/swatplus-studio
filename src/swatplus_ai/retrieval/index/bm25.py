@@ -4,7 +4,7 @@ Thin wrapper around :class:`rank_bm25.BM25Okapi` — we bring our own
 corpus bookkeeping (the chunk list stays in Python memory, not inside
 the BM25 object) so persistence is "pickle the index + the chunks
 tuple" rather than a bespoke serialisation dance. BM25 was chosen over
-embeddings for slice R1 because it is:
+embeddings for the first retrieval layer because it is:
 
 * zero-extra-dep beyond ``rank-bm25`` (pure Python, no torch, no ONNX);
 * deterministic (same corpus → same scores), so citation handles
@@ -12,9 +12,9 @@ embeddings for slice R1 because it is:
 * fast enough at I/O-docs scale (single thousands of chunks) that
   query latency stays well under the LLM roundtrip floor.
 
-Hybrid embedding rerank is a later slice (R3+); the index interface
-below is deliberately narrow enough to let that land as a new class
-rather than a surgery on this one.
+Hybrid embedding rerank is not implemented; the index interface below
+is deliberately narrow enough to let it land as a new class rather
+than a surgery on this one.
 """
 
 from __future__ import annotations
@@ -40,7 +40,7 @@ def tokenize(text: str) -> list[str]:
     Intentionally minimal — no stemming, no stopword removal. Both
     would help recall on natural-language queries but would also make
     scores drift when the rank-bm25 / NLTK / whatever upstream dep
-    retunes its defaults. For R1 the corpus is short, technical, and
+    retunes its defaults. The I/O docs corpus is short, technical, and
     full of literal identifiers (``day_lag_max``, ``print.prt``); a
     dumb tokenizer matches those verbatim.
     """
@@ -132,10 +132,10 @@ class BM25Index:
 
         ``corpus_sha`` is stored alongside so a later :meth:`load` can
         tell whether the pickle still matches the corpus on disk without
-        a sidecar file. Pickle is fine for R1: the format is "our own
-        working copy", not a cross-process contract. When embeddings
-        land in R3+ the durable format will be revisited (likely sqlite
-        + a schema).
+        a sidecar file. Pickle is fine here: the format is "our own
+        working copy", not a cross-process contract. If embeddings are
+        added, the durable format will be revisited (likely sqlite + a
+        schema).
         """
         path.parent.mkdir(parents=True, exist_ok=True)
         with path.open("wb") as fh:

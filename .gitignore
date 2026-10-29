@@ -66,24 +66,14 @@ secrets.toml
 tests/fixtures/private/
 tests/fixtures/txtinout_uru_min/
 
-# --- Parallel-session handoff notes (local only) ---
-
 # --- Local scratch (not committed) ---
 .git-commit-msg*.tmp
 
-# --- Per-project telemetry / cache dirs (never committed) ---
+# --- Per-project state: session logs and caches (never committed) ---
 .swatplus-ai/
-
-# --- Retrieval corpus + index caches (fetched on demand, not committed) ---
-data/retrieval/
 
 # --- Dogfood workspace (local only: real user projects + run notes) ---
 dogfood/
 
 # --- LLM static-passage cache (local only, fetched on demand) ---
 src/swatplus_ai/prompts/static_passages/
-
-# --- WIP local planning docs (not published) ---
-/UI_REFACTOR_PLAN.md
-/future_steps/
-/design-dl/

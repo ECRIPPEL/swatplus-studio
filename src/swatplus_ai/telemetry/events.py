@@ -7,7 +7,7 @@ JSON-Lines row in ``.swatplus-ai/logs/session-<uuid>.jsonl``. The
 event-specific payload without schema ceremony, but the wrapping frame
 (``event_type``, ``session_id``, ``timestamp``, ``swatplus_ai_version``)
 is strict and validated. That keeps sessions replayable and greppable
-even after the set of event kinds grows over the roadmap.
+even after the set of event kinds grows in later releases.
 
 ``event_type`` is a ``Literal`` rather than a free string so construction
 fails loud if a caller mistypes a name — the alternative (string field

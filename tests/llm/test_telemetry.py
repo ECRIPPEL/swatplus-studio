@@ -3,7 +3,7 @@
 The instrumentation lives in two files — ``api_key.py`` (Anthropic +
 OpenAI, shared via ``_BaseBackend``) and ``mock.py``. Happy path, error
 path (provider 401 / 429), and the disabled state are all covered for
-``complete()``. ``stream()`` — wired in slice 7.2 — has its own trio of
+``complete()``. ``stream()`` has its own trio of
 tests that assert ``streaming=True``, that the *final* ``output_tokens``
 wins over any earlier provisional count (Anthropic ``message_delta``),
 and that a transport failure still fires ``llm_call`` with

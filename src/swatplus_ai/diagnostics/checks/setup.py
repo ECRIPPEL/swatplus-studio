@@ -1,12 +1,12 @@
 """Pre-run ``setup.*`` diagnostic checks.
 
-These five checks look only at parsed input files — they never require
-simulation output — and together cover the structural problems that
+These seven checks look only at parsed input files (they never require
+simulation output) and together cover the structural problems that
 cause SWAT+ to either refuse to start or to start and silently produce
-nonsense. The SWAT+ Fortran core performs no pre-run validation (see
-the 2026-04-17 prior-art audit in ``swatplus-ai_roadmap.md``), so every
-finding here is a gap nothing else in the ecosystem catches before a
-run wastes wall time.
+nonsense. The SWAT+ Fortran core performs no pre-run validation (per a
+review of existing SWAT+ tools in April 2026), so every finding here is
+a gap nothing else in the ecosystem catches before a run wastes wall
+time.
 
 Each check is bound to a YAML rule (``src/swatplus_ai/diagnostics/rules/
 setup_*.yaml``) via :func:`register_check`. The rule carries severity,

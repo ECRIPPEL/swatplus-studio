@@ -1,11 +1,9 @@
 """``swatplus-ai logs`` sub-app: list / show / export session logs.
 
 Read-only counterpart to :mod:`swatplus_ai.telemetry.cli` (which toggles
-the global flag). Production write-side wiring — calling
-``configure(JsonlFileSink(...))`` at CLI boot — happens in Step 7 when
-``swatplus-ai check <path>`` is introduced; until then, these commands
-already work against any session file the test suite or a hand-wired
-sink produces.
+the global flag). The write side (a per-session ``JsonlFileSink``) is
+wired by ``swatplus-ai check <path>``; these commands also work against
+any session file the test suite or a hand-wired sink produces.
 
 Three sibling commands, each taking an optional ``--project PATH``
 (a SWAT+ Editor project root or a TxtInOut folder; default: the
@@ -215,7 +213,7 @@ def show_session(
     session_id = session_id_from_path(path)
     table = Table(title=f"Session {session_id} ({path.name})")
     # "time" is shown as an absolute HH:MM:SS.mmm (UTC) — absolute means
-    # a log slice is still interpretable when the reader doesn't know
+    # a log excerpt is still interpretable when the reader doesn't know
     # which row was the first event of the session. If this ever needs
     # to be relative, it's a one-line swap in _format_time_absolute.
     table.add_column("time", style="dim", no_wrap=True)

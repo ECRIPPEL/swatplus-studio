@@ -8,7 +8,7 @@ benthic deposition/burial/half-life), and molecular weight. Trailing
 ``description`` is a free-text label.
 
 Header reading is permissive: SWAT+ Editor has historically grown the
-column set (rev.61.x projects observed in dogfood carry an extra
+column set (rev.61.x projects observed in real-world testing carry an extra
 ``pl_uptake`` column between ``ben_hlife`` and ``description`` that
 our baseline doesn't know about). Extra columns are recorded as
 ``unknown_column`` drifts and skipped at row-read time so known

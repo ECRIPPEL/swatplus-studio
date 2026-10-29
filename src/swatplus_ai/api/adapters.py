@@ -3,9 +3,9 @@
 These functions take a parsed :class:`~swatplus_ai.parser.txtinout.TxtInOutProject`
 or a :class:`~swatplus_ai.diagnostics.finding.Finding` and produce the
 corresponding view-model. They never call the network, the parser, or the
-rule engine themselves — that wiring lives in the FastAPI layer in
-slice 3.3. Keeping the mapping logic in pure functions means tests can
-assert the shape and values with a single parsed fixture, no server.
+rule engine themselves; that wiring lives in the FastAPI layer
+(:mod:`swatplus_ai.api.server`). Keeping the mapping logic in pure
+functions means tests can assert the shape and values with a single parsed fixture, no server.
 """
 
 from __future__ import annotations

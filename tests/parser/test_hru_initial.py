@@ -1,4 +1,4 @@
-"""Tests for slice-7 HRU initial / chemistry parsers.
+"""Tests for the HRU initial / chemistry parsers.
 
 Covers ``soil_plant.ini`` (HRU soil/plant initial-condition sets, wired
 from ``hru-data.hru``) and ``om_water.ini`` (organic-matter / water

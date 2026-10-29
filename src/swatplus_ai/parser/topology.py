@@ -8,11 +8,11 @@ caller to re-interpret ``out_tot`` and the trailing connection tuples
 — :class:`TopologyAccessor` wraps a parsed :class:`TxtInOutProject` and
 exposes the most common graph-level questions as one-line methods.
 
-Slice A only needs the single question "which channels are outfalls?"
-— a channel is an outfall iff its ``out_tot == 0`` (no downstream
+For now it answers a single question, "which channels are outfalls?":
+a channel is an outfall iff its ``out_tot == 0`` (no downstream
 receivers). On the URU fixture this should return exactly ``["cha033"]``.
-Future slices will extend this accessor with upstream / subbasin /
-tributary helpers as the need arises.
+Upstream / subbasin / tributary helpers can be added here as the need
+arises.
 """
 
 from __future__ import annotations

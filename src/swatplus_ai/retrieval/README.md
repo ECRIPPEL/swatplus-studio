@@ -1,8 +1,8 @@
 # `swatplus_ai.retrieval` — retrieval API contract
 
-First slice (R1, 2026-04-21): SWAT+ I/O spec corpus only, BM25 only,
-no embeddings. Module 1 (`swatplus-ai check`) consumes `retrieve()`
-through `swatplus_ai.prompts.grounding`: one query per rule that fired,
+Current scope: SWAT+ I/O spec corpus only, BM25 only, no embeddings.
+Module 1 (`swatplus-ai check`) consumes `retrieve()` through
+`swatplus_ai.prompts.grounding`: one query per rule that fired,
 and the retrieved handles are the citation allowlist for the reply.
 
 ## TL;DR
@@ -113,8 +113,7 @@ Rules:
 
 ## Filters
 
-R1 supports metadata-equality filtering. The only documented key is
-`file`:
+Filtering is by metadata equality. The only documented key is `file`:
 
 ```python
 retrieve("nutrients", filters={"file": "nutrients.sol"})
@@ -138,10 +137,10 @@ returns up to `k` hits.
 - **Cache written before pagination was followed** (manifest without
   `page_count`). Treated as stale and refetched.
 
-## What this slice does *not* do
+## What it does *not* do (yet)
 
-- No embeddings, no hybrid rerank, no semantic search. Comes in R3+.
-- No SWAT+ Literature Database. Phase 2, slice R2+.
-- No calibration-tool profiles, no Moriasi papers. Later phases.
+- No embeddings, no hybrid rerank, no semantic search.
+- No SWAT+ Literature Database.
+- No calibration-tool profiles, no Moriasi papers.
 - No `filters` predicates beyond metadata equality on `file`. Keyed
-  filtering by category / rev / tool is tracked for a future slice.
+  filtering by category / rev / tool is not implemented.

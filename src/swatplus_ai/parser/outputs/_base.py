@@ -13,8 +13,8 @@ SWAT+ output files share a repeating line layout:
 These files are tabular time-series, not inputs: we return a
 :class:`pandas.DataFrame` rather than a pydantic model.
 
-**Header names are ground truth.** Since slice 7.3k the shared reader
-maps declared columns to the actual on-disk header *by name*, via
+**Header names are ground truth.** The shared reader maps declared
+columns to the actual on-disk header *by name*, via
 :func:`map_columns_by_name`. The Fortran simulator rev — which is
 baked into the compiled binary and can differ from the Editor rev
 declared in ``file.cio`` — is free to reorder, rename, or omit

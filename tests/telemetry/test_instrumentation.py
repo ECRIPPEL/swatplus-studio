@@ -1,6 +1,6 @@
-"""Integration tests for slice 4.5.2 — parser and engine emission.
+"""Integration tests for telemetry emission from the parser and engine.
 
-The core module (slice 4.5.1) provides :func:`swatplus_ai.telemetry.emit`
+The core module provides :func:`swatplus_ai.telemetry.emit`
 and is exercised in ``test_emit.py``. This file verifies the call sites:
 :meth:`swatplus_ai.parser.txtinout.TxtInOutProject.read` emits
 ``file_parsed`` / ``parse_error`` and

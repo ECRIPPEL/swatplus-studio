@@ -1,6 +1,6 @@
 // Shapes generated from `src/swatplus_ai/api/models.py` are the canonical
-// wire contract for the three endpoints migrated in slice 3.4 (project,
-// findings, landuse). We re-export them here under the names components
+// wire contract for the three endpoints `swatplus-ai serve` implements
+// (project, findings, landuse). We re-export them here under the names components
 // have always imported so none of the consumers need to rename on migration.
 // `FindingVM → Finding` and `LanduseSlice → LanduseClass` are purely
 // back-compat aliases — the generated interfaces are authoritative.

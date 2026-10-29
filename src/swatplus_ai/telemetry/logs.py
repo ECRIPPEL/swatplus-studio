@@ -1,6 +1,6 @@
 """Read-side helpers for SWAT+ai's local session logs.
 
-Slice 4.5.1 put events on disk; slice 4.5.3 gives the user a way to read
+The sinks put events on disk; this module gives the user a way to read
 them back. These helpers are the pure, typer-free layer underneath
 :mod:`swatplus_ai.telemetry.logs_cli` so the CLI stays thin and the
 logic is exercised directly from tests without spinning up a
