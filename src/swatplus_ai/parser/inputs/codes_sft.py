@@ -14,8 +14,8 @@ from pydantic import ConfigDict
 
 from swatplus_ai.parser._base import (
     LineReader,
-    expect_tokens,
-    parse_yn_row,
+    parse_yn,
+    read_record,
 )
 from swatplus_ai.parser.models import ParsedFile
 
@@ -29,6 +29,7 @@ _FIELDS: tuple[str, ...] = (
     "ch_nut",
     "res",
 )
+_FILE = "codes.sft"
 
 
 class CodesSft(ParsedFile):
@@ -50,6 +51,10 @@ def parse_codes_sft(path: Path) -> CodesSft:
     """Parse a ``codes.sft`` file into a :class:`CodesSft` model."""
     reader = LineReader(path)
     title = reader.next().text
-    expect_tokens(reader.next(), _FIELDS, path=path)
-    values = parse_yn_row(reader.next(), _FIELDS, path=path)
+    # calsoft_read_codes.f90 reads the value row positionally into ``cal_codes``.
+    by_name, value_line = read_record(reader, _FIELDS, path=path, file=_FILE)
+    values = {
+        name: parse_yn(by_name[name], path=path, line_no=value_line.line_no, field=name)
+        for name in _FIELDS
+    }
     return CodesSft(source_path=path, title=title, **values)

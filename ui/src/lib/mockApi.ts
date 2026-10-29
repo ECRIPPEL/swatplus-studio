@@ -156,6 +156,9 @@ export async function getRecentActivity(): Promise<ActivityEntry[]> {
 
 export type ReplyMode = "concise" | "free";
 
+/** The mock "assistant" answers with the canned replies below. */
+export const assistantConnected = true;
+
 const MOCK_CONCISE: string[] = [
   "Widen CN2 to [-15%, +10%] and add GW_DELAY — peaks should climb.",
   "ALPHA_BF is pinned at the upper bound; freeing it fixes the baseflow drift.",

@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from swatplus_ai.parser._base import LineReader, ParseError, expect_tokens, parse_float, parse_int
+from swatplus_ai.parser._base import LineReader, parse_float, parse_int, read_record
 from swatplus_ai.parser.models import ParsedFile
 
 _FLOAT_FIELDS: tuple[str, ...] = ("ls_area", "tot_area")
@@ -41,7 +41,7 @@ _INT_FIELDS: tuple[str, ...] = (
 )
 
 _HEADER: tuple[str, ...] = ("name", *_FLOAT_FIELDS, *_INT_FIELDS)
-_COL_COUNT = len(_HEADER)
+_FILE = "object.cnt"
 
 
 class ObjectCnt(ParsedFile):
@@ -74,17 +74,8 @@ def parse_object_cnt(path: Path) -> ObjectCnt:
     """Parse an ``object.cnt`` file into an :class:`ObjectCnt` model."""
     reader = LineReader(path)
     title = reader.next().text
-    expect_tokens(reader.next(), _HEADER, path=path)
-
-    value_line = reader.next()
-    if len(value_line.tokens) != _COL_COUNT:
-        raise ParseError(
-            path,
-            value_line.line_no,
-            f"expected {_COL_COUNT} tokens in object.cnt value row, got {len(value_line.tokens)}",
-        )
-
-    by_name = dict(zip(_HEADER, value_line.tokens, strict=True))
+    # basin_read_objs.f90 reads the value row positionally into ``bsn, sp_ob``.
+    by_name, value_line = read_record(reader, _HEADER, path=path, file=_FILE)
     ln = value_line.line_no
 
     float_values = {

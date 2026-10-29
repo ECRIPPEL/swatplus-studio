@@ -27,32 +27,30 @@ if TYPE_CHECKING:
     from swatplus_ai.parser.txtinout import TxtInOutProject
 
 
-_CONTROL_FILES: tuple[tuple[str, str], ...] = (
-    ("time_sim", "time.sim"),
-    ("print_prt", "print.prt"),
-    ("file_cio", "file.cio"),
-    ("codes_bsn", "codes.bsn"),
-    ("parameters_bsn", "parameters.bsn"),
-    ("object_cnt", "object.cnt"),
-)
-
-
 @register_check("setup_files_present")
-def setup_files_present(project: TxtInOutProject) -> list[CheckResult]:
-    """Flag any required control file that is absent or unparseable.
+def setup_files_present(project: TxtInOutProject) -> CheckResult | None:
+    """Flag a project whose ``object.cnt`` SWAT+ will not find.
 
-    ``TxtInOutProject.read`` already raises on a missing *required* file,
-    so by the time this check runs those six attributes can only be
-    ``None`` for files that were declared optional at the project level
-    (``object.cnt``) but are still expected for any real SWAT+ run.
+    The other control files (``time.sim``, ``print.prt``, ``file.cio``,
+    ``codes.bsn``, ``parameters.bsn``) are required by
+    :meth:`TxtInOutProject.read`, which raises when one is missing or
+    unparseable, so a parsed project always has them. ``object.cnt`` is
+    optional for the parser, yet SWAT+ stops at startup without it
+    (``basin_read_objs.f90``: "Cannot find object.cnt input file" when
+    the file is absent or its ``file.cio`` slot is ``null``).
     """
-    results: list[CheckResult] = []
-    for attr, filename in _CONTROL_FILES:
-        if getattr(project, attr, None) is None:
-            results.append(
-                CheckResult(location=filename, evidence={"file": filename}),
-            )
-    return results
+    if project.object_cnt is not None:
+        return None
+    # Imported here: the parser package imports this one (drift records).
+    from swatplus_ai.parser.inputs.file_cio import CioSlot
+
+    name = project.file_cio.file_for(CioSlot("simulation", 4, "object.cnt"))
+    if name is None:
+        reason = "file.cio switches it off (slot 4 of the 'simulation' line is null)"
+        name = "object.cnt"
+    else:
+        reason = f"file.cio names {name!r}, which is not in the project folder"
+    return CheckResult(location=name, evidence={"file": name, "reason": reason})
 
 
 @register_check("setup_sim_period_sanity")
@@ -124,15 +122,26 @@ def setup_bsn_day_lag_max_as_float(
     it as ``0.00000``. Fortran list-directed I/O silently tolerates this, so
     the bug is only observable at parse time on our side — surfaced here as
     an actionable upgrade hint. Observed via
-    :mod:`~swatplus_ai.diagnostics.drift` during parsing.
+    :mod:`~swatplus_ai.diagnostics.drift` during parsing. The fixing
+    Editor version comes from the drift record, not from the rule text,
+    so the hint stays correct (and generic) when it is unknown.
     """
     for drift in project.drifts:
         if drift.file == "parameters.bsn" and drift.column == "day_lag_max":
+            fixed = drift.fixed_in_version
+            if fixed is not None:
+                upgrade_hint = (
+                    f"SWAT+ Editor versions before v{fixed} write it this way; "
+                    f"upgrade to Editor v{fixed} or newer"
+                )
+            else:
+                upgrade_hint = "This is a SWAT+ Editor writer bug; upgrade the Editor"
             return CheckResult(
                 location="parameters.bsn",
                 evidence={
                     "observed": drift.observed,
-                    "fixed_in_version": drift.fixed_in_version or "unknown",
+                    "fixed_in_version": fixed,
+                    "upgrade_hint": upgrade_hint,
                 },
             )
     return None

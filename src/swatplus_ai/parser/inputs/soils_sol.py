@@ -28,6 +28,7 @@ from swatplus_ai.parser._base import (
     expect_tokens,
     parse_float,
     parse_int,
+    validate_or_raise,
 )
 from swatplus_ai.parser.models import ParsedFile
 
@@ -169,15 +170,22 @@ def parse_soils_sol(path: Path) -> SoilsSol:
             )
 
         soils.append(
-            Soil(
-                name=name,
-                nly=nly,
-                hyd_grp=hyd_grp,
-                dp_tot=parse_float(dp_tot_s, path=path, line_no=ln, field="dp_tot"),
-                anion_excl=parse_float(anion_excl_s, path=path, line_no=ln, field="anion_excl"),
-                perc_crk=parse_float(perc_crk_s, path=path, line_no=ln, field="perc_crk"),
-                texture=texture,
-                layers=tuple(layers),
+            validate_or_raise(
+                Soil,
+                {
+                    "name": name,
+                    "nly": nly,
+                    "hyd_grp": hyd_grp,
+                    "dp_tot": parse_float(dp_tot_s, path=path, line_no=ln, field="dp_tot"),
+                    "anion_excl": parse_float(
+                        anion_excl_s, path=path, line_no=ln, field="anion_excl"
+                    ),
+                    "perc_crk": parse_float(perc_crk_s, path=path, line_no=ln, field="perc_crk"),
+                    "texture": texture,
+                    "layers": tuple(layers),
+                },
+                path=path,
+                line_no=ln,
             )
         )
 

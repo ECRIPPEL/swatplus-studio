@@ -26,14 +26,12 @@ from pydantic import BaseModel, ConfigDict
 
 from swatplus_ai.parser._base import (
     Line,
-    LineReader,
-    ParseError,
-    expect_header_permissive,
     parse_float,
     parse_nullable_str,
-    record_unknown_columns,
+    parse_trailing_text,
+    read_table,
 )
-from swatplus_ai.parser.models import ParsedFile
+from swatplus_ai.parser.models import ParsedFile, RowsByName
 
 _FLOAT_FIELDS: tuple[str, ...] = (
     "min_n",
@@ -62,46 +60,25 @@ class FertilizerFrtRow(BaseModel):
     description: str | None
 
 
-class FertilizerFrt(ParsedFile):
+class FertilizerFrt(ParsedFile, RowsByName):
     """Contents of a ``fertilizer.frt`` file: one row per product."""
 
     rows: tuple[FertilizerFrtRow, ...]
 
-    def by_name(self, name: str) -> FertilizerFrtRow | None:
-        """Linear lookup by product name. O(n); cache if hot."""
-        for row in self.rows:
-            if row.name == name:
-                return row
-        return None
-
 
 def parse_fertilizer_frt(path: Path) -> FertilizerFrt:
     """Parse a ``fertilizer.frt`` file into a :class:`FertilizerFrt` model."""
-    reader = LineReader(path)
-    title = reader.next().text
-    header_line = reader.next()
-    idx_map, unknowns = expect_header_permissive(header_line, _HEADER, path=path)
-
-    rows: list[FertilizerFrtRow] = []
-    first_row: Line | None = None
-    while not reader.eof():
-        line = reader.next()
-        if first_row is None:
-            first_row = line
-        rows.append(_parse_row(line, idx_map=idx_map, path=path))
-
-    record_unknown_columns(unknowns, first_row, file=_FILE)
-    return FertilizerFrt(source_path=path, title=title, rows=tuple(rows))
+    title, rows = read_table(
+        path,
+        _HEADER,
+        lambda line, idx_map: _parse_row(line, idx_map=idx_map, path=path),
+        file=_FILE,
+    )
+    return FertilizerFrt(source_path=path, title=title, rows=rows)
 
 
 def _parse_row(line: Line, *, idx_map: dict[str, int], path: Path) -> FertilizerFrtRow:
-    desc_start = idx_map["description"]
-    if len(line.tokens) < desc_start:
-        raise ParseError(
-            path,
-            line.line_no,
-            f"expected at least {desc_start} tokens before 'description', got {len(line.tokens)}",
-        )
+    description = parse_trailing_text(line, idx_map["description"], path=path)
     tokens = line.tokens
     ln = line.line_no
     name = tokens[idx_map["name"]]
@@ -110,8 +87,6 @@ def _parse_row(line: Line, *, idx_map: dict[str, int], path: Path) -> Fertilizer
         field: parse_float(tokens[idx_map[field]], path=path, line_no=ln, field=field)
         for field in _FLOAT_FIELDS
     }
-    desc_toks = tokens[desc_start:]
-    description = " ".join(desc_toks) if desc_toks else None
     return FertilizerFrtRow(
         name=name,
         pathogens=parse_nullable_str(pathogens_tok),

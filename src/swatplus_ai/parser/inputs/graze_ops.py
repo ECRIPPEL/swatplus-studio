@@ -17,13 +17,11 @@ from pydantic import BaseModel, ConfigDict
 
 from swatplus_ai.parser._base import (
     Line,
-    LineReader,
-    ParseError,
-    expect_header_permissive,
     parse_float,
-    record_unknown_columns,
+    parse_trailing_text,
+    read_table,
 )
-from swatplus_ai.parser.models import ParsedFile
+from swatplus_ai.parser.models import ParsedFile, RowsByName
 
 _FLOAT_FIELDS: tuple[str, ...] = ("bm_eat", "bm_tramp", "man_amt", "grz_bm_min")
 _HEADER: tuple[str, ...] = ("name", "fert", *_FLOAT_FIELDS, "description")
@@ -44,45 +42,25 @@ class GrazeOpsRow(BaseModel):
     description: str | None
 
 
-class GrazeOps(ParsedFile):
+class GrazeOps(ParsedFile, RowsByName):
     """Contents of a ``graze.ops`` file."""
 
     rows: tuple[GrazeOpsRow, ...]
 
-    def by_name(self, name: str) -> GrazeOpsRow | None:
-        for row in self.rows:
-            if row.name == name:
-                return row
-        return None
-
 
 def parse_graze_ops(path: Path) -> GrazeOps:
     """Parse a ``graze.ops`` file into a :class:`GrazeOps` model."""
-    reader = LineReader(path)
-    title = reader.next().text
-    header_line = reader.next()
-    idx_map, unknowns = expect_header_permissive(header_line, _HEADER, path=path)
-
-    rows: list[GrazeOpsRow] = []
-    first_row: Line | None = None
-    while not reader.eof():
-        line = reader.next()
-        if first_row is None:
-            first_row = line
-        rows.append(_parse_row(line, idx_map=idx_map, path=path))
-
-    record_unknown_columns(unknowns, first_row, file=_FILE)
-    return GrazeOps(source_path=path, title=title, rows=tuple(rows))
+    title, rows = read_table(
+        path,
+        _HEADER,
+        lambda line, idx_map: _parse_row(line, idx_map=idx_map, path=path),
+        file=_FILE,
+    )
+    return GrazeOps(source_path=path, title=title, rows=rows)
 
 
 def _parse_row(line: Line, *, idx_map: dict[str, int], path: Path) -> GrazeOpsRow:
-    desc_start = idx_map["description"]
-    if len(line.tokens) < desc_start:
-        raise ParseError(
-            path,
-            line.line_no,
-            f"expected at least {desc_start} tokens before 'description', got {len(line.tokens)}",
-        )
+    description = parse_trailing_text(line, idx_map["description"], path=path)
     tokens = line.tokens
     ln = line.line_no
     name = tokens[idx_map["name"]]
@@ -91,6 +69,4 @@ def _parse_row(line: Line, *, idx_map: dict[str, int], path: Path) -> GrazeOpsRo
         field: parse_float(tokens[idx_map[field]], path=path, line_no=ln, field=field)
         for field in _FLOAT_FIELDS
     }
-    desc_toks = tokens[desc_start:]
-    description = " ".join(desc_toks) if desc_toks else None
     return GrazeOpsRow(name=name, fert=fert, description=description, **values)

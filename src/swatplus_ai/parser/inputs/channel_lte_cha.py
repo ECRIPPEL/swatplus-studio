@@ -14,13 +14,12 @@ from pydantic import BaseModel, ConfigDict
 
 from swatplus_ai.parser._base import (
     Line,
-    LineReader,
     ParseError,
-    expect_tokens,
     parse_int,
     parse_nullable_str,
+    read_table,
 )
-from swatplus_ai.parser.models import ParsedFile
+from swatplus_ai.parser.models import ParsedFile, RowsByName
 
 _FK_FIELDS: tuple[str, ...] = ("cha_ini", "cha_hyd", "cha_sed", "cha_nut")
 _HEADER: tuple[str, ...] = ("id", "name", *_FK_FIELDS)
@@ -40,28 +39,22 @@ class ChannelLteChaRow(BaseModel):
     cha_nut: str | None
 
 
-class ChannelLteCha(ParsedFile):
+class ChannelLteCha(ParsedFile, RowsByName):
     """Contents of a ``channel-lte.cha`` file."""
 
     rows: tuple[ChannelLteChaRow, ...]
 
-    def by_name(self, name: str) -> ChannelLteChaRow | None:
-        for row in self.rows:
-            if row.name == name:
-                return row
-        return None
-
 
 def parse_channel_lte_cha(path: Path) -> ChannelLteCha:
     """Parse a ``channel-lte.cha`` file into a :class:`ChannelLteCha` model."""
-    reader = LineReader(path)
-    title = reader.next().text
-    expect_tokens(reader.next(), _HEADER, path=path)
-
-    rows: list[ChannelLteChaRow] = []
-    while not reader.eof():
-        rows.append(_parse_row(reader.next(), path=path))
-    return ChannelLteCha(source_path=path, title=title, rows=tuple(rows))
+    title, rows = read_table(
+        path,
+        _HEADER,
+        lambda line, _idx: _parse_row(line, path=path),
+        file=path.name,
+        strict=True,
+    )
+    return ChannelLteCha(source_path=path, title=title, rows=rows)
 
 
 def _parse_row(line: Line, *, path: Path) -> ChannelLteChaRow:

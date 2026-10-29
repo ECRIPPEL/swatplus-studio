@@ -15,7 +15,7 @@ to the user as ``<path>:<line>: <reason>``.
 from __future__ import annotations
 
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, TypeVar
@@ -25,6 +25,9 @@ from pydantic import BaseModel, ValidationError
 
 from swatplus_ai import telemetry
 from swatplus_ai.diagnostics.drift import DriftRecord, record_drift
+
+_ModelT = TypeVar("_ModelT", bound=BaseModel)
+_ResultT = TypeVar("_ResultT")
 
 
 class ParseError(ValueError):
@@ -72,7 +75,7 @@ class LineReader:
     def __init__(self, path: Path) -> None:
         self.path = path
         lines: list[Line] = []
-        for i, raw in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
+        for i, raw in enumerate(_decode_input(path).splitlines(), start=1):
             stripped = raw.rstrip()
             tokens = stripped.split()
             if tokens:
@@ -89,6 +92,50 @@ class LineReader:
         line = self._lines[self._pos]
         self._pos += 1
         return line
+
+    def remaining(self) -> tuple[Line, ...]:
+        """The lines not read yet, without consuming them."""
+        return tuple(self._lines[self._pos :])
+
+
+# SWAT+ opens its inputs without an ``ENCODING=`` specifier
+# (``open (107,file=in_basin%codes_bas)`` in basin_read_cc.f90, and the
+# same in every other reader), so the Fortran runtime reads raw bytes.
+_ENCODING_SOURCE_REF = (
+    "https://github.com/swat-model/swatplus/blob/62.0.1/src/basin_read_cc.f90#L19"
+)
+
+
+def _decode_input(path: Path) -> str:
+    """Read an input file as UTF-8, falling back to Windows cp1252.
+
+    The SWAT+ Editor writes UTF-8, but a file saved by a Windows tool
+    (Notepad, Excel) with accented names is cp1252. SWAT+ itself never
+    decodes text, so such a file is valid input: it is decoded as
+    cp1252 and a ``spec_compliant`` drift records the fallback. Bytes
+    that are neither UTF-8 nor cp1252 raise :class:`ParseError`.
+    """
+    data = path.read_bytes()
+    try:
+        return data.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        utf8_error = exc
+    line_no = data.count(b"\n", 0, utf8_error.start) + 1
+    try:
+        text = data.decode("cp1252")
+    except UnicodeDecodeError as exc:
+        raise ParseError(path, line_no, f"not UTF-8 or cp1252 text ({utf8_error.reason})") from exc
+    record_drift(
+        DriftRecord(
+            file=path.name,
+            column="<encoding>",
+            observed=f"cp1252 (first non-UTF-8 byte on line {line_no})",
+            expected_by_fortran="raw bytes; SWAT+ does not decode input text",
+            category="spec_compliant",
+            source_ref=_ENCODING_SOURCE_REF,
+        )
+    )
+    return text
 
 
 def expect_tokens(line: Line, expected: tuple[str, ...], *, path: Path) -> None:
@@ -109,31 +156,8 @@ def expect_tokens(line: Line, expected: tuple[str, ...], *, path: Path) -> None:
         )
 
 
-def expect_tokens_any(
-    line: Line,
-    aliases: tuple[tuple[str, ...], ...],
-    *,
-    path: Path,
-) -> int:
-    """Verify a header line matches any of the accepted alias tuples.
-
-    Different SWAT+ writers sometimes emit different column names for the
-    same section at the same rev — e.g. SWAT+ Editor v3.0+ writes
-    ``crop_yld`` where SWAT+ Toolbox writes ``soilout`` in ``print.prt``.
-    Returns the index of the matching alias so callers can branch if needed;
-    most callers just use it to accept the line.
-    """
-    got = tuple(tok.lower() for tok in line.tokens)
-    for idx, expected in enumerate(aliases):
-        if got == tuple(tok.lower() for tok in expected):
-            return idx
-    others = [list(a) for a in aliases[1:]]
-    suffix = f" (or {others})" if others else ""
-    raise ParseError(
-        path,
-        line.line_no,
-        f"expected header {list(aliases[0])}{suffix}, got {list(line.tokens)}",
-    )
+TRAILING_TEXT = "description"
+"""The free-text column that takes every remaining token of a row."""
 
 
 def expect_header_permissive(
@@ -141,6 +165,9 @@ def expect_header_permissive(
     expected: Sequence[str],
     *,
     path: Path,
+    aliases: Mapping[str, Sequence[str]] | None = None,
+    optional: Collection[str] = (),
+    trailing: str | None = TRAILING_TEXT,
 ) -> tuple[dict[str, int], tuple[tuple[str, int], ...]]:
     """Validate expected column names are present; extra columns allowed.
 
@@ -149,14 +176,24 @@ def expect_header_permissive(
     - ``idx_map`` maps each expected column name (as spelled in
       ``expected``) to its 0-based position in the actual header.
       Matching is case-insensitive, so downstream lookups stay stable
-      regardless of the writer's casing.
+      regardless of the writer's casing. An ``optional`` name the
+      header lacks is absent from the map.
     - ``unknown_columns`` is ``((name, position), ...)`` for every
-      header token not matched by any expected name, in header order.
-      Callers record a :class:`DriftRecord` with
+      header token not matched by any expected name or alias, in
+      header order. Callers record a :class:`DriftRecord` with
       ``category="unknown_column"`` per entry.
 
-    Raises :class:`ParseError` if any expected column is absent: missing
-    columns are schema breakage, not drift.
+    ``aliases`` maps an expected name to other labels writers use for
+    the same column (SWAT+ Toolbox labels ``codes.bsn`` slot 6
+    ``rtu_wq`` where the Editor writes ``swift_out``); a match is
+    reported under the expected name.
+
+    Raises :class:`ParseError` if a required (not ``optional``) column
+    is absent: missing columns are schema breakage, not drift. When
+    ``trailing`` names an expected column (``description`` by default),
+    it must also be the last header column, because row parsers give it
+    every token from its position to the end of the row: a column after
+    it would be swallowed into the free text.
 
     Unlike :func:`expect_tokens`, order and count are not enforced — a
     permissive parser tolerates superset headers and records the
@@ -165,6 +202,9 @@ def expect_header_permissive(
     baseline (e.g. ``pesticide.pes`` gaining ``pl_uptake``).
     """
     canonical_for: dict[str, str] = {name.lower(): name for name in expected}
+    for name, labels in (aliases or {}).items():
+        for label in labels:
+            canonical_for.setdefault(label.lower(), name)
 
     idx_map: dict[str, int] = {}
     unknowns: list[tuple[str, int]] = []
@@ -176,14 +216,202 @@ def expect_header_permissive(
         elif canonical not in idx_map:
             idx_map[canonical] = pos
 
-    missing = [name for name in expected if name not in idx_map]
+    missing = [name for name in expected if name not in idx_map and name not in optional]
     if missing:
         raise ParseError(
             path,
             line.line_no,
             f"missing expected column(s) {missing} in header {list(line.tokens)}",
         )
+    if trailing is not None and trailing in idx_map:
+        after = line.tokens[idx_map[trailing] + 1 :]
+        if after:
+            raise ParseError(
+                path,
+                line.line_no,
+                f"column {trailing!r} must be the last header column (it takes the rest "
+                f"of each row as free text), but {list(after)} follow it",
+            )
     return idx_map, tuple(unknowns)
+
+
+def parse_trailing_text(
+    line: Line,
+    start: int,
+    *,
+    path: Path,
+    field: str = TRAILING_TEXT,
+) -> str | None:
+    """Join the tokens of ``line`` from ``start`` on into one free-text value.
+
+    Used for the last-column ``description`` of "name + values +
+    description" tables. Every column before ``start`` is required, so a
+    shorter row raises :class:`ParseError`. An empty tail, or the literal
+    ``null`` SWAT+ writers put in empty text fields, gives ``None``.
+    """
+    if len(line.tokens) < start:
+        raise ParseError(
+            path,
+            line.line_no,
+            f"expected at least {start} tokens before {field!r}, got {len(line.tokens)}",
+        )
+    text = " ".join(line.tokens[start:])
+    return parse_nullable_str(text) if text else None
+
+
+def read_record(
+    reader: LineReader,
+    expected: Sequence[str],
+    *,
+    path: Path,
+    file: str,
+    aliases: Mapping[str, Sequence[str]] | None = None,
+    optional: Collection[str] = (),
+) -> tuple[dict[str, str], Line]:
+    """Read one header row and its single value row from a control file.
+
+    SWAT+ reads the value row of single-record control files
+    (``codes.bsn``, ``parameters.bsn``, ``time.sim``, ``object.cnt``,
+    ``codes.sft`` and each ``print.prt`` section) with one positional
+    list-directed ``read`` (e.g. ``read (107,*,iostat=eof) bsn_cc`` in
+    basin_read_cc.f90); the header row is skipped as a label. Columns
+    are therefore matched by name (see :func:`expect_header_permissive`)
+    with these rules: every column the model needs is required, other
+    writers' labels for the same Fortran field are ``aliases``, fields
+    that only some supported revisions have are ``optional``, and any
+    other column is ``unknown_column`` drift. The value row must have
+    one token per header column.
+
+    Returns ``(tokens_by_name, value_line)``; optional columns the
+    header lacks are absent from ``tokens_by_name``.
+    """
+    header_line = reader.next()
+    idx_map, unknowns = expect_header_permissive(
+        header_line, expected, path=path, aliases=aliases, optional=optional, trailing=None
+    )
+    value_line = reader.next()
+    if len(value_line.tokens) != len(header_line.tokens):
+        raise ParseError(
+            path,
+            value_line.line_no,
+            f"expected {len(header_line.tokens)} values in the {file} value row "
+            f"(one per header column), got {len(value_line.tokens)}",
+        )
+    record_unknown_columns(unknowns, value_line, file=file)
+    return {name: value_line.tokens[pos] for name, pos in idx_map.items()}, value_line
+
+
+def read_table(
+    path: Path,
+    expected: Sequence[str],
+    parse_row: Callable[[Line, dict[str, int]], _ResultT],
+    *,
+    file: str,
+    trailing: str | None = TRAILING_TEXT,
+    strict: bool = False,
+) -> tuple[str, tuple[_ResultT, ...]]:
+    """Read a title + header + one-row-per-record table.
+
+    The header goes through :func:`expect_header_permissive` (so extra
+    columns are ``unknown_column`` drift and a ``description`` column
+    must come last), then ``parse_row(line, idx_map)`` builds one record
+    per remaining line. Returns ``(title, rows)``.
+
+    ``strict=True`` keeps the exact-header check of :func:`expect_tokens`
+    for tables not yet moved to the permissive rule; ``idx_map`` is then
+    simply each expected name's position.
+    """
+    reader = LineReader(path)
+    title = reader.next().text
+    header_line = reader.next()
+    if strict:
+        expect_tokens(header_line, tuple(expected), path=path)
+        idx_map = {name: pos for pos, name in enumerate(expected)}
+        unknowns: tuple[tuple[str, int], ...] = ()
+    else:
+        idx_map, unknowns = expect_header_permissive(
+            header_line, expected, path=path, trailing=trailing
+        )
+    rows: list[_ResultT] = []
+    first_row: Line | None = None
+    while not reader.eof():
+        line = reader.next()
+        if first_row is None:
+            first_row = line
+        rows.append(parse_row(line, idx_map))
+    record_unknown_columns(unknowns, first_row, file=file)
+    return title, tuple(rows)
+
+
+def parse_count_line(line: Line, *, path: Path, field: str) -> int:
+    """Parse a line that holds only a declared record count (``>= 0``)."""
+    if len(line.tokens) != 1:
+        raise ParseError(
+            path, line.line_no, f"expected single-integer {field}, got {list(line.tokens)}"
+        )
+    count = parse_int(line.tokens[0], path=path, line_no=line.line_no, field=field)
+    if count < 0:
+        raise ParseError(path, line.line_no, f"{field} must be >= 0, got {count}")
+    return count
+
+
+DECLARED_COUNT_COLUMN = "<declared count>"
+"""Drift ``column`` for records found after a file's declared count."""
+
+
+def read_declared(
+    reader: LineReader,
+    count: int,
+    read_one: Callable[[LineReader], _ResultT],
+    *,
+    count_line: Line,
+    noun: str,
+    file: str,
+    source_ref: str,
+) -> tuple[_ResultT, ...]:
+    """Read exactly the ``count`` records a file declares, as SWAT+ does.
+
+    The SWAT+ readers of every counted file trust the count: they
+    allocate that many records and loop exactly that many times
+    (``do i = 1, mchg_par`` in cal_parm_read.f90, ``do i = 1, mdtbl`` in
+    dtbl_lum_read.f90, and so on), never looking past it. So:
+
+    - fewer records than declared raises :class:`ParseError` (SWAT+
+      would run with uninitialised records);
+    - lines left after the declared records are not parsed, because
+      SWAT+ never reads them; they are recorded as one ``user_invalid``
+      drift (column ``<declared count>``) so the user learns that part
+      of the file is ignored.
+
+    ``noun`` is the plural record name used in messages (``"rows"``,
+    ``"groups"``, ``"tables"``). ``source_ref`` cites the Fortran reader.
+    """
+    path = reader.path
+    records: list[_ResultT] = []
+    for i in range(count):
+        if reader.eof():
+            raise ParseError(
+                path,
+                count_line.line_no,
+                f"declared {count} {noun}, but the file ends after {i}",
+            )
+        records.append(read_one(reader))
+    rest = reader.remaining()
+    if rest:
+        record_drift(
+            DriftRecord(
+                file=file,
+                column=DECLARED_COUNT_COLUMN,
+                observed=(
+                    f"{len(rest)} line(s) after the {count} declared {noun}, "
+                    f"from line {rest[0].line_no}"
+                ),
+                expected_by_fortran=f"exactly {count} {noun}; SWAT+ ignores what follows",
+                category="user_invalid",
+                source_ref=source_ref,
+            )
+        )
+    return tuple(records)
 
 
 def record_unknown_columns(
@@ -296,10 +524,6 @@ def parse_nullable_float(tok: str, *, path: Path, line_no: int, field: str) -> f
     return parse_float(tok, path=path, line_no=line_no, field=field)
 
 
-_ModelT = TypeVar("_ModelT", bound=BaseModel)
-_ResultT = TypeVar("_ResultT")
-
-
 def _row_count(result: object) -> int | None:
     """Best-effort row count for telemetry; ``None`` for single-row files."""
     if isinstance(result, pd.DataFrame):
@@ -364,31 +588,3 @@ def validate_or_raise(
             f"{'.'.join(str(part) for part in err['loc'])}: {err['msg']}" for err in exc.errors()
         )
         raise ParseError(path, line_no, details) from exc
-
-
-def parse_int_row(line: Line, fields: tuple[str, ...], *, path: Path) -> dict[str, int]:
-    """Parse a whitespace-separated row of integers into a {field: value} dict."""
-    if len(line.tokens) != len(fields):
-        raise ParseError(
-            path,
-            line.line_no,
-            f"expected {len(fields)} integer values, got {len(line.tokens)}",
-        )
-    return {
-        name: parse_int(tok, path=path, line_no=line.line_no, field=name)
-        for name, tok in zip(fields, line.tokens, strict=True)
-    }
-
-
-def parse_yn_row(line: Line, fields: tuple[str, ...], *, path: Path) -> dict[str, bool]:
-    """Parse a whitespace-separated row of y/n flags into a {field: bool} dict."""
-    if len(line.tokens) != len(fields):
-        raise ParseError(
-            path,
-            line.line_no,
-            f"expected {len(fields)} y/n values, got {len(line.tokens)}",
-        )
-    return {
-        name: parse_yn(tok, path=path, line_no=line.line_no, field=name)
-        for name, tok in zip(fields, line.tokens, strict=True)
-    }

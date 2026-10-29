@@ -16,13 +16,12 @@ from pydantic import BaseModel, ConfigDict
 
 from swatplus_ai.parser._base import (
     Line,
-    LineReader,
     ParseError,
-    expect_tokens,
     parse_float,
     parse_int,
+    read_table,
 )
-from swatplus_ai.parser.models import ParsedFile
+from swatplus_ai.parser.models import ParsedFile, RowsByName
 
 _FLOAT_FIELDS: tuple[str, ...] = (
     "mid_n_stl",
@@ -60,28 +59,22 @@ class NutrientsResRow(BaseModel):
     p_min_stl: float
 
 
-class NutrientsRes(ParsedFile):
+class NutrientsRes(ParsedFile, RowsByName):
     """Contents of a ``nutrients.res`` file."""
 
     rows: tuple[NutrientsResRow, ...]
 
-    def by_name(self, name: str) -> NutrientsResRow | None:
-        for row in self.rows:
-            if row.name == name:
-                return row
-        return None
-
 
 def parse_nutrients_res(path: Path) -> NutrientsRes:
     """Parse a ``nutrients.res`` file into a :class:`NutrientsRes` model."""
-    reader = LineReader(path)
-    title = reader.next().text
-    expect_tokens(reader.next(), _HEADER, path=path)
-
-    rows: list[NutrientsResRow] = []
-    while not reader.eof():
-        rows.append(_parse_row(reader.next(), path=path))
-    return NutrientsRes(source_path=path, title=title, rows=tuple(rows))
+    title, rows = read_table(
+        path,
+        _HEADER,
+        lambda line, _idx: _parse_row(line, path=path),
+        file=path.name,
+        strict=True,
+    )
+    return NutrientsRes(source_path=path, title=title, rows=rows)
 
 
 def _parse_row(line: Line, *, path: Path) -> NutrientsResRow:

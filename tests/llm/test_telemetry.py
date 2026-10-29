@@ -13,7 +13,7 @@ and that a transport failure still fires ``llm_call`` with
 from __future__ import annotations
 
 import json
-from collections import deque
+from collections.abc import AsyncIterator
 from typing import Any
 
 import httpx
@@ -31,24 +31,8 @@ _MESSAGES = [
 ]
 
 
-@pytest.fixture(autouse=True)
-def _reset_telemetry_state(monkeypatch: pytest.MonkeyPatch) -> None:
-    # Mirrors tests/telemetry/conftest.py's reset — this file lives in
-    # tests/llm/ so we re-declare instead of reaching across suites.
-    monkeypatch.setattr(telemetry, "_DEFAULT_SINK", None)
-    monkeypatch.setattr(telemetry, "_SESSION_ID", None)
-    monkeypatch.setattr(telemetry, "_BUFFER", deque(maxlen=telemetry._BUFFER_MAXLEN))
-    monkeypatch.setattr(telemetry, "_SINK_FAILURE_WARNED", False)
-
-
-@pytest.fixture
-def enable_telemetry(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Force telemetry on regardless of env or on-disk config."""
-
-    def _always_enabled(*_args: Any, **_kwargs: Any) -> bool:
-        return True
-
-    monkeypatch.setattr("swatplus_ai.telemetry.config.is_enabled", _always_enabled)
+# Telemetry state reset and the ``enable_telemetry`` fixture come from
+# the root ``tests/conftest.py``.
 
 
 # The real defaults on purpose: the Anthropic id (``claude-haiku-4-5-20251001``)
@@ -403,3 +387,134 @@ async def test_mock_complete_reports_model_override(enable_telemetry: None) -> N
     events = _only(sink.events, "llm_call")
     assert len(events) == 1
     assert events[0].fields["model"] == "custom-mock-2"
+
+
+class _StallsAfterFrames(httpx.AsyncByteStream):
+    """SSE body that delivers ``frames`` and then never completes.
+
+    Models a proxy that keeps the connection open after the last event:
+    the next read times out. ``closed`` records whether the client
+    released the response.
+    """
+
+    def __init__(self, frames: list[bytes]) -> None:
+        self._frames = frames
+        self.closed = False
+
+    async def __aiter__(self) -> AsyncIterator[bytes]:
+        for frame in self._frames:
+            yield frame
+        raise httpx.ReadTimeout("proxy held the connection open")
+
+    async def aclose(self) -> None:
+        self.closed = True
+
+
+def _sse(event: str, data: dict[str, Any]) -> bytes:
+    return f"event: {event}\ndata: {json.dumps(data)}\n\n".encode()
+
+
+async def test_anthropic_stream_ends_at_message_stop_without_waiting(
+    enable_telemetry: None,
+) -> None:
+    # Before: the stream ignored ``message_stop`` and kept reading, so a
+    # proxy that stalls afterwards turned a finished answer into a
+    # ReadTimeout. The final usage is already on ``message_delta``.
+    body = _StallsAfterFrames(
+        [
+            _sse("message_start", {"message": {"usage": {"input_tokens": 5, "output_tokens": 1}}}),
+            _sse("content_block_delta", {"delta": {"type": "text_delta", "text": "done"}}),
+            _sse(
+                "message_delta",
+                {"delta": {"stop_reason": "end_turn"}, "usage": {"output_tokens": 3}},
+            ),
+            _sse("message_stop", {}),
+        ]
+    )
+
+    def sse_handler(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, headers={"content-type": "text/event-stream"}, stream=body)
+
+    sink = InMemorySink()
+    telemetry.configure(sink)
+    client = httpx.AsyncClient(transport=httpx.MockTransport(sse_handler))
+    try:
+        backend = AnthropicBackend(api_key="sk-test", client=client)
+        chunks = [chunk async for chunk in backend.stream(_MESSAGES, model=_ANTHROPIC_MODEL)]
+    finally:
+        await client.aclose()
+
+    assert "".join(chunks) == "done"
+    # The response was released as soon as the message ended.
+    assert body.closed
+    events = _only(sink.events, "llm_call")
+    assert len(events) == 1
+    fields = events[0].fields
+    assert fields["finish_reason"] == "stop"
+    assert fields["input_tokens"] == 5
+    assert fields["output_tokens"] == 3
+    assert "exception" not in fields
+
+
+async def test_openai_stream_still_reads_past_finish_reason_for_usage(
+    enable_telemetry: None,
+) -> None:
+    # OpenAI's usage frame trails the finish_reason chunk, so the stream
+    # must not stop at ``finish_reason``; a stall *after* [DONE] is never
+    # reached because ``[DONE]`` ends the read.
+    body = _StallsAfterFrames(
+        [
+            b'data: {"choices": [{"index": 0, "delta": {"content": "ok"}, "finish_reason": null}]}\n\n',
+            b'data: {"choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}]}\n\n',
+            b'data: {"choices": [], "usage": {"prompt_tokens": 2, "completion_tokens": 1}}\n\n',
+            b"data: [DONE]\n\n",
+        ]
+    )
+
+    def sse_handler(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, headers={"content-type": "text/event-stream"}, stream=body)
+
+    sink = InMemorySink()
+    telemetry.configure(sink)
+    client = httpx.AsyncClient(transport=httpx.MockTransport(sse_handler))
+    try:
+        backend = OpenAIBackend(api_key="sk-test", client=client)
+        chunks = [chunk async for chunk in backend.stream(_MESSAGES, model=_OPENAI_MODEL)]
+    finally:
+        await client.aclose()
+
+    assert "".join(chunks) == "ok"
+    fields = _only(sink.events, "llm_call")[0].fields
+    assert fields["input_tokens"] == 2
+    assert fields["output_tokens"] == 1
+    assert fields["finish_reason"] == "stop"
+
+
+async def test_mock_stream_emits_llm_call(enable_telemetry: None) -> None:
+    sink = InMemorySink()
+    telemetry.configure(sink)
+    backend = MockBackend(replies=["streamed reply"], chunk_size=4)
+    chunks = [chunk async for chunk in backend.stream(_MESSAGES, model="mock-stream")]
+
+    assert "".join(chunks) == "streamed reply"
+    events = _only(sink.events, "llm_call")
+    assert len(events) == 1
+    fields = events[0].fields
+    assert fields["provider"] == "mock"
+    assert fields["model"] == "mock-stream"
+    assert fields["streaming"] is True
+    assert fields["input_tokens"] == sum(len(m.content) for m in _MESSAGES)
+    assert fields["output_tokens"] == len("streamed reply")
+    assert fields["finish_reason"] == "stop"
+
+
+async def test_mock_stream_abandoned_early_emits_nothing(enable_telemetry: None) -> None:
+    # Same rule as the real backends: a consumer-side abort is not a call
+    # outcome, so no ``llm_call`` is recorded.
+    sink = InMemorySink()
+    telemetry.configure(sink)
+    stream = MockBackend(replies=["a long reply"], chunk_size=2).stream(_MESSAGES)
+    async for _chunk in stream:
+        break
+    await stream.aclose()  # type: ignore[attr-defined]
+    assert _only(sink.events, "llm_call") == []

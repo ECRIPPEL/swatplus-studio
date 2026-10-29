@@ -2,9 +2,10 @@
 
 Covers the shared condition/action grid parser backing ``lum.dtl``
 (land-use management rules) and ``res_rel.dtl`` (reservoir / wetland
-release policies), plus hand-edit safety: the declared count on line 2
-is informational only — the parser reads tables until EOF so users can
-add or remove tables manually without re-running the SWAT+ editor.
+release policies), plus the declared count on line 2: SWAT+ reads
+exactly that many tables (``dtbl_lum_read.f90``), so the parser does
+too, raises when the file has fewer, and records a drift when a table
+follows the declared ones (SWAT+ never reads it).
 """
 
 from __future__ import annotations
@@ -13,7 +14,8 @@ from pathlib import Path
 
 import pytest
 
-from swatplus_ai.parser._base import ParseError
+from swatplus_ai.diagnostics.drift import DriftRegistry
+from swatplus_ai.parser._base import DECLARED_COUNT_COLUMN, ParseError
 from swatplus_ai.parser.inputs.lum_dtl import parse_lum_dtl
 from swatplus_ai.parser.inputs.res_rel_dtl import parse_res_rel_dtl
 
@@ -95,13 +97,12 @@ def test_parse_res_rel_dtl_uru(uru_project: Path) -> None:
     assert flood.acts == 5
 
 
-# --- hand-edit safety ----------------------------------------------------
+# --- declared table count ------------------------------------------------
 
 
-def test_declared_count_is_ignored(tmp_path: Path) -> None:
-    """A stale declared count must not prevent parsing the actual tables."""
+def test_fewer_tables_than_declared_raises(tmp_path: Path) -> None:
+    """SWAT+ would allocate 99 tables and fill one; that is a broken file."""
     p = tmp_path / "lum.dtl"
-    # Declared count says 99 but there is only 1 table — must still parse.
     p.write_text(
         "lum.dtl: synthetic\n99\n"
         "name  conds  alts  acts\n"
@@ -111,13 +112,13 @@ def test_declared_count_is_ignored(tmp_path: Path) -> None:
         "act_typ  obj  obj_num  name  option  const  const2  fp  outcome\n"
         "plant  hru  0  plant  crop  0.0  0.0  null  y\n"
     )
-    d = parse_lum_dtl(p)
-    assert len(d.tables) == 1
-    assert d.tables[0].name == "solo"
+    with pytest.raises(ParseError, match="declared 99 tables, but the file ends after 1") as exc:
+        parse_lum_dtl(p)
+    assert exc.value.line_no == 2
 
 
-def test_extra_hand_added_table_is_parsed(tmp_path: Path) -> None:
-    """A user-appended third table must be detected beyond the declared 2."""
+def test_table_after_declared_count_is_drift(tmp_path: Path) -> None:
+    """A hand-added third table is not read by SWAT+, so it is drift, not data."""
     p = tmp_path / "lum.dtl"
     body = (
         "lum.dtl: synthetic\n2\n"
@@ -144,8 +145,15 @@ def test_extra_hand_added_table_is_parsed(tmp_path: Path) -> None:
         "plant  hru  0  plant  crop  0.0  0.0  null  y\n"
     )
     p.write_text(body)
-    d = parse_lum_dtl(p)
-    assert [t.name for t in d.tables] == ["t1", "t2", "t3"]
+    with DriftRegistry() as reg:
+        d = parse_lum_dtl(p)
+    assert [t.name for t in d.tables] == ["t1", "t2"]
+    (drift,) = reg.all()
+    assert drift.file == "lum.dtl"
+    assert drift.column == DECLARED_COUNT_COLUMN
+    assert drift.category == "user_invalid"
+    assert drift.observed == "6 line(s) after the 2 declared tables, from line 15"
+    assert "dtbl_lum_read.f90" in drift.source_ref
 
 
 # --- error paths ---------------------------------------------------------

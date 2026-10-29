@@ -24,7 +24,7 @@ from swatplus_ai.parser._base import (
     expect_tokens,
     parse_float,
 )
-from swatplus_ai.parser.models import ParsedFile
+from swatplus_ai.parser.models import ParsedFile, RowsByName
 
 _FLOAT_FIELDS: tuple[str, ...] = (
     "lat_ttime",  # lateral flow travel time [days]
@@ -69,17 +69,10 @@ class HydrologyHydRow(BaseModel):
     latq_co: float
 
 
-class HydrologyHyd(ParsedFile):
+class HydrologyHyd(ParsedFile, RowsByName):
     """Contents of a ``hydrology.hyd`` file: one row per HRU."""
 
     rows: tuple[HydrologyHydRow, ...]
-
-    def by_name(self, name: str) -> HydrologyHydRow | None:
-        """Linear lookup by HRU parameter-set name. O(n); cache if hot."""
-        for row in self.rows:
-            if row.name == name:
-                return row
-        return None
 
 
 def parse_hydrology_hyd(path: Path) -> HydrologyHyd:

@@ -323,7 +323,7 @@ def _as_sequence(items: Sequence[Finding]) -> Sequence[Finding]:
 
 def _fk_finding(row: int) -> Finding:
     return Finding(
-        id="hru.fk_consistency",
+        id=f"hru.fk_consistency#{row}",
         severity="error",
         location=f"hru-data.hru:row={row}",
         evidence={"row_id": row},

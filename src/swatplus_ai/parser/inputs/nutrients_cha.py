@@ -20,12 +20,11 @@ from pydantic import BaseModel, ConfigDict
 
 from swatplus_ai.parser._base import (
     Line,
-    LineReader,
-    ParseError,
-    expect_tokens,
     parse_float,
+    parse_trailing_text,
+    read_table,
 )
-from swatplus_ai.parser.models import ParsedFile
+from swatplus_ai.parser.models import ParsedFile, RowsByName
 
 _FLOAT_FIELDS: tuple[str, ...] = (
     "plt_n",
@@ -68,7 +67,7 @@ _FLOAT_FIELDS: tuple[str, ...] = (
     "nh3_pref",
 )
 _HEADER: tuple[str, ...] = ("name", *_FLOAT_FIELDS, "description")
-_MIN_TOKENS = 1 + len(_FLOAT_FIELDS)  # name + 38 floats; description optional.
+_FILE = "nutrients.cha"
 
 
 class NutrientsChaRow(BaseModel):
@@ -118,45 +117,30 @@ class NutrientsChaRow(BaseModel):
     description: str | None
 
 
-class NutrientsCha(ParsedFile):
+class NutrientsCha(ParsedFile, RowsByName):
     """Contents of a ``nutrients.cha`` file."""
 
     rows: tuple[NutrientsChaRow, ...]
 
-    def by_name(self, name: str) -> NutrientsChaRow | None:
-        for row in self.rows:
-            if row.name == name:
-                return row
-        return None
-
 
 def parse_nutrients_cha(path: Path) -> NutrientsCha:
     """Parse a ``nutrients.cha`` file into a :class:`NutrientsCha` model."""
-    reader = LineReader(path)
-    title = reader.next().text
-    expect_tokens(reader.next(), _HEADER, path=path)
+    title, rows = read_table(
+        path,
+        _HEADER,
+        lambda line, idx_map: _parse_row(line, idx_map=idx_map, path=path),
+        file=_FILE,
+    )
+    return NutrientsCha(source_path=path, title=title, rows=rows)
 
-    rows: list[NutrientsChaRow] = []
-    while not reader.eof():
-        rows.append(_parse_row(reader.next(), path=path))
-    return NutrientsCha(source_path=path, title=title, rows=tuple(rows))
 
-
-def _parse_row(line: Line, *, path: Path) -> NutrientsChaRow:
-    if len(line.tokens) < _MIN_TOKENS:
-        raise ParseError(
-            path,
-            line.line_no,
-            f"expected at least {_MIN_TOKENS} tokens (name + {len(_FLOAT_FIELDS)} floats), "
-            f"got {len(line.tokens)}",
-        )
+def _parse_row(line: Line, *, idx_map: dict[str, int], path: Path) -> NutrientsChaRow:
+    description = parse_trailing_text(line, idx_map["description"], path=path)
     ln = line.line_no
-    name = line.tokens[0]
-    float_toks = line.tokens[1 : 1 + len(_FLOAT_FIELDS)]
-    desc_toks = line.tokens[1 + len(_FLOAT_FIELDS) :]
     float_values = {
-        field: parse_float(tok, path=path, line_no=ln, field=field)
-        for field, tok in zip(_FLOAT_FIELDS, float_toks, strict=True)
+        field: parse_float(line.tokens[idx_map[field]], path=path, line_no=ln, field=field)
+        for field in _FLOAT_FIELDS
     }
-    description = " ".join(desc_toks) if desc_toks else None
-    return NutrientsChaRow(name=name, description=description, **float_values)
+    return NutrientsChaRow(
+        name=line.tokens[idx_map["name"]], description=description, **float_values
+    )

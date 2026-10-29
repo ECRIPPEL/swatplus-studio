@@ -94,7 +94,7 @@ def test_parse_rout_unit_rtu_uru_null_dlr(uru_project: Path) -> None:
 def test_ls_unit_def_count_mismatch_raises(tmp_path: Path) -> None:
     p = tmp_path / "ls_unit.def"
     p.write_text("ls_unit.def: synthetic\n5\nid name area elem_tot elements\n1 rtu001 100.0 1 7\n")
-    with pytest.raises(ParseError, match="declared row count 5 does not match"):
+    with pytest.raises(ParseError, match="declared 5 rows, but the file ends after 1"):
         parse_ls_unit_def(p)
 
 

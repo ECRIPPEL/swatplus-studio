@@ -49,20 +49,44 @@ def test_findings_errors_before_warnings(
     messages = build_module1_prompt([warning_a, error_b, error_a], summary)
     body = messages[0].content
     first_warning = body.index("### warning:")
-    for err_id in (error_a.id, error_b.id):
-        assert body.index(f"### error: {err_id}") < first_warning
+    for rule_ref in (error_a.rule_ref, error_b.rule_ref):
+        assert body.index(f"### error: {rule_ref}\n") < first_warning
 
 
-def test_same_severity_sorted_by_id(
+def test_same_severity_sorted_by_rule(
     summary: ProjectSummary,
     error_a: Finding,
     error_b: Finding,
 ) -> None:
-    # error_a.id = "setup.files_present", error_b.id = "chan.routing_topology".
+    # error_a is "setup.files_present", error_b "chan.routing_topology".
     # Expect chan.* before setup.* regardless of input order.
     messages = build_module1_prompt([error_a, error_b], summary)
     body = messages[0].content
-    assert body.index(f"### error: {error_b.id}") < body.index(f"### error: {error_a.id}")
+    assert body.index(f"### error: {error_b.rule_ref}\n") < body.index(
+        f"### error: {error_a.rule_ref}\n"
+    )
+
+
+def test_findings_of_one_rule_keep_emission_order_under_rule_heading(
+    summary: ProjectSummary,
+) -> None:
+    # Per-finding ids (``rule#n``) would sort "#10" before "#2"; grouping
+    # is by rule and keeps the engine's order, and headings name the rule.
+    findings = [
+        Finding(
+            id=f"hru.fk_consistency#{n}",
+            severity="error",
+            location=f"hru-data.hru:row={n}",
+            evidence={},
+            rule_ref="hru.fk_consistency",
+            message=f"row {n}",
+        )
+        for n in (2, 10)
+    ]
+    body = build_module1_prompt(findings, summary)[0].content
+    assert body.index("hru-data.hru:row=2") < body.index("hru-data.hru:row=10")
+    assert body.count("### error: hru.fk_consistency\n") == 2
+    assert "#2" not in body and "#10" not in body
 
 
 def test_static_passages_none_renders_literal(

@@ -30,6 +30,7 @@ from swatplus_ai.parser._base import (
     parse_float,
     parse_int,
     parse_yn,
+    validate_or_raise,
 )
 from swatplus_ai.parser.models import ParsedFile
 
@@ -146,11 +147,16 @@ def parse_plant_ini(path: Path) -> PlantIni:
             )
 
         communities.append(
-            PlantCommunity(
-                pcom_name=pcom_name,
-                plt_cnt=plt_cnt,
-                rot_yr_ini=rot_yr_ini,
-                members=tuple(members),
+            validate_or_raise(
+                PlantCommunity,
+                {
+                    "pcom_name": pcom_name,
+                    "plt_cnt": plt_cnt,
+                    "rot_yr_ini": rot_yr_ini,
+                    "members": tuple(members),
+                },
+                path=path,
+                line_no=com_line.line_no,
             )
         )
 

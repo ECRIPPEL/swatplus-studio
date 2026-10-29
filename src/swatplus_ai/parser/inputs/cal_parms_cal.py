@@ -19,12 +19,18 @@ from swatplus_ai.parser._base import (
     LineReader,
     ParseError,
     expect_tokens,
+    parse_count_line,
     parse_float,
-    parse_int,
     parse_nullable_str,
+    read_declared,
 )
-from swatplus_ai.parser.models import ParsedFile
+from swatplus_ai.parser.models import ParsedFile, RowsByName
 
+_FILE = "cal_parms.cal"
+# SWAT+ reads exactly the declared number of rows.
+_COUNT_SOURCE_REF = (
+    "https://github.com/swat-model/swatplus/blob/62.0.1/src/cal_parm_read.f90#L33-L44"
+)
 _HEADER: tuple[str, ...] = ("name", "obj_typ", "abs_min", "abs_max", "units")
 _EXPECTED_TOKENS = len(_HEADER)
 
@@ -41,16 +47,10 @@ class CalParmsCalRow(BaseModel):
     units: str | None
 
 
-class CalParmsCal(ParsedFile):
+class CalParmsCal(ParsedFile, RowsByName):
     """Contents of a ``cal_parms.cal`` file."""
 
     rows: tuple[CalParmsCalRow, ...]
-
-    def by_name(self, name: str) -> CalParmsCalRow | None:
-        for row in self.rows:
-            if row.name == name:
-                return row
-        return None
 
 
 def parse_cal_parms_cal(path: Path) -> CalParmsCal:
@@ -58,28 +58,19 @@ def parse_cal_parms_cal(path: Path) -> CalParmsCal:
     reader = LineReader(path)
     title = reader.next().text
     count_line = reader.next()
-    if len(count_line.tokens) != 1:
-        raise ParseError(
-            path,
-            count_line.line_no,
-            f"expected single-integer row count, got {list(count_line.tokens)}",
-        )
-    expected_count = parse_int(
-        count_line.tokens[0], path=path, line_no=count_line.line_no, field="row_count"
-    )
+    expected_count = parse_count_line(count_line, path=path, field="row count")
     expect_tokens(reader.next(), _HEADER, path=path)
 
-    rows: list[CalParmsCalRow] = []
-    while not reader.eof():
-        rows.append(_parse_row(reader.next(), path=path))
-
-    if len(rows) != expected_count:
-        raise ParseError(
-            path,
-            count_line.line_no,
-            f"header declared {expected_count} rows, found {len(rows)}",
-        )
-    return CalParmsCal(source_path=path, title=title, rows=tuple(rows))
+    rows = read_declared(
+        reader,
+        expected_count,
+        lambda r: _parse_row(r.next(), path=path),
+        count_line=count_line,
+        noun="rows",
+        file=_FILE,
+        source_ref=_COUNT_SOURCE_REF,
+    )
+    return CalParmsCal(source_path=path, title=title, rows=rows)
 
 
 def _parse_row(line: Line, *, path: Path) -> CalParmsCalRow:

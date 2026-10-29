@@ -1,4 +1,3 @@
-import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   Activity,
@@ -13,34 +12,33 @@ import { Skeleton } from "@/components/ui/skeleton";
 import PageHeader from "@/components/PageHeader";
 import WorldMiniMap from "@/components/WorldMiniMap";
 import LanduseDonut from "@/components/LanduseDonut";
+import EndpointPlaceholder from "@/components/EndpointPlaceholder";
 import {
   getLanduse,
   getProject,
   getRecentActivity,
 } from "@/lib/client";
-import type {
-  ActivityEntry,
-  LanduseClass,
-  ProjectMeta,
-} from "@/lib/types";
+import type { ActivityEntry } from "@/lib/types";
+import { dataOf, useEndpoint } from "@/lib/useEndpoint";
 import { formatNumber } from "@/lib/utils";
 
 export default function Home() {
-  const [project, setProject] = useState<ProjectMeta | null>(null);
-  const [landuse, setLanduse] = useState<LanduseClass[] | null>(null);
-  const [activity, setActivity] = useState<ActivityEntry[] | null>(null);
-
-  useEffect(() => {
-    getProject().then(setProject);
-    getLanduse().then(setLanduse);
-    getRecentActivity().then(setActivity);
-  }, []);
+  const projectState = useEndpoint(getProject);
+  const landuseState = useEndpoint(getLanduse);
+  const activityState = useEndpoint(getRecentActivity);
+  const project = dataOf(projectState);
+  const landuse = dataOf(landuseState);
+  const activity = dataOf(activityState);
+  const projectLoading = projectState.status === "loading";
 
   return (
     <div className="mx-auto max-w-[1280px] space-y-7">
       <PageHeader
         overline="Project overview"
-        title={project?.name ?? <Skeleton className="h-8 w-48" />}
+        title={
+          project?.name ??
+          (projectLoading ? <Skeleton className="h-8 w-48" /> : "Project unavailable")
+        }
         desc={
           project ? (
             <>
@@ -50,8 +48,10 @@ export default function Home() {
                 {project.outfallChannel}
               </span>
             </>
-          ) : (
+          ) : projectLoading ? (
             <Skeleton className="h-4 w-80" />
+          ) : (
+            "The project summary could not be loaded; see the cards below."
           )
         }
         actions={
@@ -79,7 +79,12 @@ export default function Home() {
                 )}° · ${project.biome}`}
               />
             ) : (
-              <Skeleton className="h-[260px] w-full" />
+              <EndpointPlaceholder
+                state={projectState}
+                label="Basin location"
+                className="h-[260px]"
+                skeleton={<Skeleton className="h-[260px] w-full" />}
+              />
             )}
           </CardContent>
         </Card>
@@ -92,7 +97,12 @@ export default function Home() {
             {landuse ? (
               <LanduseDonut data={landuse} />
             ) : (
-              <Skeleton className="h-[200px] w-full" />
+              <EndpointPlaceholder
+                state={landuseState}
+                label="Land use"
+                className="h-[200px]"
+                skeleton={<Skeleton className="h-[200px] w-full" />}
+              />
             )}
           </CardContent>
         </Card>
@@ -100,14 +110,24 @@ export default function Home() {
 
       <Card className="shadow-card">
         <CardContent className="flex flex-wrap items-center gap-x-10 gap-y-4 p-5">
-          <Stat label="Sub-basins" value={project?.subbasins} />
-          <Stat label="HRUs" value={project?.hrus} />
-          <Stat label="Channels" value={project?.channels} />
-          <Stat label="Weather stations" value={project?.weatherStations} />
-          <Stat label="Model version" value={project?.modelVersion} wide />
+          <Stat label="Sub-basins" value={project?.subbasins} loading={projectLoading} />
+          <Stat label="HRUs" value={project?.hrus} loading={projectLoading} />
+          <Stat label="Channels" value={project?.channels} loading={projectLoading} />
+          <Stat
+            label="Weather stations"
+            value={project?.weatherStations}
+            loading={projectLoading}
+          />
+          <Stat
+            label="Model version"
+            value={project?.modelVersion}
+            loading={projectLoading}
+            wide
+          />
           <Stat
             label="Warmup"
             value={project ? `${project.warmupYears} yr` : undefined}
+            loading={projectLoading}
           />
         </CardContent>
       </Card>
@@ -121,11 +141,17 @@ export default function Home() {
             {activity ? (
               activity.map((a) => <ActivityRow key={a.id} a={a} />)
             ) : (
-              <>
-                <Skeleton className="h-12 w-full" />
-                <Skeleton className="h-12 w-full" />
-                <Skeleton className="h-12 w-full" />
-              </>
+              <EndpointPlaceholder
+                state={activityState}
+                label="Recent activity"
+                skeleton={
+                  <>
+                    <Skeleton className="h-12 w-full" />
+                    <Skeleton className="h-12 w-full" />
+                    <Skeleton className="h-12 w-full" />
+                  </>
+                }
+              />
             )}
           </CardContent>
         </Card>
@@ -137,10 +163,13 @@ export default function Home() {
 function Stat({
   label,
   value,
+  loading,
   wide,
 }: {
   label: string;
   value: number | string | undefined;
+  /** Skeleton while true; "n/a" when the value never arrived. */
+  loading: boolean;
   wide?: boolean;
 }) {
   return (
@@ -149,7 +178,12 @@ function Stat({
         {label}
       </div>
       <div className="mt-1 text-[15px] font-semibold tabular-nums">
-        {value ?? <Skeleton className="h-5 w-16" />}
+        {value ??
+          (loading ? (
+            <Skeleton className="h-5 w-16" />
+          ) : (
+            <span className="text-muted-foreground">n/a</span>
+          ))}
       </div>
     </div>
   );

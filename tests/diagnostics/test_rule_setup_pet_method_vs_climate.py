@@ -12,7 +12,9 @@ def _engine() -> DiagnosticEngine:
 
 def _findings(project: TxtInOutProject) -> list[Finding]:
     return [
-        f for f in _engine().run(project, stage="setup") if f.id == "setup.pet_method_vs_climate"
+        f
+        for f in _engine().run(project, stage="setup")
+        if f.rule_ref == "setup.pet_method_vs_climate"
     ]
 
 

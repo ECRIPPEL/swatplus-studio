@@ -10,6 +10,8 @@ Public surface:
   wraps it into a :class:`Finding`.
 * :func:`register_check` — decorator that binds a Python function to the
   name a YAML rule references via its ``check:`` field.
+* :data:`INTERNAL_ERROR_KEY` - evidence key marking a finding that
+  reports a rule the tool failed to evaluate, not a project problem.
 """
 
 from __future__ import annotations
@@ -26,12 +28,13 @@ from swatplus_ai.diagnostics.drift import (
     current_registry,
     record_drift,
 )
-from swatplus_ai.diagnostics.engine import DiagnosticEngine
+from swatplus_ai.diagnostics.engine import INTERNAL_ERROR_KEY, DiagnosticEngine
 from swatplus_ai.diagnostics.finding import Finding
 from swatplus_ai.diagnostics.registry import CheckResult, register_check
 from swatplus_ai.diagnostics.rule import Rule
 
 __all__ = [
+    "INTERNAL_ERROR_KEY",
     "CheckResult",
     "DiagnosticEngine",
     "DriftCategory",

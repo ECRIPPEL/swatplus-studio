@@ -8,10 +8,12 @@ and can read the report", so we grab the console output with
 
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 
 from rich.console import Console
 
+from swatplus_ai.diagnostics.drift import DriftRecord
 from swatplus_ai.diagnostics.finding import Finding
 from swatplus_ai.modules import SetupCheckResult, render_setup_check_result
 from swatplus_ai.prompts import FormattedResponse, ProjectSummary
@@ -153,3 +155,89 @@ def test_render_omits_llm_error_panel_when_no_error() -> None:
 def test_render_prints_duration_footer() -> None:
     out = _render(_result())
     assert "42 ms" in out
+
+
+def test_render_findings_table_shows_rule_not_finding_id() -> None:
+    finding = Finding(
+        id="hru.fk_consistency#7",
+        severity="error",
+        location="hru-data.hru:row=7",
+        evidence={},
+        rule_ref="hru.fk_consistency",
+        message="soil='x' has no match in soils.sol",
+    )
+    out = _render(_result(findings=(finding,)))
+    assert "hru.fk_consistency" in out
+    assert "#7" not in out
+
+
+def _unknown_column(file: str, column: str) -> DriftRecord:
+    return DriftRecord(
+        file=file,
+        column=column,
+        observed="0.0",
+        expected_by_fortran="<pending source consultation>",
+        category="unknown_column",
+        source_ref="<pending>",
+    )
+
+
+def test_render_omits_parser_notes_when_there_is_nothing_to_show() -> None:
+    tool_bug = DriftRecord(
+        file="parameters.bsn",
+        column="day_lag_max",
+        observed="0.00000",
+        expected_by_fortran="integer",
+        category="tool_bug",
+        source_ref="https://example.org/ref",
+    )
+    # A drift of another category feeds a rule, not the footer.
+    out = _render(replace(_result(), drifts=(tool_bug,)))
+    assert "Parser notes" not in out
+
+
+def test_render_parser_notes_list_unknown_columns_by_file() -> None:
+    drifts = (
+        _unknown_column("hru-data.hru", "new_a"),
+        _unknown_column("channel_sd_aa.txt", "flo_x"),
+        _unknown_column("hru-data.hru", "new_b"),
+        # Same column seen twice (e.g. two output tables) is listed once.
+        _unknown_column("hru-data.hru", "new_a"),
+    )
+    out = _render(replace(_result(), drifts=drifts))
+    assert "Parser notes" in out
+    assert "Unknown columns" in out
+    assert "hru-data.hru: new_a, new_b" in out
+    assert "channel_sd_aa.txt: flo_x" in out
+    # The footer comes after the findings and before the duration line.
+    assert out.index("Diagnostic findings") < out.index("Parser notes") < out.index("42 ms")
+
+
+def test_render_parser_notes_cap_long_column_lists() -> None:
+    drifts = tuple(_unknown_column("basin_wb_aa.txt", f"col{i}") for i in range(10))
+    out = _render(replace(_result(), drifts=drifts))
+    assert "basin_wb_aa.txt: col0, col1, col2, col3, col4, col5 (+4 more)" in out
+    assert "col6" not in out
+
+
+def test_render_parser_notes_list_ignored_files_and_output_errors() -> None:
+    result = replace(
+        _result(),
+        ignored_files=("reservoir.con", "reservoir.res"),
+        output_errors=(("channel_sd_aa.txt", "row 3: expected 60 columns, got 12 [x]"),),
+    )
+    out = _render(result)
+    assert "Not read" in out
+    assert "reservoir.con, reservoir.res" in out
+    assert "Output files that failed to parse" in out
+    # Rendered as text, so brackets in a parser message survive.
+    assert "channel_sd_aa.txt: row 3: expected 60 columns, got 12 [x]" in out
+    assert "Unknown columns" not in out
+
+
+def test_render_parser_notes_drop_the_folder_from_output_errors() -> None:
+    # Output parse errors read ``<path>:<line>: <reason>``.
+    error = str(Path("some", "project", "basin_wb_aa.txt")) + ":4: expected 32 columns"
+    out = _render(replace(_result(), output_errors=(("basin_wb_aa.txt", error),)))
+    assert "basin_wb_aa.txt:4: expected 32 columns" in out
+    assert "project" not in out.split("Output files that failed to parse")[1]

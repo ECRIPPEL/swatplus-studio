@@ -13,8 +13,9 @@ Three concerns, one module:
    Carries the project path, the condensed :class:`ProjectSummary`, the
    deterministic findings, the parsed LLM response (``None`` when
    ``skip_llm=True`` or when the LLM call failed, in which case
-   ``llm_error`` describes the failure), and the wall-clock of the
-   whole orchestration.
+   ``llm_error`` describes the failure), the parser's informational
+   notes (drift records, files ``file.cio`` leaves unread, output files
+   that failed to parse), and the wall-clock of the whole orchestration.
 3. :func:`render_setup_check_result` — the Rich renderer. Kept in the
    same file as the orchestrator because the two evolve together; when
    we add a field to the result we almost always add a row or panel
@@ -34,16 +35,15 @@ from rich.panel import Panel
 from rich.table import Table
 from rich.text import Text
 
-from swatplus_ai.diagnostics import DiagnosticEngine, Finding
+from swatplus_ai.diagnostics import DiagnosticEngine, DriftRecord, Finding
+from swatplus_ai.diagnostics.rule import Stage
 from swatplus_ai.llm.interface import LLMBackend, Message
 from swatplus_ai.parser.txtinout import TxtInOutProject
 from swatplus_ai.project_state import project_retrieval_cache_dir
 from swatplus_ai.prompts import (
     FormattedResponse,
     ProjectSummary,
-    StaticPassage,
     build_grounded_module1_prompt,
-    build_module1_prompt,
     collect_handles,
     format_module1_response,
 )
@@ -55,6 +55,10 @@ _SEVERITY_STYLE = {
     "warning": "yellow",
     "info": "cyan",
 }
+
+# Unknown columns listed per file in the parser-notes footer; the rest
+# are counted, so a file with dozens of new columns stays one line.
+_MAX_COLUMNS_SHOWN = 6
 
 
 @dataclass(frozen=True)
@@ -69,6 +73,15 @@ class SetupCheckResult:
     # ``"<ExceptionType>: <message>"`` when the LLM call raised. The
     # findings above are still valid in that case; ``response`` is None.
     llm_error: str | None = None
+    # Parser notes, informational only (never findings). ``drifts`` is
+    # every drift record of the parse; the footer shows the
+    # ``unknown_column`` ones. ``ignored_files`` are default-named inputs
+    # on disk that file.cio does not enable; ``output_errors`` are
+    # ``(file, error)`` pairs for output files that failed to parse
+    # (their ``project.outputs`` field is None).
+    drifts: tuple[DriftRecord, ...] = ()
+    ignored_files: tuple[str, ...] = ()
+    output_errors: tuple[tuple[str, str], ...] = ()
 
 
 async def run_setup_check(
@@ -76,7 +89,7 @@ async def run_setup_check(
     *,
     backend: LLMBackend,
     skip_llm: bool = False,
-    stage: str = "setup",
+    stage: Stage = "setup",
     stream: bool = False,
     on_delta: Callable[[str], None] | None = None,
     model: str | None = None,
@@ -123,10 +136,13 @@ async def run_setup_check(
         :func:`swatplus_ai.project_state.project_state_dir`). Unused
         when ``skip_llm`` is ``True``.
 
-    Parse and rule-engine failures propagate. An exception raised by
-    the backend call does not: the result keeps its findings, carries
-    ``response=None``, and sets ``llm_error`` to
-    ``"<ExceptionType>: <message>"``.
+    Parse failures propagate; a rule that fails is reported by the
+    engine as an internal-error finding. Retrieval failures degrade
+    inside :mod:`swatplus_ai.prompts.grounding` (the prompt then carries
+    no passages), so there is no second fallback layer here: a bug in
+    prompt assembly propagates. An exception raised by the backend call
+    does not: the result keeps its findings, carries ``response=None``,
+    and sets ``llm_error`` to ``"<ExceptionType>: <message>"``.
     """
     t0 = time.perf_counter()
     project = TxtInOutProject.read(path)
@@ -137,31 +153,14 @@ async def run_setup_check(
     response: FormattedResponse | None = None
     llm_error: str | None = None
     if not skip_llm:
-        passages: tuple[StaticPassage, ...] = ()
-        try:
-            cache_dir = (
-                retrieval_cache_dir
-                if retrieval_cache_dir is not None
-                else project_retrieval_cache_dir(path)
-            )
-            messages, passages = build_grounded_module1_prompt(
-                list(findings), summary, cache_dir=cache_dir
-            )
-        except Exception as exc:
-            # Grounding already swallows per-rule retriever exceptions
-            # (`retrieve_passages_for_findings` logs + continues), so this
-            # only fires on a genuinely broken prompt-build path — e.g. a
-            # future retrieval-API change that raises at import / setup, or
-            # a bug in the composition layer. Fall back to the un-grounded
-            # prompt so the user still gets findings + a formatted reply
-            # rather than a stack trace, and log loudly so the regression
-            # is visible in session logs.
-            _LOG.warning(
-                "grounded prompt build failed (%s: %s); falling back to un-grounded prompt",
-                type(exc).__name__,
-                exc,
-            )
-            messages = build_module1_prompt(list(findings), summary)
+        cache_dir = (
+            retrieval_cache_dir
+            if retrieval_cache_dir is not None
+            else project_retrieval_cache_dir(path)
+        )
+        messages, passages = build_grounded_module1_prompt(
+            list(findings), summary, cache_dir=cache_dir
+        )
         try:
             raw_text = await _dispatch(
                 backend, messages, stream=stream, on_delta=on_delta, model=model
@@ -184,6 +183,9 @@ async def run_setup_check(
         response=response,
         duration_ms=duration_ms,
         llm_error=llm_error,
+        drifts=project.drifts,
+        ignored_files=project.ignored_files,
+        output_errors=project.outputs.errors,
     )
 
 
@@ -238,7 +240,7 @@ def _render_findings_table(findings: tuple[Finding, ...]) -> Table:
         style = _SEVERITY_STYLE.get(finding.severity, "")
         table.add_row(
             Text(finding.severity, style=style),
-            finding.id,
+            finding.rule_ref,
             finding.location or "—",
             finding.message,
         )
@@ -270,6 +272,64 @@ def _render_llm_error_panel(llm_error: str) -> Panel:
     return Panel(body, title="LLM error", border_style="red")
 
 
+def _unknown_columns_by_file(drifts: tuple[DriftRecord, ...]) -> dict[str, list[str]]:
+    by_file: dict[str, list[str]] = {}
+    for drift in drifts:
+        if drift.category != "unknown_column":
+            continue
+        columns = by_file.setdefault(drift.file, [])
+        if drift.column not in columns:
+            columns.append(drift.column)
+    return by_file
+
+
+def _short_output_error(name: str, error: str) -> str:
+    """``error`` from the file name on, without the folder a parse error starts with.
+
+    Parse errors read ``<path>:<line>: <reason>``; the absolute folder
+    adds nothing next to the project-summary panel.
+    """
+    start = error.find(f"{name}:")
+    return error[start:] if start >= 0 else f"{name}: {error}"
+
+
+def _render_parser_notes(result: SetupCheckResult) -> Panel | None:
+    """Footer listing what the parser saw but no rule reports, or None if nothing.
+
+    Informational: unknown header columns (grouped by file), default-named
+    input files that ``file.cio`` leaves unread, and output files that
+    failed to parse.
+    """
+    unknown = _unknown_columns_by_file(result.drifts)
+    if not (unknown or result.ignored_files or result.output_errors):
+        return None
+    # Text (not markup): file names and parser messages may hold brackets.
+    sections: list[Text] = []
+    if unknown:
+        text = Text()
+        text.append("Unknown columns", style="bold")
+        text.append(" (not in swatplus-ai's baseline; their values were not used):")
+        for file, columns in unknown.items():
+            hidden = len(columns) - _MAX_COLUMNS_SHOWN
+            more = f" (+{hidden} more)" if hidden > 0 else ""
+            text.append(f"\n  {file}: {', '.join(columns[:_MAX_COLUMNS_SHOWN])}{more}")
+        sections.append(text)
+    if result.ignored_files:
+        text = Text()
+        text.append("Not read", style="bold")
+        text.append(" (file.cio switches the slot off or names another file): ")
+        text.append(", ".join(result.ignored_files))
+        sections.append(text)
+    if result.output_errors:
+        text = Text()
+        text.append("Output files that failed to parse", style="bold")
+        text.append(" (left out of the analysis):")
+        for name, error in result.output_errors:
+            text.append(f"\n  {_short_output_error(name, error)}")
+        sections.append(text)
+    return Panel(Text("\n").join(sections), title="Parser notes", border_style="dim")
+
+
 def render_setup_check_result(result: SetupCheckResult, console: Console) -> None:
     """Print ``result`` to ``console`` in a three-section Rich layout.
 
@@ -278,7 +338,9 @@ def render_setup_check_result(result: SetupCheckResult, console: Console) -> Non
     called out in the title. The LLM panel is omitted when
     ``result.response is None`` (offline / ``--skip-llm`` runs) so the
     output stays honest about what ran. When the LLM call failed, a red
-    "LLM unavailable" panel takes its place.
+    "LLM unavailable" panel takes its place. A dim "Parser notes" footer
+    follows when the parser recorded unknown columns, unread input files
+    or output parse errors.
     """
     console.print(_render_summary_panel(result.summary, result.project_path))
     console.print(_render_findings_table(result.findings))
@@ -286,6 +348,9 @@ def render_setup_check_result(result: SetupCheckResult, console: Console) -> Non
         console.print(_render_response_panel(result.response))
     elif result.llm_error is not None:
         console.print(_render_llm_error_panel(result.llm_error))
+    notes = _render_parser_notes(result)
+    if notes is not None:
+        console.print(notes)
     console.print(f"[dim]completed in {result.duration_ms} ms[/dim]")
 
 

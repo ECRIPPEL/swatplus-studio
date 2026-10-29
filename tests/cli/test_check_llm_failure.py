@@ -17,7 +17,7 @@ import pytest
 from typer.testing import CliRunner
 
 from swatplus_ai.cli import app as root_app
-from swatplus_ai.config_cli import _key_name
+from swatplus_ai.llm.credentials import key_name
 from swatplus_ai.llm.interface import LLMError, LLMResponse, Message
 from swatplus_ai.llm.tokens import MemoryTokenStore
 
@@ -52,7 +52,7 @@ def _install_failing_backend(monkeypatch: pytest.MonkeyPatch, exc: Exception) ->
             yield "partial "
             raise exc
 
-    monkeypatch.setattr("swatplus_ai.cli.AnthropicBackend", _FailingBackend)
+    monkeypatch.setattr("swatplus_ai.llm.credentials.AnthropicBackend", _FailingBackend)
 
 
 def _assert_findings_rendered(stdout: str) -> None:
@@ -68,7 +68,7 @@ def test_check_renders_findings_when_complete_raises(
     isolated_home: Path,
 ) -> None:
     del isolated_home
-    memory_token_store.set(_key_name("anthropic"), "sk-anthropic-key")
+    memory_token_store.set(key_name("anthropic"), "sk-anthropic-key")
     _install_failing_backend(monkeypatch, LLMError("upstream overloaded"))
     result = CliRunner().invoke(
         root_app,
@@ -87,7 +87,7 @@ def test_check_renders_findings_when_stream_raises(
     isolated_home: Path,
 ) -> None:
     del isolated_home
-    memory_token_store.set(_key_name("anthropic"), "sk-anthropic-key")
+    memory_token_store.set(key_name("anthropic"), "sk-anthropic-key")
     # An empty-message timeout: the panel falls back to the type name.
     _install_failing_backend(monkeypatch, httpx.ReadTimeout(""))
     result = CliRunner().invoke(

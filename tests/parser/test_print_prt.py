@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from swatplus_ai.diagnostics.drift import DriftRegistry
 from swatplus_ai.parser._base import ParseError
 from swatplus_ai.parser.inputs.print_prt import PrintPrt, parse_print_prt
 
@@ -190,3 +191,104 @@ def test_bogus_crop_yld_value_rejected(tmp_path: Path) -> None:
     assert excinfo.value.line_no == 9
     assert "'a', 'y', 'b', 'n'" in str(excinfo.value)
     assert "xx" in str(excinfo.value)
+
+
+# SWAT+ Editor v4.0.1 (rev 62): column 2 of the csvout block is
+# ``use_obj_lbls`` (Fortran ``pco%use_obj_labels`` since 61.0.2.61).
+_REV62_PRT = """\
+print.prt: written by SWAT+ editor v4.0.1 for SWAT+ rev. 62
+nyskip      day_start  yrc_start  day_end   yrc_end   interval
+1           0         0         0         0         1
+aa_int_cnt
+0
+csvout        use_obj_lbls      cdfout
+y             y             n
+crop_yld      mgtout        hydcon        fdcout
+b             y             n             n
+objects                  daily       monthly        yearly         avann
+basin_wb                     n             n             y             y
+"""
+
+
+def test_rev62_use_obj_lbls_header(tmp_path: Path) -> None:
+    prt = tmp_path / "print.prt"
+    prt.write_text(_REV62_PRT, encoding="utf-8")
+    p = parse_print_prt(prt)
+    assert p.csvout is True
+    assert p.use_obj_lbls is True
+    assert p.dbout is None
+    assert p.cdfout is False
+    assert p.soilout is True
+    assert [o.name for o in p.objects] == ["basin_wb"]
+
+
+def test_rev61_dbout_header_has_no_use_obj_lbls(tmp_path: Path) -> None:
+    prt = tmp_path / "print.prt"
+    prt.write_text(_CROP_YLD_PRT, encoding="utf-8")
+    p = parse_print_prt(prt)
+    assert p.dbout is False
+    assert p.use_obj_lbls is None
+
+
+@pytest.mark.parametrize(
+    ("header", "values"),
+    [("csvout  cdfout", "n  n"), ("csvout  dbout  use_obj_lbls  cdfout", "n  n  n  n")],
+)
+def test_csvout_block_needs_exactly_one_slot_2_column(
+    tmp_path: Path, header: str, values: str
+) -> None:
+    prt = tmp_path / "print.prt"
+    text = _REV62_PRT.replace("csvout        use_obj_lbls      cdfout", header)
+    prt.write_text(text.replace("y             y             n\n", f"{values}\n", 1))
+    with pytest.raises(ParseError, match="expected exactly one of") as exc:
+        parse_print_prt(prt)
+    assert exc.value.line_no == 7
+
+
+def test_unknown_column_in_block_is_drift(tmp_path: Path) -> None:
+    prt = tmp_path / "print.prt"
+    text = _REV62_PRT.replace("hydcon        fdcout\n", "hydcon  fdcout  newout\n")
+    prt.write_text(text.replace("b             y             n             n\n", "b  y  n  n  y\n"))
+    with DriftRegistry() as reg:
+        p = parse_print_prt(prt)
+    assert p.fdcout is False
+    (drift,) = reg.all()
+    assert (drift.file, drift.column, drift.observed) == ("print.prt", "newout", "y")
+
+
+def test_aa_years_follow_the_count(tmp_path: Path) -> None:
+    """``read (107,*) pco%aa_numint, (pco%aa_yrs(ii), ii = 1, pco%aa_numint)``."""
+    prt = tmp_path / "print.prt"
+    prt.write_text(_REV62_PRT.replace("aa_int_cnt\n0\n", "aa_int_cnt\n2  2000  2005\n"))
+    p = parse_print_prt(prt)
+    assert p.aa_int_cnt == 2
+    assert p.aa_yrs == (2000, 2005)
+
+
+def test_aa_years_missing_raise(tmp_path: Path) -> None:
+    prt = tmp_path / "print.prt"
+    prt.write_text(_REV62_PRT.replace("aa_int_cnt\n0\n", "aa_int_cnt\n2  2000\n"))
+    with pytest.raises(ParseError, match=r"aa_int_cnt=2 declares 2 year\(s\), got 1") as exc:
+        parse_print_prt(prt)
+    assert exc.value.line_no == 5
+
+
+def test_aa_tokens_after_declared_years_are_drift(tmp_path: Path) -> None:
+    prt = tmp_path / "print.prt"
+    prt.write_text(_REV62_PRT.replace("aa_int_cnt\n0\n", "aa_int_cnt\n1  2000  2005\n"))
+    with DriftRegistry() as reg:
+        p = parse_print_prt(prt)
+    assert p.aa_yrs == (2000,)
+    (drift,) = reg.all()
+    assert drift.column == "aa_int_cnt"
+    assert drift.category == "user_invalid"
+
+
+def test_negative_nyskip_is_parse_error(tmp_path: Path) -> None:
+    """Pydantic ``ge=0`` failures surface as ParseError with path and line."""
+    prt = tmp_path / "print.prt"
+    prt.write_text(_REV62_PRT.replace("\n1           0", "\n-1          0", 1))
+    with pytest.raises(ParseError, match="nyskip") as exc:
+        parse_print_prt(prt)
+    assert exc.value.path == prt
+    assert exc.value.line_no == 3

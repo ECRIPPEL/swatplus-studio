@@ -9,11 +9,14 @@ parameterised across the boundary values of each published threshold.
 from __future__ import annotations
 
 import math
+from collections.abc import Callable
 
 import numpy as np
 import pytest
 
 from swatplus_ai.metrics import (
+    Constituent,
+    MetricName,
     classify,
     kling_gupta,
     nash_sutcliffe,
@@ -298,6 +301,110 @@ def test_classify_sediment_r2(value: float, expected: str) -> None:
 )
 def test_classify_sediment_pbias(value: float, expected: str) -> None:
     assert classify("PBIAS", value, constituent="sediment") == expected
+
+
+@pytest.mark.parametrize(
+    "value,expected",
+    [
+        (0.81, "very_good"),
+        (0.80, "good"),
+        (0.71, "good"),
+        (0.70, "satisfactory"),
+        (0.48, "satisfactory"),  # satisfactory for sediment, not for streamflow
+        (0.45, "unsatisfactory"),
+        (0.30, "unsatisfactory"),
+    ],
+)
+def test_classify_sediment_nse(value: float, expected: str) -> None:
+    assert classify("NSE", value, constituent="sediment") == expected
+
+
+# Moriasi et al. (2015) Table 9, watershed scale: every row as
+# (metric, constituent, very good, good, satisfactory) bound. NSE and R2
+# ratings are exclusive at the lower bound ("0.70 < NSE <= 0.80" is
+# good); PBIAS ratings are exclusive at the upper bound on |PBIAS|
+# ("+-5 <= PBIAS < +-10" is good).
+_MORIASI_2015_TABLE_9 = [
+    ("NSE", "streamflow", 0.80, 0.70, 0.50),
+    ("R2", "streamflow", 0.85, 0.75, 0.60),
+    ("PBIAS", "streamflow", 5.0, 10.0, 15.0),
+    ("NSE", "sediment", 0.80, 0.70, 0.45),
+    ("R2", "sediment", 0.80, 0.65, 0.40),
+    ("PBIAS", "sediment", 10.0, 15.0, 20.0),
+]
+
+
+@pytest.mark.parametrize(
+    ("metric", "constituent", "very_good", "good", "satisfactory"),
+    _MORIASI_2015_TABLE_9,
+    ids=[f"{row[0]}-{row[1]}" for row in _MORIASI_2015_TABLE_9],
+)
+def test_classify_matches_moriasi_2015_table_9(
+    metric: MetricName,
+    constituent: Constituent,
+    very_good: float,
+    good: float,
+    satisfactory: float,
+) -> None:
+    eps = 1e-6
+
+    def rate(value: float) -> str:
+        return classify(metric, value, constituent=constituent)
+
+    if metric == "PBIAS":
+        assert rate(very_good - eps) == "very_good"
+        assert rate(very_good) == "good"
+        assert rate(good - eps) == "good"
+        assert rate(good) == "satisfactory"
+        assert rate(satisfactory - eps) == "satisfactory"
+        assert rate(satisfactory) == "unsatisfactory"
+        # Sign-insensitive.
+        assert rate(-(very_good - eps)) == "very_good"
+        assert rate(-satisfactory) == "unsatisfactory"
+    else:
+        assert rate(very_good + eps) == "very_good"
+        assert rate(very_good) == "good"
+        assert rate(good + eps) == "good"
+        assert rate(good) == "satisfactory"
+        assert rate(satisfactory + eps) == "satisfactory"
+        assert rate(satisfactory) == "unsatisfactory"
+
+
+@pytest.mark.parametrize("value", [math.nan, math.inf, -math.inf])
+@pytest.mark.parametrize("metric", ["NSE", "R2", "PBIAS"])
+def test_classify_rejects_non_finite_values(metric: MetricName, value: float) -> None:
+    with pytest.raises(ValueError, match="not finite"):
+        classify(metric, value)
+
+
+@pytest.mark.parametrize(
+    "fn", [nash_sutcliffe, kling_gupta, pbias, r_squared], ids=lambda f: f.__name__
+)
+@pytest.mark.parametrize("bad", [math.inf, -math.inf])
+@pytest.mark.parametrize("where", ["obs", "sim"])
+def test_metrics_reject_infinite_inputs(
+    fn: Callable[[list[float], list[float]], float], bad: float, where: str
+) -> None:
+    clean = [1.0, 2.0, 3.0, 4.0]
+    dirty = [1.0, bad, 3.0, 4.0]
+    obs, sim = (dirty, clean) if where == "obs" else (clean, dirty)
+    with pytest.raises(ValueError, match=f"{where} contains infinite values"):
+        fn(obs, sim)
+
+
+@pytest.mark.parametrize("fn", [p_factor, r_factor], ids=lambda f: f.__name__)
+def test_band_metrics_reject_infinite_bounds(
+    fn: Callable[[list[float], list[float], list[float]], float],
+) -> None:
+    obs = [1.0, 2.0, 3.0]
+    with pytest.raises(ValueError, match="sim_upper contains infinite values"):
+        fn(obs, [0.0, 1.0, 2.0], [2.0, math.inf, 4.0])
+
+
+def test_nan_is_still_a_dropped_pair_not_an_error() -> None:
+    # NaN marks a missing value and keeps the pairwise-drop contract;
+    # only +-inf is rejected.
+    assert nash_sutcliffe([1.0, math.nan, 3.0, 4.0], [1.0, 2.0, 3.0, 4.0]) == 1.0
 
 
 def test_classify_kge_not_implemented() -> None:

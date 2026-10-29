@@ -15,7 +15,9 @@ def _engine() -> DiagnosticEngine:
 
 
 def _mgt_findings(project: TxtInOutProject) -> list[Finding]:
-    return [f for f in _engine().run(project, stage="setup") if f.id == "setup.mgt_date_order"]
+    return [
+        f for f in _engine().run(project, stage="setup") if f.rule_ref == "setup.mgt_date_order"
+    ]
 
 
 def _with_schedules(

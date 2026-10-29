@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Protocol, TypeVar
 
 from pydantic import BaseModel, ConfigDict
 
@@ -21,6 +22,35 @@ class ParsedFile(BaseModel):
 
     source_path: Path
     title: str
+
+
+class _Named(Protocol):
+    @property
+    def name(self) -> str: ...
+
+
+_RowT_co = TypeVar("_RowT_co", bound=_Named, covariant=True)
+_NamedRowT = TypeVar("_NamedRowT", bound=_Named)
+
+
+class _HasNamedRows(Protocol[_RowT_co]):
+    @property
+    def rows(self) -> tuple[_RowT_co, ...]: ...
+
+
+class RowsByName:
+    """Mixin adding ``by_name`` to a parsed table whose rows carry a ``name``.
+
+    It declares no fields, so pydantic sees nothing new; the explicit
+    ``self`` type lets mypy return the concrete row type of each table.
+    """
+
+    def by_name(self: _HasNamedRows[_NamedRowT], name: str) -> _NamedRowT | None:
+        """First row whose ``name`` equals ``name``, or ``None``. Linear scan."""
+        for row in self.rows:
+            if row.name == name:
+                return row
+        return None
 
 
 class ConConnection(BaseModel):

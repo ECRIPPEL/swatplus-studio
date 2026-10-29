@@ -25,8 +25,10 @@ Design notes:
   tuning.
 * Degrades gracefully on every known failure mode of :func:`retrieve`:
   exception per call, empty tuple, empty findings. The ``check`` CLI
-  must never crash because retrieval did — the pipeline falls back to
-  an un-grounded prompt and the user still gets findings + a report.
+  must never crash because retrieval did: a rule whose retrieval fails
+  contributes no passages, and with none at all the prompt is the
+  un-grounded one. This module is the only degrade layer for retrieval;
+  :func:`~swatplus_ai.modules.setup_check.run_setup_check` adds none.
 """
 
 from __future__ import annotations
@@ -167,7 +169,7 @@ def _group_by_rule(findings: Sequence[Finding]) -> dict[str, list[Finding]]:
     # first finding appears.
     groups: dict[str, list[Finding]] = {}
     for finding in findings:
-        groups.setdefault(finding.id, []).append(finding)
+        groups.setdefault(finding.rule_ref, []).append(finding)
     return groups
 
 

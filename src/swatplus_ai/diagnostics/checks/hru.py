@@ -11,6 +11,7 @@ front-loads those FK checks into the pre-run stage.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import TYPE_CHECKING
 
 from swatplus_ai.diagnostics.registry import CheckResult, register_check
@@ -35,7 +36,7 @@ def _collect_broken_fks(
     different rule in a later slice.
     """
     location = f"hru-data.hru:row={row.id}"
-    checks: tuple[tuple[str | None, str, str, object], ...] = (
+    checks: tuple[tuple[str | None, str, str, Callable[[str], object | None]], ...] = (
         (row.lu_mgt, "lu_mgt", "landuse.lum", project.landuse_lum.by_name),
         (row.soil, "soil", "soils.sol", project.soils_sol.by_name),
         (row.topo, "topo", "topography.hyd", project.topography_hyd.by_name),
@@ -45,8 +46,7 @@ def _collect_broken_fks(
     for value, field, target, lookup in checks:
         if value is None:
             continue
-        # ``lookup`` is always a bound ``by_name`` method returning a row or None.
-        if lookup(value) is None:  # type: ignore[operator]
+        if lookup(value) is None:
             results.append(
                 CheckResult(
                     location=location,

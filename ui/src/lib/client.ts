@@ -8,7 +8,9 @@
 //
 // The two adapters expose the same function names on purpose; the only
 // extra symbol is `EndpointNotImplementedError`, which components can
-// catch to render a graceful "not implemented yet" placeholder.
+// catch to render a graceful "not implemented yet" placeholder (see
+// `useEndpoint`). `assistantConnected` tells the AskBar whether
+// `streamAssistantReply` can answer at all: only the mock does today.
 
 import * as mockApi from "./mockApi";
 import * as realApi from "./api";
@@ -25,6 +27,7 @@ export const {
   getRecentActivity,
   streamAssistantReply,
   ctxForRoute,
+  assistantConnected,
 } = impl;
 
 export { EndpointNotImplementedError } from "./api";

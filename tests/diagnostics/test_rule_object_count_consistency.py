@@ -12,7 +12,9 @@ def _engine() -> DiagnosticEngine:
 
 def _count_findings(project: TxtInOutProject) -> list[Finding]:
     return [
-        f for f in _engine().run(project, stage="setup") if f.id == "setup.object_count_consistency"
+        f
+        for f in _engine().run(project, stage="setup")
+        if f.rule_ref == "setup.object_count_consistency"
     ]
 
 

@@ -74,7 +74,7 @@ def test_cons_practice_lum_wrong_header_raises(tmp_path: Path) -> None:
         "name NOPE slp_len_max description\n"
         "up_down_slope 1.0 121 desc\n"
     )
-    with pytest.raises(ParseError, match="expected header"):
+    with pytest.raises(ParseError, match=r"missing expected column\(s\) \['usle_p'\]"):
         parse_cons_practice_lum(p)
 
 

@@ -12,7 +12,12 @@ Patterns, applied to every string in order:
 1. Anthropic-style keys (``sk-ant-…``) and OpenAI-style keys (``sk-…``)
    → ``<REDACTED>``.
 2. Email addresses → ``<REDACTED>``.
-3. Absolute paths (Windows ``C:\\…`` or POSIX ``/foo/bar/…``) → basename.
+3. Absolute paths → basename: Windows drive paths (``C:\\…`` or
+   ``C:/…``), UNC paths (``\\\\server\\share\\…`` or
+   ``//server/share/…``) and POSIX paths (``/foo/bar/…``). Directory
+   components may contain spaces (``C:\\Users\\Jane Doe\\proj`` →
+   ``proj``); the final component ends at whitespace, so prose after a
+   path survives.
 4. Long opaque hex / base64 tokens (≥24 chars, word-bounded, with at
    least one digit inside the run) → ``<REDACTED>``. Runs last so it
    can't swallow basenames or path-internal components that have
@@ -50,14 +55,31 @@ _ANTHROPIC_KEY = re.compile(r"sk-ant-[A-Za-z0-9_-]{20,}")
 _OPENAI_SCOPED_KEY = re.compile(r"sk-(?:proj|svcacct|admin)-[A-Za-z0-9_-]{20,}")
 _OPENAI_KEY = re.compile(r"sk-[A-Za-z0-9]{20,}")
 _EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
-# Windows: drive letter + separator + non-space run. Stops at whitespace or
-# quote. The lookbehind excludes URL schemes like ``https://…``, where the
-# ``s:`` would otherwise look like a drive letter.
-_WIN_PATH = re.compile(r"(?<![A-Za-z])[A-Za-z]:[\\/][^\s\"']*")
+# Path components. A *directory* component may contain inner spaces
+# (``Jane Doe``, ``Program Files``) and apostrophes (``O'Brien``) but cannot
+# start or end with a space or a quote: that keeps the prose between two
+# paths (``C:\a\b to D:\c``) and a closing quote (``'C:\x\y'``) out of
+# the match. The *final* component stops at whitespace or a quote, so the
+# text after a path is never swallowed. Windows components also stop at
+# the characters Windows forbids in names (``<>:"|?*``); separators may
+# repeat, which covers the doubled backslashes of a Python ``repr``.
+_WIN_DIR = r"[^\s\\/\"'<>|*?:](?:[^\\/\"<>|*?:\r\n\t]*[^\s\\/\"'<>|*?:])?"
+_WIN_LAST = r"[^\s\\/\"'<>|*?:]*"
+_POSIX_DIR = r"[^\s/\"'](?:[^/\"\r\n\t]*[^\s/\"'])?"
+_POSIX_LAST = r"[^\s/\"']+"
+# Windows drive path: drive letter + separator + components. The lookbehind
+# excludes URL schemes like ``https://…``, where the ``s:`` would otherwise
+# look like a drive letter.
+_WIN_PATH = re.compile(rf"(?<![A-Za-z])[A-Za-z]:[\\/]+(?:{_WIN_DIR}[\\/]+)*{_WIN_LAST}")
+# UNC path: ``\\server\share\…`` (or with forward slashes). The lookbehind
+# keeps the ``//`` of ``https://host/…`` from reading as a UNC prefix.
+_UNC_PATH = re.compile(
+    rf"(?<![A-Za-z0-9:\\/])(?:\\\\|//)[^\s\\/\"']+[\\/]+(?:{_WIN_DIR}[\\/]+)*{_WIN_LAST}"
+)
 # POSIX: leading slash not preceded by an identifier char (so URLs like
 # ``https://…`` and relative paths like ``a/b/c`` don't match), then at
-# least one ``segment/`` group, then a final segment.
-_POSIX_PATH = re.compile(r"(?<![A-Za-z0-9._/])/(?:[^\s/\"']+/)+[^\s/\"']+")
+# least one ``component/`` group, then a final component.
+_POSIX_PATH = re.compile(rf"(?<![A-Za-z0-9._/])/(?:{_POSIX_DIR}/+)+{_POSIX_LAST}")
 # Hex/base64 run of 24+ chars, word-bounded against the same alphabet so
 # we don't bite off a fragment of a longer identifier. A digit is required
 # inside the run so long symbolic identifiers — rule ids like
@@ -89,6 +111,7 @@ def _redact_string(value: str, *, token_heuristic: bool = True) -> str:
     value = _OPENAI_SCOPED_KEY.sub(REDACTED_MARKER, value)
     value = _OPENAI_KEY.sub(REDACTED_MARKER, value)
     value = _EMAIL.sub(REDACTED_MARKER, value)
+    value = _UNC_PATH.sub(_path_to_basename, value)
     value = _WIN_PATH.sub(_path_to_basename, value)
     value = _POSIX_PATH.sub(_path_to_basename, value)
     if token_heuristic:

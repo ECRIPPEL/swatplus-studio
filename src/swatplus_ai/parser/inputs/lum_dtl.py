@@ -13,6 +13,11 @@ from pathlib import Path
 from swatplus_ai.parser.inputs._decision_table import DecisionTable, parse_decision_tables
 from swatplus_ai.parser.models import ParsedFile
 
+# SWAT+ reads exactly the declared number of tables.
+_COUNT_SOURCE_REF = (
+    "https://github.com/swat-model/swatplus/blob/62.0.1/src/dtbl_lum_read.f90#L44-L50"
+)
+
 
 class LumDtl(ParsedFile):
     """Contents of a ``lum.dtl`` file."""
@@ -28,5 +33,5 @@ class LumDtl(ParsedFile):
 
 def parse_lum_dtl(path: Path) -> LumDtl:
     """Parse a ``lum.dtl`` file into a :class:`LumDtl` model."""
-    title, tables = parse_decision_tables(path)
+    title, tables = parse_decision_tables(path, file="lum.dtl", source_ref=_COUNT_SOURCE_REF)
     return LumDtl(source_path=path, title=title, tables=tables)

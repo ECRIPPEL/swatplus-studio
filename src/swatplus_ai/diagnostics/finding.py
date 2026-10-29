@@ -35,6 +35,10 @@ class Finding(BaseModel):
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
+    # Unique per finding within a run (``<rule id>#<n>``, see
+    # :mod:`swatplus_ai.diagnostics.engine`); ``rule_ref`` is the rule id
+    # shared by every finding of that rule. Group and filter on
+    # ``rule_ref``, key UI lists on ``id``.
     id: str
     severity: Severity
     location: str | None

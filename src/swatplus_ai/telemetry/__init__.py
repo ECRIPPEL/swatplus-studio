@@ -24,19 +24,22 @@ Four design rules govern this surface, all load-bearing:
    stderr, and silently no-ops the rest of the session.
 
 This module holds process-wide state (the default sink, the session id,
-the pre-``configure()`` ring buffer, and the one-shot failure flag). The
-state lives at module scope because emission has to be a one-liner at
-call sites; a class-based logger would put a wrapper in every instrument
-site for no gain.
+the pre-``configure()`` ring buffer, the one-shot failure flag, and the
+enable flag cached for the current session). The state lives at module
+scope because emission has to be a one-liner at call sites; a
+class-based logger would put a wrapper in every instrument site for no
+gain.
 """
 
 from __future__ import annotations
 
+import contextlib
 import uuid
 import warnings
 from collections import deque
 from collections.abc import Callable
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 from swatplus_ai import __version__
@@ -52,6 +55,10 @@ _DEFAULT_SINK: Sink | None = None
 _SESSION_ID: str | None = None
 _BUFFER: deque[Event] = deque(maxlen=_BUFFER_MAXLEN)
 _SINK_FAILURE_WARNED: bool = False
+# ``(session_id, enabled)``: :func:`emit` reads the on/off flag (an env var
+# plus a TOML file) once per session instead of on every event. Keyed by
+# session id so a new session (or a reset ``_SESSION_ID``) re-reads it.
+_ENABLED_CACHE: tuple[str, bool] | None = None
 
 
 def new_session_id() -> str:
@@ -94,8 +101,16 @@ def configure(sink: Sink) -> None:
     between "CLI boots" and "wiring is complete" without losing early
     ``session_start`` events.
     """
-    global _DEFAULT_SINK
+    global _DEFAULT_SINK, _ENABLED_CACHE
+    previous = _DEFAULT_SINK
     _DEFAULT_SINK = sink
+    # A new destination is a natural point to pick up a changed on/off flag.
+    _ENABLED_CACHE = None
+    if previous is not None and previous is not sink:
+        # Release the old sink's file handle; a failing close must not
+        # break the caller any more than a failing write would.
+        with contextlib.suppress(Exception):
+            previous.close()
     while _BUFFER:
         _write_event(_BUFFER.popleft())
 
@@ -121,15 +136,46 @@ def _write_event(event: Event) -> None:
         _DEFAULT_SINK = NullSink()
 
 
+def _enabled_for_session() -> bool:
+    """Return :func:`config.is_enabled`, evaluated once per session."""
+    global _ENABLED_CACHE
+    session_id = _session_id()
+    if _ENABLED_CACHE is None or _ENABLED_CACHE[0] != session_id:
+        _ENABLED_CACHE = (session_id, _config.is_enabled())
+    return _ENABLED_CACHE[1]
+
+
+def _jsonable(value: Any) -> Any:
+    """Coerce ``value`` into something every sink can serialize.
+
+    JSON scalars, :class:`~pathlib.Path` (which :func:`redact` shortens to
+    its basename) and containers pass through, rebuilt recursively; any
+    other object becomes ``str(value)``. Without this, one exotic value
+    would make the JSONL sink raise, and :func:`_write_event` would turn
+    telemetry off for the rest of the session. The string form still goes
+    through :func:`redact`, so a secret inside a ``repr`` is scrubbed.
+    """
+    if value is None or isinstance(value, str | bool | int | float | Path):
+        return value
+    if isinstance(value, dict):
+        return {str(k): _jsonable(v) for k, v in value.items()}
+    if isinstance(value, list | set | frozenset):
+        return [_jsonable(v) for v in value]
+    if isinstance(value, tuple):
+        return tuple(_jsonable(v) for v in value)
+    return str(value)
+
+
 def emit(event_type: EventType, **fields: Any) -> None:
     """Record one telemetry event, if telemetry is enabled.
 
     When telemetry is disabled via config or env var, no :class:`Event`
-    is constructed — the call is effectively free.
+    is constructed, so the call is effectively free. The flag is read
+    once per session (see :data:`_ENABLED_CACHE`).
     """
-    if not _config.is_enabled():
+    if not _enabled_for_session():
         return
-    redacted_fields = redact(dict(fields))
+    redacted_fields = redact(_jsonable(dict(fields)))
     event = Event(
         event_type=event_type,
         session_id=_session_id(),

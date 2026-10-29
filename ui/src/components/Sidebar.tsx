@@ -9,6 +9,7 @@ import {
   Sliders,
   Terminal,
 } from "lucide-react";
+import { assistantConnected } from "@/lib/client";
 import { cn } from "@/lib/utils";
 
 type NavItem = {
@@ -134,36 +135,30 @@ export default function Sidebar() {
         ))}
       </nav>
 
+      {/* No endpoint reports the configured provider, model or usage
+          yet, so the card states the connection honestly instead of
+          showing a model, a cost and a live-status dot it cannot know. */}
       <div className="m-3 rounded-xl border border-border/70 bg-card p-3">
-        <div className="mb-2 flex items-center justify-between">
-          <span className="text-[9.5px] font-medium uppercase tracking-[0.14em] text-muted-foreground">
-            LLM provider
-          </span>
-          <button className="text-[10px] text-muted-foreground hover:text-foreground">
-            change
-          </button>
+        <div className="mb-2 text-[9.5px] font-medium uppercase tracking-[0.14em] text-muted-foreground">
+          LLM provider
         </div>
         <div className="flex items-center gap-2.5">
-          <div className="flex h-7 w-7 items-center justify-center rounded-md bg-foreground font-mono text-[10px] font-semibold text-background">
+          <div className="flex h-7 w-7 items-center justify-center rounded-md bg-muted font-mono text-[10px] font-semibold text-muted-foreground">
             Ai
           </div>
           <div className="min-w-0">
-            <div className="truncate text-xs font-medium">Anthropic</div>
-            <div className="truncate font-mono text-[10px] text-muted-foreground">
-              claude-opus-4-7
+            <div className="truncate text-xs font-medium">
+              {assistantConnected ? "Mock assistant" : "Not connected"}
+            </div>
+            <div className="truncate text-[10px] text-muted-foreground">
+              {assistantConnected ? "canned replies (VITE_USE_MOCK=1)" : "arrives in a later release"}
             </div>
           </div>
         </div>
-        <div className="mt-2.5 flex items-center justify-between border-t border-border/60 pt-2.5 text-[10px]">
-          <span className="inline-flex items-center gap-1.5 text-muted-foreground">
-            <span className="relative flex h-1.5 w-1.5">
-              <span className="absolute inset-0 animate-ping rounded-full bg-emerald-500 opacity-60" />
-              <span className="relative h-1.5 w-1.5 rounded-full bg-emerald-500" />
-            </span>
-            keychain
-          </span>
-          <span className="font-mono tabular-nums text-muted-foreground">
-            $0.12 · 12.4k tok
+        <div className="mt-2.5 flex items-center gap-1.5 border-t border-border/60 pt-2.5 text-[10px] text-muted-foreground">
+          <span className="h-1.5 w-1.5 rounded-full bg-muted-foreground/40" />
+          <span className="truncate">
+            keys: <span className="font-mono">swatplus-ai config set-key</span>
           </span>
         </div>
       </div>

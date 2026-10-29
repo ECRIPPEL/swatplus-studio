@@ -13,12 +13,11 @@ from pydantic import BaseModel, ConfigDict
 
 from swatplus_ai.parser._base import (
     Line,
-    LineReader,
     ParseError,
-    expect_tokens,
     parse_int,
+    read_table,
 )
-from swatplus_ai.parser.models import ParsedFile
+from swatplus_ai.parser.models import ParsedFile, RowsByName
 
 _HEADER: tuple[str, ...] = ("id", "name", "elem_tot", "elements")
 _MIN_TOKENS = 3
@@ -35,28 +34,22 @@ class RoutUnitDefRow(BaseModel):
     elements: tuple[int, ...]
 
 
-class RoutUnitDef(ParsedFile):
+class RoutUnitDef(ParsedFile, RowsByName):
     """Contents of a ``rout_unit.def`` file."""
 
     rows: tuple[RoutUnitDefRow, ...]
 
-    def by_name(self, name: str) -> RoutUnitDefRow | None:
-        for row in self.rows:
-            if row.name == name:
-                return row
-        return None
-
 
 def parse_rout_unit_def(path: Path) -> RoutUnitDef:
     """Parse a ``rout_unit.def`` file into a :class:`RoutUnitDef` model."""
-    reader = LineReader(path)
-    title = reader.next().text
-    expect_tokens(reader.next(), _HEADER, path=path)
-
-    rows: list[RoutUnitDefRow] = []
-    while not reader.eof():
-        rows.append(_parse_row(reader.next(), path=path))
-    return RoutUnitDef(source_path=path, title=title, rows=tuple(rows))
+    title, rows = read_table(
+        path,
+        _HEADER,
+        lambda line, _idx: _parse_row(line, path=path),
+        file=path.name,
+        strict=True,
+    )
+    return RoutUnitDef(source_path=path, title=title, rows=rows)
 
 
 def _parse_row(line: Line, *, path: Path) -> RoutUnitDefRow:

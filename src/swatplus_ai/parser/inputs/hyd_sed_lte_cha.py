@@ -16,13 +16,12 @@ from pydantic import BaseModel, ConfigDict
 
 from swatplus_ai.parser._base import (
     Line,
-    LineReader,
-    ParseError,
-    expect_tokens,
     parse_float,
     parse_int,
+    parse_trailing_text,
+    read_table,
 )
-from swatplus_ai.parser.models import ParsedFile
+from swatplus_ai.parser.models import ParsedFile, RowsByName
 
 _FLOAT_FIELDS: tuple[str, ...] = (
     "wd",
@@ -48,7 +47,7 @@ _FLOAT_FIELDS: tuple[str, ...] = (
     "p_bio",
 )
 _HEADER: tuple[str, ...] = ("name", "order", *_FLOAT_FIELDS, "description")
-_MIN_TOKENS = 2 + len(_FLOAT_FIELDS)  # name + order + 21 floats; description optional.
+_FILE = "hyd-sed-lte.cha"
 
 
 class HydSedLteChaRow(BaseModel):
@@ -82,46 +81,32 @@ class HydSedLteChaRow(BaseModel):
     description: str | None
 
 
-class HydSedLteCha(ParsedFile):
+class HydSedLteCha(ParsedFile, RowsByName):
     """Contents of a ``hyd-sed-lte.cha`` file."""
 
     rows: tuple[HydSedLteChaRow, ...]
 
-    def by_name(self, name: str) -> HydSedLteChaRow | None:
-        for row in self.rows:
-            if row.name == name:
-                return row
-        return None
-
 
 def parse_hyd_sed_lte_cha(path: Path) -> HydSedLteCha:
     """Parse a ``hyd-sed-lte.cha`` file into a :class:`HydSedLteCha` model."""
-    reader = LineReader(path)
-    title = reader.next().text
-    expect_tokens(reader.next(), _HEADER, path=path)
+    title, rows = read_table(
+        path,
+        _HEADER,
+        lambda line, idx_map: _parse_row(line, idx_map=idx_map, path=path),
+        file=_FILE,
+    )
+    return HydSedLteCha(source_path=path, title=title, rows=rows)
 
-    rows: list[HydSedLteChaRow] = []
-    while not reader.eof():
-        rows.append(_parse_row(reader.next(), path=path))
-    return HydSedLteCha(source_path=path, title=title, rows=tuple(rows))
 
-
-def _parse_row(line: Line, *, path: Path) -> HydSedLteChaRow:
-    if len(line.tokens) < _MIN_TOKENS:
-        raise ParseError(
-            path,
-            line.line_no,
-            f"expected at least {_MIN_TOKENS} tokens (name order + {len(_FLOAT_FIELDS)} floats), "
-            f"got {len(line.tokens)}",
-        )
+def _parse_row(line: Line, *, idx_map: dict[str, int], path: Path) -> HydSedLteChaRow:
+    description = parse_trailing_text(line, idx_map["description"], path=path)
+    tokens = line.tokens
     ln = line.line_no
-    name = line.tokens[0]
-    order = parse_int(line.tokens[1], path=path, line_no=ln, field="order")
-    float_toks = line.tokens[2 : 2 + len(_FLOAT_FIELDS)]
-    desc_toks = line.tokens[2 + len(_FLOAT_FIELDS) :]
+    order = parse_int(tokens[idx_map["order"]], path=path, line_no=ln, field="order")
     float_values = {
-        field: parse_float(tok, path=path, line_no=ln, field=field)
-        for field, tok in zip(_FLOAT_FIELDS, float_toks, strict=True)
+        field: parse_float(tokens[idx_map[field]], path=path, line_no=ln, field=field)
+        for field in _FLOAT_FIELDS
     }
-    description = " ".join(desc_toks) if desc_toks else None
-    return HydSedLteChaRow(name=name, order=order, description=description, **float_values)
+    return HydSedLteChaRow(
+        name=tokens[idx_map["name"]], order=order, description=description, **float_values
+    )

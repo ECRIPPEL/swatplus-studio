@@ -13,13 +13,12 @@ from pydantic import BaseModel, ConfigDict
 
 from swatplus_ai.parser._base import (
     Line,
-    LineReader,
     ParseError,
-    expect_tokens,
     parse_float,
     parse_int,
+    read_table,
 )
-from swatplus_ai.parser.models import ParsedFile
+from swatplus_ai.parser.models import ParsedFile, RowsByName
 
 _HEADER: tuple[str, ...] = (
     "id",
@@ -47,28 +46,22 @@ class AquCatunitEleRow(BaseModel):
     reg_frac: float
 
 
-class AquCatunitEle(ParsedFile):
+class AquCatunitEle(ParsedFile, RowsByName):
     """Contents of an ``aqu_catunit.ele`` file."""
 
     rows: tuple[AquCatunitEleRow, ...]
 
-    def by_name(self, name: str) -> AquCatunitEleRow | None:
-        for row in self.rows:
-            if row.name == name:
-                return row
-        return None
-
 
 def parse_aqu_catunit_ele(path: Path) -> AquCatunitEle:
     """Parse an ``aqu_catunit.ele`` file into an :class:`AquCatunitEle` model."""
-    reader = LineReader(path)
-    title = reader.next().text
-    expect_tokens(reader.next(), _HEADER, path=path)
-
-    rows: list[AquCatunitEleRow] = []
-    while not reader.eof():
-        rows.append(_parse_row(reader.next(), path=path))
-    return AquCatunitEle(source_path=path, title=title, rows=tuple(rows))
+    title, rows = read_table(
+        path,
+        _HEADER,
+        lambda line, _idx: _parse_row(line, path=path),
+        file=path.name,
+        strict=True,
+    )
+    return AquCatunitEle(source_path=path, title=title, rows=rows)
 
 
 def _parse_row(line: Line, *, path: Path) -> AquCatunitEleRow:

@@ -31,6 +31,7 @@ from swatplus_ai.parser._base import (
     parse_float,
     parse_int,
     parse_nullable_str,
+    validate_or_raise,
 )
 from swatplus_ai.parser.models import ParsedFile
 
@@ -101,14 +102,19 @@ class ManagementSch(ParsedFile):
 
 def _parse_scheduled_op(line_tokens: tuple[str, ...], *, path: Path, line_no: int) -> ScheduledOp:
     op_typ, mon_s, day_s, hu_s, d1, d2, d3 = line_tokens
-    return ScheduledOp(
-        op_typ=op_typ,
-        mon=parse_int(mon_s, path=path, line_no=line_no, field="mon"),
-        day=parse_int(day_s, path=path, line_no=line_no, field="day"),
-        hu_sch=parse_float(hu_s, path=path, line_no=line_no, field="hu_sch"),
-        op_data1=parse_nullable_str(d1),
-        op_data2=parse_nullable_str(d2),
-        op_data3=parse_float(d3, path=path, line_no=line_no, field="op_data3"),
+    return validate_or_raise(
+        ScheduledOp,
+        {
+            "op_typ": op_typ,
+            "mon": parse_int(mon_s, path=path, line_no=line_no, field="mon"),
+            "day": parse_int(day_s, path=path, line_no=line_no, field="day"),
+            "hu_sch": parse_float(hu_s, path=path, line_no=line_no, field="hu_sch"),
+            "op_data1": parse_nullable_str(d1),
+            "op_data2": parse_nullable_str(d2),
+            "op_data3": parse_float(d3, path=path, line_no=line_no, field="op_data3"),
+        },
+        path=path,
+        line_no=line_no,
     )
 
 
@@ -172,12 +178,17 @@ def parse_management_sch(path: Path) -> ManagementSch:
             autos.append(AutoOp(op_typ=auto_line.tokens[0], op_data1=auto_line.tokens[1]))
 
         schedules.append(
-            ManagementSchedule(
-                name=name,
-                numb_ops=numb_ops,
-                numb_auto=numb_auto,
-                ops=tuple(ops),
-                autos=tuple(autos),
+            validate_or_raise(
+                ManagementSchedule,
+                {
+                    "name": name,
+                    "numb_ops": numb_ops,
+                    "numb_auto": numb_auto,
+                    "ops": tuple(ops),
+                    "autos": tuple(autos),
+                },
+                path=path,
+                line_no=ln,
             )
         )
 

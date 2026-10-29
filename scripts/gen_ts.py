@@ -3,12 +3,15 @@ view-model, to be piped through ``json2ts`` (json-schema-to-typescript).
 
 Usage:
 
-    python scripts/gen_ts.py > /tmp/schemas.json
+    uv run python scripts/gen_ts.py > /tmp/schemas.json
     npx --prefix ui json2ts --input /tmp/schemas.json \\
         --output ui/src/lib/schemas.ts
 
 Or the one-shot ``pnpm -C ui gen:types`` wrapper defined in
-``ui/package.json``.
+``ui/package.json`` (it runs this script through ``uv run`` so the
+project environment's pydantic is used). The Python suite checks the
+committed ``ui/src/lib/schemas.ts`` against these models without node
+(``tests/api/test_gen_ts.py``).
 
 Design:
 

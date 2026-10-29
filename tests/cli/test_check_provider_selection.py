@@ -17,7 +17,7 @@ import pytest
 from typer.testing import CliRunner
 
 from swatplus_ai.cli import app as root_app
-from swatplus_ai.config_cli import _key_name
+from swatplus_ai.llm.credentials import key_name
 from swatplus_ai.llm.interface import LLMResponse, Message
 from swatplus_ai.llm.tokens import MemoryTokenStore
 
@@ -68,20 +68,17 @@ class FakeBackend:
 
 @pytest.fixture
 def fake_backends(monkeypatch: pytest.MonkeyPatch) -> type[FakeBackend]:
-    """Patch both real backends in ``swatplus_ai.cli`` to ``FakeBackend``."""
+    """Patch both real backends that ``credentials.build_backend`` builds."""
     FakeBackend.instances = []
-    monkeypatch.setattr("swatplus_ai.cli.AnthropicBackend", FakeBackend)
-    monkeypatch.setattr("swatplus_ai.cli.OpenAIBackend", FakeBackend)
+    monkeypatch.setattr("swatplus_ai.llm.credentials.AnthropicBackend", FakeBackend)
+    monkeypatch.setattr("swatplus_ai.llm.credentials.OpenAIBackend", FakeBackend)
     return FakeBackend
 
 
 @pytest.fixture
-def store(monkeypatch: pytest.MonkeyPatch) -> MemoryTokenStore:
-    """In-memory token store injected into both CLI and config sub-app."""
-    instance = MemoryTokenStore()
-    monkeypatch.setattr("swatplus_ai.cli._default_store", lambda: instance)
-    monkeypatch.setattr("swatplus_ai.config_cli._default_store", lambda: instance)
-    return instance
+def store(memory_token_store: MemoryTokenStore) -> MemoryTokenStore:
+    """The suite-wide in-memory token store (see ``tests/conftest.py``)."""
+    return memory_token_store
 
 
 def _invoke_check(
@@ -122,7 +119,7 @@ def test_explicit_anthropic_with_key_uses_anthropic_backend(
     isolated_home: Path,
 ) -> None:
     del isolated_home
-    store.set(_key_name("anthropic"), "sk-anthropic-key")
+    store.set(key_name("anthropic"), "sk-anthropic-key")
     result = _invoke_check(
         CliRunner(),
         minimal_project_path,
@@ -181,8 +178,8 @@ def test_auto_detect_prefers_anthropic_when_both_set(
     isolated_home: Path,
 ) -> None:
     del isolated_home
-    store.set(_key_name("anthropic"), "sk-anthropic-key")
-    store.set(_key_name("openai"), "sk-openai-key")
+    store.set(key_name("anthropic"), "sk-anthropic-key")
+    store.set(key_name("openai"), "sk-openai-key")
     result = _invoke_check(CliRunner(), minimal_project_path, "--no-stream")
     assert result.exit_code == 0, result.stdout
     # Default order: anthropic first (Haiku is the cheaper default).
@@ -196,7 +193,7 @@ def test_auto_detect_falls_back_to_openai_when_only_openai_set(
     isolated_home: Path,
 ) -> None:
     del isolated_home
-    store.set(_key_name("openai"), "sk-openai-key")
+    store.set(key_name("openai"), "sk-openai-key")
     result = _invoke_check(CliRunner(), minimal_project_path, "--no-stream")
     assert result.exit_code == 0, result.stdout
     assert fake_backends.instances[0].api_key == "sk-openai-key"
@@ -226,7 +223,7 @@ def test_model_flag_forwarded_to_backend(
     isolated_home: Path,
 ) -> None:
     del isolated_home
-    store.set(_key_name("anthropic"), "sk-anthropic-key")
+    store.set(key_name("anthropic"), "sk-anthropic-key")
     result = _invoke_check(
         CliRunner(),
         minimal_project_path,
@@ -247,7 +244,7 @@ def test_stream_flag_routes_to_backend_stream(
     isolated_home: Path,
 ) -> None:
     del isolated_home
-    store.set(_key_name("anthropic"), "sk-anthropic-key")
+    store.set(key_name("anthropic"), "sk-anthropic-key")
     result = _invoke_check(
         CliRunner(),
         minimal_project_path,

@@ -14,7 +14,9 @@ def _engine() -> DiagnosticEngine:
 
 
 def _findings(project: TxtInOutProject) -> list[Finding]:
-    return [f for f in _engine().run(project, stage="evaluation") if f.id == "wb.et_precip_ratio"]
+    return [
+        f for f in _engine().run(project, stage="evaluation") if f.rule_ref == "wb.et_precip_ratio"
+    ]
 
 
 def _project_with_wb(

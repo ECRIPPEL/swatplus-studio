@@ -27,7 +27,7 @@ from swatplus_ai.parser._base import (
     expect_tokens,
     parse_float,
 )
-from swatplus_ai.parser.models import ParsedFile
+from swatplus_ai.parser.models import ParsedFile, RowsByName
 
 _FLOAT_FIELDS: tuple[str, ...] = (
     "slp",
@@ -53,17 +53,10 @@ class TopographyHydRow(BaseModel):
     depos: float
 
 
-class TopographyHyd(ParsedFile):
+class TopographyHyd(ParsedFile, RowsByName):
     """Contents of a ``topography.hyd`` file: one row per HRU/routing unit."""
 
     rows: tuple[TopographyHydRow, ...]
-
-    def by_name(self, name: str) -> TopographyHydRow | None:
-        """Linear lookup by topography-parameter-set name. O(n); cache if hot."""
-        for row in self.rows:
-            if row.name == name:
-                return row
-        return None
 
 
 def parse_topography_hyd(path: Path) -> TopographyHyd:

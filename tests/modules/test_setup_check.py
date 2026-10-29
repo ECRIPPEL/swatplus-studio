@@ -9,6 +9,7 @@ the one side effect the CLI must get right, so we pin it explicitly.
 from __future__ import annotations
 
 import json
+import re
 import shutil
 from collections.abc import AsyncIterator, Sequence
 from pathlib import Path
@@ -24,6 +25,9 @@ from swatplus_ai.llm.backends.mock import MockBackend
 from swatplus_ai.llm.interface import LLMError, LLMResponse, Message
 from swatplus_ai.modules import SetupCheckResult, run_setup_check
 from swatplus_ai.prompts import ProjectSummary, StaticPassage
+from swatplus_ai.prompts.grounding import (
+    retrieve_passages_for_findings as _real_retrieve_passages_for_findings,
+)
 
 
 class FakeStreamingBackend:
@@ -331,30 +335,74 @@ async def test_run_setup_check_grounded_validates_retrieved_handles(
     assert "io:invented:handle" in result.response.unknown_citations
 
 
-async def test_run_setup_check_falls_back_when_grounded_builder_raises(
+async def test_run_setup_check_degrades_when_retrieval_raises(
     minimal_project_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """Any exception from ``build_grounded_module1_prompt`` must not crash
-    the ``check`` pipeline — the un-grounded builder takes over, a WARNING
-    lands in the session log, and the caller still gets a formatted reply.
+    """A retrieval failure must not crash the ``check`` pipeline. Grounding
+    is the one layer that absorbs it: the prompt goes out without passages,
+    a WARNING is logged, and the caller still gets a formatted reply.
     """
 
-    def _boom(*_args: Any, **_kwargs: Any) -> Any:
-        raise RuntimeError("grounding went sideways")
+    def _retrieval_down(*_args: Any, **_kwargs: Any) -> Any:
+        raise RuntimeError("retrieval went sideways")
 
-    monkeypatch.setattr("swatplus_ai.modules.setup_check.build_grounded_module1_prompt", _boom)
+    # Undo the autouse stub so the real grounding step runs, over a
+    # retriever that always raises.
+    monkeypatch.setattr(
+        "swatplus_ai.prompts.grounding.retrieve_passages_for_findings",
+        _real_retrieve_passages_for_findings,
+    )
+    monkeypatch.setattr("swatplus_ai.prompts.grounding.retrieve", _retrieval_down)
     backend = MockBackend(replies=["See [doc:fabricated_handle] for detail."])
-    with caplog.at_level("WARNING", logger="swatplus_ai.modules.setup_check"):
+    with caplog.at_level("WARNING", logger="swatplus_ai.prompts.grounding"):
         result = await run_setup_check(
             minimal_project_path, backend=backend, skip_llm=False, stream=False
         )
     assert result.response is not None
     assert "fabricated_handle" in result.response.unknown_citations
-    assert any("grounded prompt build failed" in rec.message for rec in caplog.records), (
-        "expected a WARNING log when grounding raises"
+    assert any("retrieval failed for rule" in rec.message for rec in caplog.records), (
+        "expected a WARNING log when retrieval raises"
     )
+
+
+async def test_run_setup_check_does_not_mask_prompt_assembly_bugs(
+    minimal_project_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """No second fallback layer: a failure outside retrieval propagates."""
+
+    def _boom(*_args: Any, **_kwargs: Any) -> Any:
+        raise RuntimeError("prompt assembly bug")
+
+    monkeypatch.setattr("swatplus_ai.modules.setup_check.build_grounded_module1_prompt", _boom)
+    with pytest.raises(RuntimeError, match="prompt assembly bug"):
+        await run_setup_check(minimal_project_path, backend=MockBackend(), skip_llm=False)
+
+
+async def test_run_setup_check_carries_parser_notes(minimal_project_path: Path) -> None:
+    # Same situation as the real URU projects: reservoir files stay on disk
+    # while file.cio switches their slots off. Built on the committed
+    # minimal fixture so the test also runs where the private URU copy is absent.
+    project = minimal_project_path
+    cio = project / "file.cio"
+    text = cio.read_text(encoding="utf-8")
+    for name in ("reservoir.con", "reservoir.res", "hydrology.res"):
+        text = re.sub(rf"(?<!\S){re.escape(name)}(?!\S)", "null", text)
+    cio.write_text(text, encoding="utf-8")
+    (project / "basin_wb_aa.txt").write_text("garbage\n", encoding="utf-8")
+    result = await run_setup_check(project, backend=MockBackend(), skip_llm=True)
+    assert result.ignored_files == ("reservoir.con", "reservoir.res", "hydrology.res")
+    assert [name for name, _ in result.output_errors] == ["basin_wb_aa.txt"]
+
+
+async def test_run_setup_check_minimal_fixture_has_no_parser_notes(
+    minimal_project_path: Path,
+) -> None:
+    result = await run_setup_check(minimal_project_path, backend=MockBackend(), skip_llm=True)
+    assert result.ignored_files == ()
+    assert result.output_errors == ()
 
 
 async def test_run_setup_check_skip_llm_does_not_call_retriever(

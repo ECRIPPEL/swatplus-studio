@@ -2,12 +2,23 @@
 
 from __future__ import annotations
 
+from collections import deque
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import pytest
 
-from swatplus_ai.diagnostics import CheckResult, DiagnosticEngine, Rule, register_check
+import swatplus_ai.telemetry as telemetry
+from swatplus_ai.diagnostics import (
+    INTERNAL_ERROR_KEY,
+    CheckResult,
+    DiagnosticEngine,
+    Rule,
+    register_check,
+)
 from swatplus_ai.parser.txtinout import TxtInOutProject
+from swatplus_ai.telemetry import InMemorySink
 
 
 def _read_without_slr(folder: Path) -> TxtInOutProject:
@@ -61,18 +72,18 @@ def test_engine_runs_flag_and_multi_skip_others(
     project = _read_without_slr(minimal_project)
     findings = engine.run(project, stage="setup")
 
-    ids = sorted(f.id for f in findings)
+    rule_refs = sorted(f.rule_ref for f in findings)
     # always_flag + two multi_result findings; wrong_stage and requires_missing skipped.
-    assert ids == ["test.always_flag", "test.multi_result", "test.multi_result"]
+    assert rule_refs == ["test.always_flag", "test.multi_result", "test.multi_result"]
 
-    always = next(f for f in findings if f.id == "test.always_flag")
+    always = next(f for f in findings if f.rule_ref == "test.always_flag")
     assert always.severity == "warning"
     assert always.location == "test.location"
     assert "42" in always.message
     assert always.references == ("synthetic_ref",)
     assert always.rule_ref == "test.always_flag"
 
-    multi = [f for f in findings if f.id == "test.multi_result"]
+    multi = [f for f in findings if f.rule_ref == "test.multi_result"]
     names = sorted(f.evidence["name"] for f in multi)
     assert names == ["alpha", "beta"]
 
@@ -82,8 +93,7 @@ def test_engine_stage_filter(engine: DiagnosticEngine, minimal_project: Path) ->
     findings = engine.run(project, stage="calibration")
     # Only wrong_stage is tagged calibration, and its check is _test_always_flag
     # which is registered — so it fires exactly once.
-    ids = [f.id for f in findings]
-    assert ids == ["test.wrong_stage"]
+    assert [f.rule_ref for f in findings] == ["test.wrong_stage"]
 
 
 def test_engine_unknown_check_raises_at_construction(clean_registry: None, tmp_path: Path) -> None:
@@ -158,7 +168,7 @@ def test_engine_skips_rule_whose_requires_is_unresolved(
     project = _read_without_slr(minimal_project)
     findings = engine.run(project, stage="setup")
     # test.requires_missing needs slr_cli, which is None here: skipped.
-    assert not any(f.id == "test.requires_missing" for f in findings)
+    assert not any(f.rule_ref == "test.requires_missing" for f in findings)
 
 
 def test_engine_unknown_requires_raises_at_construction(
@@ -242,29 +252,140 @@ def test_engine_accepts_real_requires(clean_registry: None, entry: str) -> None:
     assert DiagnosticEngine((rule,)).rules == (rule,)
 
 
-def test_engine_check_errors_propagate(
-    clean_registry: None, tmp_path: Path, minimal_project: Path
-) -> None:
-    @register_check("_test_boom")
-    def _boom(project: TxtInOutProject) -> None:
-        raise RuntimeError("boom")
+@pytest.fixture
+def engine_events(monkeypatch: pytest.MonkeyPatch) -> InMemorySink:
+    """Fresh telemetry state, telemetry forced on, events captured in memory."""
+    monkeypatch.setattr(telemetry, "_DEFAULT_SINK", None)
+    monkeypatch.setattr(telemetry, "_SESSION_ID", None)
+    monkeypatch.setattr(telemetry, "_BUFFER", deque(maxlen=telemetry._BUFFER_MAXLEN))
+    monkeypatch.setattr(telemetry, "_SINK_FAILURE_WARNED", False)
 
-    (tmp_path / "boom.yaml").write_text(
-        "\n".join(
-            [
-                "id: test.boom",
-                "severity: error",
-                "stage: [setup]",
-                "check: _test_boom",
-                "message: should not be seen",
-            ]
+    def _always_enabled(*_args: Any, **_kwargs: Any) -> bool:
+        return True
+
+    monkeypatch.setattr("swatplus_ai.telemetry.config.is_enabled", _always_enabled)
+    sink = InMemorySink()
+    telemetry.configure(sink)
+    return sink
+
+
+def _rule(rule_id: str, check: str, message: str = "ok {value}") -> Rule:
+    return Rule(id=rule_id, severity="warning", stage=("setup",), check=check, message=message)
+
+
+def _boom(project: TxtInOutProject) -> CheckResult:
+    raise RuntimeError("boom")
+
+
+def _ok(project: TxtInOutProject) -> CheckResult:
+    return CheckResult(location="ok.location", evidence={"value": 1})
+
+
+def _evidence_without_placeholder(project: TxtInOutProject) -> CheckResult:
+    return CheckResult(evidence={"other": 1})
+
+
+@pytest.mark.parametrize(
+    ("check", "error", "detail"),
+    [
+        (_boom, "RuntimeError", "RuntimeError: boom"),
+        (
+            _evidence_without_placeholder,
+            "MessageTemplateError",
+            "message placeholder {value} is not in the check's evidence",
         ),
-        encoding="utf-8",
+    ],
+    ids=["check-raises", "template-placeholder-missing"],
+)
+def test_engine_isolates_a_failing_rule(
+    clean_registry: None,
+    minimal_project: Path,
+    engine_events: InMemorySink,
+    check: Callable[[TxtInOutProject], CheckResult],
+    error: str,
+    detail: str,
+) -> None:
+    register_check("_test_failing")(check)
+    register_check("_test_ok_before")(_ok)
+    register_check("_test_ok_after")(_ok)
+    engine = DiagnosticEngine(
+        (
+            _rule("test.ok_before", "_test_ok_before"),
+            _rule("test.failing", "_test_failing"),
+            _rule("test.ok_after", "_test_ok_after"),
+        )
     )
-    engine = DiagnosticEngine.from_directory(tmp_path)
     project = TxtInOutProject.read(minimal_project)
-    with pytest.raises(RuntimeError, match="boom"):
-        engine.run(project, stage="setup")
+    engine_events.events.clear()
+
+    findings = engine.run(project, stage="setup")
+
+    # The rules around the failing one still report.
+    assert [f.rule_ref for f in findings] == ["test.ok_before", "test.failing", "test.ok_after"]
+    assert findings[0].message == "ok 1"
+    assert findings[2].message == "ok 1"
+    # The failing rule yields one error finding, labelled as a tool problem.
+    internal = findings[1]
+    assert internal.id == "test.failing#1"
+    assert internal.severity == "error"
+    assert internal.location is None
+    assert internal.evidence[INTERNAL_ERROR_KEY] is True
+    assert detail in internal.evidence["detail"]
+    assert "Internal error in swatplus-ai" in internal.message
+    assert "test.failing" in internal.message
+    assert "not a problem found in your project" in internal.message
+    # Telemetry: a rule_evaluated carrying the error marker, and the usual
+    # finding accounting (one finding_emitted per finding returned).
+    evaluated = {
+        e.fields["rule_id"]: e.fields
+        for e in engine_events.events
+        if e.event_type == "rule_evaluated"
+    }
+    assert evaluated["test.failing"]["error"] == error
+    assert internal.evidence["exception"] == error
+    assert evaluated["test.failing"]["finding_count"] == 1
+    assert "error" not in evaluated["test.ok_before"]
+    assert "error" not in evaluated["test.ok_after"]
+    emitted = [e for e in engine_events.events if e.event_type == "finding_emitted"]
+    assert len(emitted) == len(findings)
+
+
+def test_engine_failing_rule_drops_its_partial_results(
+    clean_registry: None, minimal_project: Path
+) -> None:
+    # One good result and one whose evidence cannot fill the template:
+    # the rule reports the internal error only, never half its results.
+    @register_check("_test_half_bad")
+    def _half_bad(project: TxtInOutProject) -> list[CheckResult]:
+        return [CheckResult(evidence={"value": 1}), CheckResult(evidence={})]
+
+    engine = DiagnosticEngine((_rule("test.half_bad", "_test_half_bad"),))
+    findings = engine.run(TxtInOutProject.read(minimal_project), stage="setup")
+    assert len(findings) == 1
+    assert findings[0].evidence[INTERNAL_ERROR_KEY] is True
+
+
+def test_engine_finding_ids_are_unique_and_keep_rule_ref(
+    engine: DiagnosticEngine, minimal_project: Path
+) -> None:
+    findings = engine.run(_read_without_slr(minimal_project), stage="setup")
+    ids = [f.id for f in findings]
+    assert len(set(ids)) == len(ids)
+    # ``<rule id>#<n>``, n counting each rule's findings from 1 in emission order.
+    multi = [f for f in findings if f.rule_ref == "test.multi_result"]
+    assert [f.id for f in multi] == ["test.multi_result#1", "test.multi_result#2"]
+    assert [f.evidence["name"] for f in multi] == ["alpha", "beta"]
+    always = next(f for f in findings if f.rule_ref == "test.always_flag")
+    assert always.id == "test.always_flag#1"
+
+
+def test_engine_finding_ids_are_stable_across_runs(
+    engine: DiagnosticEngine, minimal_project: Path
+) -> None:
+    project = _read_without_slr(minimal_project)
+    first = engine.run(project, stage="setup")
+    second = engine.run(project, stage="setup")
+    assert [f.id for f in first] == [f.id for f in second]
 
 
 def test_engine_check_requires_resolves_outputs_namespace(
@@ -340,5 +461,5 @@ def test_engine_check_requires_dotted_path_runs_and_skips(
     # Dotted path to an existing DataFrame resolves → check fires; dotted
     # path to an output that is None on this project bails out in the
     # requires gate, so the second rule is skipped.
-    assert [f.id for f in findings] == ["test.needs_dotted_present"]
+    assert [f.rule_ref for f in findings] == ["test.needs_dotted_present"]
     assert fired == ["ran"]

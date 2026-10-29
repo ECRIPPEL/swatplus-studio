@@ -13,7 +13,7 @@ from pydantic import BaseModel, ConfigDict
 
 from swatplus_ai.parser._base import LineReader, expect_tokens
 from swatplus_ai.parser.inputs._con import con_header, parse_con_row
-from swatplus_ai.parser.models import ConConnection, ParsedFile
+from swatplus_ai.parser.models import ConConnection, ParsedFile, RowsByName
 
 _HEADER: tuple[str, ...] = con_header("res")
 
@@ -39,16 +39,10 @@ class ReservoirConRow(BaseModel):
     connections: tuple[ConConnection, ...]
 
 
-class ReservoirCon(ParsedFile):
+class ReservoirCon(ParsedFile, RowsByName):
     """Contents of a ``reservoir.con`` file."""
 
     rows: tuple[ReservoirConRow, ...]
-
-    def by_name(self, name: str) -> ReservoirConRow | None:
-        for row in self.rows:
-            if row.name == name:
-                return row
-        return None
 
 
 def parse_reservoir_con(path: Path) -> ReservoirCon:

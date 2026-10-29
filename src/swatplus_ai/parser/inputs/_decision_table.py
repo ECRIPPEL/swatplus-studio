@@ -17,10 +17,12 @@ Trailing ``!comments`` on any row are stripped to a descriptive string.
 The action sub-header is fixed (nine labels — the ``outcome`` label
 stands in for the dynamic alt1..alt<a> y/n block).
 
-**Table count is auto-detected.** Users can hand-edit these files to
-add, remove, or reorder tables without updating the declared count on
-line 2, so we validate that line is a single integer but iterate until
-EOF instead of trusting it.
+**The declared table count is trusted, as SWAT+ trusts it.**
+``dtbl_lum_read.f90`` / ``dtbl_res_read.f90`` read the count on line 2,
+allocate that many tables and read exactly that many: a table added
+by hand after them is never read by SWAT+. We do the same through
+:func:`~swatplus_ai.parser._base.read_declared`, so such a table is
+reported as drift instead of being parsed as if SWAT+ used it.
 """
 
 from __future__ import annotations
@@ -34,12 +36,17 @@ from swatplus_ai.parser._base import (
     LineReader,
     ParseError,
     expect_tokens,
+    parse_count_line,
     parse_float,
     parse_int,
     parse_nullable_str,
     parse_yn,
+    read_declared,
 )
 
+_DTBL_LUM_SOURCE_REF = (
+    "https://github.com/swat-model/swatplus/blob/62.0.1/src/dtbl_lum_read.f90#L44-L50"
+)
 _TABLE_HEADER: tuple[str, ...] = ("name", "conds", "alts", "acts")
 _COND_BASE_HEADER: tuple[str, ...] = (
     "var",
@@ -68,7 +75,7 @@ class DtlCondition(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     var: str
-    obj: str
+    obj: str | None  # ``null`` for conditions on no object (e.g. ``month``)
     obj_num: int
     lim_var: str | None
     lim_op: str
@@ -83,7 +90,7 @@ class DtlAction(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     act_typ: str
-    obj: str
+    obj: str | None
     obj_num: int
     name: str
     option: str | None
@@ -108,34 +115,38 @@ class DecisionTable(BaseModel):
     actions: tuple[DtlAction, ...]
 
 
-def parse_decision_tables(path: Path) -> tuple[str, tuple[DecisionTable, ...]]:
+def parse_decision_tables(
+    path: Path,
+    *,
+    file: str | None = None,
+    source_ref: str = _DTBL_LUM_SOURCE_REF,
+) -> tuple[str, tuple[DecisionTable, ...]]:
     """Parse a ``*.dtl`` file into its title + tuple of decision tables.
 
-    The declared count on line 2 is validated as an integer but not
-    used for iteration — users can hand-edit tables in or out without
-    updating it, so we read tables until EOF.
+    Reads exactly the number of tables declared on line 2 (see the
+    module docstring). ``file`` (default: the file name) and
+    ``source_ref`` label the drift recorded when lines follow the
+    declared tables.
     """
     reader = LineReader(path)
     title = reader.next().text
     count_line = reader.next()
     count_tokens, _ = _split_comment(count_line)
-    if len(count_tokens) != 1:
-        raise ParseError(
-            path,
-            count_line.line_no,
-            f"expected single-integer table count, got {list(count_line.tokens)}",
-        )
-    parse_int(
-        count_tokens[0],
+    table_count = parse_count_line(
+        Line(line_no=count_line.line_no, text=count_line.text, tokens=count_tokens),
         path=path,
-        line_no=count_line.line_no,
-        field="declared_table_count",
+        field="table count",
     )
-
-    tables: list[DecisionTable] = []
-    while not reader.eof():
-        tables.append(_parse_one_table(reader, path=path))
-    return title, tuple(tables)
+    tables = read_declared(
+        reader,
+        table_count,
+        lambda r: _parse_one_table(r, path=path),
+        count_line=count_line,
+        noun="tables",
+        file=file or path.name,
+        source_ref=source_ref,
+    )
+    return title, tables
 
 
 def _parse_one_table(reader: LineReader, *, path: Path) -> DecisionTable:
@@ -212,7 +223,7 @@ def _parse_condition(line: Line, *, alts_n: int, path: Path) -> DtlCondition:
     ln = line.line_no
     return DtlCondition(
         var=tokens[0],
-        obj=tokens[1],
+        obj=parse_nullable_str(tokens[1]),
         obj_num=parse_int(tokens[2], path=path, line_no=ln, field="obj_num"),
         lim_var=parse_nullable_str(tokens[3]),
         lim_op=tokens[4],
@@ -239,7 +250,7 @@ def _parse_action(line: Line, *, alts_n: int, path: Path) -> DtlAction:
     )
     return DtlAction(
         act_typ=tokens[0],
-        obj=tokens[1],
+        obj=parse_nullable_str(tokens[1]),
         obj_num=parse_int(tokens[2], path=path, line_no=ln, field="obj_num"),
         name=tokens[3],
         option=parse_nullable_str(tokens[4]),

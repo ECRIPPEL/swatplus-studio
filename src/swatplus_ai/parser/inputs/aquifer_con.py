@@ -14,7 +14,7 @@ from pydantic import BaseModel, ConfigDict
 
 from swatplus_ai.parser._base import LineReader, expect_tokens
 from swatplus_ai.parser.inputs._con import con_header, parse_con_row
-from swatplus_ai.parser.models import ConConnection, ParsedFile
+from swatplus_ai.parser.models import ConConnection, ParsedFile, RowsByName
 
 _HEADER: tuple[str, ...] = con_header("aqu")
 
@@ -40,16 +40,10 @@ class AquiferConRow(BaseModel):
     connections: tuple[ConConnection, ...]
 
 
-class AquiferCon(ParsedFile):
+class AquiferCon(ParsedFile, RowsByName):
     """Contents of an ``aquifer.con`` file."""
 
     rows: tuple[AquiferConRow, ...]
-
-    def by_name(self, name: str) -> AquiferConRow | None:
-        for row in self.rows:
-            if row.name == name:
-                return row
-        return None
 
 
 def parse_aquifer_con(path: Path) -> AquiferCon:

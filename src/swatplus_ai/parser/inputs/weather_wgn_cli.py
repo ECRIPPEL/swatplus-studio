@@ -28,6 +28,7 @@ from swatplus_ai.parser._base import (
     expect_tokens,
     parse_float,
     parse_int,
+    validate_or_raise,
 )
 from swatplus_ai.parser.models import ParsedFile
 
@@ -152,13 +153,18 @@ def parse_weather_wgn_cli(path: Path) -> WeatherWgnCli:
             months.append(_parse_monthly_row(m_line.tokens, path=path, line_no=m_line.line_no))
 
         stations.append(
-            WgnStation(
-                name=name,
-                lat=parse_float(lat_s, path=path, line_no=ln, field="lat"),
-                lon=parse_float(lon_s, path=path, line_no=ln, field="lon"),
-                elev=parse_float(elev_s, path=path, line_no=ln, field="elev"),
-                rain_yrs=parse_int(rain_yrs_s, path=path, line_no=ln, field="rain_yrs"),
-                months=tuple(months),
+            validate_or_raise(
+                WgnStation,
+                {
+                    "name": name,
+                    "lat": parse_float(lat_s, path=path, line_no=ln, field="lat"),
+                    "lon": parse_float(lon_s, path=path, line_no=ln, field="lon"),
+                    "elev": parse_float(elev_s, path=path, line_no=ln, field="elev"),
+                    "rain_yrs": parse_int(rain_yrs_s, path=path, line_no=ln, field="rain_yrs"),
+                    "months": tuple(months),
+                },
+                path=path,
+                line_no=ln,
             )
         )
 

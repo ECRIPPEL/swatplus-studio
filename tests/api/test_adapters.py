@@ -21,6 +21,7 @@ from swatplus_ai.api import (
     to_landuse_slices,
     to_project_meta,
 )
+from swatplus_ai.diagnostics import DiagnosticEngine
 from swatplus_ai.diagnostics.finding import Finding
 from swatplus_ai.parser.txtinout import TxtInOutProject
 
@@ -119,6 +120,19 @@ def test_to_finding_vm_handles_null_location_and_empty_refs() -> None:
 
     assert vm.location == ""
     assert vm.citations == ()
+
+
+def test_finding_vm_ids_are_unique_for_engine_findings() -> None:
+    # The UI keys list items on ``FindingVM.id``. On the raw minimal fixture
+    # several rules fire more than once (hru.fk_consistency, wx.*), so ids
+    # must be per finding while ``rule_id`` stays the shared rule id.
+    findings = DiagnosticEngine.from_builtin_rules().run(TxtInOutProject.read(MINIMAL))
+    vms = [to_finding_vm(f) for f in findings]
+    ids = [vm.id for vm in vms]
+    assert len(set(ids)) == len(ids)
+    fk = [vm for vm in vms if vm.rule_id == "hru.fk_consistency"]
+    assert len(fk) > 1
+    assert [vm.id for vm in fk] == [f"hru.fk_consistency#{n}" for n in range(1, len(fk) + 1)]
 
 
 def test_to_landuse_slices_sums_hru_area_and_sorts_desc() -> None:

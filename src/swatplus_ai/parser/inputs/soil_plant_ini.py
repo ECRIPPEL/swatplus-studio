@@ -17,13 +17,12 @@ from pydantic import BaseModel, ConfigDict
 
 from swatplus_ai.parser._base import (
     Line,
-    LineReader,
     ParseError,
-    expect_tokens,
     parse_float,
     parse_nullable_str,
+    read_table,
 )
-from swatplus_ai.parser.models import ParsedFile
+from swatplus_ai.parser.models import ParsedFile, RowsByName
 
 _FK_FIELDS: tuple[str, ...] = ("nutrients", "pest", "path", "hmet", "salt")
 _HEADER: tuple[str, ...] = ("name", "sw_frac", *_FK_FIELDS)
@@ -44,28 +43,22 @@ class SoilPlantIniRow(BaseModel):
     salt: str | None
 
 
-class SoilPlantIni(ParsedFile):
+class SoilPlantIni(ParsedFile, RowsByName):
     """Contents of a ``soil_plant.ini`` file."""
 
     rows: tuple[SoilPlantIniRow, ...]
 
-    def by_name(self, name: str) -> SoilPlantIniRow | None:
-        for row in self.rows:
-            if row.name == name:
-                return row
-        return None
-
 
 def parse_soil_plant_ini(path: Path) -> SoilPlantIni:
     """Parse a ``soil_plant.ini`` file into a :class:`SoilPlantIni` model."""
-    reader = LineReader(path)
-    title = reader.next().text
-    expect_tokens(reader.next(), _HEADER, path=path)
-
-    rows: list[SoilPlantIniRow] = []
-    while not reader.eof():
-        rows.append(_parse_row(reader.next(), path=path))
-    return SoilPlantIni(source_path=path, title=title, rows=tuple(rows))
+    title, rows = read_table(
+        path,
+        _HEADER,
+        lambda line, _idx: _parse_row(line, path=path),
+        file=path.name,
+        strict=True,
+    )
+    return SoilPlantIni(source_path=path, title=title, rows=rows)
 
 
 def _parse_row(line: Line, *, path: Path) -> SoilPlantIniRow:

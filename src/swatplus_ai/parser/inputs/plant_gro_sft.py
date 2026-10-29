@@ -18,11 +18,18 @@ from swatplus_ai.parser._base import (
     LineReader,
     ParseError,
     expect_tokens,
+    parse_count_line,
     parse_float,
     parse_int,
+    read_declared,
 )
 from swatplus_ai.parser.models import ParsedFile
 
+_FILE = "plant_gro.sft"
+# SWAT+ reads exactly the declared number of groups.
+_COUNT_SOURCE_REF = (
+    "https://github.com/swat-model/swatplus/blob/62.0.1/src/pl_read_regions_cal.f90#L41-L47"
+)
 _GROUP_HEADER: tuple[str, ...] = ("name", "num")
 _TARGET_FIELDS: tuple[str, ...] = ("yld", "npp", "lai_mx", "wstress", "astress", "tstress")
 _TARGET_HEADER: tuple[str, ...] = ("name", *_TARGET_FIELDS)
@@ -63,21 +70,19 @@ def parse_plant_gro_sft(path: Path) -> PlantGroSft:
     reader = LineReader(path)
     title = reader.next().text
     count_line = reader.next()
-    if len(count_line.tokens) != 1:
-        raise ParseError(
-            path,
-            count_line.line_no,
-            f"expected single-integer group count, got {list(count_line.tokens)}",
-        )
-    group_count = parse_int(
-        count_line.tokens[0], path=path, line_no=count_line.line_no, field="group_count"
-    )
+    group_count = parse_count_line(count_line, path=path, field="group count")
     expect_tokens(reader.next(), _GROUP_HEADER, path=path)
 
-    groups: list[PlantGroSftGroup] = []
-    for _ in range(group_count):
-        groups.append(_parse_group(reader, path=path))
-    return PlantGroSft(source_path=path, title=title, groups=tuple(groups))
+    groups = read_declared(
+        reader,
+        group_count,
+        lambda r: _parse_group(r, path=path),
+        count_line=count_line,
+        noun="groups",
+        file=_FILE,
+        source_ref=_COUNT_SOURCE_REF,
+    )
+    return PlantGroSft(source_path=path, title=title, groups=groups)
 
 
 def _parse_group(reader: LineReader, *, path: Path) -> PlantGroSftGroup:

@@ -8,11 +8,12 @@ import {
   type KeyboardEvent,
 } from "react";
 import { useLocation } from "react-router-dom";
-import { ArrowUp, Loader2, Maximize2, Sparkles, X } from "lucide-react";
+import { ArrowUp, Loader2, Maximize2, PlugZap, Sparkles, X } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import {
+  assistantConnected,
   ctxForRoute,
   streamAssistantReply,
   type ReplyMode,
@@ -97,10 +98,14 @@ export default function AskBar() {
     return null;
   }, [messages]);
 
+  // Outside mock mode there is no assistant backend yet: the bar stays
+  // visible but disabled, and says so, instead of inventing answers.
+  const inputDisabled = streaming || !assistantConnected;
+
   const send = useCallback(
     async (text: string, mode: ReplyMode) => {
       const trimmed = text.trim();
-      if (!trimmed || streaming) return;
+      if (!trimmed || streaming || !assistantConnected) return;
       const userMsg: AskMessage = {
         id: `u-${Date.now()}`,
         role: "user",
@@ -133,6 +138,15 @@ export default function AskBar() {
             );
           },
           controller.signal
+        );
+      } catch (err) {
+        const reason = err instanceof Error ? err.message : String(err);
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === botId
+              ? { ...m, content: `The assistant could not answer: ${reason}` }
+              : m
+          )
         );
       } finally {
         if (abortRef.current === controller) {
@@ -209,7 +223,9 @@ export default function AskBar() {
 
           <ScrollArea className="max-h-[360px] min-h-[200px]">
             <div className="space-y-4 px-5 py-4">
-              {messages.length === 0 ? (
+              {!assistantConnected ? (
+                <NotConnectedNotice />
+              ) : messages.length === 0 ? (
                 <EmptyState
                   suggestions={ctx.suggestions}
                   onPick={(s) => send(s, "free")}
@@ -228,16 +244,18 @@ export default function AskBar() {
           </ScrollArea>
 
           <div className="border-t bg-muted/30 px-4 py-3">
-            <div className="mb-2 flex flex-wrap gap-1.5">
-              {ctx.items.map((it) => (
-                <span
-                  key={it}
-                  className="inline-flex items-center rounded-full border bg-background px-2 py-0.5 font-mono text-[10px] text-muted-foreground"
-                >
-                  {it}
-                </span>
-              ))}
-            </div>
+            {ctx.items.length > 0 && (
+              <div className="mb-2 flex flex-wrap gap-1.5">
+                {ctx.items.map((it) => (
+                  <span
+                    key={it}
+                    className="inline-flex items-center rounded-full border bg-background px-2 py-0.5 font-mono text-[10px] text-muted-foreground"
+                  >
+                    {it}
+                  </span>
+                ))}
+              </div>
+            )}
             <form
               onSubmit={onPanelSubmit}
               className="flex items-center gap-2 rounded-full border bg-background pl-3.5 pr-1"
@@ -248,11 +266,11 @@ export default function AskBar() {
                 onChange={(e) => setInput(e.target.value)}
                 placeholder={ctx.placeholder}
                 className="h-10 min-w-0 flex-1 bg-transparent text-[13px] outline-none placeholder:text-muted-foreground"
-                disabled={streaming}
+                disabled={inputDisabled}
               />
               <button
                 type="submit"
-                disabled={!input.trim() || streaming}
+                disabled={!input.trim() || inputDisabled}
                 className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-40"
                 aria-label="Send"
               >
@@ -260,7 +278,11 @@ export default function AskBar() {
               </button>
             </form>
             <div className="mt-2 flex items-center justify-between text-[10.5px] text-muted-foreground">
-              <span>markdown · grounded retrieval ON</span>
+              <span>
+                {assistantConnected
+                  ? "markdown · grounded retrieval ON"
+                  : "assistant not connected"}
+              </span>
               <span className="font-mono">⌘J toggle · Esc close</span>
             </div>
           </div>
@@ -280,14 +302,14 @@ export default function AskBar() {
             onKeyDown={onPillKey}
             placeholder={ctx.placeholder}
             className="h-full min-w-0 flex-1 bg-transparent text-[13px] outline-none placeholder:text-muted-foreground"
-            disabled={streaming}
+            disabled={inputDisabled}
           />
           <kbd className="ml-2 hidden select-none items-center rounded-md border bg-muted px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground md:inline-flex">
             ⌘J
           </kbd>
           <button
             type="submit"
-            disabled={!input.trim() || streaming}
+            disabled={!input.trim() || inputDisabled}
             className={cn(
               "ml-1.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-40"
             )}
@@ -297,6 +319,27 @@ export default function AskBar() {
           </button>
         </form>
       )}
+    </div>
+  );
+}
+
+function NotConnectedNotice() {
+  return (
+    <div className="flex items-start gap-2.5 rounded-lg border border-dashed bg-muted/30 px-3.5 py-3 text-[12.5px] leading-relaxed text-muted-foreground">
+      <PlugZap className="mt-0.5 h-4 w-4 shrink-0" />
+      <div>
+        <div className="font-medium text-foreground">
+          The AI assistant is not connected yet.
+        </div>
+        <p className="mt-1">
+          Project data, findings and land use on these pages come from the
+          local <span className="font-mono text-[11.5px]">swatplus-ai serve</span>.
+          Asking questions here arrives in a later release; for an LLM
+          explanation of the setup findings today, run{" "}
+          <span className="font-mono text-[11.5px]">swatplus-ai check &lt;project&gt;</span>{" "}
+          in a terminal.
+        </p>
+      </div>
     </div>
   );
 }

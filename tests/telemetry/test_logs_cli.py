@@ -15,7 +15,7 @@ import pytest
 from typer.testing import CliRunner
 
 from swatplus_ai.telemetry.events import Event
-from swatplus_ai.telemetry.logs_cli import app
+from swatplus_ai.telemetry.logs_cli import _summarize_event, app
 
 
 def _mk_event(minute: int, event_type: str = "user_action", **fields: object) -> Event:
@@ -235,3 +235,104 @@ def test_default_project_is_resolved_from_cwd(
     result = _run(["list"])
     assert result.exit_code == 0
     assert "cccccccc" in result.stdout
+
+
+def _llm_call_event(**overrides: object) -> Event:
+    # Field names exactly as ``swatplus_ai.llm.backends`` emit them.
+    fields: dict[str, object] = {
+        "provider": "anthropic",
+        "model": "claude-haiku-4-5-20251001",
+        "input_tokens": 812,
+        "output_tokens": 164,
+        "finish_reason": "stop",
+        "duration_ms": 2345,
+        "streaming": True,
+    }
+    fields.update(overrides)
+    return Event(
+        event_type="llm_call",
+        session_id="sess",
+        timestamp=datetime(2026, 4, 18, 12, 0, 0, tzinfo=UTC),
+        swatplus_ai_version="0.0.1",
+        fields=fields,
+    )
+
+
+def test_llm_call_summary_reads_the_emitted_fields() -> None:
+    # The summary used to look for ``latency_ms``, which no backend emits,
+    # so the duration never showed.
+    summary = _summarize_event(_llm_call_event())
+    assert summary == (
+        "provider='anthropic' model='claude-haiku-4-5-20251001' tokens=812/164 "
+        "duration_ms=2345 finish_reason='stop' streaming"
+    )
+
+
+def test_llm_call_summary_shows_the_exception_of_a_failed_call() -> None:
+    summary = _summarize_event(
+        _llm_call_event(
+            finish_reason="error",
+            input_tokens=0,
+            output_tokens=0,
+            streaming=False,
+            exception="LLMError",
+        )
+    )
+    assert "finish_reason='error'" in summary
+    assert "exception=LLMError" in summary
+    assert "streaming" not in summary
+
+
+def test_show_renders_llm_call_fields(project_cwd: Path) -> None:
+    path = project_cwd / ".swatplus-ai" / "logs" / "session-aaaaaaaa1111.jsonl"
+    _write_session(path, [_llm_call_event()])
+    result = CliRunner().invoke(app, ["show"], env={"COLUMNS": "250"})
+    assert result.exit_code == 0, result.output
+    assert "provider='anthropic'" in result.stdout
+    assert "tokens=812/164" in result.stdout
+    assert "duration_ms=2345" in result.stdout
+    assert "finish_reason='stop'" in result.stdout
+
+
+def _rule_event(**fields: object) -> Event:
+    return Event(
+        event_type="rule_evaluated",
+        session_id="sess",
+        timestamp=datetime(2026, 4, 18, 12, 0, 0, tzinfo=UTC),
+        swatplus_ai_version="0.0.1",
+        fields=fields,
+    )
+
+
+def test_rule_evaluated_summary_shows_an_isolated_rule_error() -> None:
+    summary = _summarize_event(
+        _rule_event(
+            rule_id="setup.warmup_ratio",
+            stage="setup",
+            finding_count=1,
+            duration_ms=3,
+            error="ZeroDivisionError",
+        )
+    )
+    assert summary == (
+        "rule_id='setup.warmup_ratio' finding_count=1 duration_ms=3 error=ZeroDivisionError"
+    )
+
+
+def test_rule_evaluated_summary_without_error_is_unchanged() -> None:
+    summary = _summarize_event(
+        _rule_event(rule_id="setup.warmup_ratio", stage="setup", finding_count=0, duration_ms=2)
+    )
+    assert summary == "rule_id='setup.warmup_ratio' finding_count=0 duration_ms=2"
+    assert "error" not in summary
+
+
+def test_show_renders_rule_error(project_cwd: Path) -> None:
+    path = project_cwd / ".swatplus-ai" / "logs" / "session-aaaaaaaa1111.jsonl"
+    _write_session(
+        path,
+        [_rule_event(rule_id="hru.fk", finding_count=1, duration_ms=4, error="KeyError")],
+    )
+    result = CliRunner().invoke(app, ["show"], env={"COLUMNS": "250"})
+    assert result.exit_code == 0, result.output
+    assert "error=KeyError" in result.stdout

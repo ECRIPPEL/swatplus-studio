@@ -17,12 +17,11 @@ from pydantic import BaseModel, ConfigDict
 
 from swatplus_ai.parser._base import (
     Line,
-    LineReader,
     ParseError,
-    expect_tokens,
     parse_float,
+    read_table,
 )
-from swatplus_ai.parser.models import ParsedFile
+from swatplus_ai.parser.models import ParsedFile, RowsByName
 
 _FLOAT_FIELDS: tuple[str, ...] = (
     "flo",
@@ -76,28 +75,22 @@ class OmWaterIniRow(BaseModel):
     c: float
 
 
-class OmWaterIni(ParsedFile):
+class OmWaterIni(ParsedFile, RowsByName):
     """Contents of an ``om_water.ini`` file."""
 
     rows: tuple[OmWaterIniRow, ...]
 
-    def by_name(self, name: str) -> OmWaterIniRow | None:
-        for row in self.rows:
-            if row.name == name:
-                return row
-        return None
-
 
 def parse_om_water_ini(path: Path) -> OmWaterIni:
     """Parse an ``om_water.ini`` file into an :class:`OmWaterIni` model."""
-    reader = LineReader(path)
-    title = reader.next().text
-    expect_tokens(reader.next(), _HEADER, path=path)
-
-    rows: list[OmWaterIniRow] = []
-    while not reader.eof():
-        rows.append(_parse_row(reader.next(), path=path))
-    return OmWaterIni(source_path=path, title=title, rows=tuple(rows))
+    title, rows = read_table(
+        path,
+        _HEADER,
+        lambda line, _idx: _parse_row(line, path=path),
+        file=path.name,
+        strict=True,
+    )
+    return OmWaterIni(source_path=path, title=title, rows=rows)
 
 
 def _parse_row(line: Line, *, path: Path) -> OmWaterIniRow:

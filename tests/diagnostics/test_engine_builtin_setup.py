@@ -3,7 +3,7 @@ Module-1 rule set closed out in slice 4.3.
 
 Covers what the per-rule files cannot: that no two rules collide, that a
 clean project produces zero findings, that a deliberately-broken project
-fires exactly the five expected ``setup.*`` ids, and that stage
+fires exactly the four expected ``setup.*`` ids, and that stage
 filtering correctly separates pre-run (``setup``) from post-run
 (``evaluation``) rules.
 """
@@ -46,15 +46,16 @@ def test_clean_project_produces_no_findings(
     assert findings == []
 
 
-def test_broken_project_fires_all_five_setup_rules(
+def test_broken_project_fires_four_setup_rules(
     clean_setup_project: TxtInOutProject,
 ) -> None:
-    # A single project with all five setup.* mismatches can't also invert
+    # A single project with all these setup.* mismatches can't also invert
     # the years (that would disable warmup_ratio). Instead, use a very
     # long span with a wasteful nyskip so warm-up fires, zero-length
     # single year for sim-period, mismatched object counts, and an
-    # out-of-order schedule — plus drop codes_bsn so files-present fires
-    # the "file present but unparseable" scenario it targets.
+    # out-of-order schedule. setup.files_present is left out: it fires
+    # only when object.cnt is not read, and then object_count_consistency
+    # (which requires object.cnt) cannot fire; its own test file covers it.
     bad_time = clean_setup_project.time_sim.model_copy(
         update={"yrc_start": 2005, "yrc_end": 2005, "day_start": 200, "day_end": 100}
     )
@@ -93,14 +94,12 @@ def test_broken_project_fires_all_five_setup_rules(
             "print_prt": clean_setup_project.print_prt.model_copy(update={"nyskip": 20}),
             "object_cnt": bad_cnt,
             "management_sch": bad_mgt,
-            "codes_bsn": None,
         }
     )
     engine = DiagnosticEngine.from_builtin_rules()
     findings = engine.run(broken, stage="setup")
-    ids = {f.id for f in findings}
-    assert ids == {
-        "setup.files_present",
+    rule_refs = {f.rule_ref for f in findings}
+    assert rule_refs == {
         "setup.mgt_date_order",
         "setup.object_count_consistency",
         "setup.sim_period_sanity",

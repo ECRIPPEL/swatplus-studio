@@ -11,7 +11,7 @@ def _engine() -> DiagnosticEngine:
 
 
 def _warmup_findings(project: TxtInOutProject) -> list[Finding]:
-    return [f for f in _engine().run(project, stage="setup") if f.id == "setup.warmup_ratio"]
+    return [f for f in _engine().run(project, stage="setup") if f.rule_ref == "setup.warmup_ratio"]
 
 
 def test_warmup_ratio_clean_project(clean_setup_project: TxtInOutProject) -> None:

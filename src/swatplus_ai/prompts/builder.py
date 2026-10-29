@@ -120,11 +120,14 @@ def _render_findings(findings: Sequence[Finding]) -> str:
         groups[f.severity].append(f)
     blocks: list[str] = []
     for sev in _SEVERITY_ORDER:
-        for f in sorted(groups[sev], key=lambda finding: finding.id):
+        # Group by rule; the sort is stable, so a rule's findings keep
+        # their emission order. Headings name the rule (``rule_ref``),
+        # not the per-finding id, so each rule reads as one group.
+        for f in sorted(groups[sev], key=lambda finding: finding.rule_ref):
             refs = ", ".join(f.references) if f.references else "—"
             loc = f.location if f.location is not None else "—"
             block = (
-                f"### {sev}: {f.id}\n"
+                f"### {sev}: {f.rule_ref}\n"
                 f"- location: {loc}\n"
                 f"- message: {f.message}\n"
                 f"- references: {refs}"

@@ -25,13 +25,11 @@ from pydantic import BaseModel, ConfigDict
 
 from swatplus_ai.parser._base import (
     Line,
-    LineReader,
-    ParseError,
-    expect_header_permissive,
     parse_float,
-    record_unknown_columns,
+    parse_trailing_text,
+    read_table,
 )
-from swatplus_ai.parser.models import ParsedFile
+from swatplus_ai.parser.models import ParsedFile, RowsByName
 
 # Field order must match ``type soiltest_db`` in ``swat-model/swatplus``
 # ``src/soil_data_module.f90`` — the Fortran reader reads positionally,
@@ -78,46 +76,25 @@ class NutrientsSolRow(BaseModel):
     description: str | None
 
 
-class NutrientsSol(ParsedFile):
+class NutrientsSol(ParsedFile, RowsByName):
     """Contents of a ``nutrients.sol`` file: one row per soil-test set."""
 
     rows: tuple[NutrientsSolRow, ...]
 
-    def by_name(self, name: str) -> NutrientsSolRow | None:
-        """Linear lookup by set name. O(n); cache if hot."""
-        for row in self.rows:
-            if row.name == name:
-                return row
-        return None
-
 
 def parse_nutrients_sol(path: Path) -> NutrientsSol:
     """Parse a ``nutrients.sol`` file into a :class:`NutrientsSol` model."""
-    reader = LineReader(path)
-    title = reader.next().text
-    header_line = reader.next()
-    idx_map, unknowns = expect_header_permissive(header_line, _HEADER, path=path)
-
-    rows: list[NutrientsSolRow] = []
-    first_row: Line | None = None
-    while not reader.eof():
-        line = reader.next()
-        if first_row is None:
-            first_row = line
-        rows.append(_parse_row(line, idx_map=idx_map, path=path))
-
-    record_unknown_columns(unknowns, first_row, file=_FILE)
-    return NutrientsSol(source_path=path, title=title, rows=tuple(rows))
+    title, rows = read_table(
+        path,
+        _HEADER,
+        lambda line, idx_map: _parse_row(line, idx_map=idx_map, path=path),
+        file=_FILE,
+    )
+    return NutrientsSol(source_path=path, title=title, rows=rows)
 
 
 def _parse_row(line: Line, *, idx_map: dict[str, int], path: Path) -> NutrientsSolRow:
-    desc_start = idx_map["description"]
-    if len(line.tokens) < desc_start:
-        raise ParseError(
-            path,
-            line.line_no,
-            f"expected at least {desc_start} tokens before 'description', got {len(line.tokens)}",
-        )
+    description = parse_trailing_text(line, idx_map["description"], path=path)
     tokens = line.tokens
     ln = line.line_no
     name = tokens[idx_map["name"]]
@@ -125,6 +102,4 @@ def _parse_row(line: Line, *, idx_map: dict[str, int], path: Path) -> NutrientsS
         field: parse_float(tokens[idx_map[field]], path=path, line_no=ln, field=field)
         for field in _FLOAT_FIELDS
     }
-    desc_toks = tokens[desc_start:]
-    description = " ".join(desc_toks) if desc_toks else None
     return NutrientsSolRow(name=name, description=description, **values)

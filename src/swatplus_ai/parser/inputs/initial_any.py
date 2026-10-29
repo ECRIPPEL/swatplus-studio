@@ -17,16 +17,14 @@ from pydantic import BaseModel, ConfigDict
 
 from swatplus_ai.parser._base import (
     Line,
-    LineReader,
-    ParseError,
-    expect_tokens,
     parse_nullable_str,
+    parse_trailing_text,
+    read_table,
 )
-from swatplus_ai.parser.models import ParsedFile
+from swatplus_ai.parser.models import ParsedFile, RowsByName
 
 _FK_FIELDS: tuple[str, ...] = ("pest", "path", "hmet", "salt")
 _HEADER: tuple[str, ...] = ("name", "org_min", *_FK_FIELDS, "description")
-_MIN_TOKENS = 6  # name org_min + 4 FKs; description optional.
 
 
 class InitialAnyRow(BaseModel):
@@ -43,41 +41,30 @@ class InitialAnyRow(BaseModel):
     description: str | None
 
 
-class InitialAny(ParsedFile):
+class InitialAny(ParsedFile, RowsByName):
     """Contents of an ``initial.{aqu,cha,res}`` file."""
 
     rows: tuple[InitialAnyRow, ...]
 
-    def by_name(self, name: str) -> InitialAnyRow | None:
-        for row in self.rows:
-            if row.name == name:
-                return row
-        return None
-
 
 def parse_initial_any(path: Path) -> InitialAny:
     """Parse any ``initial.{aqu,cha,res}`` file into an :class:`InitialAny`."""
-    reader = LineReader(path)
-    title = reader.next().text
-    expect_tokens(reader.next(), _HEADER, path=path)
+    title, rows = read_table(
+        path,
+        _HEADER,
+        lambda line, idx_map: _parse_row(line, idx_map=idx_map, path=path),
+        file=path.name,
+    )
+    return InitialAny(source_path=path, title=title, rows=rows)
 
-    rows: list[InitialAnyRow] = []
-    while not reader.eof():
-        rows.append(_parse_row(reader.next(), path=path))
-    return InitialAny(source_path=path, title=title, rows=tuple(rows))
 
-
-def _parse_row(line: Line, *, path: Path) -> InitialAnyRow:
+def _parse_row(line: Line, *, idx_map: dict[str, int], path: Path) -> InitialAnyRow:
+    description = parse_trailing_text(line, idx_map["description"], path=path)
     tokens = line.tokens
-    if len(tokens) < _MIN_TOKENS:
-        raise ParseError(
-            path,
-            line.line_no,
-            f"expected at least {_MIN_TOKENS} tokens (name org_min + 4 FKs), got {len(tokens)}",
-        )
-    name = tokens[0]
-    org_min = tokens[1]
-    fk_values = {field: parse_nullable_str(tokens[i + 2]) for i, field in enumerate(_FK_FIELDS)}
-    desc_toks = tokens[_MIN_TOKENS:]
-    description = parse_nullable_str(" ".join(desc_toks)) if desc_toks else None
-    return InitialAnyRow(name=name, org_min=org_min, description=description, **fk_values)
+    fk_values = {field: parse_nullable_str(tokens[idx_map[field]]) for field in _FK_FIELDS}
+    return InitialAnyRow(
+        name=tokens[idx_map["name"]],
+        org_min=tokens[idx_map["org_min"]],
+        description=description,
+        **fk_values,
+    )

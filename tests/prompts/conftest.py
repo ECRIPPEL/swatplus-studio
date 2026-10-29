@@ -37,7 +37,7 @@ def summary() -> ProjectSummary:
 @pytest.fixture
 def error_a() -> Finding:
     return Finding(
-        id="setup.files_present",
+        id="setup.files_present#1",
         severity="error",
         location=None,
         evidence={"missing": ["time.sim"]},
@@ -50,7 +50,7 @@ def error_a() -> Finding:
 @pytest.fixture
 def error_b() -> Finding:
     return Finding(
-        id="chan.routing_topology",
+        id="chan.routing_topology#1",
         severity="error",
         location="chandeg.con:cha003",
         evidence={"cycle": ["cha003", "cha003"]},
@@ -63,7 +63,7 @@ def error_b() -> Finding:
 @pytest.fixture
 def warning_a() -> Finding:
     return Finding(
-        id="setup.warmup_ratio",
+        id="setup.warmup_ratio#1",
         severity="warning",
         location=None,
         evidence={"ratio": 0.5},

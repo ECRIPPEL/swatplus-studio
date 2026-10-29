@@ -107,6 +107,10 @@ def _summarize_event(event: Event) -> str:
         else:
             parts.append(f"finding_count={fields.get('finding_count')}")
             parts.append(f"duration_ms={fields.get('duration_ms')}")
+        # The engine adds ``error=<ExceptionType>`` when a rule's check
+        # raised and was isolated from the rest of the run.
+        if "error" in fields:
+            parts.append(f"error={fields['error']}")
         return " ".join(parts)
     if kind == "finding_emitted":
         return f"rule_id={fields.get('rule_id')!r} severity={fields.get('severity')!r}"
@@ -115,9 +119,20 @@ def _summarize_event(event: Event) -> str:
         shown = list(fields.items())[:3]
         return " ".join(f"{k}={v!r}" for k, v in shown) or "—"
     if kind == "llm_call":
-        parts = [f"model={fields.get('model')!r}"]
-        if "latency_ms" in fields:
-            parts.append(f"latency_ms={fields['latency_ms']}")
+        # Field names follow the backends' ``llm_call`` emission
+        # (``swatplus_ai.llm.backends``): tokens are input/output.
+        parts = [
+            f"provider={fields.get('provider')!r}",
+            f"model={fields.get('model')!r}",
+            f"tokens={fields.get('input_tokens')}/{fields.get('output_tokens')}",
+        ]
+        if "duration_ms" in fields:
+            parts.append(f"duration_ms={fields['duration_ms']}")
+        parts.append(f"finish_reason={fields.get('finish_reason')!r}")
+        if fields.get("streaming"):
+            parts.append("streaming")
+        if "exception" in fields:
+            parts.append(f"exception={fields['exception']}")
         return " ".join(parts)
     if kind == "llm_tool_call_chosen":
         return f"tool={fields.get('tool_name')!r}"

@@ -44,7 +44,7 @@ def test_wrong_header_raises(tmp_path: Path) -> None:
         "can pmp out lcha aqu2d hrd NOPE\n"
         "minimal 1.0 2.0 6 2 0 1 0 1 1 0 0 0 0 0 0 1 0 0 0 0\n"
     )
-    with pytest.raises(ParseError, match="expected header"):
+    with pytest.raises(ParseError, match=r"missing expected column\(s\) \['wro'\]"):
         parse_object_cnt(p)
 
 

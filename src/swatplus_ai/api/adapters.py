@@ -145,8 +145,11 @@ def _sources_to_citations(urls: Iterable[str]) -> tuple[Citation, ...]:
 def to_finding_vm(finding: Finding) -> FindingVM:
     """Convert a domain :class:`Finding` into a UI :class:`FindingVM`.
 
-    Two asymmetries worth knowing:
+    Three asymmetries worth knowing:
 
+    * ``id`` is the per-finding id (``<rule id>#<n>``), unique within a
+      run, so the UI can key list items on it; ``rule_id`` carries
+      ``rule_ref``, which every finding of one rule shares.
     * The domain ``message`` is rendered as the UI ``title`` — rules
       today produce a single-line summary that maps cleanly to the
       4-panel UI's top row. ``explanation`` and ``suggestion`` stay

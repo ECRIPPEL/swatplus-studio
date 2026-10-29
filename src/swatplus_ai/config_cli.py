@@ -13,25 +13,31 @@ Four sibling commands:
 * ``config delete-key <provider>`` — idempotent remove.
 * ``config status`` — two-line summary across both providers.
 
-Backing store: :class:`~swatplus_ai.llm.tokens.KeyringTokenStore` in
-production. ``_default_store()`` is overridable via monkeypatch so the
-CI and local test suite never touch the user's real OS keychain. The
-keyring package is optional — if it's missing, the default factory
-raises :class:`LLMError` with an install hint and the CLI maps that to
-exit 1 with a friendly message.
+Backing store: :func:`swatplus_ai.llm.credentials.default_store` (the
+OS keychain via :class:`~swatplus_ai.llm.tokens.KeyringTokenStore`),
+patched to an in-memory store by the test suite so it never touches the
+user's real keychain. The keyring package is optional, and a machine may
+have no usable keychain at all (headless Linux, WSL): both surface as
+:class:`LLMError`, which every command maps to exit 1 with the message
+instead of a traceback.
 
-Key naming: ``<provider>_api_key`` inside the ``swatplus-ai`` keyring
-service, so a single keyring inspection shows every stored key.
+Key naming (:func:`swatplus_ai.llm.credentials.key_name`):
+``<provider>_api_key`` inside the ``swatplus-ai`` keyring service, so a
+single keyring inspection shows every stored key.
 """
 
 from __future__ import annotations
 
 import sys
+from collections.abc import Iterator
+from contextlib import contextmanager
 
 import typer
 
+from swatplus_ai.llm import credentials
+from swatplus_ai.llm.credentials import PROVIDERS, key_name
 from swatplus_ai.llm.interface import LLMError
-from swatplus_ai.llm.tokens import KeyringTokenStore, TokenStore
+from swatplus_ai.llm.tokens import TokenStore
 
 app = typer.Typer(
     name="config",
@@ -39,36 +45,26 @@ app = typer.Typer(
     no_args_is_help=True,
 )
 
-_PROVIDERS: tuple[str, ...] = ("anthropic", "openai")
-
-
-def _default_store() -> TokenStore:
-    """Build the production token store.
-
-    Isolated as a function (rather than an import-time singleton) so
-    tests can monkeypatch it to a :class:`MemoryTokenStore` without
-    importing the ``keyring`` package.
-    """
-    return KeyringTokenStore()
-
-
-def _key_name(provider: str) -> str:
-    return f"{provider}_api_key"
-
 
 def _validate_provider(provider: str) -> str:
     """Accept only the known providers; exit 2 otherwise (typer convention)."""
     normalized = provider.strip().lower()
-    if normalized not in _PROVIDERS:
-        typer.echo(f"unknown provider {provider!r}; expected one of {', '.join(_PROVIDERS)}")
+    if normalized not in PROVIDERS:
+        typer.echo(f"unknown provider {provider!r}; expected one of {', '.join(PROVIDERS)}")
         raise typer.Exit(code=2)
     return normalized
 
 
-def _store() -> TokenStore:
-    """Resolve the active token store, mapping keyring-missing to exit 1."""
+@contextmanager
+def _store() -> Iterator[TokenStore]:
+    """Yield the active token store; any :class:`LLMError` becomes exit 1.
+
+    Covers both opening the store (keyring missing, no keychain backend)
+    and the reads / writes made inside the ``with`` block (a keychain that
+    fails at runtime), so neither ends in a traceback.
+    """
     try:
-        return _default_store()
+        yield credentials.default_store()
     except LLMError as exc:
         typer.echo(str(exc))
         raise typer.Exit(code=1) from exc
@@ -92,18 +88,18 @@ def set_key(
     the hidden prompt.
     """
     normalized = _validate_provider(provider)
-    # Resolve the store first so a missing keyring install fails before
-    # the user is asked to paste a secret.
-    store = _store()
-    if key is None:
-        key = typer.prompt(f"{normalized} API key", hide_input=True)
-    elif key == "-":
-        key = sys.stdin.read()
-    trimmed = key.strip()
-    if not trimmed:
-        typer.echo("API key is empty after stripping whitespace; refusing to store.")
-        raise typer.Exit(code=2)
-    store.set(_key_name(normalized), trimmed)
+    # Open the store first so a missing keyring install (or an unusable
+    # keychain) fails before the user is asked to paste a secret.
+    with _store() as store:
+        if key is None:
+            key = typer.prompt(f"{normalized} API key", hide_input=True)
+        elif key == "-":
+            key = sys.stdin.read()
+        trimmed = key.strip()
+        if not trimmed:
+            typer.echo("API key is empty after stripping whitespace; refusing to store.")
+            raise typer.Exit(code=2)
+        store.set(key_name(normalized), trimmed)
     typer.echo(f"{normalized}: key stored ({len(trimmed)} chars).")
 
 
@@ -113,8 +109,8 @@ def show_key(
 ) -> None:
     """Report whether a key is stored — never echoes the key itself."""
     normalized = _validate_provider(provider)
-    store = _store()
-    value = store.get(_key_name(normalized))
+    with _store() as store:
+        value = store.get(key_name(normalized))
     typer.echo(f"{normalized}: {'present' if value else 'unset'}")
 
 
@@ -124,18 +120,18 @@ def delete_key(
 ) -> None:
     """Remove the stored key for ``provider`` (idempotent)."""
     normalized = _validate_provider(provider)
-    store = _store()
-    store.delete(_key_name(normalized))
+    with _store() as store:
+        store.delete(key_name(normalized))
     typer.echo(f"{normalized}: key removed (if any).")
 
 
 @app.command("status")
 def status() -> None:
     """Print one line per known provider: ``<provider>: present|unset``."""
-    store = _store()
-    for provider in _PROVIDERS:
-        value = store.get(_key_name(provider))
-        typer.echo(f"{provider}: {'present' if value else 'unset'}")
+    with _store() as store:
+        present = {provider: bool(store.get(key_name(provider))) for provider in PROVIDERS}
+    for provider, is_set in present.items():
+        typer.echo(f"{provider}: {'present' if is_set else 'unset'}")
 
 
-__all__ = ["_default_store", "_key_name", "app"]
+__all__ = ["app"]

@@ -13,7 +13,9 @@ def _engine() -> DiagnosticEngine:
 
 
 def _findings(project: TxtInOutProject) -> list[Finding]:
-    return [f for f in _engine().run(project, stage="setup") if f.id == "chan.routing_topology"]
+    return [
+        f for f in _engine().run(project, stage="setup") if f.rule_ref == "chan.routing_topology"
+    ]
 
 
 def _row(

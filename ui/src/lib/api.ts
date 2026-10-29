@@ -8,11 +8,14 @@
 // until Phase 2 (LLM) / Phase 3 (calibration pipeline) of the canonical
 // roadmap.
 //
-// `streamAssistantReply` and `ctxForRoute` are re-exported from
-// `./mockApi` because neither has a real backend yet — the LLM AskBar
-// is wired up in Phase 2, not in this refactor.
+// The AskBar has no real backend yet (it is wired up in Phase 2), so
+// this adapter reports `assistantConnected = false`, gives route contexts
+// without any project-specific chips or suggestions, and rejects
+// `streamAssistantReply` with `AssistantNotConnectedError`. The canned
+// replies (and their invented citations) stay in `./mockApi`, where
+// they belong to the mock dataset.
 
-import { ctxForRoute, streamAssistantReply, type ReplyMode, type RouteContext } from "./mockApi";
+import type { ReplyMode, RouteContext } from "./mockApi";
 import type {
   ActivityEntry,
   CalParameter,
@@ -72,5 +75,47 @@ export async function getRecentActivity(): Promise<ActivityEntry[]> {
   return fetchJson<ActivityEntry[]>("/api/activity");
 }
 
-export { ctxForRoute, streamAssistantReply };
+export class AssistantNotConnectedError extends Error {
+  constructor() {
+    super("The AI assistant is not connected to the swatplus-ai server yet.");
+    this.name = "AssistantNotConnectedError";
+  }
+}
+
+/** False until `swatplus-ai serve` exposes an assistant endpoint. */
+export const assistantConnected = false;
+
+export async function streamAssistantReply(
+  _userText: string,
+  _mode: ReplyMode,
+  _onChunk: (chunk: string) => void,
+  _signal?: AbortSignal
+): Promise<void> {
+  throw new AssistantNotConnectedError();
+}
+
+const ROUTE_TITLES: Record<RouteContext["route"], string> = {
+  home: "Project context",
+  setup: "Setup context",
+  calibration: "Calibration context",
+  evaluation: "Evaluation context",
+};
+
+export function ctxForRoute(pathname: string): RouteContext {
+  const route: RouteContext["route"] = pathname.startsWith("/setup")
+    ? "setup"
+    : pathname.startsWith("/calibration")
+      ? "calibration"
+      : pathname.startsWith("/evaluation")
+        ? "evaluation"
+        : "home";
+  return {
+    route,
+    title: ROUTE_TITLES[route],
+    placeholder: "AI assistant not connected yet",
+    items: [],
+    suggestions: [],
+  };
+}
+
 export type { ReplyMode, RouteContext };

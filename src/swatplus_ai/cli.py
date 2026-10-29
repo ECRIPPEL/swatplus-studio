@@ -13,10 +13,10 @@ from rich.panel import Panel
 from rich.text import Text
 
 from swatplus_ai import __version__, telemetry
-from swatplus_ai.config_cli import _default_store, _key_name
 from swatplus_ai.config_cli import app as config_app
-from swatplus_ai.llm.backends.api_key import AnthropicBackend, OpenAIBackend
+from swatplus_ai.llm import credentials
 from swatplus_ai.llm.backends.mock import MockBackend
+from swatplus_ai.llm.credentials import DEFAULT_MODELS, MOCK_PROVIDER, PROVIDER_CHOICES, PROVIDERS
 from swatplus_ai.llm.interface import LLMBackend, LLMError
 from swatplus_ai.llm.tokens import TokenStore
 from swatplus_ai.modules import SetupCheckResult, render_setup_check_result, run_setup_check
@@ -34,7 +34,12 @@ app.add_typer(telemetry_app, name="telemetry")
 app.add_typer(logs_app, name="logs")
 app.add_typer(config_app, name="config")
 
-_PROVIDER_CHOICES: tuple[str, ...] = ("anthropic", "openai", "mock")
+_MODEL_HELP = "Model id. Default: the backend's built-in model ({}).".format(
+    ", ".join(f"{provider}: {model}" for provider, model in DEFAULT_MODELS.items())
+)
+
+# Conventional exit status for a run interrupted by Ctrl-C (128 + SIGINT).
+_EXIT_INTERRUPTED = 130
 
 
 @app.command()
@@ -74,21 +79,25 @@ def _session_sink_factory(logs_dir: Path) -> Callable[[str], Sink]:
 def _resolve_store() -> TokenStore | None:
     """Best-effort token-store access for auto-detect.
 
-    A missing ``keyring`` install must *not* crash ``swatplus-ai check``
-    — the CLI will simply fall back to MockBackend and tell the user
-    how to wire credentials. ``LLMError`` is the documented signal for
-    "keyring optional dep isn't installed".
+    A missing ``keyring`` install, or a machine with no usable keychain
+    (headless Linux, WSL), must *not* crash ``swatplus-ai check``: the
+    CLI falls back to MockBackend and tells the user how to wire
+    credentials. ``LLMError`` is the documented signal for both.
     """
     try:
-        return _default_store()
+        return credentials.default_store()
     except LLMError:
         return None
 
 
 def _lookup_key(store: TokenStore | None, provider: str) -> str | None:
+    """Stored key for ``provider``; ``None`` when unset or the keychain fails."""
     if store is None:
         return None
-    return store.get(_key_name(provider))
+    try:
+        return store.get(credentials.key_name(provider))
+    except LLMError:
+        return None
 
 
 def _select_backend(
@@ -108,10 +117,10 @@ def _select_backend(
     (code 1) with a concrete remediation hint — silently downgrading an
     explicit provider to mock would hide a misconfiguration.
     """
-    if skip_llm or provider == "mock":
+    if skip_llm or provider == MOCK_PROVIDER:
         return MockBackend()
     store = _resolve_store()
-    if provider in ("anthropic", "openai"):
+    if provider in PROVIDERS:
         key = _lookup_key(store, provider)
         if not key:
             console.print(
@@ -119,16 +128,12 @@ def _select_backend(
                 f"run [cyan]swatplus-ai config set-key {provider}[/cyan] and retry."
             )
             raise typer.Exit(code=1)
-        if provider == "anthropic":
-            return AnthropicBackend(api_key=key)
-        return OpenAIBackend(api_key=key)
-    # Auto-detect.
-    anthropic_key = _lookup_key(store, "anthropic")
-    if anthropic_key:
-        return AnthropicBackend(api_key=anthropic_key)
-    openai_key = _lookup_key(store, "openai")
-    if openai_key:
-        return OpenAIBackend(api_key=openai_key)
+        return credentials.build_backend(provider, key)
+    # Auto-detect, in ``PROVIDERS`` order.
+    for candidate in PROVIDERS:
+        candidate_key = _lookup_key(store, candidate)
+        if candidate_key:
+            return credentials.build_backend(candidate, candidate_key)
     console.print(
         "[yellow]no credentials configured — falling back to MockBackend. "
         "run [cyan]swatplus-ai config set-key <provider>[/cyan] to wire a real provider.[/yellow]"
@@ -141,9 +146,9 @@ def _provider_callback(value: str | None) -> str | None:
     if value is None:
         return value
     normalized = value.strip().lower()
-    if normalized not in _PROVIDER_CHOICES:
+    if normalized not in PROVIDER_CHOICES:
         raise typer.BadParameter(
-            f"unknown provider {value!r}; expected one of {', '.join(_PROVIDER_CHOICES)}"
+            f"unknown provider {value!r}; expected one of {', '.join(PROVIDER_CHOICES)}"
         )
     return normalized
 
@@ -166,13 +171,16 @@ def check(
     provider: str | None = typer.Option(
         None,
         "--provider",
-        help="anthropic | openai | mock. Default: auto-detect from configured keys.",
+        help=(
+            f"{' | '.join(PROVIDER_CHOICES)}. Default: auto-detect from configured keys "
+            f"({', '.join(PROVIDERS)}, in that order), else mock."
+        ),
         callback=_provider_callback,
     ),
     model: str | None = typer.Option(
         None,
         "--model",
-        help="Model id. Default: backend's built-in default.",
+        help=_MODEL_HELP,
     ),
     stream: bool = typer.Option(
         True,
@@ -205,8 +213,9 @@ def check(
     console = Console()
     exit_code = 0
     try:
-        backend = _select_backend(provider, skip_llm=skip_llm, console=console)
         txtinout = resolve_txtinout_dir(path)
+        # Built last, right before the run that closes it.
+        backend = _select_backend(provider, skip_llm=skip_llm, console=console)
         result = asyncio.run(
             _run_check_with_optional_live(
                 path=txtinout,
@@ -218,8 +227,11 @@ def check(
             )
         )
         render_setup_check_result(result, console)
-    except typer.Exit:
-        exit_code = 1
+    except typer.Exit as exc:
+        exit_code = exc.exit_code
+        raise
+    except KeyboardInterrupt:
+        exit_code = _EXIT_INTERRUPTED
         raise
     except Exception as exc:
         exit_code = 1
@@ -229,7 +241,9 @@ def check(
         telemetry.emit("session_end", command="check", exit_code=exit_code)
     if exit_code != 0:
         raise typer.Exit(code=exit_code)
-    typer.echo(f"session: {session_id}")
+    # The id only helps locate a log file, so say nothing when none was written.
+    if telemetry.is_enabled():
+        typer.echo(f"session: {session_id}")
 
 
 @app.command()
@@ -255,6 +269,10 @@ def serve(
     static_dir: Path | None = typer.Option(  # noqa: B008
         None,
         "--static-dir",
+        exists=True,
+        file_okay=False,
+        dir_okay=True,
+        readable=True,
         help="Directory with a built UI bundle (e.g. ui/dist/) to mount at /.",
     ),
 ) -> None:
@@ -268,11 +286,17 @@ def serve(
     FastAPI and uvicorn are optional deps; if they're missing the
     command exits with an install hint (``pip install 'swatplus-ai[serve]'``)
     rather than a raw ``ModuleNotFoundError``.
+
+    The project is parsed once, before the server starts: a project that
+    cannot be read (e.g. a SWAT+ revision below the supported floor) exits
+    1 with the reason instead of answering every request with HTTP 500.
+    When bound to a loopback address the server only answers requests
+    whose ``Host`` header names the local machine (DNS-rebinding guard).
     """
     try:
         import uvicorn
 
-        from swatplus_ai.api.server import create_app
+        from swatplus_ai.api.server import ProjectLoadError, allowed_hosts_for, create_app
     except ImportError as exc:
         typer.echo(
             "serve: fastapi/uvicorn not installed. "
@@ -286,7 +310,15 @@ def serve(
     except ValueError as exc:
         typer.echo(f"serve: {exc}", err=True)
         raise typer.Exit(code=1) from exc
-    app_instance = create_app(txtinout, static_dir=static_dir)
+    try:
+        app_instance = create_app(
+            txtinout,
+            static_dir=static_dir,
+            allowed_hosts=allowed_hosts_for(host),
+        )
+    except ProjectLoadError as exc:
+        typer.echo(f"serve: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
     uvicorn.run(app_instance, host=host, port=port, log_level="info")
 
 
@@ -306,26 +338,40 @@ async def _run_check_with_optional_live(
     can call :func:`run_setup_check` directly without the ``Live``
     dance.
     """
-    if skip_llm or not stream:
-        return await run_setup_check(
-            path, backend=backend, skip_llm=skip_llm, stream=False, model=model
-        )
-    buffer = Text()
-    panel = Panel(buffer, title="LLM response (streaming…)", border_style="green")
-    with Live(panel, console=console, refresh_per_second=12, transient=True) as live:
+    try:
+        if skip_llm or not stream:
+            return await run_setup_check(
+                path, backend=backend, skip_llm=skip_llm, stream=False, model=model
+            )
+        buffer = Text()
+        panel = Panel(buffer, title="LLM response (streaming…)", border_style="green")
+        with Live(panel, console=console, refresh_per_second=12, transient=True) as live:
 
-        def _on_delta(chunk: str) -> None:
-            buffer.append(chunk)
-            live.update(panel)
+            def _on_delta(chunk: str) -> None:
+                buffer.append(chunk)
+                live.update(panel)
 
-        return await run_setup_check(
-            path,
-            backend=backend,
-            skip_llm=False,
-            stream=True,
-            on_delta=_on_delta,
-            model=model,
-        )
+            return await run_setup_check(
+                path,
+                backend=backend,
+                skip_llm=False,
+                stream=True,
+                on_delta=_on_delta,
+                model=model,
+            )
+    finally:
+        await _close_backend(backend)
+
+
+async def _close_backend(backend: LLMBackend) -> None:
+    """Release the backend's HTTP client, inside the loop that used it.
+
+    ``aclose`` is not part of the :class:`LLMBackend` protocol (the mock
+    has nothing to release), so it is called only when present.
+    """
+    aclose = getattr(backend, "aclose", None)
+    if aclose is not None:
+        await aclose()
 
 
 if __name__ == "__main__":

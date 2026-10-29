@@ -3,5 +3,7 @@ severity: error
 stage: [setup]
 requires: []
 check: setup_files_present
-message: "Required control file {file} is missing or unparseable"
+message: "SWAT+ will not find object.cnt and stops at startup without it: {reason}"
 references: []
+sources:
+  - https://github.com/swat-model/swatplus/blob/61.0.2.61/src/basin_read_objs.f90

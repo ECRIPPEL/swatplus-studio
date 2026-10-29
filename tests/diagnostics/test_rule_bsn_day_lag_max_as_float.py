@@ -7,6 +7,8 @@ simulate a project that came from SWAT+ Editor < v3.1.0.
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 from swatplus_ai.diagnostics import DiagnosticEngine, Finding
 from swatplus_ai.diagnostics.drift import DriftRecord
 from swatplus_ai.parser.txtinout import TxtInOutProject
@@ -28,7 +30,9 @@ def _engine() -> DiagnosticEngine:
 
 def _findings(project: TxtInOutProject) -> list[Finding]:
     return [
-        f for f in _engine().run(project, stage="setup") if f.id == "setup.bsn.day_lag_max_as_float"
+        f
+        for f in _engine().run(project, stage="setup")
+        if f.rule_ref == "setup.bsn.day_lag_max_as_float"
     ]
 
 
@@ -47,7 +51,8 @@ def test_warning_when_drift_present(clean_setup_project: TxtInOutProject) -> Non
     assert f.location == "parameters.bsn"
     assert f.evidence["observed"] == "0.00000"
     assert f.evidence["fixed_in_version"] == "3.1.0"
-    assert "v3.1.0" in f.message
+    assert "Editor versions before v3.1.0" in f.message
+    assert "upgrade to Editor v3.1.0 or newer and regenerate parameters.bsn" in f.message
     # The upstream links travel as sources (plain URLs), not as citation
     # references, so the prompt can still show them.
     assert f.references == ()
@@ -55,6 +60,22 @@ def test_warning_when_drift_present(clean_setup_project: TxtInOutProject) -> Non
         "https://github.com/swat-model/swatplus-editor/blob/main/CHANGELOG.md",
         "https://github.com/swat-model/swatplus/blob/main/src/basin_module.f90",
     )
+
+
+def test_warning_without_fixed_version_names_no_version(
+    clean_setup_project: TxtInOutProject,
+) -> None:
+    # A drift record that does not know the fixing release must not render
+    # a made-up version ("Editor vunknown+") or a hardcoded one.
+    drift = replace(_DAY_LAG_DRIFT, fixed_in_version=None)
+    project = clean_setup_project.model_copy(update={"drifts": (drift,)})
+    findings = _findings(project)
+    assert len(findings) == 1
+    f = findings[0]
+    assert f.evidence["fixed_in_version"] is None
+    assert "unknown" not in f.message
+    assert "3.1.0" not in f.message
+    assert "upgrade the Editor and regenerate parameters.bsn" in f.message
 
 
 def test_silent_on_unrelated_drift(clean_setup_project: TxtInOutProject) -> None:

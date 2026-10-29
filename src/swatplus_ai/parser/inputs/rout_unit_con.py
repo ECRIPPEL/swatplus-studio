@@ -16,7 +16,7 @@ from pydantic import BaseModel, ConfigDict
 
 from swatplus_ai.parser._base import LineReader, expect_tokens
 from swatplus_ai.parser.inputs._con import con_header, parse_con_row
-from swatplus_ai.parser.models import ConConnection, ParsedFile
+from swatplus_ai.parser.models import ConConnection, ParsedFile, RowsByName
 
 _HEADER: tuple[str, ...] = con_header("rtu")
 
@@ -42,16 +42,10 @@ class RoutUnitConRow(BaseModel):
     connections: tuple[ConConnection, ...]
 
 
-class RoutUnitCon(ParsedFile):
+class RoutUnitCon(ParsedFile, RowsByName):
     """Contents of a ``rout_unit.con`` file."""
 
     rows: tuple[RoutUnitConRow, ...]
-
-    def by_name(self, name: str) -> RoutUnitConRow | None:
-        for row in self.rows:
-            if row.name == name:
-                return row
-        return None
 
 
 def parse_rout_unit_con(path: Path) -> RoutUnitCon:

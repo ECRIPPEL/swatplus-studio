@@ -81,3 +81,59 @@ def test_column_order_in_file_preserved_via_index_map() -> None:
     )
     assert idx == {"a": 1, "b": 2, "c": 0}
     assert unknowns == ()
+
+
+def test_alias_maps_to_expected_name() -> None:
+    """Another writer's label for the same column is reported under our name."""
+    idx, unknowns = expect_header_permissive(
+        _line("pet rtu_wq cn"),
+        ("pet", "swift_out", "cn"),
+        path=Path("dummy"),
+        aliases={"swift_out": ("rtu_wq",)},
+    )
+    assert idx == {"pet": 0, "swift_out": 1, "cn": 2}
+    assert unknowns == ()
+
+
+def test_optional_column_may_be_absent() -> None:
+    idx, unknowns = expect_header_permissive(
+        _line("a c"),
+        ("a", "b", "c"),
+        path=Path("dummy"),
+        optional=("b",),
+    )
+    assert idx == {"a": 0, "c": 1}
+    assert unknowns == ()
+
+
+def test_description_must_be_last() -> None:
+    """A column after ``description`` would be swallowed into its free text."""
+    with pytest.raises(ParseError, match=r"'description' must be the last header column") as exc:
+        expect_header_permissive(
+            _line("name a description extra"),
+            ("name", "a", "description"),
+            path=Path("dummy"),
+        )
+    assert exc.value.line_no == 2
+    assert "['extra']" in str(exc.value)
+
+
+def test_extra_column_before_description_is_unknown() -> None:
+    idx, unknowns = expect_header_permissive(
+        _line("name a extra description"),
+        ("name", "a", "description"),
+        path=Path("dummy"),
+    )
+    assert idx == {"name": 0, "a": 1, "description": 3}
+    assert unknowns == (("extra", 2),)
+
+
+def test_trailing_none_allows_description_mid_header() -> None:
+    """``cntable.lum`` has a one-token description followed by two labels."""
+    idx, _ = expect_header_permissive(
+        _line("name description treat"),
+        ("name", "description", "treat"),
+        path=Path("dummy"),
+        trailing=None,
+    )
+    assert idx == {"name": 0, "description": 1, "treat": 2}

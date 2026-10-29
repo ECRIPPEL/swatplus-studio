@@ -18,11 +18,18 @@ from swatplus_ai.parser._base import (
     LineReader,
     ParseError,
     expect_tokens,
+    parse_count_line,
     parse_float,
     parse_int,
+    read_declared,
 )
-from swatplus_ai.parser.models import ParsedFile
+from swatplus_ai.parser.models import ParsedFile, RowsByName
 
+_FILE = "ls_unit.def"
+# SWAT+ reads exactly the declared number of rows.
+_COUNT_SOURCE_REF = (
+    "https://github.com/swat-model/swatplus/blob/62.0.1/src/lsu_read_elements.f90#L37-L63"
+)
 _HEADER: tuple[str, ...] = ("id", "name", "area", "elem_tot", "elements")
 _MIN_TOKENS = 4
 
@@ -39,17 +46,11 @@ class LsUnitDefRow(BaseModel):
     elements: tuple[int, ...]
 
 
-class LsUnitDef(ParsedFile):
+class LsUnitDef(ParsedFile, RowsByName):
     """Contents of an ``ls_unit.def`` file."""
 
     row_count: int
     rows: tuple[LsUnitDefRow, ...]
-
-    def by_name(self, name: str) -> LsUnitDefRow | None:
-        for row in self.rows:
-            if row.name == name:
-                return row
-        return None
 
 
 def parse_ls_unit_def(path: Path) -> LsUnitDef:
@@ -58,29 +59,20 @@ def parse_ls_unit_def(path: Path) -> LsUnitDef:
     title = reader.next().text
 
     count_line = reader.next()
-    if len(count_line.tokens) != 1:
-        raise ParseError(
-            path,
-            count_line.line_no,
-            f"expected single-token row count, got {len(count_line.tokens)} tokens",
-        )
-    row_count = parse_int(
-        count_line.tokens[0], path=path, line_no=count_line.line_no, field="row_count"
-    )
+    row_count = parse_count_line(count_line, path=path, field="row count")
 
     expect_tokens(reader.next(), _HEADER, path=path)
 
-    rows: list[LsUnitDefRow] = []
-    while not reader.eof():
-        rows.append(_parse_row(reader.next(), path=path))
-
-    if len(rows) != row_count:
-        raise ParseError(
-            path,
-            count_line.line_no,
-            f"declared row count {row_count} does not match parsed rows {len(rows)}",
-        )
-    return LsUnitDef(source_path=path, title=title, row_count=row_count, rows=tuple(rows))
+    rows = read_declared(
+        reader,
+        row_count,
+        lambda r: _parse_row(r.next(), path=path),
+        count_line=count_line,
+        noun="rows",
+        file=_FILE,
+        source_ref=_COUNT_SOURCE_REF,
+    )
+    return LsUnitDef(source_path=path, title=title, row_count=row_count, rows=rows)
 
 
 def _parse_row(line: Line, *, path: Path) -> LsUnitDefRow:

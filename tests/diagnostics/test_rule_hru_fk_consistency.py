@@ -11,7 +11,7 @@ def _engine() -> DiagnosticEngine:
 
 
 def _fk_findings(project: TxtInOutProject) -> list[Finding]:
-    return [f for f in _engine().run(project, stage="setup") if f.id == "hru.fk_consistency"]
+    return [f for f in _engine().run(project, stage="setup") if f.rule_ref == "hru.fk_consistency"]
 
 
 def test_fk_consistency_clean_project(clean_setup_project: TxtInOutProject) -> None:

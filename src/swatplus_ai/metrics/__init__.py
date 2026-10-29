@@ -7,12 +7,16 @@ Moriasi et al. 2015 performance rating.
 All metric functions accept any :class:`numpy.typing.ArrayLike` (lists,
 tuples, :class:`numpy.ndarray`, :class:`pandas.Series`). Inputs are cast
 to ``float`` and aligned pairwise — a NaN at index ``i`` in either
-series drops the pair. Callers are responsible for temporal alignment
-before calling; this module does not interpret indices.
+series drops the pair (NaN marks a missing value). An infinite value is
+not a missing value but a broken series, so it raises ``ValueError``,
+as does a non-finite value passed to :func:`classify`. Callers are
+responsible for temporal alignment before calling; this module does not
+interpret indices.
 """
 
 from __future__ import annotations
 
+import math
 from typing import Literal
 
 import numpy as np
@@ -36,6 +40,13 @@ Constituent = Literal["streamflow", "sediment", "nitrogen", "phosphorus"]
 Classification = Literal["unsatisfactory", "satisfactory", "good", "very_good"]
 
 
+def _reject_infinite(**arrays: np.ndarray) -> None:
+    """Raise ``ValueError`` if any array holds +inf or -inf (NaN is allowed)."""
+    for name, arr in arrays.items():
+        if np.isinf(arr).any():
+            raise ValueError(f"{name} contains infinite values; metrics need finite inputs")
+
+
 def _align(obs: ArrayLike, sim: ArrayLike) -> tuple[np.ndarray, np.ndarray]:
     obs_arr = np.asarray(obs, dtype=float)
     sim_arr = np.asarray(sim, dtype=float)
@@ -45,6 +56,7 @@ def _align(obs: ArrayLike, sim: ArrayLike) -> tuple[np.ndarray, np.ndarray]:
         )
     if obs_arr.ndim != 1:
         raise ValueError(f"obs and sim must be 1-D arrays; got {obs_arr.ndim}-D")
+    _reject_infinite(obs=obs_arr, sim=sim_arr)
     valid = ~(np.isnan(obs_arr) | np.isnan(sim_arr))
     obs_clean = obs_arr[valid]
     sim_clean = sim_arr[valid]
@@ -66,6 +78,7 @@ def _align3(
         )
     if obs_arr.ndim != 1:
         raise ValueError(f"inputs must be 1-D arrays; got {obs_arr.ndim}-D")
+    _reject_infinite(obs=obs_arr, sim_lower=lo_arr, sim_upper=up_arr)
     valid = ~(np.isnan(obs_arr) | np.isnan(lo_arr) | np.isnan(up_arr))
     obs_clean = obs_arr[valid]
     lo_clean = lo_arr[valid]
@@ -202,10 +215,28 @@ def r_factor(obs: ArrayLike, sim_lower: ArrayLike, sim_upper: ArrayLike) -> floa
 
 # --- Moriasi 2015 classification ---------------------------------------------
 #
-# Thresholds per Moriasi et al. 2015 (Transactions of the ASABE 58(6):
-# 1763–1785), Table 6. Each entry is a (very_good_min, good_min,
-# satisfactory_min) triple applied to the metric; values strictly below
-# satisfactory_min are "unsatisfactory". PBIAS is classified on |PBIAS|.
+# Thresholds per Moriasi, Gitau, Pai and Daggupati (2015), "Hydrologic and
+# water quality models: performance measures and evaluation criteria",
+# Transactions of the ASABE 58(6): 1763-1785, Table 9 ("Final performance
+# evaluation criteria for recommended statistical performance measures for
+# watershed- and field-scale models"), watershed-scale rows, p. 1777.
+# Checked on 2026-10-28 against the authors' copy of the paper:
+# https://web.ics.purdue.edu/~mgitau/pdf/Moriasi%20et%20al%202015.pdf
+# (the abstract states the same satisfactory bounds).
+#
+# Each entry is a (very_good, good, satisfactory) triple of bounds. For
+# NSE and R2 the table writes "Very Good: x > vg; Good: g < x <= vg;
+# Satisfactory: s < x <= g; Not Satisfactory: x <= s". For PBIAS it writes
+# "Very Good: |x| < vg; Good: vg <= |x| < g; Satisfactory: g <= |x| < s;
+# Not Satisfactory: |x| >= s" (the abstract has "PBIAS <= +-15%" for
+# flow; the table, used here, puts 15 in Not Satisfactory).
+#
+# Temporal scale (Table 9 column "Temporal Scale"): flow rows hold for
+# daily, monthly and annual (D-M-A) series; the sediment NSE and R2 rows
+# are monthly (M) only; the sediment PBIAS row is D-M-A. classify() does
+# not check the time step: rating a daily sediment NSE against the
+# monthly row is the caller's call. Table 9 footnote [b]: "flow" covers
+# stream flow, surface runoff, base flow and tile flow.
 #
 # Only streamflow and sediment are shipped in this slice. Nitrogen,
 # phosphorus, and the KGE metric are intentionally deferred — their
@@ -213,12 +244,12 @@ def r_factor(obs: ArrayLike, sim_lower: ArrayLike, sim_upper: ArrayLike) -> floa
 # should happen alongside the rule port that consumes them, not here.
 
 _THRESHOLDS_MORIASI_2015: dict[tuple[MetricName, Constituent], tuple[float, float, float]] = {
-    # streamflow
+    # streamflow, D-M-A for every metric
     ("NSE", "streamflow"): (0.80, 0.70, 0.50),
     ("R2", "streamflow"): (0.85, 0.75, 0.60),
     ("PBIAS", "streamflow"): (5.0, 10.0, 15.0),
-    # sediment
-    ("NSE", "sediment"): (0.80, 0.70, 0.50),
+    # sediment: NSE and R2 monthly, PBIAS D-M-A
+    ("NSE", "sediment"): (0.80, 0.70, 0.45),
     ("R2", "sediment"): (0.80, 0.65, 0.40),
     ("PBIAS", "sediment"): (10.0, 15.0, 20.0),
 }
@@ -239,11 +270,13 @@ def classify(
         One of ``"NSE"``, ``"KGE"``, ``"PBIAS"``, ``"R2"``.
     value
         The computed metric value. For PBIAS, the sign is ignored
-        (classification is on absolute value).
+        (classification is on absolute value). Must be finite.
     constituent
         ``"streamflow"`` (default) or ``"sediment"``. Nitrogen and
         phosphorus are not yet implemented — add them alongside the
-        rule port that cites them.
+        rule port that cites them. Moriasi et al. (2015) Table 9 rates
+        streamflow at daily, monthly or annual steps, but sediment NSE
+        and R2 at the monthly step only; the time step is not checked.
     version
         Only ``"2015"`` is supported in this release.
 
@@ -253,7 +286,8 @@ def classify(
         For KGE (no canonical threshold table) or for nitrogen /
         phosphorus constituents.
     ValueError
-        For unknown metric / constituent / version labels.
+        For unknown metric / constituent / version labels, or for a
+        NaN or infinite ``value`` (an undefined metric has no rating).
     """
     if version != "2015":
         raise ValueError(f"unsupported Moriasi version: {version!r} (expected '2015')")
@@ -265,13 +299,15 @@ def classify(
     if constituent in ("nitrogen", "phosphorus"):
         raise NotImplementedError(
             f"constituent={constituent!r} thresholds are deferred until the N/P "
-            "rule port slice verifies values against Moriasi 2015 Table 6"
+            "rule port slice verifies values against Moriasi 2015 Table 9"
         )
     key = (metric, constituent)
     if key not in _THRESHOLDS_MORIASI_2015:
         raise ValueError(
             f"no Moriasi 2015 threshold for metric={metric!r}, constituent={constituent!r}"
         )
+    if not math.isfinite(value):
+        raise ValueError(f"{metric} value {value!r} is not finite; it has no Moriasi rating")
     vg_min, good_min, sat_min = _THRESHOLDS_MORIASI_2015[key]
     compare = abs(value) if metric == "PBIAS" else value
     if metric == "PBIAS":

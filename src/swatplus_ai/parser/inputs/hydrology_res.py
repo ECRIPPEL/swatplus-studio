@@ -16,13 +16,12 @@ from pydantic import BaseModel, ConfigDict
 
 from swatplus_ai.parser._base import (
     Line,
-    LineReader,
     ParseError,
-    expect_tokens,
     parse_float,
     parse_int,
+    read_table,
 )
-from swatplus_ai.parser.models import ParsedFile
+from swatplus_ai.parser.models import ParsedFile, RowsByName
 
 _FLOAT_FIELDS: tuple[str, ...] = (
     "area_ps",
@@ -56,28 +55,22 @@ class HydrologyResRow(BaseModel):
     shp_co2: float
 
 
-class HydrologyRes(ParsedFile):
+class HydrologyRes(ParsedFile, RowsByName):
     """Contents of a ``hydrology.res`` file."""
 
     rows: tuple[HydrologyResRow, ...]
 
-    def by_name(self, name: str) -> HydrologyResRow | None:
-        for row in self.rows:
-            if row.name == name:
-                return row
-        return None
-
 
 def parse_hydrology_res(path: Path) -> HydrologyRes:
     """Parse a ``hydrology.res`` file into a :class:`HydrologyRes` model."""
-    reader = LineReader(path)
-    title = reader.next().text
-    expect_tokens(reader.next(), _HEADER, path=path)
-
-    rows: list[HydrologyResRow] = []
-    while not reader.eof():
-        rows.append(_parse_row(reader.next(), path=path))
-    return HydrologyRes(source_path=path, title=title, rows=tuple(rows))
+    title, rows = read_table(
+        path,
+        _HEADER,
+        lambda line, _idx: _parse_row(line, path=path),
+        file=path.name,
+        strict=True,
+    )
+    return HydrologyRes(source_path=path, title=title, rows=rows)
 
 
 def _parse_row(line: Line, *, path: Path) -> HydrologyResRow:

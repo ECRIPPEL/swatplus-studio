@@ -136,3 +136,68 @@ def test_identifier_exemption_is_scoped_to_field_name() -> None:
     # so the same string in a free-form field is redacted.
     assert redact({"message": "claude-haiku-4-5-20251001"}) == {"message": REDACTED_MARKER}
     assert redact("claude-haiku-4-5-20251001") == REDACTED_MARKER
+
+
+def test_windows_path_with_spaces_collapses_to_basename() -> None:
+    # The old pattern stopped at the first space and leaked the rest:
+    # ``C:\Users\Jane Doe\proj`` became ``Jane Doe\proj``.
+    assert redact(r"opened C:\Users\Jane Doe\proj") == "opened proj"
+    assert redact(r"C:\Program Files\SWAT+\Jane Doe\TxtInOut\file.cio") == "file.cio"
+
+
+def test_prose_after_a_spaced_path_survives() -> None:
+    assert redact(r"opened C:\Users\Jane Doe\proj for reading") == "opened proj for reading"
+
+
+def test_two_windows_paths_in_one_sentence() -> None:
+    assert redact(r"copied C:\tmp\x to D:\other dir\y now") == "copied x to y now"
+
+
+def test_windows_path_with_forward_slashes() -> None:
+    assert redact("C:/Users/Jane Doe/proj/TxtInOut") == "TxtInOut"
+
+
+def test_unc_path_collapsed_to_basename() -> None:
+    unc = "\\\\fileserver\\shared data\\basins\\uru\\file.cio"
+    assert unc.startswith("\\\\fileserver")
+    assert redact(f"read {unc}") == "read file.cio"
+    assert redact("see \\\\srv\\share now") == "see share now"
+
+
+def test_forward_slash_unc_path_collapsed_to_basename() -> None:
+    assert redact("//fileserver/shared data/basins/uru") == "uru"
+
+
+def test_quoted_paths_keep_their_quotes() -> None:
+    assert redact(r'"C:\Users\Jane Doe\proj" was missing') == '"proj" was missing'
+    assert redact(r"'C:\Users\Jane Doe\proj' was missing") == "'proj' was missing"
+
+
+def test_repr_of_a_windows_path_with_doubled_backslashes() -> None:
+    # ``str(exc)`` of an OSError carries the path's repr, backslashes doubled.
+    dirty = "FileNotFoundError: " + repr(r"C:\Users\Jane Doe\proj\file.cio")
+    assert redact(dirty) == "FileNotFoundError: 'file.cio'"
+
+
+def test_apostrophe_inside_a_directory_name() -> None:
+    assert redact(r"C:\Users\O'Brien\proj") == "proj"
+
+
+def test_posix_path_with_spaces_collapses_to_basename() -> None:
+    assert redact("reading /home/Jane Doe/proj/time.sim now") == "reading time.sim now"
+    assert redact("/Users/jane/Library/Application Support/swat/x.txt") == "x.txt"
+
+
+def test_multiline_text_keeps_other_lines() -> None:
+    dirty = "first line\n" + r"C:\Users\Jane Doe\proj" + "\nlast line"
+    assert redact(dirty) == "first line\nproj\nlast line"
+
+
+def test_relative_paths_and_unit_ratios_pass_through() -> None:
+    assert redact("a/b/c relative stays") == "a/b/c relative stays"
+    assert redact("I/O docs and m3/s units") == "I/O docs and m3/s units"
+
+
+def test_spaced_path_in_identifier_field_is_still_shortened() -> None:
+    # Identifier fields skip only the token heuristic, not path redaction.
+    assert redact({"model": r"C:\Users\Jane Doe\models\local.gguf"}) == {"model": "local.gguf"}

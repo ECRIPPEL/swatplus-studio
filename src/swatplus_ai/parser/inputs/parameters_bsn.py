@@ -20,13 +20,11 @@ from pathlib import Path
 from swatplus_ai.diagnostics.drift import DriftRecord, record_drift
 from swatplus_ai.parser._base import (
     LineReader,
-    ParseError,
-    expect_header_permissive,
     parse_float,
     parse_int,
     parse_int_tolerant,
     parse_nullable_float,
-    record_unknown_columns,
+    read_record,
     validate_or_raise,
 )
 from swatplus_ai.parser.models import ParsedFile
@@ -147,19 +145,8 @@ def parse_parameters_bsn(path: Path) -> ParametersBsn:
     """Parse a ``parameters.bsn`` file into a :class:`ParametersBsn` model."""
     reader = LineReader(path)
     title = reader.next().text
-    header_line = reader.next()
-    idx_map, unknowns = expect_header_permissive(header_line, _HEADER, path=path)
-
-    value_line = reader.next()
-    if len(value_line.tokens) != len(header_line.tokens):
-        raise ParseError(
-            path,
-            value_line.line_no,
-            f"expected {len(header_line.tokens)} values (one per header column), "
-            f"got {len(value_line.tokens)}",
-        )
-
-    by_name = {name: value_line.tokens[idx_map[name]] for name in _HEADER}
+    # basin_read_prm.f90 reads the value row positionally into ``bsn_prm``.
+    by_name, value_line = read_record(reader, _HEADER, path=path, file=_FILE)
     ln = value_line.line_no
 
     float_values: dict[str, float | None] = {}
@@ -194,8 +181,6 @@ def parse_parameters_bsn(path: Path) -> ParametersBsn:
             )
         )
     int_values["igen"] = parse_int(by_name["igen"], path=path, line_no=ln, field="igen")
-
-    record_unknown_columns(unknowns, value_line, file=_FILE)
 
     return validate_or_raise(
         ParametersBsn,

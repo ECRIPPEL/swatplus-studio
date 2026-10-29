@@ -14,6 +14,7 @@ Both classes expose a ``client`` injection point so tests can plug in
 from __future__ import annotations
 
 from collections.abc import AsyncIterator
+from contextlib import aclosing
 from time import perf_counter
 from typing import Any, ClassVar
 
@@ -50,6 +51,13 @@ class _BaseBackend:
     # every backend speaking the same wire protocol reports the same
     # ``provider`` value without each subclass re-declaring it.
     PROVIDER: ClassVar[str] = ""
+    # Whether :meth:`stream` stops reading as soon as ``_parse_sse_delta``
+    # reports the end of the message. Only safe when every accounting
+    # frame arrives *before* the end marker: true for Anthropic (usage and
+    # stop_reason ride on ``message_delta``, ahead of ``message_stop``),
+    # false for OpenAI (the usage frame trails the ``finish_reason`` chunk,
+    # so termination is left to ``[DONE]`` / the server closing the stream).
+    STOP_ON_DONE: ClassVar[bool] = False
 
     def __init__(self, *, client: httpx.AsyncClient | None = None) -> None:
         if client is None:
@@ -118,6 +126,7 @@ class _BaseBackend:
                 self._endpoint(),
                 headers=self._auth_headers(),
                 json_body=body,
+                provider=self.PROVIDER,
             )
             response = self._parse_response(data)
         except Exception as exc:
@@ -164,27 +173,34 @@ class _BaseBackend:
             "finish_reason": "stop",
         }
         t0 = perf_counter()
+        frames = stream_sse(
+            self._client,
+            "POST",
+            self._endpoint(),
+            headers=self._auth_headers(),
+            json_body=body,
+            provider=self.PROVIDER,
+        )
         try:
-            async for frame in stream_sse(
-                self._client,
-                "POST",
-                self._endpoint(),
-                headers=self._auth_headers(),
-                json_body=body,
-            ):
-                delta, _done = self._parse_sse_delta(frame)
-                acct = self._parse_sse_accounting(frame)
-                if acct:
-                    accounting.update(acct)
-                if delta:
-                    yield delta
-                # Note: we intentionally do NOT return on ``_done``. The
-                # final text chunk carries ``finish_reason`` *before* the
-                # trailing usage frame on OpenAI, and Anthropic's usage
-                # lands on ``message_delta`` *after* ``message_stop`` in
-                # some rollouts — letting ``stream_sse`` drive termination
-                # via the server's close / ``[DONE]`` sentinel is the
-                # only way to observe both without racing the provider.
+            # ``aclosing`` releases the HTTP response as soon as the loop
+            # exits, including the early ``break`` below, instead of
+            # leaving it open until the generator is garbage-collected.
+            async with aclosing(frames):
+                async for frame in frames:
+                    delta, done = self._parse_sse_delta(frame)
+                    acct = self._parse_sse_accounting(frame)
+                    if acct:
+                        accounting.update(acct)
+                    if delta:
+                        yield delta
+                    if done and self.STOP_ON_DONE:
+                        # Anthropic: ``message_stop`` ends the message and the
+                        # final usage already arrived on ``message_delta``.
+                        # Returning here means a proxy that holds the
+                        # connection open afterwards cannot turn a finished
+                        # answer into a read timeout. OpenAI keeps reading
+                        # (see ``STOP_ON_DONE``).
+                        break
         except Exception as exc:
             # GeneratorExit is a BaseException, not Exception — a
             # consumer's early break won't fire this branch, which is
@@ -222,6 +238,7 @@ class _AnthropicProtocol(_BaseBackend):
     DEFAULT_MODEL: ClassVar[str] = "claude-haiku-4-5-20251001"
     PROVIDER: ClassVar[str] = "anthropic"
     API_URL: ClassVar[str] = "https://api.anthropic.com/v1/messages"
+    STOP_ON_DONE: ClassVar[bool] = True
     ANTHROPIC_VERSION: ClassVar[str] = "2023-06-01"
 
     def _endpoint(self) -> str:
@@ -316,9 +333,11 @@ class AnthropicBackend(_AnthropicProtocol):
     """Anthropic Messages API backend using an ``x-api-key``-authenticated request."""
 
     def __init__(self, api_key: str, *, client: httpx.AsyncClient | None = None) -> None:
-        super().__init__(client=client)
+        # Validate before ``super().__init__`` builds an HTTP client that a
+        # failed constructor would leave unclosed.
         if not api_key:
             raise LLMError("AnthropicBackend requires a non-empty api_key")
+        super().__init__(client=client)
         self._api_key = api_key
 
     def _auth_headers(self) -> dict[str, str]:
@@ -419,9 +438,11 @@ class OpenAIBackend(_OpenAIProtocol):
     """OpenAI Chat Completions backend using ``Authorization: Bearer <key>``."""
 
     def __init__(self, api_key: str, *, client: httpx.AsyncClient | None = None) -> None:
-        super().__init__(client=client)
+        # Validate before ``super().__init__`` builds an HTTP client that a
+        # failed constructor would leave unclosed.
         if not api_key:
             raise LLMError("OpenAIBackend requires a non-empty api_key")
+        super().__init__(client=client)
         self._api_key = api_key
 
     def _auth_headers(self) -> dict[str, str]:

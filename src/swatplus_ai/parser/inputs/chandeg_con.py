@@ -15,7 +15,7 @@ from pydantic import BaseModel, ConfigDict
 
 from swatplus_ai.parser._base import LineReader, expect_tokens
 from swatplus_ai.parser.inputs._con import con_header, parse_con_row
-from swatplus_ai.parser.models import ConConnection, ParsedFile
+from swatplus_ai.parser.models import ConConnection, ParsedFile, RowsByName
 
 _HEADER: tuple[str, ...] = con_header("lcha")
 
@@ -41,16 +41,10 @@ class ChandegConRow(BaseModel):
     connections: tuple[ConConnection, ...]
 
 
-class ChandegCon(ParsedFile):
+class ChandegCon(ParsedFile, RowsByName):
     """Contents of a ``chandeg.con`` file."""
 
     rows: tuple[ChandegConRow, ...]
-
-    def by_name(self, name: str) -> ChandegConRow | None:
-        for row in self.rows:
-            if row.name == name:
-                return row
-        return None
 
 
 def parse_chandeg_con(path: Path) -> ChandegCon:

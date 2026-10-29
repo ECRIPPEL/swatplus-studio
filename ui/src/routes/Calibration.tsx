@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Check, ChevronDown, Play } from "lucide-react";
 import {
   Area,
@@ -35,9 +35,11 @@ import PageHeader from "@/components/PageHeader";
 import KpiCard from "@/components/KpiCard";
 import ChartTooltip from "@/components/ChartTooltip";
 import { ProgressRing } from "@/components/ProgressRing";
+import EndpointPlaceholder from "@/components/EndpointPlaceholder";
 import { MoriasiBadge } from "@/lib/moriasi";
 import { getCalParameters, getIterations } from "@/lib/client";
-import type { CalParameter, IterationResult } from "@/lib/types";
+import type { CalParameter } from "@/lib/types";
+import { dataOf, useEndpoint } from "@/lib/useEndpoint";
 import { cn, formatNumber } from "@/lib/utils";
 
 const TOOLS = [
@@ -49,14 +51,11 @@ const TOOLS = [
 const BUDGET_TOTAL = 50;
 
 export default function Calibration() {
-  const [params, setParams] = useState<CalParameter[] | null>(null);
-  const [iters, setIters] = useState<IterationResult[] | null>(null);
+  const paramsState = useEndpoint(getCalParameters);
+  const itersState = useEndpoint(getIterations);
+  const params = dataOf(paramsState);
+  const iters = dataOf(itersState);
   const [tool, setTool] = useState(TOOLS[0]);
-
-  useEffect(() => {
-    getCalParameters().then(setParams);
-    getIterations().then(setIters);
-  }, []);
 
   const latest = iters?.[iters.length - 1] ?? null;
   const baseline = iters && iters.length >= 5 ? iters[iters.length - 5] : null;
@@ -183,9 +182,14 @@ export default function Calibration() {
             />
           </>
         ) : (
-          Array.from({ length: 4 }).map((_, i) => (
-            <Skeleton key={i} className="h-[130px] w-full rounded-xl" />
-          ))
+          <EndpointPlaceholder
+            state={itersState}
+            label="Iteration metrics"
+            className="col-span-2 h-[130px] md:col-span-4"
+            skeleton={Array.from({ length: 4 }).map((_, i) => (
+              <Skeleton key={i} className="h-[130px] w-full rounded-xl" />
+            ))}
+          />
         )}
       </div>
 
@@ -288,7 +292,11 @@ export default function Calibration() {
                   </AreaChart>
                 </ResponsiveContainer>
               ) : (
-                <Skeleton className="h-full w-full" />
+                <EndpointPlaceholder
+                  state={itersState}
+                  label="NSE convergence"
+                  skeleton={<Skeleton className="h-full w-full" />}
+                />
               )}
             </div>
             <div className="mt-3 flex flex-wrap items-center gap-4 text-[11px] text-muted-foreground">
@@ -373,15 +381,27 @@ export default function Calibration() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {params
-                ? params.map((p) => <ParamRow key={p.name} p={p} />)
-                : Array.from({ length: 5 }).map((_, i) => (
-                    <TableRow key={i} className="h-11">
-                      <TableCell colSpan={6}>
-                        <Skeleton className="h-5 w-full" />
-                      </TableCell>
-                    </TableRow>
-                  ))}
+              {params ? (
+                params.map((p) => <ParamRow key={p.name} p={p} />)
+              ) : paramsState.status === "loading" ? (
+                Array.from({ length: 5 }).map((_, i) => (
+                  <TableRow key={i} className="h-11">
+                    <TableCell colSpan={6}>
+                      <Skeleton className="h-5 w-full" />
+                    </TableCell>
+                  </TableRow>
+                ))
+              ) : (
+                <TableRow>
+                  <TableCell colSpan={6}>
+                    <EndpointPlaceholder
+                      state={paramsState}
+                      label="Parameter set"
+                      skeleton={null}
+                    />
+                  </TableCell>
+                </TableRow>
+              )}
             </TableBody>
           </Table>
         </CardContent>

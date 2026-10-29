@@ -8,9 +8,11 @@
     "build": "tsc -b && vite build",
     "lint": "tsc -b --noEmit",
     "preview": "vite preview",
-    "gen:types": "python ../scripts/gen_ts.py | json2ts --unreachableDefinitions --output src/lib/schemas.ts"
+    "gen:types": "uv run python ../scripts/gen_ts.py | json2ts --unreachableDefinitions --output src/lib/schemas.ts"
   },
   "dependencies": {
+    "@fontsource/geist": "^5.3.0",
+    "@fontsource/geist-mono": "^5.3.0",
     "@radix-ui/react-dropdown-menu": "^2.1.2",
     "@radix-ui/react-popover": "^1.1.15",
     "@radix-ui/react-scroll-area": "^1.2.1",

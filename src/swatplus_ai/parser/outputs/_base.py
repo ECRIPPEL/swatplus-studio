@@ -75,9 +75,14 @@ from pathlib import Path
 
 import pandas as pd
 
-from swatplus_ai.parser._base import Line, ParseError, record_unknown_columns
+from swatplus_ai.parser._base import Line, ParseError, parse_nullable_str, record_unknown_columns
 
 _TEXT_COLUMNS: frozenset[str] = frozenset({"name", "plant_cov", "mgt_ops"})
+# Optional labels: ``hru_output.f90`` writes ``lum(ilu)%plant_cov`` /
+# ``lum(ilu)%mgt_ops``, copied from ``landuse.lum``'s ``plnt_com`` / ``mgt``,
+# which are the literal ``null`` when the land use has none. As for every
+# optional text field of the input parsers, ``null`` becomes a missing value.
+_NULLABLE_TEXT_COLUMNS: frozenset[str] = frozenset({"plant_cov", "mgt_ops"})
 
 # A Fortran ``f`` / ``e`` edit-descriptor value (``0.000``, ``-5.091``,
 # ``0.1660E+02``); overflow asterisks and words do not match.
@@ -349,12 +354,13 @@ def _build_dataframe(
         else:
             raise OutputParseError(path, line_no, f"row has {len(raw_tokens)} token(s); {expected}")
 
-        rows.append(
-            [
-                header_row[name_to_idx[name]] if name_to_idx[name] >= 0 else None
-                for name in df_columns
-            ]
-        )
+        row: list[str | None] = []
+        for name in df_columns:
+            value = header_row[name_to_idx[name]] if name_to_idx[name] >= 0 else None
+            if value is not None and name in _NULLABLE_TEXT_COLUMNS:
+                value = parse_nullable_str(value)
+            row.append(value)
+        rows.append(row)
 
     df = pd.DataFrame(rows, columns=list(df_columns))
 

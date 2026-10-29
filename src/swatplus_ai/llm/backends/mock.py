@@ -34,12 +34,13 @@ class MockBackend:
     """
 
     PROVIDER: ClassVar[str] = "mock"
+    DEFAULT_MODEL: ClassVar[str] = "mock-model"
 
     def __init__(
         self,
         replies: Sequence[str] | None = None,
         *,
-        model: str = "mock-model",
+        model: str = DEFAULT_MODEL,
         chunk_size: int = 8,
     ) -> None:
         self._replies: list[str] = list(replies) if replies else []
@@ -110,6 +111,36 @@ class MockBackend:
         max_tokens: int = 1024,
         temperature: float = 0.7,
     ) -> AsyncIterator[str]:
-        reply = self._next_reply(messages)
-        for i in range(0, len(reply), self._chunk_size):
-            yield reply[i : i + self._chunk_size]
+        # Same ``llm_call`` accounting as :meth:`complete`, with
+        # ``streaming=True``, so a mock-backed run leaves the same trail in
+        # the session log as a real one. A consumer that stops early
+        # (``GeneratorExit``) records nothing, matching the real backends.
+        resolved_model = model or self._model
+        t0 = perf_counter()
+        try:
+            reply = self._next_reply(messages)
+            for i in range(0, len(reply), self._chunk_size):
+                yield reply[i : i + self._chunk_size]
+        except Exception as exc:
+            telemetry.emit(
+                "llm_call",
+                provider=self.PROVIDER,
+                model=resolved_model,
+                input_tokens=0,
+                output_tokens=0,
+                finish_reason="error",
+                duration_ms=round((perf_counter() - t0) * 1000),
+                streaming=True,
+                exception=type(exc).__name__,
+            )
+            raise
+        telemetry.emit(
+            "llm_call",
+            provider=self.PROVIDER,
+            model=resolved_model,
+            input_tokens=sum(len(m.content) for m in messages),
+            output_tokens=len(reply),
+            finish_reason="stop",
+            duration_ms=round((perf_counter() - t0) * 1000),
+            streaming=True,
+        )

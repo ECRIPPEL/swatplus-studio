@@ -11,21 +11,34 @@ JSON body so the UI's ``EndpointNotImplementedError`` renders a clean
 placeholder. The unimplemented list shrinks as later phases land
 (hydrograph/iterations in Phase 3 calibration).
 
-Caching note: parsing a TxtInOut project touches ~60 input files, and
-three endpoints each need the parsed tree. We attach a per-app
-``lru_cache`` closure over the project path so a single session pays
-the parse cost once. Tests that want a fresh cache just build a fresh
-app — no global state to clear.
+Loading note: parsing a TxtInOut project touches ~60 input files, and
+three endpoints each need the parsed tree. :func:`create_app` parses the
+project and runs the setup rules once, up front, and every endpoint
+serves from that snapshot. A project that cannot be loaded (e.g. the
+rev.61 version floor) raises :class:`ProjectLoadError` from
+:func:`create_app`, so ``swatplus-ai serve`` exits with the reason
+instead of starting a server that answers HTTP 500 to every request
+(and re-parses each time, since a failed parse is never cached). Tests
+that want a fresh snapshot just build a fresh app; there is no global
+state to clear.
+
+Host check: bound to a loopback address, the server must not answer a
+page from another origin that reached it through DNS rebinding. Pass
+``allowed_hosts`` (see :func:`allowed_hosts_for`) and Starlette's
+``TrustedHostMiddleware`` rejects any request whose ``Host`` header is
+not on the list with HTTP 400.
 """
 
 from __future__ import annotations
 
-from functools import lru_cache
+import ipaddress
+from collections.abc import Sequence
 from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from swatplus_ai import __version__
 from swatplus_ai.api.adapters import (
@@ -33,7 +46,7 @@ from swatplus_ai.api.adapters import (
     to_landuse_slices,
     to_project_meta,
 )
-from swatplus_ai.diagnostics import DiagnosticEngine, Finding
+from swatplus_ai.diagnostics import DiagnosticEngine
 from swatplus_ai.parser.txtinout import TxtInOutProject
 
 _UNIMPLEMENTED_PATHS: tuple[str, ...] = (
@@ -49,57 +62,106 @@ _NOT_IMPLEMENTED_DETAIL = (
 )
 
 
-def create_app(project_path: Path, *, static_dir: Path | None = None) -> FastAPI:
+class ProjectLoadError(RuntimeError):
+    """The project handed to :func:`create_app` could not be parsed or checked."""
+
+
+def allowed_hosts_for(bind_host: str) -> list[str] | None:
+    """Return the ``Host`` allow-list for a server bound to ``bind_host``.
+
+    A loopback bind (``127.0.0.1``, any ``127.0.0.0/8`` address,
+    ``localhost``, ``::1``) only accepts the loopback names a local
+    browser sends, which blocks DNS-rebinding attacks from web pages.
+    Any other bind returns ``None`` (no host check): the user opted into
+    a non-local address and its names are not known here.
+
+    Starlette's host parser does not understand bracketed IPv6 literals,
+    so on a ``::1`` bind open the UI as ``http://localhost:<port>``; a
+    request to ``http://[::1]:<port>`` is refused (fails closed).
+    """
+    host = bind_host.strip().strip("[]").lower()
+    if host != "localhost":
+        try:
+            if not ipaddress.ip_address(host).is_loopback:
+                return None
+        except ValueError:
+            return None
+    allowed = ["127.0.0.1", "localhost"]
+    if host not in allowed and ":" not in host:
+        allowed.append(host)
+    return allowed
+
+
+def create_app(
+    project_path: Path,
+    *,
+    static_dir: Path | None = None,
+    allowed_hosts: Sequence[str] | None = None,
+) -> FastAPI:
     """Build the FastAPI instance that backs ``swatplus-ai serve``.
 
     Parameters
     ----------
     project_path:
-        TxtInOut folder to serve. Parsed once on first request via the
-        per-app cache and reused across every endpoint.
+        TxtInOut folder to serve. Parsed, and checked with the setup
+        rules, once here; every endpoint serves from that snapshot.
     static_dir:
-        Optional path to a built UI bundle (``ui/dist/``). When provided
-        and the directory exists, it's mounted at ``/`` so the same
-        process delivers both the UI assets and the API — the production
-        single-binary shape. When absent, only ``/api/*`` is served, which
-        is what ``pnpm -C ui dev`` expects (vite proxies ``/api``).
+        Optional path to a built UI bundle (``ui/dist/``), mounted at
+        ``/`` so the same process delivers both the UI assets and the
+        API (the production single-binary shape). Must be an existing
+        directory. When omitted, only ``/api/*`` is served, which is what
+        ``pnpm -C ui dev`` expects (vite proxies ``/api``).
+    allowed_hosts:
+        Optional ``Host`` header allow-list, enforced with Starlette's
+        ``TrustedHostMiddleware`` (see :func:`allowed_hosts_for`).
+        ``None`` disables the check.
+
+    Raises
+    ------
+    ProjectLoadError
+        The project could not be parsed or the setup rules failed on it.
+    NotADirectoryError
+        ``static_dir`` was given but is not a directory.
     """
+    if static_dir is not None and not static_dir.is_dir():
+        raise NotADirectoryError(f"static_dir is not a directory: {static_dir}")
+    try:
+        project = TxtInOutProject.read(project_path)
+        findings = tuple(DiagnosticEngine.from_builtin_rules().run(project, stage="setup"))
+    except Exception as exc:
+        # Parser and rule failures come in several types (ParseError,
+        # UnsupportedSwatPlusVersionError, OSError, ...); the caller only
+        # needs one to catch and the reason to show.
+        raise ProjectLoadError(f"cannot load the SWAT+ project at {project_path}: {exc}") from exc
+    ready = not any(f.severity == "error" for f in findings)
+
     app = FastAPI(
         title="swatplus-ai",
         description="Local API for the SWAT+ai UI.",
         version=__version__,
     )
-
-    @lru_cache(maxsize=1)
-    def _load() -> TxtInOutProject:
-        return TxtInOutProject.read(project_path)
-
-    @lru_cache(maxsize=1)
-    def _setup_findings() -> tuple[Finding, ...]:
-        engine = DiagnosticEngine.from_builtin_rules()
-        return tuple(engine.run(_load(), stage="setup"))
+    if allowed_hosts is not None:
+        app.add_middleware(TrustedHostMiddleware, allowed_hosts=list(allowed_hosts))
 
     @app.get("/api/project")
     def _project() -> JSONResponse:
-        findings = _setup_findings()
-        ready = not any(f.severity == "error" for f in findings)
-        meta = to_project_meta(_load(), ready_to_run=ready)
+        meta = to_project_meta(project, ready_to_run=ready)
         return JSONResponse(content=meta.model_dump(by_alias=True))
 
     @app.get("/api/findings")
     def _findings() -> JSONResponse:
-        payload = [to_finding_vm(f).model_dump(by_alias=True) for f in _setup_findings()]
+        payload = [to_finding_vm(f).model_dump(by_alias=True) for f in findings]
         return JSONResponse(content=payload)
 
     @app.get("/api/landuse")
     def _landuse() -> JSONResponse:
-        slices = to_landuse_slices(_load())
+        slices = to_landuse_slices(project)
         return JSONResponse(content=[s.model_dump(by_alias=True) for s in slices])
 
     for path in _UNIMPLEMENTED_PATHS:
         _register_not_implemented(app, path)
 
-    if static_dir is not None and static_dir.is_dir():
+    if static_dir is not None:
         app.mount("/", StaticFiles(directory=static_dir, html=True), name="ui")
 
     return app
@@ -119,4 +181,4 @@ def _register_not_implemented(app: FastAPI, path: str) -> None:
     app.add_api_route(path, _handler, methods=["GET"], include_in_schema=False)
 
 
-__all__ = ["create_app"]
+__all__ = ["ProjectLoadError", "allowed_hosts_for", "create_app"]

@@ -1,6 +1,6 @@
-"""Suite-wide isolation: no real network, no writes to the cwd, no OS keyring.
+"""Suite-wide isolation: no real network, cwd, home dir or OS keyring.
 
-Three autouse guards apply to every test in the suite, including test
+These autouse guards apply to every test in the suite, including test
 packages that never thought about isolation:
 
 * ``_isolated_cwd``: each test runs with its ``tmp_path`` as the working
@@ -19,12 +19,25 @@ packages that never thought about isolation:
   ``httpx.MockTransport``, Starlette's ``TestClient`` transport and tests
   that monkeypatch ``httpx.get`` never reach these transports, so they
   keep working.
-* ``memory_token_store``: ``_default_store`` returns a fresh
-  :class:`MemoryTokenStore` in both the ``config`` sub-app and the root
-  CLI. Request the fixture by name to get a handle on that store.
+* ``isolated_home``: the home directory is a per-test empty folder
+  (``Path.home()``, ``HOME`` and ``USERPROFILE`` all point at it) and
+  ``XDG_CONFIG_HOME`` / ``SWATPLUS_AI_NO_LOG`` are cleared, so no test
+  reads or writes the real ``~/.swatplus-ai/config.toml``, and a
+  developer's own telemetry setting cannot change test outcomes.
+  Request it by name for the path.
+* ``reset_telemetry_state``: the telemetry module keeps process-wide
+  state (default sink, session id, pre-configure buffer, one-shot
+  failure flag, per-session enable cache). Each test starts from a
+  clean slate; otherwise whichever test ran first would own the session
+  id for the rest of the run.
+* ``memory_token_store``: :func:`swatplus_ai.llm.credentials.default_store`
+  returns a fresh :class:`MemoryTokenStore`; the ``config`` sub-app and
+  the root CLI both resolve the store through that one function. Request
+  the fixture by name to get a handle on that store.
 
-Two opt-in fixtures live here because several packages share them:
+Opt-in fixtures live here because several packages share them:
 
+* ``enable_telemetry``: forces telemetry on regardless of env or config.
 * ``no_real_retrieval``: short-circuits the grounding layer's retrieval
   step. ``tests/cli`` and ``tests/modules`` autouse it from their own
   conftest; grounding unit tests in ``tests/prompts`` do not, because
@@ -38,6 +51,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from collections import deque
 from collections.abc import Iterator, Sequence
 from pathlib import Path
 from typing import Any, NoReturn
@@ -45,6 +59,7 @@ from typing import Any, NoReturn
 import httpx
 import pytest
 
+import swatplus_ai.telemetry as telemetry
 from swatplus_ai.diagnostics.finding import Finding
 from swatplus_ai.llm.tokens import MemoryTokenStore
 from swatplus_ai.prompts.builder import StaticPassage
@@ -101,12 +116,43 @@ def _block_real_network(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
 
 
 @pytest.fixture(autouse=True)
+def isolated_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    home = tmp_path / "home"
+    monkeypatch.setattr(Path, "home", lambda: home)
+    # ``Path.home()`` reads USERPROFILE on Windows and HOME elsewhere; the
+    # env vars also cover ``os.path.expanduser`` and child processes.
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))
+    monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
+    monkeypatch.delenv("SWATPLUS_AI_NO_LOG", raising=False)
+    return home
+
+
+@pytest.fixture(autouse=True)
+def reset_telemetry_state(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(telemetry, "_DEFAULT_SINK", None)
+    monkeypatch.setattr(telemetry, "_SESSION_ID", None)
+    monkeypatch.setattr(telemetry, "_BUFFER", deque(maxlen=telemetry._BUFFER_MAXLEN))
+    monkeypatch.setattr(telemetry, "_SINK_FAILURE_WARNED", False)
+    monkeypatch.setattr(telemetry, "_ENABLED_CACHE", None)
+
+
+@pytest.fixture
+def enable_telemetry(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Force ``config.is_enabled`` to return True regardless of env or config."""
+
+    def _always_enabled(*_args: Any, **_kwargs: Any) -> bool:
+        return True
+
+    monkeypatch.setattr("swatplus_ai.telemetry.config.is_enabled", _always_enabled)
+
+
+@pytest.fixture(autouse=True)
 def memory_token_store(monkeypatch: pytest.MonkeyPatch) -> MemoryTokenStore:
-    # ``swatplus_ai.cli`` imports ``_default_store`` by name, so both
-    # module attributes need the patch.
+    # Single patch point: ``config_cli`` and ``cli`` both call
+    # ``credentials.default_store()`` through the module attribute.
     store = MemoryTokenStore()
-    monkeypatch.setattr("swatplus_ai.config_cli._default_store", lambda: store)
-    monkeypatch.setattr("swatplus_ai.cli._default_store", lambda: store)
+    monkeypatch.setattr("swatplus_ai.llm.credentials.default_store", lambda: store)
     return store
 
 

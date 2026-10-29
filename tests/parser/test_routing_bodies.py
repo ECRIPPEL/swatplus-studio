@@ -246,7 +246,7 @@ def test_initial_any_wrong_header_raises(tmp_path: Path) -> None:
         "name NOPE pest path hmet salt description\n"
         "initaqu1 no_init null null null null null\n"
     )
-    with pytest.raises(ParseError, match="expected header"):
+    with pytest.raises(ParseError, match=r"missing expected column\(s\) \['org_min'\]"):
         parse_initial_any(p)
 
 

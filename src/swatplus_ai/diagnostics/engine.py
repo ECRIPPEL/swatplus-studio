@@ -27,11 +27,24 @@ project (a typo would otherwise skip the rule forever),
 :meth:`DiagnosticEngine.from_directory` /
 :meth:`DiagnosticEngine.from_builtin_rules` raise immediately;
 misconfiguration never silently produces an empty report.
+
+**Isolated at run time:** a check function that raises, or a message
+template whose placeholder the check's evidence does not fill, is a bug
+in the tool, not in the analysed project. It must not abort the whole
+report, so :meth:`DiagnosticEngine.run` catches it per rule, logs a
+``rule_evaluated`` event carrying an ``error`` field, and reports one
+internal-error finding for that rule in place of its results.
+
+**Finding ids:** every finding gets ``<rule id>#<n>``, ``n`` counting
+the rule's findings from 1 in emission order, so ids are unique within
+a run and stable across runs of the same project. ``Finding.rule_ref``
+keeps the bare rule id.
 """
 
 from __future__ import annotations
 
 import difflib
+import logging
 import time
 import types
 import typing
@@ -44,12 +57,21 @@ from pydantic import BaseModel
 from swatplus_ai import telemetry
 from swatplus_ai.diagnostics.finding import Finding
 from swatplus_ai.diagnostics.registry import CheckResult, get_check
-from swatplus_ai.diagnostics.rule import Rule
+from swatplus_ai.diagnostics.rule import Rule, Stage
 
 if TYPE_CHECKING:
     from swatplus_ai.parser.txtinout import TxtInOutProject
 
+_LOG = logging.getLogger(__name__)
+
 _MISSING = object()
+
+INTERNAL_ERROR_KEY = "internal_error"
+"""Evidence key set to ``True`` on a finding that reports a tool failure.
+
+Such a finding says nothing about the project: the rule named in its
+``rule_ref`` could not be evaluated.
+"""
 
 
 def _builtin_rules_dir() -> Path:
@@ -185,10 +207,28 @@ def _requirement_problem(attr: str) -> str | None:
     return _unknown_requirement(attr, known, f"{project_cls.__name__} or {outputs_cls.__name__}")
 
 
-def _to_finding(rule: Rule, result: CheckResult) -> Finding:
-    message = rule.message.format_map(result.evidence)
+class MessageTemplateError(Exception):
+    """A rule's message template could not be filled from a check's evidence."""
+
+
+def _finding_id(rule_id: str, n: int) -> str:
+    """Id of the ``n``-th (1-based) finding a rule emits in one run."""
+    return f"{rule_id}#{n}"
+
+
+def _render_message(rule: Rule, result: CheckResult) -> str:
+    try:
+        return rule.message.format_map(result.evidence)
+    except KeyError as exc:
+        raise MessageTemplateError(
+            f"message placeholder {{{exc.args[0]}}} is not in the check's evidence"
+        ) from exc
+
+
+def _to_finding(rule: Rule, result: CheckResult, n: int) -> Finding:
+    message = _render_message(rule, result)
     return Finding(
-        id=rule.id,
+        id=_finding_id(rule.id, n),
         severity=result.severity if result.severity is not None else rule.severity,
         location=result.location,
         evidence=result.evidence,
@@ -197,6 +237,40 @@ def _to_finding(rule: Rule, result: CheckResult) -> Finding:
         references=rule.references,
         sources=rule.sources,
     )
+
+
+def _describe_exception(exc: Exception) -> str:
+    if isinstance(exc, MessageTemplateError):
+        return f"rule message template: {exc}"
+    message = str(exc).strip()
+    name = type(exc).__name__
+    return f"{name}: {message}" if message else name
+
+
+def _internal_error_finding(rule: Rule, exc: Exception) -> Finding:
+    """Stand-in finding for a rule whose evaluation raised ``exc``."""
+    detail = _describe_exception(exc)
+    return Finding(
+        id=_finding_id(rule.id, 1),
+        severity="error",
+        location=None,
+        evidence={INTERNAL_ERROR_KEY: True, "exception": type(exc).__name__, "detail": detail},
+        rule_ref=rule.id,
+        message=(
+            f"Internal error in swatplus-ai: rule {rule.id} could not be evaluated ({detail}). "
+            "This is a problem with the tool, not a problem found in your project; "
+            "this rule's result is unknown. Please report it."
+        ),
+    )
+
+
+def _evaluate(rule: Rule, project: TxtInOutProject) -> list[Finding]:
+    """Run ``rule``'s check on ``project`` and wrap every result into a finding."""
+    result = get_check(rule.check)(project)
+    if result is None:
+        return []
+    results = [result] if isinstance(result, CheckResult) else result
+    return [_to_finding(rule, r, n) for n, r in enumerate(results, start=1)]
 
 
 class DiagnosticEngine:
@@ -240,8 +314,13 @@ class DiagnosticEngine:
         loaded = [Rule.load(p) for p in sorted(rules_dir.glob("*.yaml"))]
         return cls(tuple(loaded))
 
-    def run(self, project: TxtInOutProject, *, stage: str = "setup") -> list[Finding]:
-        """Run every rule matching ``stage`` and collect their findings."""
+    def run(self, project: TxtInOutProject, *, stage: Stage = "setup") -> list[Finding]:
+        """Run every rule matching ``stage`` and collect their findings.
+
+        A rule whose check raises, or whose message template cannot be
+        filled, yields one internal-error finding instead of its results
+        (see :func:`_internal_error_finding`); the other rules still run.
+        """
         findings: list[Finding] = []
         for rule in self._rules:
             if stage not in rule.stage:
@@ -256,15 +335,16 @@ class DiagnosticEngine:
                     skipped=True,
                 )
                 continue
-            fn = get_check(rule.check)
             t0 = time.perf_counter()
-            result = fn(project)
-            rule_findings: list[Finding] = []
-            if result is not None:
-                if isinstance(result, CheckResult):
-                    rule_findings.append(_to_finding(rule, result))
-                else:
-                    rule_findings.extend(_to_finding(rule, r) for r in result)
+            error: str | None = None
+            try:
+                rule_findings = _evaluate(rule, project)
+            except Exception as exc:
+                # Deliberately broad: whatever a check does wrong, the
+                # other rules' findings must still reach the user.
+                _LOG.debug("rule %s failed during evaluation", rule.id, exc_info=True)
+                error = type(exc).__name__
+                rule_findings = [_internal_error_finding(rule, exc)]
             duration_ms = round((time.perf_counter() - t0) * 1000)
             # Emit per-finding events before the rule_evaluated summary so a
             # log reader sees N finding_emitted followed by one rule_evaluated.
@@ -274,15 +354,17 @@ class DiagnosticEngine:
                     rule_id=rule.id,
                     severity=finding.severity,
                 )
+            extra = {"error": error} if error is not None else {}
             telemetry.emit(
                 "rule_evaluated",
                 rule_id=rule.id,
                 stage=stage,
                 finding_count=len(rule_findings),
                 duration_ms=duration_ms,
+                **extra,
             )
             findings.extend(rule_findings)
         return findings
 
 
-__all__ = ["DiagnosticEngine"]
+__all__ = ["INTERNAL_ERROR_KEY", "DiagnosticEngine"]

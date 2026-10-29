@@ -11,7 +11,9 @@ def _engine() -> DiagnosticEngine:
 
 
 def _period_findings(project: TxtInOutProject) -> list[Finding]:
-    return [f for f in _engine().run(project, stage="setup") if f.id == "setup.sim_period_sanity"]
+    return [
+        f for f in _engine().run(project, stage="setup") if f.rule_ref == "setup.sim_period_sanity"
+    ]
 
 
 def test_sim_period_sanity_clean_project(clean_setup_project: TxtInOutProject) -> None:
