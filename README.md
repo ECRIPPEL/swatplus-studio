@@ -29,7 +29,7 @@ Module 1 (setup check) is functional end-to-end. Concretely, the codebase curren
 - **10 setup-stage diagnostic rules** covering object-count consistency, simulation period and warmup sanity, PET-vs-climate availability, HRU cross-references (land use, soils, topography, hydrology), management date order, channel routing topology, weather-file references, and `parameters.bsn` Editor-bug detection. Plus one evaluation-stage rule (basin ET / precipitation ratio), not run by any command yet.
 - **3 LLM backends**: Anthropic, OpenAI, and a deterministic mock. Streaming on by default; secure API-key storage via the OS keyring.
 - **BM25 retrieval** over the official SWAT+ I/O documentation, with citation validation against the passages the model was shown.
-- **Goodness-of-fit metrics module**: NSE, KGE (2009 and 2012), PBIAS, R², P-factor, R-factor, plus Moriasi et al. (2015) performance classification for streamflow and sediment.
+- **Goodness-of-fit metrics module**: NSE, KGE (2009 and 2012), PBIAS, R², P-factor, R-factor, plus Moriasi et al. (2015) performance classification for streamflow.
 - **Local session telemetry** (redacted JSONL logs) and an experimental FastAPI server for the React UI prototype.
 
 ## Quick start

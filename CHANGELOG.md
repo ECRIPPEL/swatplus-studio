@@ -50,7 +50,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The experimental OAuth backend (it could not be selected from the CLI).
 - The placeholder `/api/chat-history` endpoint.
 
-## [0.1.0a0] - 2026-04-21
+## [0.1.0a0] - 2026-05-25
 
 First public alpha. Module 1 (setup check) is functional end-to-end on real SWAT+ projects.
 
