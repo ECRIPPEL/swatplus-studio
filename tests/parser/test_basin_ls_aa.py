@@ -16,12 +16,12 @@ def test_parse_minimal(minimal_project: Path) -> None:
     assert isinstance(df, pd.DataFrame)
     assert len(df) == 1
     assert len(df.columns) == 22
-    assert df.iloc[0]["sedyld"] == pytest.approx(1.25)
-    # Fixture emits the canonical Fortran 3-trailing scenario block.
-    # Post-strip, plant_cov / mgt_ops / percn carry their declared values.
-    assert df.iloc[0]["plant_cov"] == "agrl"
-    assert df.iloc[0]["mgt_ops"] == "default"
-    assert df.iloc[0]["percn"] == pytest.approx(0.0)
+    assert df.iloc[0]["satexn"] == pytest.approx(0.4)
+    # Basin rows stop after the 12 physical fields (``basin_output.f90``
+    # writes ``bls_a`` only), so the header's HRU labels stay empty.
+    assert df.iloc[0]["plant_cov"] is None
+    assert df.iloc[0]["mgt_ops"] is None
+    assert pd.isna(df.iloc[0]["percn"])
 
 
 def test_parse_uru(uru_project: Path) -> None:

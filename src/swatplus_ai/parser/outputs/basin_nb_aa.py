@@ -4,10 +4,9 @@ Grazing / fertilizer / fixation / denitrification / mineralization fluxes
 across the nitrogen and phosphorus cycles, atmospheric deposition,
 plant uptake, and groundwater-to-soil contributions. ``_CORE_HEADER``
 mirrors the Fortran physical fields in ``output_landscape_module.f90``.
-The trailing ``plant_cov`` / ``mgt_ops`` labels come from the companion
-header struct and are appended only for HRU-scope outputs — basin rows
-routinely stop at ``gwsoilp``. The variable-suffix reader accepts both
-shapes silently; absence is module-conditional output, not drift.
+The header reuses the HRU ``nb_hdr``, so rev.61.0.2+ binaries end it
+with ``plant_cov`` / ``mgt_ops``, but basin rows stop at ``gwsoilp``:
+those two columns come through as ``None``.
 """
 
 from __future__ import annotations
@@ -16,7 +15,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from swatplus_ai.parser.outputs._base import read_aa_output_variable
+from swatplus_ai.parser.outputs._base import read_aa_output
 
 _CORE_HEADER: tuple[str, ...] = (
     "jday", "mon", "day", "yr", "unit", "gis_id", "name",
@@ -31,4 +30,9 @@ _CORE_HEADER: tuple[str, ...] = (
 
 def parse_basin_nb_aa(path: Path) -> pd.DataFrame:
     """Parse ``basin_nb_aa.txt`` into a DataFrame."""
-    return read_aa_output_variable(path, core_columns=_CORE_HEADER, text_merge_col="plant_cov")
+    return read_aa_output(
+        path,
+        columns=_CORE_HEADER,
+        optional_columns=("plant_cov", "mgt_ops"),
+        basin_scope=True,
+    )

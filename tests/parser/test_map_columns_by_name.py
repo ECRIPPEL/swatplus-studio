@@ -7,10 +7,10 @@ from pathlib import Path
 import pytest
 
 from swatplus_ai.diagnostics.drift import DriftRegistry
+from swatplus_ai.parser._base import Line, record_unknown_columns
 from swatplus_ai.parser.outputs._base import (
     STRICT_CORE,
     OutputParseError,
-    _record_unknown_output_columns,
     map_columns_by_name,
 )
 
@@ -72,7 +72,7 @@ def test_unknown_header_column_reported_in_tuple() -> None:
 
 
 def test_unknown_header_column_emits_drift() -> None:
-    """``_record_unknown_output_columns`` fed with the helper's output
+    """The shared ``record_unknown_columns`` fed with the helper's output
     produces a ``DriftRecord`` with ``category="unknown_column"``."""
     _, _, unknowns = map_columns_by_name(
         header_tokens=("a", "zbar", "b", "c"),
@@ -82,10 +82,10 @@ def test_unknown_header_column_emits_drift() -> None:
         strict_core=(),
     )
     with DriftRegistry() as reg:
-        _record_unknown_output_columns(
-            path=Path("synthetic.txt"),
-            unknowns=unknowns,
-            data_lines=["1.0 9.9 2.0 3.0"],
+        record_unknown_columns(
+            unknowns,
+            Line(line_no=4, text="1.0 9.9 2.0 3.0", tokens=("1.0", "9.9", "2.0", "3.0")),
+            file="synthetic.txt",
         )
     records = reg.all()
     assert len(records) == 1

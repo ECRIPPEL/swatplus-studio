@@ -1,87 +1,66 @@
 """Unit tests for :func:`strip_trailing_scenario_tokens`.
 
-The Fortran output writer appends a fixed trailing scenario block
-(default three tokens: ``sim%description`` plus a numeric value) to
-every data row. The stripper isolates this block from the declared
-tokens so downstream schema-matching does not mis-map the block into
-the last declared column.
+Only ``basin_wb_aa.txt`` carries a trailing block: ``basin_output.f90``
+writes ``bwb_a, cal_sim, cal_adj`` (format 103), where ``cal_sim`` is a
+free-text label (``" Original Simulation"`` by default, e.g.
+``" first esco adj "`` during soft calibration) and ``cal_adj`` one
+number. The helper splits that block off only when it is really there.
 """
 
 from __future__ import annotations
 
-from pathlib import Path
+from swatplus_ai.parser.outputs._base import strip_trailing_scenario_tokens
 
-import pytest
-
-from swatplus_ai.parser.outputs._base import (
-    OutputParseError,
-    strip_trailing_scenario_tokens,
-)
-
-_DUMMY_PATH = Path("dummy.txt")
+_IDS = ("365", "12", "31", "1989", "1", "1", "basin")
 
 
-def test_strip_standard_trailing() -> None:
-    """N declared + 3 trailing tokens -> (N, 3) split."""
-    tokens = ["365", "12", "31", "basin", "1.25", "0.4", "Original", "Simulation", "0.000"]
-    declared, trailing = strip_trailing_scenario_tokens(
-        tokens, declared_header_count=6, path=_DUMMY_PATH, line_no=4
-    )
-    assert declared == ("365", "12", "31", "basin", "1.25", "0.4")
+def test_default_label_is_stripped() -> None:
+    """Real URU shape: physical fields + ``Original Simulation 0.000``."""
+    tokens = [*_IDS, "1.25", "0.4", "Original", "Simulation", "0.000"]
+    declared, trailing = strip_trailing_scenario_tokens(tokens, data_width=9)
+    assert declared == (*_IDS, "1.25", "0.4")
     assert trailing == ("Original", "Simulation", "0.000")
 
 
-def test_strip_no_trailing_when_exact() -> None:
-    """Row with exactly N tokens passes through untouched (older writer)."""
-    tokens = ["365", "12", "31", "basin", "1.25", "0.4"]
-    declared, trailing = strip_trailing_scenario_tokens(
-        tokens, declared_header_count=6, path=_DUMMY_PATH, line_no=4
-    )
-    assert declared == tuple(tokens)
-    assert trailing == ()
+def test_soft_calibration_label_of_any_length_is_stripped() -> None:
+    """``cal_sim`` spans as many tokens as the label has words."""
+    tokens = [*_IDS, "1.25", "0.4", "first", "lai", "potential", "adj", "-0.150"]
+    declared, trailing = strip_trailing_scenario_tokens(tokens, data_width=9)
+    assert declared == (*_IDS, "1.25", "0.4")
+    assert trailing == ("first", "lai", "potential", "adj", "-0.150")
 
 
-def test_strip_insufficient_tokens_raises() -> None:
-    """A row narrower than the trailing block cannot be split — raise loudly."""
-    tokens = ["a", "b"]
-    with pytest.raises(OutputParseError, match="expected at least 3"):
-        strip_trailing_scenario_tokens(tokens, declared_header_count=6, path=_DUMMY_PATH, line_no=4)
+def test_label_starting_with_digits_is_still_a_label() -> None:
+    """``" 1st epco adj "`` (calsoft_plant.f90) is not a number."""
+    tokens = [*_IDS, "1.25", "1st", "epco", "adj", "0.020"]
+    declared, trailing = strip_trailing_scenario_tokens(tokens, data_width=8)
+    assert declared == (*_IDS, "1.25")
+    assert trailing == ("1st", "epco", "adj", "0.020")
 
 
-def test_strip_custom_count() -> None:
-    """``expected_trailing_count`` overrides the default slice size."""
-    tokens = ["365", "12", "basin", "1.25", "Original", "0.000"]
-    declared, trailing = strip_trailing_scenario_tokens(
-        tokens,
-        declared_header_count=4,
-        expected_trailing_count=2,
-        path=_DUMMY_PATH,
-        line_no=4,
-    )
-    assert declared == ("365", "12", "basin", "1.25")
-    assert trailing == ("Original", "0.000")
+def test_row_without_block_is_unchanged() -> None:
+    tokens = [*_IDS, "1.25", "0.4"]
+    assert strip_trailing_scenario_tokens(tokens, data_width=9) == (tuple(tokens), ())
 
 
-def test_strip_preserves_token_order() -> None:
-    """Declared tokens keep their on-disk order; trailing block order preserved too."""
-    tokens = ["a", "b", "c", "d", "e", "x", "y", "z"]
-    declared, trailing = strip_trailing_scenario_tokens(
-        tokens, declared_header_count=5, path=_DUMMY_PATH, line_no=4
-    )
-    assert declared == ("a", "b", "c", "d", "e")
-    assert trailing == ("x", "y", "z")
+def test_lone_number_after_physicals_is_not_a_block() -> None:
+    """A label is mandatory; one extra number could be an undeclared column."""
+    tokens = [*_IDS, "1.25", "0.4", "7.5"]
+    assert strip_trailing_scenario_tokens(tokens, data_width=9) == (tuple(tokens), ())
 
 
-def test_strip_short_row_not_stripped() -> None:
-    """A row shorter than declared but >= trailing count must not be sliced.
+def test_numeric_token_inside_label_is_not_a_block() -> None:
+    """Extra physical values before the label mean the row is malformed."""
+    tokens = [*_IDS, "1.25", "0.4", "9.9", "Original", "Simulation", "0.000"]
+    assert strip_trailing_scenario_tokens(tokens, data_width=9) == (tuple(tokens), ())
 
-    Basin-level outputs legitimately truncate optional columns (e.g.
-    ``plant_cov`` / ``mgt_ops``) when the writer has nothing to report.
-    Stripping the trailing block here would eat real physical data.
-    """
-    tokens = ["365", "12", "31", "basin"]
-    declared, trailing = strip_trailing_scenario_tokens(
-        tokens, declared_header_count=6, path=_DUMMY_PATH, line_no=4
-    )
-    assert declared == tuple(tokens)
-    assert trailing == ()
+
+def test_text_values_in_header_slots_are_not_a_block() -> None:
+    """``plant_cov`` / ``mgt_ops`` words end in text, not in ``cal_adj``."""
+    tokens = [*_IDS, "1.25", "0.4", "agrl", "null"]
+    assert strip_trailing_scenario_tokens(tokens, data_width=9) == (tuple(tokens), ())
+
+
+def test_overflow_asterisks_are_not_a_number() -> None:
+    tokens = [*_IDS, "1.25", "0.4", "Original", "Simulation", "*****************"]
+    assert strip_trailing_scenario_tokens(tokens, data_width=9) == (tuple(tokens), ())

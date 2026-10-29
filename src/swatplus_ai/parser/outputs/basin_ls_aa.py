@@ -5,10 +5,9 @@ and labile-P, USLE soil-loss summary, lateral / tile-drain nitrate loads,
 leached labile-P, saturated-excess nitrogen. ``_CORE_HEADER`` mirrors
 the Fortran ``output_nutcarb_ls`` physical fields (see
 https://github.com/swat-model/swatplus/blob/main/src/output_landscape_module.f90).
-The trailing ``plant_cov`` / ``mgt_ops`` / ``percn`` labels live on the
-separate header struct and are appended only when the writer has HRU-
-scope context; basin-level outputs legitimately omit them. Absence is
-not drift — the variable-suffix reader silently accepts either shape.
+The header reuses the HRU ``ls_hdr``, so rev.61.0.2+ binaries end it
+with ``plant_cov`` / ``mgt_ops`` / ``percn``, but ``basin_output.f90``
+writes only the physical fields: those columns come through as ``None``.
 """
 
 from __future__ import annotations
@@ -17,7 +16,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from swatplus_ai.parser.outputs._base import read_aa_output_variable
+from swatplus_ai.parser.outputs._base import read_aa_output
 
 _CORE_HEADER: tuple[str, ...] = (
     "jday", "mon", "day", "yr", "unit", "gis_id", "name",
@@ -28,9 +27,9 @@ _CORE_HEADER: tuple[str, ...] = (
 
 def parse_basin_ls_aa(path: Path) -> pd.DataFrame:
     """Parse ``basin_ls_aa.txt`` into a DataFrame."""
-    return read_aa_output_variable(
+    return read_aa_output(
         path,
-        core_columns=_CORE_HEADER,
+        columns=_CORE_HEADER,
         optional_columns=("plant_cov", "mgt_ops", "percn"),
-        text_merge_col="plant_cov",
+        basin_scope=True,
     )

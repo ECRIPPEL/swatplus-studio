@@ -25,68 +25,63 @@ row-identifier columns (``jday``, ``mon``, ``day``, ``yr``, ``unit``,
 * canonical columns absent from the header map to ``-1`` and render as
   ``NaN`` / ``None`` in the resulting DataFrame (module was off, or the
   rev never emitted that field);
+* ``optional_columns`` absent from the header are simply left out of
+  the DataFrame (rev.61.0.1 binaries write no ``plant_cov`` /
+  ``mgt_ops`` labels at all);
 * header columns the parser doesn't know about become
   :class:`~swatplus_ai.diagnostics.drift.DriftRecord`
   ``category="unknown_column"`` entries — surfaced via the CLI drift
   footer, never raising.
 
-Two header-contract entry points are retained for clarity:
+Repeated column names: ``channel_sd_aa`` / ``reservoir_aa`` /
+``wetland_aa`` use the literal ``null`` three times as a separator
+between the storage, inflow and outflow blocks; ``channel_sdmorph_aa``
+repeats ``deg_btm`` and ``deg_bank``. We disambiguate in place by
+appending ``_2``, ``_3`` suffixes (on both the canonical list and the
+header), so name-based mapping sees unique labels.
 
-* :func:`read_aa_output` — files whose schema is fully pinned (strict
-  readers: channel / aquifer / reservoir / wetland / morph outputs).
-  The canonical list includes every column the writer is known to
-  emit; no module-conditional optional tail.
-* :func:`read_aa_output_variable` — files with a stable physical core
-  plus a module-dependent tail (``plant_cov`` / ``mgt_ops`` / ``percn``)
-  that the writer emits only when the relevant module is active for
-  the run. Absence of the tail is not drift.
+**Row widths follow the Fortran writers** (checked against tags
+61.0.1, 61.0.2.61 and main, and against real runs):
 
-Both paths share the same name-based machinery; the distinction is
-purely descriptive of the real-world schema.
+* HRU, channel, aquifer, reservoir and wetland files: every row has
+  exactly one token per header column (``hru_output.f90`` writes
+  ``plant_cov`` / ``mgt_ops`` / ``percn`` after the physical fields).
+* Basin files (``basin_scope=True``): ``output_landscape_init.f90``
+  writes the HRU header types (``wb_hdr``, ``nb_hdr``, ``ls_hdr``,
+  ``pw_hdr``), which end with ``plant_cov`` / ``mgt_ops`` (and ``percn``
+  for ``ls_hdr``), but ``basin_output.f90`` writes only the basin
+  physical fields. Rows stop where those labels begin, so the labels
+  come through as ``None``.
+* ``basin_wb_aa`` only (``scenario_tail=True``): ``basin_output.f90``
+  writes ``bwb_a, cal_sim, cal_adj`` with format 103
+  (``4i6,2x,2a,2x,a16,42f12.3,a,f17.3``). ``cal_sim`` is a 29-character
+  label (``time_module.f90``: default ``" Original Simulation"``, soft
+  calibration sets e.g. ``" first esco adj "``), so it spans one or more
+  tokens, and ``cal_adj`` is one number. That block follows the physical
+  fields and is not declared in the header; :func:`strip_trailing_scenario_tokens`
+  removes it, but only when it is really there.
 
-Two real-world quirks the reader has to handle:
-
-* Repeated column names. ``channel_sd_aa`` / ``reservoir_aa`` /
-  ``wetland_aa`` use the literal ``null`` three times as a separator
-  between the storage, inflow and outflow blocks; ``channel_sdmorph_aa``
-  repeats ``deg_btm`` and ``deg_bank``. We disambiguate in place by
-  appending ``_2``, ``_3`` suffixes — on both the canonical list and
-  the header — so name-based mapping sees unique labels.
-* Multi-word values inside a single logical field. Basin-level averages
-  report e.g. ``plant_cov = "Original Simulation"`` as two whitespace-
-  separated tokens. The reader re-joins the excess tokens back into the
-  configured ``text_merge_col``.
-
-Basin-level files also sometimes truncate trailing columns (the per-HRU
-``plant_cov`` / ``mgt_ops`` / ``percn`` make no sense at the basin scale
-and SWAT+ omits them). Short rows are padded with ``NaN``.
-
-**Trailing scenario metadata.** Every data row written by the SWAT+
-Fortran driver ends in a 3-token scenario block — two text tokens
-(``sim%description``, default ``"Original Simulation"``) and one numeric
-token whose semantic is documented upstream as the current calibration
-``value``. The block is not declared in the header row; the writer just
-appends it verbatim to every output row, in every output file. We strip
-these tokens from each data row before schema-matching so they don't
-bleed into the last declared column (previously ``plant_cov`` silently
-absorbed the multi-word ``"Original Simulation"`` string, masking what
-should have been a NaN / real value). The stripping is governed by
-:func:`strip_trailing_scenario_tokens` and is keyed off the real header
-width, not the canonical count — otherwise a shorter-than-canonical
-header would lose tokens when it shouldn't.
+A row whose width cannot be reconciled with its header raises
+:class:`OutputParseError` naming the file and line, instead of padding
+or dropping real values.
 """
 
 from __future__ import annotations
 
+import re
 from collections import Counter
 from collections.abc import Sequence
 from pathlib import Path
 
 import pandas as pd
 
-from swatplus_ai.diagnostics.drift import DriftRecord, record_drift
+from swatplus_ai.parser._base import Line, ParseError, record_unknown_columns
 
 _TEXT_COLUMNS: frozenset[str] = frozenset({"name", "plant_cov", "mgt_ops"})
+
+# A Fortran ``f`` / ``e`` edit-descriptor value (``0.000``, ``-5.091``,
+# ``0.1660E+02``); overflow asterisks and words do not match.
+_FORTRAN_NUMBER_RE = re.compile(r"[-+]?(?:\d+\.?\d*|\.\d+)(?:[eEdD][-+]?\d+)?")
 
 STRICT_CORE: tuple[str, ...] = (
     "jday", "mon", "day", "yr", "unit", "gis_id", "name",
@@ -100,67 +95,38 @@ these raises :class:`OutputParseError` rather than degrading silently.
 """
 
 
-class OutputParseError(ValueError):
-    """A SWAT+ output file failed to parse."""
+class OutputParseError(ParseError):
+    """A SWAT+ output file failed to parse.
 
-    def __init__(self, path: Path, line_no: int, reason: str) -> None:
-        self.path = path
-        self.line_no = line_no
-        self.reason = reason
-        loc = f"{path}:{line_no}" if line_no > 0 else str(path)
-        super().__init__(f"{loc}: {reason}")
+    A :class:`~swatplus_ai.parser._base.ParseError`, so it formats as
+    ``<path>:<line>: <reason>`` and carries ``line_no``. The outputs
+    namespace catches it per file; input-file errors keep propagating.
+    """
 
 
 def strip_trailing_scenario_tokens(
     tokens: Sequence[str],
-    declared_header_count: int,
-    *,
-    expected_trailing_count: int = 3,
-    path: Path,
-    line_no: int,
+    data_width: int,
 ) -> tuple[tuple[str, ...], tuple[str, ...]]:
-    """Split a data row into declared tokens and the trailing scenario block.
+    """Split ``basin_wb_aa``'s ``cal_sim`` / ``cal_adj`` block off a data row.
 
-    The SWAT+ Fortran output writer appends a fixed-size scenario block
-    (default three tokens: two for ``sim%description`` and one for the
-    current calibration value) to every data row, in every output file.
-    The block is *not* declared in the header row, so a naive 1:1 match
-    against the declared columns mis-maps the block into the last one —
-    typically ``plant_cov`` — and the real value silently disappears.
-
-    This helper isolates the trailing block. Behaviour:
-
-    * ``len(tokens) == declared_header_count`` — an older / synthetic
-      writer that never emitted the block. Returns the row unchanged
-      with an empty trailing tuple.
-    * ``len(tokens) < expected_trailing_count`` — the row cannot even
-      accommodate the scenario block. Raised as :class:`OutputParseError`.
-    * ``expected_trailing_count <= len(tokens) < declared_header_count``
-      — a short row (e.g. basin-scale output with optional tail
-      legitimately omitted). The caller pads these to ``NaN``; we do not
-      strip, otherwise real physical values would disappear.
-    * ``len(tokens) > declared_header_count`` — the canonical case.
-      Slice off the last ``expected_trailing_count`` tokens and return
-      them separately.
-
-    The trailing tuple is returned rather than discarded so future
-    telemetry / validation layers can inspect it (today: ignored).
+    ``data_width`` is the number of tokens the writer fills from the
+    header (identifiers plus physical fields). The block is detected
+    when the tokens after ``data_width`` are one or more label words
+    (none of them numeric) followed by exactly one number. Returns
+    ``(declared, trailing)``; when no block is detected the row comes
+    back unchanged with an empty ``trailing`` tuple, and the caller's
+    width check decides whether the row is valid.
     """
-    n = len(tokens)
-    if n == declared_header_count:
+    tail = tuple(tokens[data_width:])
+    if len(tail) < 2:
         return tuple(tokens), ()
-    if n < expected_trailing_count:
-        raise OutputParseError(
-            path,
-            line_no,
-            f"row has {n} token(s); expected at least "
-            f"{expected_trailing_count} for the trailing scenario block",
-        )
-    if n < declared_header_count:
+    *label, value = tail
+    if not _FORTRAN_NUMBER_RE.fullmatch(value) or any(
+        _FORTRAN_NUMBER_RE.fullmatch(tok) for tok in label
+    ):
         return tuple(tokens), ()
-    declared = tuple(tokens[:-expected_trailing_count])
-    trailing = tuple(tokens[-expected_trailing_count:])
-    return declared, trailing
+    return tuple(tokens[:data_width]), tail
 
 
 def map_columns_by_name(
@@ -247,17 +213,23 @@ def map_columns_by_name(
 def read_aa_output(
     path: Path,
     *,
-    expected_columns: tuple[str, ...],
-    text_merge_col: str | None = None,
+    columns: tuple[str, ...],
+    optional_columns: tuple[str, ...] = (),
+    basin_scope: bool = False,
+    scenario_tail: bool = False,
 ) -> pd.DataFrame:
     """Read a SWAT+ annual / yearly tabular output file into a DataFrame.
 
-    Used for files whose schema is fully pinned — every column the
-    writer is known to emit is declared in ``expected_columns``. Since
-    slice 7.3k this matching is **by name**: reordered headers parse
-    fine, canonical columns absent from the header come through
-    ``NaN``, and header tokens not in ``expected_columns`` are recorded
-    as ``unknown_column`` drift rather than raising.
+    ``columns`` always appear in the DataFrame (``NaN`` / ``None`` when
+    the header lacks one). ``optional_columns`` appear only when the
+    header carries them, and their absence is not drift. Header tokens
+    in neither list are recorded as ``unknown_column`` drift. Matching
+    is by name, so reordered headers parse fine.
+
+    ``basin_scope`` marks the basin files, whose rows stop before the
+    trailing optional labels of the shared HRU header; ``scenario_tail``
+    marks ``basin_wb_aa``, whose rows end with the ``cal_sim`` /
+    ``cal_adj`` block. See the module docstring for the Fortran sources.
 
     The title and unit row travel on ``df.attrs`` so downstream code can
     reference them without re-opening the file:
@@ -267,89 +239,33 @@ def read_aa_output(
       appear in the unit row (shorter than the column list — see module
       docstring).
     * ``df.attrs["source_path"]`` — original file path as a string.
-
-    ``text_merge_col`` names the canonical column that absorbs excess
-    tokens when a data row is wider than the header + trailing-scenario
-    block — used for basin-level averages where ``plant_cov`` may carry
-    multi-word values like ``"Original Simulation"``. If the named
-    column is absent from the actual header, no merging is attempted.
     """
-    return _read_aa_output_named(
-        path,
-        canonical_fields=expected_columns,
-        optional_columns=(),
-        text_merge_col=text_merge_col,
-    )
-
-
-def read_aa_output_variable(
-    path: Path,
-    *,
-    core_columns: tuple[str, ...],
-    optional_columns: tuple[str, ...] = ("plant_cov", "mgt_ops"),
-    text_merge_col: str | None = None,
-) -> pd.DataFrame:
-    """Read a SWAT+ output file with stable core + module-conditional tail.
-
-    Since slice 7.3k, mapping is by name rather than positional: the
-    core fields, the optional tail fields (``plant_cov``, ``mgt_ops``,
-    and for land-surface files also ``percn``), and anything else the
-    writer actually emits are reconciled against the real on-disk
-    header. The resulting DataFrame carries every core field (``NaN``
-    when the rev didn't emit one) and each optional column that was
-    actually present in the header — absence of an optional column
-    means the DataFrame simply doesn't have that column, matching the
-    legacy variable-suffix contract.
-
-    ``optional_columns`` is the list of module-conditional columns
-    whose *absence* must **not** emit drift. Anything in the header
-    that is neither in ``core_columns`` nor in ``optional_columns``
-    becomes an ``unknown_column`` drift record.
-
-    ``text_merge_col`` may name a core column or an optional one — see
-    :func:`read_aa_output` for details.
-    """
-    return _read_aa_output_named(
-        path,
-        canonical_fields=core_columns,
-        optional_columns=optional_columns,
-        text_merge_col=text_merge_col,
-    )
-
-
-def _read_aa_output_named(
-    path: Path,
-    *,
-    canonical_fields: Sequence[str],
-    optional_columns: Sequence[str],
-    text_merge_col: str | None,
-) -> pd.DataFrame:
-    """Shared name-based entry point for both strict and variable-suffix readers."""
     title, header_tokens, units, data_lines, line_offset = _read_preamble(path)
-
-    all_canonical = tuple(canonical_fields) + tuple(optional_columns)
-    if text_merge_col is not None and text_merge_col not in all_canonical:
-        raise OutputParseError(
-            path,
-            0,
-            f"text_merge_col {text_merge_col!r} not in canonical fields",
-        )
 
     name_to_idx, header_deduped, unknowns = map_columns_by_name(
         header_tokens,
-        all_canonical,
+        columns + optional_columns,
         path=path,
         line_no=2,
     )
-    _record_unknown_output_columns(
-        path=path,
-        unknowns=unknowns,
-        data_lines=data_lines,
+    first_row = next(
+        (
+            Line(line_no=line_offset + i, text=raw.rstrip(), tokens=tuple(raw.split()))
+            for i, raw in enumerate(data_lines)
+            if raw.strip()
+        ),
+        None,
     )
+    record_unknown_columns(unknowns, first_row, file=path.name)
 
-    required_deduped = _dedupe_columns(tuple(canonical_fields))
+    data_width = len(header_deduped)
+    if basin_scope:
+        optional = set(optional_columns)
+        while data_width > 0 and header_deduped[data_width - 1] in optional:
+            data_width -= 1
+
     optional_present = tuple(name for name in optional_columns if name_to_idx.get(name, -1) >= 0)
-    df_columns = required_deduped + optional_present
+    df_columns = _dedupe_columns(columns) + optional_present
 
     return _build_dataframe(
         path=path,
@@ -358,60 +274,21 @@ def _read_aa_output_named(
         df_columns=df_columns,
         header_deduped=header_deduped,
         name_to_idx=name_to_idx,
-        text_merge_col=text_merge_col,
+        data_width=data_width,
+        scenario_tail=scenario_tail,
         data_lines=data_lines,
         line_offset=line_offset,
     )
-
-
-def _record_unknown_output_columns(
-    *,
-    path: Path,
-    unknowns: tuple[tuple[str, int], ...],
-    data_lines: Sequence[str],
-) -> None:
-    """Emit a ``DriftRecord(category="unknown_column")`` per extra header column.
-
-    Mirrors the inputs-side :func:`~swatplus_ai.parser._base.record_unknown_columns`
-    pattern: samples ``observed`` from the first non-empty data row at
-    the unknown column's position; leaves ``source_ref`` /
-    ``expected_by_fortran`` as provisional placeholders for a later
-    upstream-source consultation to promote the record.
-
-    No-op when ``unknowns`` is empty or when no
-    :class:`~swatplus_ai.diagnostics.drift.DriftRegistry` is active —
-    the :func:`~swatplus_ai.diagnostics.drift.record_drift` call itself
-    handles the latter.
-    """
-    if not unknowns:
-        return
-
-    first_row_tokens: tuple[str, ...] = ()
-    for raw in data_lines:
-        if raw.strip():
-            first_row_tokens = tuple(raw.split())
-            break
-
-    file_label = path.name
-    for col_name, pos in unknowns:
-        sample = first_row_tokens[pos] if pos < len(first_row_tokens) else "<no rows>"
-        record_drift(
-            DriftRecord(
-                file=file_label,
-                column=col_name,
-                observed=sample,
-                expected_by_fortran="<pending source consultation>",
-                category="unknown_column",
-                source_ref="<pending>",
-            )
-        )
 
 
 def _read_preamble(
     path: Path,
 ) -> tuple[str, tuple[str, ...], tuple[str, ...], list[str], int]:
     """Split the title / header / units / data-lines of a SWAT+ output file."""
-    lines = path.read_text(encoding="utf-8").splitlines()
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except UnicodeDecodeError as exc:
+        raise OutputParseError(path, 0, f"not UTF-8 text ({exc.reason})") from exc
     if len(lines) < 3:
         raise OutputParseError(
             path,
@@ -432,26 +309,27 @@ def _build_dataframe(
     df_columns: tuple[str, ...],
     header_deduped: tuple[str, ...],
     name_to_idx: dict[str, int],
-    text_merge_col: str | None,
+    data_width: int,
+    scenario_tail: bool,
     data_lines: list[str],
     line_offset: int,
 ) -> pd.DataFrame:
-    """Shared row-parsing + DataFrame construction for both header modes.
+    """Row parsing + DataFrame construction.
 
     ``df_columns`` drives the resulting DataFrame shape — each row is
     built by looking up each canonical name in ``name_to_idx`` and
     pulling the corresponding on-disk token. Canonical names whose
     ``name_to_idx`` entry is ``-1`` (not emitted by this writer rev)
-    render as ``None`` / ``NaN``. ``header_deduped`` supplies the real
-    number of declared columns, which drives both the trailing-scenario
-    stripper and the row-padding / text-merge branches.
+    render as ``None`` / ``NaN``. A row must carry one token per header
+    column, or exactly ``data_width`` tokens (basin scope: the trailing
+    optional labels are then ``None``), after the scenario block is
+    removed when ``scenario_tail`` is set.
     """
     header_width = len(header_deduped)
-    merge_idx: int | None = None
-    if text_merge_col is not None:
-        raw_idx = name_to_idx.get(text_merge_col, -1)
-        if raw_idx >= 0:
-            merge_idx = raw_idx
+    widths = " or ".join(str(w) for w in sorted({header_width, data_width}, reverse=True))
+    expected = f"expected {widths} for a {header_width}-column header"
+    if scenario_tail:
+        expected += " (plus the cal_sim / cal_adj block)"
 
     rows: list[list[str | None]] = []
     for offset, raw in enumerate(data_lines):
@@ -459,29 +337,17 @@ def _build_dataframe(
             continue
         line_no = line_offset + offset
         raw_tokens = raw.split()
-        stripped, _trailing = strip_trailing_scenario_tokens(
-            raw_tokens, header_width, path=path, line_no=line_no
+        tokens = (
+            strip_trailing_scenario_tokens(raw_tokens, data_width)[0]
+            if scenario_tail
+            else tuple(raw_tokens)
         )
-        tokens = list(stripped)
         if len(tokens) == header_width:
             header_row: list[str | None] = list(tokens)
-        elif len(tokens) < header_width:
-            header_row = list(tokens) + [None] * (header_width - len(tokens))
-        elif merge_idx is not None:
-            excess = len(tokens) - header_width
-            merged = " ".join(tokens[merge_idx : merge_idx + excess + 1])
-            header_row = [
-                *tokens[:merge_idx],
-                merged,
-                *tokens[merge_idx + excess + 1 :],
-            ]
+        elif len(tokens) == data_width:
+            header_row = [*tokens, *([None] * (header_width - data_width))]
         else:
-            raise OutputParseError(
-                path,
-                line_no,
-                f"expected {header_width} tokens, got {len(tokens)}; "
-                "no text-merge column configured for this file",
-            )
+            raise OutputParseError(path, line_no, f"row has {len(raw_tokens)} token(s); {expected}")
 
         rows.append(
             [

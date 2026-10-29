@@ -44,4 +44,4 @@ _COLUMNS: tuple[str, ...] = (
 
 def parse_channel_sd_aa(path: Path) -> pd.DataFrame:
     """Parse ``channel_sd_aa.txt`` into a DataFrame."""
-    return read_aa_output(path, expected_columns=_COLUMNS)
+    return read_aa_output(path, columns=_COLUMNS)

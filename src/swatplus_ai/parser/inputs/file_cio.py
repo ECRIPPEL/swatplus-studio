@@ -9,15 +9,26 @@ Unused slots are written as the literal string ``null``. The first line
 also carries the SWAT+ engine version and editor version — we extract both
 here because later, version-aware parsers will dispatch off
 ``swatplus_version`` to pick the right variant of each per-file parser.
+
+**Sections are positional.** SWAT+ reads the file in
+``readcio_read`` (``src/readcio_read.f90``, lines 24-85 at tag 61.0.2.61):
+one list-directed ``read (107,*) name, in_<section>`` per line, in a fixed
+order, with the label going into a throwaway ``name`` variable. The n-th
+line after the title is therefore the n-th entry of :data:`CIO_SECTIONS`
+whatever its label says. :meth:`FileCio.section` and
+:meth:`FileCio.file_for` follow the same rule, and :func:`parse_file_cio`
+records a drift when a label disagrees with its position.
 """
 
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass
 from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict
 
+from swatplus_ai.diagnostics.drift import DriftRecord, record_drift
 from swatplus_ai.parser._base import LineReader, UnsupportedSwatPlusVersionError, parse_nullable_str
 from swatplus_ai.parser.models import ParsedFile
 
@@ -33,6 +44,63 @@ _VERSION_TRIPLE_RE = re.compile(r"^(\d+)\.(\d+)\.(\d+)")
 # The gate fails fast with a clear upgrade message.
 MIN_SUPPORTED_SWATPLUS_REV: tuple[int, int, int] = (61, 0, 0)
 
+_READCIO_REF = "https://github.com/swat-model/swatplus/blob/61.0.2.61/src/readcio_read.f90#L24-L85"
+
+CIO_SECTIONS: tuple[str, ...] = (
+    "simulation",  # in_sim
+    "basin",  # in_basin
+    "climate",  # in_cli
+    "connect",  # in_con
+    "channel",  # in_cha
+    "reservoir",  # in_res
+    "routing_unit",  # in_ru
+    "hru",  # in_hru
+    "exco",  # in_exco
+    "recall",  # in_rec
+    "dr",  # in_delr
+    "aquifer",  # in_aqu
+    "herd",  # in_herd
+    "water_rights",  # in_watrts (rev.61.0.2), in_wallo (rev.61.0.2.61+)
+    "link",  # in_link
+    "hydrology",  # in_hyd
+    "structural",  # in_str
+    "hru_parm_db",  # in_parmdb
+    "ops",  # in_ops
+    "lum",  # in_lum
+    "chg",  # in_chg
+    "init",  # in_init
+    "soils",  # in_sol
+    "decision_table",  # in_cond
+    "regions",  # in_regs
+    "pcp_path",  # in_path_pcp
+    "tmp_path",  # in_path_tmp
+    "slr_path",  # in_path_slr
+    "hmd_path",  # in_path_hmd
+    "wnd_path",  # in_path_wnd
+    "out_path",  # output directory (rev.61.0.2.61+)
+)
+"""``file.cio`` lines in the order ``readcio_read`` consumes them.
+
+Labels are the ones SWAT+ Editor writes (identical in Editor v3.0.8,
+v3.1.4 and v4.0.1 projects); the comment names the Fortran variable of
+``input_file_module.f90`` that receives the line.
+"""
+
+
+@dataclass(frozen=True)
+class CioSlot:
+    """One file slot of ``file.cio``.
+
+    ``index`` is 1-based, matching the component order of the Fortran
+    derived type in ``input_file_module.f90``; ``default`` is that
+    component's initial value, i.e. the name SWAT+ would use if the line
+    were never read.
+    """
+
+    section: str
+    index: int
+    default: str
+
 
 class FileCioSection(BaseModel):
     """One row of ``file.cio``: a section name and its ordered file slots."""
@@ -41,6 +109,7 @@ class FileCioSection(BaseModel):
 
     name: str
     files: tuple[str | None, ...]  # None wherever the literal 'null' appeared
+    line_no: int = 0  # 1-based line in file.cio; 0 when built by hand
 
 
 class FileCio(ParsedFile):
@@ -51,11 +120,29 @@ class FileCio(ParsedFile):
     sections: tuple[FileCioSection, ...]
 
     def section(self, name: str) -> FileCioSection | None:
-        """Return the section with the given name, or None if absent."""
-        for s in self.sections:
-            if s.name == name:
-                return s
-        return None
+        """Return the line SWAT+ reads as section ``name``, or None if absent.
+
+        Lookup is positional (see :data:`CIO_SECTIONS`), like
+        ``readcio_read``: a mislabelled line is still the section its
+        position says it is.
+        """
+        if name not in CIO_SECTIONS:
+            return None
+        row = CIO_SECTIONS.index(name)
+        return self.sections[row] if row < len(self.sections) else None
+
+    def file_for(self, slot: CioSlot) -> str | None:
+        """Return the file name SWAT+ reads for ``slot``, or None when it reads none.
+
+        None covers a literal ``null``, a line shorter than the slot index
+        and a missing line. SWAT+'s readers skip the file in all of these
+        cases (e.g. ``res_read.f90`` lines 43-44:
+        ``if (.not. i_exist .or. in_res%res == "null")``).
+        """
+        section = self.section(slot.section)
+        if section is None or slot.index > len(section.files):
+            return None
+        return section.files[slot.index - 1]
 
 
 def parse_swatplus_rev(version: str | None) -> tuple[int, int, int] | None:
@@ -92,7 +179,13 @@ def check_swatplus_version(file_cio: FileCio) -> None:
 
 
 def parse_file_cio(path: Path) -> FileCio:
-    """Parse a ``file.cio`` file into a :class:`FileCio` model."""
+    """Parse a ``file.cio`` file into a :class:`FileCio` model.
+
+    A line whose label differs from the section its position maps to is
+    recorded as a ``user_invalid`` drift: SWAT+ still reads it as the
+    positional section, so a reordered or missing line shifts every
+    later section onto the wrong files.
+    """
     reader = LineReader(path)
     title = reader.next().text
 
@@ -103,10 +196,26 @@ def parse_file_cio(path: Path) -> FileCio:
     while not reader.eof():
         line = reader.next()
         name, *files = line.tokens
+        row = len(sections)
+        if row < len(CIO_SECTIONS) and name.lower() != CIO_SECTIONS[row]:
+            record_drift(
+                DriftRecord(
+                    file=path.name,
+                    column=CIO_SECTIONS[row],
+                    observed=name,
+                    expected_by_fortran=(
+                        f"line {line.line_no} is read as the {CIO_SECTIONS[row]!r} section; "
+                        "readcio_read assigns lines by position and ignores the label"
+                    ),
+                    category="user_invalid",
+                    source_ref=_READCIO_REF,
+                )
+            )
         sections.append(
             FileCioSection(
                 name=name,
                 files=tuple(parse_nullable_str(t) for t in files),
+                line_no=line.line_no,
             )
         )
 

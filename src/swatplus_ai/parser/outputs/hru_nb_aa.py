@@ -3,9 +3,9 @@
 Per-HRU version of :mod:`basin_nb_aa`: grazing / fertilizer /
 fixation / denitrification / mineralization fluxes, atmospheric
 deposition, plant uptake, groundwater-to-soil contributions. The
-trailing ``plant_cov`` / ``mgt_ops`` labels are written at HRU scope
-whenever the plant-growth module is active; the variable-suffix reader
-accepts their absence.
+trailing ``plant_cov`` / ``mgt_ops`` values are written for every HRU
+by rev.61.0.2+ binaries; rev.61.0.1 headers lack them, and the
+DataFrame then lacks those two columns.
 """
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from swatplus_ai.parser.outputs._base import read_aa_output_variable
+from swatplus_ai.parser.outputs._base import read_aa_output
 
 _CORE_HEADER: tuple[str, ...] = (
     "jday", "mon", "day", "yr", "unit", "gis_id", "name",
@@ -29,4 +29,4 @@ _CORE_HEADER: tuple[str, ...] = (
 
 def parse_hru_nb_aa(path: Path) -> pd.DataFrame:
     """Parse ``hru_nb_aa.txt`` into a DataFrame."""
-    return read_aa_output_variable(path, core_columns=_CORE_HEADER, text_merge_col="plant_cov")
+    return read_aa_output(path, columns=_CORE_HEADER, optional_columns=("plant_cov", "mgt_ops"))

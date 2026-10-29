@@ -1,18 +1,18 @@
-"""URU validation fixture for the trailing-scenario stripper (slice 7.3j).
+"""``basin_wb_aa.txt`` row shapes as SWAT+ really writes them.
 
-Reproduces the canonical SWAT+ Rev 2026.61.0.2 ``basin_wb_aa.txt``
-shape observed in URU-derived dogfood projects: a 51-column header
-(49 core + ``plant_cov`` + ``mgt_ops``) followed by data rows of 54
-tokens each (51 declared + 3 trailing scenario tokens emitted by the
-Fortran driver). Post-strip, ``plant_cov`` and ``mgt_ops`` should carry
-their real per-row values rather than silently absorbing the multi-word
-``"Original Simulation"`` description.
+``basin_output.f90`` writes the annual-average basin water balance with
+format 103 (``4i6,2x,2a,2x,a16,42f12.3,a,f17.3``): 7 identifiers, the 42
+``bwb_a`` fields, then ``cal_sim`` (a 29-character label) and
+``cal_adj``. The header is the HRU ``wb_hdr``: 49 names plus
+``plant_cov`` / ``mgt_ops`` for rev.61.0.2+ binaries, 49 names for
+rev.61.0.1. Measured on real runs:
 
-This guards against the silent mis-mapping regression detected in 7.3j:
-pre-stripper, the existing text-merge branch folded the scenario
-description tokens into ``plant_cov`` whenever the header included it
-at the basin scale (even though in URU outputs ``plant_cov`` carries a
-numeric code, not a string).
+* URU (Rev 2026.61.0.2.61): 51-column header, 52-token row ending
+  ``... 0.290 Original Simulation 0.000``;
+* IBICUI / IJUI (Rev 2024.61.0.1): 49-column header, 52-token row.
+
+The rows below copy those shapes; ``plant_cov`` / ``mgt_ops`` carry no
+basin value and must come through as ``None``.
 """
 
 from __future__ import annotations
@@ -22,6 +22,7 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
+from swatplus_ai.parser.outputs._base import OutputParseError
 from swatplus_ai.parser.outputs.basin_wb_aa import parse_basin_wb_aa
 
 _CORE_HEADER = (
@@ -35,53 +36,83 @@ _CORE_HEADER = (
     "lagsurf laglatq lagsatex "
     "wet_evap wet_oflo wet_stor"
 )
-# 49 core tokens + plant_cov + mgt_ops = 51 declared columns.
-_HEADER = f"{_CORE_HEADER} plant_cov mgt_ops"
+_HEADER_REV_61_0_2 = f"{_CORE_HEADER} plant_cov mgt_ops"
+_UNIT_LINE = " ".join(["mm"] * 42)
 
-# Unit row: 42 physical units (skipping the 7 id / text metadata cols +
-# plant_cov / mgt_ops which have none) — shape follows the writer.
-_UNIT_LINE = "---   mo  d   yr  -    -     -    " + " ".join(["mm"] * 42)
-
-# 49 core values + 2 optional (plant_cov=1.234, mgt_ops=5) + 3 trailing
-# scenario tokens (Original Simulation 0.000) = 54 tokens total.
-_CORE_VALUES = "365  12  31  1989 1    1     basin " + " ".join(["0.1"] * 42)
-_DATA_LINE = f"{_CORE_VALUES} 1.234 5 Original Simulation 0.000"
+# 42 physical values; wet_stor (the last one) is 0.290 as in URU.
+_PHYSICALS = " ".join([f"{i}.000" for i in range(1, 42)] + ["0.290"])
+_IDS = "  365    12    31  1989         1         1  com_barragens_ou"
 
 
-def _write_uru_validation_fixture(tmp_path: Path) -> Path:
+def _write(tmp_path: Path, header: str, row: str) -> Path:
     p = tmp_path / "basin_wb_aa.txt"
     p.write_text(
-        f"synthetic_uru_validation SWAT+ 2026.61.0.2\n{_HEADER}\n{_UNIT_LINE}\n{_DATA_LINE}\n"
+        " com_barragens_outlet_em_i SWAT+ 2026-01-16 MODULAR Rev 2026.61.0.2.61\n"
+        f"{header}\n{_UNIT_LINE}\n{row}\n"
     )
     return p
 
 
-def test_uru_shape_strips_trailing_and_preserves_optional_values(tmp_path: Path) -> None:
-    """51-col header + 54-token row strips cleanly and keeps real plant_cov/mgt_ops."""
-    path = _write_uru_validation_fixture(tmp_path)
-    df = parse_basin_wb_aa(path)
+def test_rev_61_0_2_shape_strips_block_and_leaves_labels_empty(tmp_path: Path) -> None:
+    """51-column header + 52-token row (URU)."""
+    row = f"{_IDS} {_PHYSICALS} Original Simulation              0.000"
+    df = parse_basin_wb_aa(_write(tmp_path, _HEADER_REV_61_0_2, row))
 
-    assert isinstance(df, pd.DataFrame)
     assert len(df) == 1
     assert len(df.columns) == 51
-
-    row = df.iloc[0]
-    assert row["name"] == "basin"
-    assert row["precip"] == pytest.approx(0.1)
-    assert row["wet_stor"] == pytest.approx(0.1)
-    # ``plant_cov`` and ``mgt_ops`` are classified as text columns
-    # (HRU scope writes land-use codes there); URU happens to write
-    # numeric values, so we compare against the on-disk string form.
-    assert row["plant_cov"] == "1.234"
-    assert row["mgt_ops"] == "5"
+    first = df.iloc[0]
+    assert first["name"] == "com_barragens_ou"
+    assert first["precip"] == pytest.approx(1.0)
+    assert first["wet_stor"] == pytest.approx(0.290)
+    assert first["plant_cov"] is None
+    assert first["mgt_ops"] is None
 
 
-def test_uru_shape_trailing_does_not_bleed_into_plant_cov(tmp_path: Path) -> None:
-    """Scenario description must not land in ``plant_cov`` — the whole point of 7.3j."""
-    path = _write_uru_validation_fixture(tmp_path)
-    df = parse_basin_wb_aa(path)
+def test_rev_61_0_1_shape_has_no_label_columns(tmp_path: Path) -> None:
+    """49-column header + 52-token row (IBICUI / IJUI, Rev 2024.61.0.1)."""
+    row = f"{_IDS} {_PHYSICALS} Original Simulation              0.000"
+    df = parse_basin_wb_aa(_write(tmp_path, _CORE_HEADER, row))
 
-    row = df.iloc[0]
-    assert row["plant_cov"] != "Original Simulation"
-    assert row["plant_cov"] != "Original"
-    assert "Simulation" not in str(row["plant_cov"])
+    assert len(df.columns) == 49
+    assert "plant_cov" not in df.columns
+    assert df.iloc[0]["wet_stor"] == pytest.approx(0.290)
+
+
+def test_soft_calibration_label_does_not_shift_values(tmp_path: Path) -> None:
+    """``calsoft_hyd.f90`` sets ``cal_sim = " first esco adj "``: three words."""
+    row = f"{_IDS} {_PHYSICALS} first esco adj              -0.125"
+    df = parse_basin_wb_aa(_write(tmp_path, _HEADER_REV_61_0_2, row))
+
+    first = df.iloc[0]
+    assert first["wet_stor"] == pytest.approx(0.290)
+    assert first["plant_cov"] is None
+    assert first["mgt_ops"] is None
+
+
+def test_row_without_block_still_parses(tmp_path: Path) -> None:
+    """No block detected: the row is read as-is against the header."""
+    row = f"{_IDS} {_PHYSICALS}"
+    df = parse_basin_wb_aa(_write(tmp_path, _HEADER_REV_61_0_2, row))
+    assert df.iloc[0]["wet_stor"] == pytest.approx(0.290)
+    assert df.iloc[0]["plant_cov"] is None
+
+
+def test_unreconcilable_row_raises_with_path_and_line(tmp_path: Path) -> None:
+    """An extra physical value before the block cannot be placed: raise."""
+    row = f"{_IDS} {_PHYSICALS} 9.999 Original Simulation 0.000"
+    path = _write(tmp_path, _HEADER_REV_61_0_2, row)
+    with pytest.raises(OutputParseError, match=r"row has 53 token\(s\); expected 51 or 49") as info:
+        parse_basin_wb_aa(path)
+    assert info.value.path == path
+    assert info.value.line_no == 4
+
+
+def test_real_uru_file(uru_project: Path) -> None:
+    """The real URU row: wet_stor keeps its value, labels stay empty."""
+    df = parse_basin_wb_aa(uru_project / "basin_wb_aa.txt")
+    assert isinstance(df, pd.DataFrame)
+    first = df.iloc[0]
+    assert first["precip"] == pytest.approx(1770.560)
+    assert first["wet_stor"] == pytest.approx(0.290)
+    assert first["plant_cov"] is None
+    assert first["mgt_ops"] is None

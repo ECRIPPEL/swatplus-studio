@@ -30,24 +30,32 @@ def test_parse_uru(uru_project: Path) -> None:
     assert df["flo_out"].notna().all()
 
 
-def test_row_wider_than_declared_plus_trailing_raises(tmp_path: Path) -> None:
-    # After the trailing-scenario stripper, a non-merge file should still
-    # reject rows that remain wider than the declared schema — i.e. rows
-    # with more than ``declared + expected_trailing_count`` tokens. Use
-    # ``+ 4`` so that one surplus token remains after the 3-token strip.
+@pytest.mark.parametrize("extra", [-1, 1, 3])
+def test_row_width_differing_from_header_raises(tmp_path: Path, extra: int) -> None:
+    # ``sd_channel_output.f90`` writes one token per header column and
+    # nothing after them, so any other width is a malformed row: raise
+    # with path and line instead of padding or dropping values.
     from swatplus_ai.parser.outputs.channel_sd_aa import _COLUMNS
 
     p = tmp_path / "channel_sd_aa.txt"
-    wide_row = " ".join(["0"] * (len(_COLUMNS) + 4))
+    good_row = " ".join(["0"] * len(_COLUMNS))
+    bad_row = " ".join(["0"] * (len(_COLUMNS) + extra))
     content = (
         "title line\n"
         + " ".join(_COLUMNS)
         + "\n"
         + " ".join(["-"] * len(_COLUMNS))
         + "\n"
-        + wide_row
+        + good_row
+        + "\n"
+        + bad_row
         + "\n"
     )
     p.write_text(content)
-    with pytest.raises(OutputParseError, match="no text-merge column"):
+    width = len(_COLUMNS) + extra
+    with pytest.raises(
+        OutputParseError, match=rf"row has {width} token\(s\); expected 66 "
+    ) as info:
         parse_channel_sd_aa(p)
+    assert info.value.path == p
+    assert info.value.line_no == 5

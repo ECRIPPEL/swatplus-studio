@@ -1,6 +1,6 @@
 """End-to-end integration tests for name-based output column mapping.
 
-Drives the whole ``read_aa_output_variable`` → ``map_columns_by_name`` →
+Drives the whole ``read_aa_output`` → ``map_columns_by_name`` →
 ``_build_dataframe`` chain through ``basin_nb_aa`` against three
 synthetic fixtures the real-world dogfood (2026-04-21) surfaced as
 distinct failure modes before slice 7.3k:
@@ -37,7 +37,6 @@ _CANONICAL_HEADER = (
 )  # fmt: skip
 
 _META = ("365", "12", "31", "1989", "1", "1", "basin")
-_SCENARIO_BLOCK = ("Original", "Simulation", "0.0")
 
 
 def _write_fixture(
@@ -48,7 +47,9 @@ def _write_fixture(
     physical_values: tuple[str, ...],
 ) -> None:
     units = " ".join(["kg/ha"] * (len(header) - 7))
-    row = " ".join(_META + physical_values + _SCENARIO_BLOCK)
+    # Basin nutrient rows carry identifiers + physical fields only
+    # (``basin_output.f90`` format 104); no trailing block.
+    row = " ".join(_META + physical_values)
     path.write_text(
         f"{title}\n{' '.join(header)}\n{units}\n{row}\n",
         encoding="utf-8",

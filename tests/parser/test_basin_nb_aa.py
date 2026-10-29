@@ -17,8 +17,9 @@ def test_parse_minimal(minimal_project: Path) -> None:
     assert len(df) == 1
     assert len(df.columns) == 28
     assert df.iloc[0]["fertn"] == pytest.approx(20.0)
-    # Basin scope: plant_cov / mgt_ops declared in header but not in row;
-    # stripper peels the trailing scenario block so these come through NaN.
+    assert df.iloc[0]["gwsoilp"] == pytest.approx(0.0)
+    # Basin scope: plant_cov / mgt_ops declared in the header but not in
+    # the row, so they come through as None.
     assert df.iloc[0]["plant_cov"] is None
 
 

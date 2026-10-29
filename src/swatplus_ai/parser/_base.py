@@ -14,18 +14,26 @@ to the user as ``<path>:<line>: <reason>``.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+import time
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, TypeVar
 
+import pandas as pd
 from pydantic import BaseModel, ValidationError
 
+from swatplus_ai import telemetry
 from swatplus_ai.diagnostics.drift import DriftRecord, record_drift
 
 
 class ParseError(ValueError):
-    """A SWAT+ input file failed to parse."""
+    """A SWAT+ file failed to parse.
+
+    Raised for input files directly; output files raise the
+    :class:`~swatplus_ai.parser.outputs._base.OutputParseError` subclass
+    so callers can tolerate a broken output without hiding input errors.
+    """
 
     def __init__(self, path: Path, line_no: int, reason: str) -> None:
         self.path = path
@@ -289,6 +297,48 @@ def parse_nullable_float(tok: str, *, path: Path, line_no: int, field: str) -> f
 
 
 _ModelT = TypeVar("_ModelT", bound=BaseModel)
+_ResultT = TypeVar("_ResultT")
+
+
+def _row_count(result: object) -> int | None:
+    """Best-effort row count for telemetry; ``None`` for single-row files."""
+    if isinstance(result, pd.DataFrame):
+        return len(result)
+    rows = getattr(result, "rows", None)
+    if isinstance(rows, tuple):
+        return len(rows)
+    filenames = getattr(result, "filenames", None)
+    if isinstance(filenames, tuple):
+        return len(filenames)
+    return None
+
+
+def timed_parse(name: str, parser: Callable[[Path], _ResultT], path: Path) -> _ResultT:
+    """Parse ``path``, emitting ``file_parsed`` on success or ``parse_error`` on failure.
+
+    Shared by the input orchestrator (:mod:`swatplus_ai.parser.txtinout`)
+    and the outputs namespace so both emit the same event shape. The
+    exception is re-raised unchanged; callers decide whether to tolerate it.
+    """
+    t0 = time.perf_counter()
+    try:
+        result = parser(path)
+    except Exception as exc:
+        fields: dict[str, Any] = {"filename": name, "exception": type(exc).__name__}
+        # ParseError carries the 1-based line number of the offending line;
+        # emit it so log readers can jump straight to the problem.
+        if isinstance(exc, ParseError):
+            fields["line"] = exc.line_no
+        telemetry.emit("parse_error", **fields)
+        raise
+    duration_ms = round((time.perf_counter() - t0) * 1000)
+    telemetry.emit(
+        "file_parsed",
+        filename=name,
+        rows=_row_count(result),
+        duration_ms=duration_ms,
+    )
+    return result
 
 
 def validate_or_raise(

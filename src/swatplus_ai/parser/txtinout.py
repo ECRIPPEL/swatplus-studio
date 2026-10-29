@@ -6,7 +6,20 @@ what-if analysis, reporting) wants a single typed object that holds
 the entire project. :class:`TxtInOutProject` is that object, and
 :meth:`TxtInOutProject.read` is the one-shot constructor.
 
-Required files are always parsed; the five per-variable observed-weather
+``file.cio`` is the manifest. SWAT+ reads it first and then opens, for
+each slot, the file name the slot gives, skipping slots set to ``null``
+(``readcio_read.f90`` plus the per-file readers, e.g. ``res_read.f90``).
+We do the same: :data:`_INPUTS` maps every parser to its ``file.cio``
+slot, a ``null`` slot means "absent" even when a same-named file sits in
+the folder, and a renamed slot is read under its new name. Files on disk
+that no slot enables are not parsed; their names land in
+:attr:`TxtInOutProject.ignored_files`. Output files (``*_aa.txt``) are
+not listed in ``file.cio`` and are discovered by name, as before.
+
+Required files must be enabled in ``file.cio`` and present, otherwise
+:meth:`TxtInOutProject.read` raises :class:`ParseError`. Optional files
+are ``None`` when their slot is ``null`` or the named file is absent.
+The five per-variable observed-weather
 index files (``pcp.cli``, ``tmp.cli``, ``slr.cli``, ``hmd.cli``,
 ``wnd.cli``) are optional because real projects only ship the ones
 they actually use — a WGN-only or reanalysis-driven project may have
@@ -35,16 +48,16 @@ reservoir is actually modeled.
 
 from __future__ import annotations
 
-import time
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, TypeVar
+from typing import Any, NoReturn
 
 from pydantic import BaseModel, ConfigDict
 
 from swatplus_ai import telemetry
 from swatplus_ai.diagnostics.drift import DriftRecord, DriftRegistry
-from swatplus_ai.parser._base import ParseError
+from swatplus_ai.parser._base import ParseError, timed_parse
 from swatplus_ai.parser.inputs.aqu_catunit_ele import AquCatunitEle, parse_aqu_catunit_ele
 from swatplus_ai.parser.inputs.aquifer_aqu import AquiferAqu, parse_aquifer_aqu
 from swatplus_ai.parser.inputs.aquifer_con import AquiferCon, parse_aquifer_con
@@ -57,7 +70,12 @@ from swatplus_ai.parser.inputs.codes_bsn import CodesBsn, parse_codes_bsn
 from swatplus_ai.parser.inputs.codes_sft import CodesSft, parse_codes_sft
 from swatplus_ai.parser.inputs.cons_practice_lum import ConsPracticeLum, parse_cons_practice_lum
 from swatplus_ai.parser.inputs.fertilizer_frt import FertilizerFrt, parse_fertilizer_frt
-from swatplus_ai.parser.inputs.file_cio import FileCio, check_swatplus_version, parse_file_cio
+from swatplus_ai.parser.inputs.file_cio import (
+    CioSlot,
+    FileCio,
+    check_swatplus_version,
+    parse_file_cio,
+)
 from swatplus_ai.parser.inputs.fire_ops import FireOps, parse_fire_ops
 from swatplus_ai.parser.inputs.graze_ops import GrazeOps, parse_graze_ops
 from swatplus_ai.parser.inputs.harv_ops import HarvOps, parse_harv_ops
@@ -110,49 +128,186 @@ from swatplus_ai.parser.models import ParsedFile
 from swatplus_ai.parser.outputs import OutputsNamespace
 from swatplus_ai.parser.topology import TopologyAccessor
 
-_T = TypeVar("_T", bound=ParsedFile)
+
+@dataclass(frozen=True)
+class _Input:
+    """One input parser wired to the ``file.cio`` slot that enables it."""
+
+    field: str
+    slot: CioSlot
+    parser: Callable[[Path], ParsedFile]
+    required: bool = False
 
 
-def _row_count(result: ParsedFile) -> int | None:
-    """Best-effort row count for a parsed model; ``None`` for single-row files."""
-    rows = getattr(result, "rows", None)
-    if isinstance(rows, tuple):
-        return len(rows)
-    filenames = getattr(result, "filenames", None)
-    if isinstance(filenames, tuple):
-        return len(filenames)
-    return None
+# Slot indices and default names come from the derived types in
+# ``input_file_module.f90`` (identical for every slot below in tags 61.0.1,
+# 61.0.2, 61.0.2.61 and 62.0.1) and agree with the I/O docs page
+# "Master File (file.cio)". "Required" means the rest of this package
+# cannot work without the file; SWAT+ itself falls back to defaults for
+# some of them. Order is the parse order, which fixes drift-record order.
+_INPUTS: tuple[_Input, ...] = (
+    _Input("time_sim", CioSlot("simulation", 1, "time.sim"), parse_time_sim, required=True),
+    _Input("print_prt", CioSlot("simulation", 2, "print.prt"), parse_print_prt, required=True),
+    _Input("object_cnt", CioSlot("simulation", 4, "object.cnt"), parse_object_cnt),
+    _Input("codes_bsn", CioSlot("basin", 1, "codes.bsn"), parse_codes_bsn, required=True),
+    _Input(
+        "parameters_bsn", CioSlot("basin", 2, "parameters.bsn"), parse_parameters_bsn, required=True
+    ),
+    _Input(
+        "hydrology_hyd",
+        CioSlot("hydrology", 1, "hydrology.hyd"),
+        parse_hydrology_hyd,
+        required=True,
+    ),
+    _Input(
+        "topography_hyd",
+        CioSlot("hydrology", 2, "topography.hyd"),
+        parse_topography_hyd,
+        required=True,
+    ),
+    _Input("hru_data", CioSlot("hru", 1, "hru-data.hru"), parse_hru_data, required=True),
+    _Input("landuse_lum", CioSlot("lum", 1, "landuse.lum"), parse_landuse_lum, required=True),
+    _Input("plant_ini", CioSlot("init", 1, "plant.ini"), parse_plant_ini, required=True),
+    _Input("soils_sol", CioSlot("soils", 1, "soils.sol"), parse_soils_sol, required=True),
+    _Input("nutrients_sol", CioSlot("soils", 2, "nutrients.sol"), parse_nutrients_sol),
+    _Input(
+        "management_sch", CioSlot("lum", 2, "management.sch"), parse_management_sch, required=True
+    ),
+    _Input("fertilizer_frt", CioSlot("hru_parm_db", 2, "fertilizer.frt"), parse_fertilizer_frt),
+    _Input("tillage_til", CioSlot("hru_parm_db", 3, "tillage.til"), parse_tillage_til),
+    _Input("pesticide_pes", CioSlot("hru_parm_db", 4, "pesticide.pes"), parse_pesticide_pes),
+    _Input("harv_ops", CioSlot("ops", 1, "harv.ops"), parse_harv_ops),
+    _Input("graze_ops", CioSlot("ops", 2, "graze.ops"), parse_graze_ops),
+    _Input("irr_ops", CioSlot("ops", 3, "irr.ops"), parse_irr_ops),
+    _Input("fire_ops", CioSlot("ops", 5, "fire.ops"), parse_fire_ops),
+    _Input("sweep_ops", CioSlot("ops", 6, "sweep.ops"), parse_sweep_ops),
+    _Input("chem_app_ops", CioSlot("ops", 4, "chem_app.ops"), parse_chem_app_ops),
+    _Input("cntable_lum", CioSlot("lum", 3, "cntable.lum"), parse_cntable_lum),
+    _Input("cons_practice_lum", CioSlot("lum", 4, "cons_practice.lum"), parse_cons_practice_lum),
+    _Input("ovn_table_lum", CioSlot("lum", 5, "ovn_table.lum"), parse_ovn_table_lum),
+    _Input("hru_con", CioSlot("connect", 1, "hru.con"), parse_hru_con),
+    _Input("aquifer_con", CioSlot("connect", 5, "aquifer.con"), parse_aquifer_con),
+    _Input("chandeg_con", CioSlot("connect", 13, "chandeg.con"), parse_chandeg_con),
+    _Input("reservoir_con", CioSlot("connect", 8, "reservoir.con"), parse_reservoir_con),
+    _Input("rout_unit_con", CioSlot("connect", 3, "rout_unit.con"), parse_rout_unit_con),
+    _Input("ls_unit_def", CioSlot("regions", 2, "ls_unit.def"), parse_ls_unit_def),
+    _Input("ls_unit_ele", CioSlot("regions", 1, "ls_unit.ele"), parse_ls_unit_ele),
+    _Input("rout_unit_def", CioSlot("routing_unit", 1, "rout_unit.def"), parse_rout_unit_def),
+    _Input("rout_unit_ele", CioSlot("routing_unit", 2, "rout_unit.ele"), parse_rout_unit_ele),
+    _Input("rout_unit_rtu", CioSlot("routing_unit", 3, "rout_unit.rtu"), parse_rout_unit_rtu),
+    _Input("aqu_catunit_ele", CioSlot("regions", 9, "aqu_catunit.ele"), parse_aqu_catunit_ele),
+    _Input("aquifer_aqu", CioSlot("aquifer", 2, "aquifer.aqu"), parse_aquifer_aqu),
+    _Input("initial_aqu", CioSlot("aquifer", 1, "initial.aqu"), parse_initial_any),
+    _Input("channel_lte_cha", CioSlot("channel", 6, "channel-lte.cha"), parse_channel_lte_cha),
+    _Input("hyd_sed_lte_cha", CioSlot("channel", 7, "hyd-sed-lte.cha"), parse_hyd_sed_lte_cha),
+    _Input("nutrients_cha", CioSlot("channel", 5, "nutrients.cha"), parse_nutrients_cha),
+    _Input("initial_cha", CioSlot("channel", 1, "initial.cha"), parse_initial_any),
+    _Input("reservoir_res", CioSlot("reservoir", 2, "reservoir.res"), parse_reservoir_res),
+    _Input("hydrology_res", CioSlot("reservoir", 3, "hydrology.res"), parse_hydrology_res),
+    _Input("nutrients_res", CioSlot("reservoir", 5, "nutrients.res"), parse_nutrients_res),
+    _Input("sediment_res", CioSlot("reservoir", 4, "sediment.res"), parse_sediment_res),
+    _Input("initial_res", CioSlot("reservoir", 1, "initial.res"), parse_initial_any),
+    _Input("wetland_wet", CioSlot("reservoir", 7, "wetland.wet"), parse_wetland_wet),
+    _Input("hydrology_wet", CioSlot("reservoir", 8, "hydrology.wet"), parse_hydrology_wet),
+    _Input("soil_plant_ini", CioSlot("init", 2, "soil_plant.ini"), parse_soil_plant_ini),
+    _Input("om_water_ini", CioSlot("init", 3, "om_water.ini"), parse_om_water_ini),
+    _Input("cal_parms_cal", CioSlot("chg", 1, "cal_parms.cal"), parse_cal_parms_cal),
+    _Input("codes_sft", CioSlot("chg", 3, "codes.sft"), parse_codes_sft),
+    _Input("wb_parms_sft", CioSlot("chg", 4, "wb_parms.sft"), parse_wb_parms_sft),
+    _Input("water_balance_sft", CioSlot("chg", 5, "water_balance.sft"), parse_water_balance_sft),
+    _Input("plant_gro_sft", CioSlot("chg", 9, "plant_gro.sft"), parse_plant_gro_sft),
+    _Input("plant_parms_sft", CioSlot("chg", 8, "plant_parms.sft"), parse_plant_parms_sft),
+    _Input("lum_dtl", CioSlot("decision_table", 1, "lum.dtl"), parse_lum_dtl),
+    _Input("res_rel_dtl", CioSlot("decision_table", 2, "res_rel.dtl"), parse_res_rel_dtl),
+    _Input(
+        "weather_sta",
+        CioSlot("climate", 1, "weather-sta.cli"),
+        parse_weather_sta_cli,
+        required=True,
+    ),
+    _Input(
+        "weather_wgn",
+        CioSlot("climate", 2, "weather-wgn.cli"),
+        parse_weather_wgn_cli,
+        required=True,
+    ),
+    # Climate slot 3 is ``pet.cli`` in the Fortran type (``wind-dir.cli``
+    # in the docs); we have no parser for it.
+    _Input("pcp_cli", CioSlot("climate", 4, "pcp.cli"), parse_weather_cli),
+    _Input("tmp_cli", CioSlot("climate", 5, "tmp.cli"), parse_weather_cli),
+    _Input("slr_cli", CioSlot("climate", 6, "slr.cli"), parse_weather_cli),
+    _Input("hmd_cli", CioSlot("climate", 7, "hmd.cli"), parse_weather_cli),
+    _Input("wnd_cli", CioSlot("climate", 8, "wnd.cli"), parse_weather_cli),
+)
 
 
-def _timed(name: str, parser: Callable[[Path], _T], path: Path) -> _T:
-    """Parse ``path``, emitting ``file_parsed`` on success or ``parse_error`` on failure."""
-    t0 = time.perf_counter()
-    try:
-        result = parser(path)
-    except Exception as exc:
-        fields: dict[str, Any] = {"filename": name, "exception": type(exc).__name__}
-        # ParseError carries the 1-based line number of the offending line;
-        # emit it so log readers can jump straight to the problem.
-        if isinstance(exc, ParseError):
-            fields["line"] = exc.line_no
-        telemetry.emit("parse_error", **fields)
-        raise
-    duration_ms = round((time.perf_counter() - t0) * 1000)
+def _fail(filename: str, error: ParseError) -> NoReturn:
+    """Emit ``parse_error`` for a file that could not even be opened, then raise."""
     telemetry.emit(
-        "file_parsed",
-        filename=name,
-        rows=_row_count(result),
-        duration_ms=duration_ms,
+        "parse_error",
+        filename=filename,
+        exception=type(error).__name__,
+        line=error.line_no,
     )
-    return result
+    raise error
 
 
-def _timed_optional(folder: Path, name: str, parser: Callable[[Path], _T]) -> _T | None:
-    """Parse ``folder / name`` with telemetry if present, else return ``None`` silently."""
-    p = folder / name
-    if not p.is_file():
+def _read_file_cio(folder: Path) -> FileCio:
+    path = folder / "file.cio"
+    if not path.is_file():
+        _fail(
+            "file.cio",
+            ParseError(path, 0, "file.cio not found; it lists the input files SWAT+ reads"),
+        )
+    return timed_parse("file.cio", parse_file_cio, path)
+
+
+def _missing_required(
+    folder: Path,
+    file_cio: FileCio,
+    slot: CioSlot,
+    name: str | None,
+) -> NoReturn:
+    where = f"slot {slot.index} of the {slot.section!r} line"
+    if name is not None:
+        _fail(
+            name,
+            ParseError(folder / name, 0, f"required input file not found (file.cio {where})"),
+        )
+    section = file_cio.section(slot.section)
+    if section is None:
+        line_no = 0
+        reason = (
+            f"required input {slot.default!r} is not listed: file.cio has no {slot.section!r} line"
+        )
+    else:
+        line_no = section.line_no
+        reason = f"required input {slot.default!r} is switched off: {where} is null"
+    _fail(slot.default, ParseError(file_cio.source_path, line_no, reason))
+
+
+def _read_input(
+    folder: Path,
+    file_cio: FileCio,
+    entry: _Input,
+    ignored: list[str],
+) -> ParsedFile | None:
+    """Parse the file ``file.cio`` names for ``entry``.
+
+    Returns ``None`` for an optional input whose slot is ``null`` or whose
+    named file is absent; raises :class:`ParseError` for a required one.
+    """
+    slot = entry.slot
+    name = file_cio.file_for(slot)
+    if (name is None or name.lower() != slot.default.lower()) and (folder / slot.default).is_file():
+        # SWAT+ opens only the name file.cio gives (``in_<section>%<slot>``),
+        # so a default-named file next to a null or renamed slot is not read.
+        ignored.append(slot.default)
+    if name is None or not (folder / name).is_file():
+        if entry.required:
+            _missing_required(folder, file_cio, slot, name)
         return None
-    return _timed(name, parser, p)
+    return timed_parse(name, entry.parser, folder / name)
 
 
 class TxtInOutProject(BaseModel):
@@ -275,6 +430,11 @@ class TxtInOutProject(BaseModel):
     # not land here.
     drifts: tuple[DriftRecord, ...] = ()
 
+    # Known input files present in the folder that file.cio does not
+    # enable (slot is ``null`` or names another file). SWAT+ does not read
+    # them, so neither do we; the names are kept for diagnostics.
+    ignored_files: tuple[str, ...] = ()
+
     @property
     def topology(self) -> TopologyAccessor:
         """Graph-level queries derived from parsed ``*.con`` tables."""
@@ -282,23 +442,24 @@ class TxtInOutProject(BaseModel):
 
     @classmethod
     def read(cls, folder: Path) -> TxtInOutProject:
-        """Parse every known SWAT+ input file in ``folder``."""
+        """Parse every input file ``file.cio`` enables in ``folder``, plus the outputs."""
         folder = Path(folder)
         if not folder.is_dir():
             raise NotADirectoryError(f"TxtInOut folder not found: {folder}")
 
-        # Parse ``file.cio`` first so we can fail fast on unsupported SWAT+
-        # versions — rev.60.x projects would otherwise crash later in
-        # ``object.cnt`` / ``codes.bsn`` / ``hydrology.hyd`` with header
-        # drift errors that don't tell the user to upgrade.
-        file_cio = _timed("file.cio", parse_file_cio, folder / "file.cio")
-        check_swatplus_version(file_cio)
-
         # Any ``record_drift()`` call inside a parser lands in this registry.
         # Keeping the scope project-wide (not per-file) means rule checks can
         # aggregate drift across files without threading the registry through
-        # each parser's signature.
+        # each parser's signature. ``file.cio`` is parsed inside the scope
+        # too, so drift it records is kept.
         with DriftRegistry() as drift_reg:
+            # ``file.cio`` comes first: it is the manifest for everything else,
+            # and it lets us fail fast on unsupported SWAT+ versions (rev.60.x
+            # projects would otherwise crash later in ``object.cnt`` /
+            # ``codes.bsn`` / ``hydrology.hyd`` with header drift errors that
+            # don't tell the user to upgrade).
+            file_cio = _read_file_cio(folder)
+            check_swatplus_version(file_cio)
             return cls._read_inner(folder, file_cio, drift_reg)
 
     @classmethod
@@ -308,87 +469,18 @@ class TxtInOutProject(BaseModel):
         file_cio: FileCio,
         drift_reg: DriftRegistry,
     ) -> TxtInOutProject:
+        ignored: list[str] = []
+        inputs: dict[str, Any] = {
+            entry.field: _read_input(folder, file_cio, entry, ignored) for entry in _INPUTS
+        }
+        outputs = OutputsNamespace.read(folder)
         return cls(
             folder=folder,
-            time_sim=_timed("time.sim", parse_time_sim, folder / "time.sim"),
-            print_prt=_timed("print.prt", parse_print_prt, folder / "print.prt"),
             file_cio=file_cio,
-            object_cnt=_timed_optional(folder, "object.cnt", parse_object_cnt),
-            codes_bsn=_timed("codes.bsn", parse_codes_bsn, folder / "codes.bsn"),
-            parameters_bsn=_timed(
-                "parameters.bsn", parse_parameters_bsn, folder / "parameters.bsn"
-            ),
-            hydrology_hyd=_timed("hydrology.hyd", parse_hydrology_hyd, folder / "hydrology.hyd"),
-            topography_hyd=_timed(
-                "topography.hyd", parse_topography_hyd, folder / "topography.hyd"
-            ),
-            hru_data=_timed("hru-data.hru", parse_hru_data, folder / "hru-data.hru"),
-            landuse_lum=_timed("landuse.lum", parse_landuse_lum, folder / "landuse.lum"),
-            plant_ini=_timed("plant.ini", parse_plant_ini, folder / "plant.ini"),
-            soils_sol=_timed("soils.sol", parse_soils_sol, folder / "soils.sol"),
-            nutrients_sol=_timed_optional(folder, "nutrients.sol", parse_nutrients_sol),
-            management_sch=_timed(
-                "management.sch", parse_management_sch, folder / "management.sch"
-            ),
-            fertilizer_frt=_timed_optional(folder, "fertilizer.frt", parse_fertilizer_frt),
-            tillage_til=_timed_optional(folder, "tillage.til", parse_tillage_til),
-            pesticide_pes=_timed_optional(folder, "pesticide.pes", parse_pesticide_pes),
-            harv_ops=_timed_optional(folder, "harv.ops", parse_harv_ops),
-            graze_ops=_timed_optional(folder, "graze.ops", parse_graze_ops),
-            irr_ops=_timed_optional(folder, "irr.ops", parse_irr_ops),
-            fire_ops=_timed_optional(folder, "fire.ops", parse_fire_ops),
-            sweep_ops=_timed_optional(folder, "sweep.ops", parse_sweep_ops),
-            chem_app_ops=_timed_optional(folder, "chem_app.ops", parse_chem_app_ops),
-            cntable_lum=_timed_optional(folder, "cntable.lum", parse_cntable_lum),
-            cons_practice_lum=_timed_optional(folder, "cons_practice.lum", parse_cons_practice_lum),
-            ovn_table_lum=_timed_optional(folder, "ovn_table.lum", parse_ovn_table_lum),
-            hru_con=_timed_optional(folder, "hru.con", parse_hru_con),
-            aquifer_con=_timed_optional(folder, "aquifer.con", parse_aquifer_con),
-            chandeg_con=_timed_optional(folder, "chandeg.con", parse_chandeg_con),
-            reservoir_con=_timed_optional(folder, "reservoir.con", parse_reservoir_con),
-            rout_unit_con=_timed_optional(folder, "rout_unit.con", parse_rout_unit_con),
-            ls_unit_def=_timed_optional(folder, "ls_unit.def", parse_ls_unit_def),
-            ls_unit_ele=_timed_optional(folder, "ls_unit.ele", parse_ls_unit_ele),
-            rout_unit_def=_timed_optional(folder, "rout_unit.def", parse_rout_unit_def),
-            rout_unit_ele=_timed_optional(folder, "rout_unit.ele", parse_rout_unit_ele),
-            rout_unit_rtu=_timed_optional(folder, "rout_unit.rtu", parse_rout_unit_rtu),
-            aqu_catunit_ele=_timed_optional(folder, "aqu_catunit.ele", parse_aqu_catunit_ele),
-            aquifer_aqu=_timed_optional(folder, "aquifer.aqu", parse_aquifer_aqu),
-            initial_aqu=_timed_optional(folder, "initial.aqu", parse_initial_any),
-            channel_lte_cha=_timed_optional(folder, "channel-lte.cha", parse_channel_lte_cha),
-            hyd_sed_lte_cha=_timed_optional(folder, "hyd-sed-lte.cha", parse_hyd_sed_lte_cha),
-            nutrients_cha=_timed_optional(folder, "nutrients.cha", parse_nutrients_cha),
-            initial_cha=_timed_optional(folder, "initial.cha", parse_initial_any),
-            reservoir_res=_timed_optional(folder, "reservoir.res", parse_reservoir_res),
-            hydrology_res=_timed_optional(folder, "hydrology.res", parse_hydrology_res),
-            nutrients_res=_timed_optional(folder, "nutrients.res", parse_nutrients_res),
-            sediment_res=_timed_optional(folder, "sediment.res", parse_sediment_res),
-            initial_res=_timed_optional(folder, "initial.res", parse_initial_any),
-            wetland_wet=_timed_optional(folder, "wetland.wet", parse_wetland_wet),
-            hydrology_wet=_timed_optional(folder, "hydrology.wet", parse_hydrology_wet),
-            soil_plant_ini=_timed_optional(folder, "soil_plant.ini", parse_soil_plant_ini),
-            om_water_ini=_timed_optional(folder, "om_water.ini", parse_om_water_ini),
-            cal_parms_cal=_timed_optional(folder, "cal_parms.cal", parse_cal_parms_cal),
-            codes_sft=_timed_optional(folder, "codes.sft", parse_codes_sft),
-            wb_parms_sft=_timed_optional(folder, "wb_parms.sft", parse_wb_parms_sft),
-            water_balance_sft=_timed_optional(folder, "water_balance.sft", parse_water_balance_sft),
-            plant_gro_sft=_timed_optional(folder, "plant_gro.sft", parse_plant_gro_sft),
-            plant_parms_sft=_timed_optional(folder, "plant_parms.sft", parse_plant_parms_sft),
-            lum_dtl=_timed_optional(folder, "lum.dtl", parse_lum_dtl),
-            res_rel_dtl=_timed_optional(folder, "res_rel.dtl", parse_res_rel_dtl),
-            weather_sta=_timed(
-                "weather-sta.cli", parse_weather_sta_cli, folder / "weather-sta.cli"
-            ),
-            weather_wgn=_timed(
-                "weather-wgn.cli", parse_weather_wgn_cli, folder / "weather-wgn.cli"
-            ),
-            pcp_cli=_timed_optional(folder, "pcp.cli", parse_weather_cli),
-            tmp_cli=_timed_optional(folder, "tmp.cli", parse_weather_cli),
-            slr_cli=_timed_optional(folder, "slr.cli", parse_weather_cli),
-            hmd_cli=_timed_optional(folder, "hmd.cli", parse_weather_cli),
-            wnd_cli=_timed_optional(folder, "wnd.cli", parse_weather_cli),
-            outputs=OutputsNamespace.read(folder),
+            outputs=outputs,
             drifts=drift_reg.all(),
+            ignored_files=tuple(ignored),
+            **inputs,
         )
 
 

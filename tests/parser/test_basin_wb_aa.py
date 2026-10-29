@@ -47,10 +47,12 @@ def test_parse_minimal_with_suffix_present(minimal_project: Path) -> None:
     row = df.iloc[0]
     assert row["name"] == "basin"
     assert row["precip"] == pytest.approx(1200.0)
-    # The fixture row ends in the Fortran-emitted scenario block
-    # ``Original Simulation 0.0``. Post-stripper, plant_cov / mgt_ops
-    # come through NaN because the basin-scale writer skipped them.
+    assert row["wet_stor"] == pytest.approx(0.1)
+    # The fixture row ends in the ``cal_sim`` / ``cal_adj`` block
+    # (``Original Simulation 0.0``). Once it is stripped, plant_cov /
+    # mgt_ops are None because the basin writer emits no value for them.
     assert row["plant_cov"] is None
+    assert row["mgt_ops"] is None
     assert df.attrs["source_path"].endswith("basin_wb_aa.txt")
     assert df.attrs["title"].strip().startswith("synthetic_basin")
 
@@ -58,8 +60,8 @@ def test_parse_minimal_with_suffix_present(minimal_project: Path) -> None:
 def test_parse_uru(uru_project: Path) -> None:
     df = parse_basin_wb_aa(uru_project / "basin_wb_aa.txt")
     assert len(df) >= 1
-    # Real URU basin row has no per-HRU plant_cov at basin scope — the
-    # stripper peels the scenario metadata and leaves it NaN.
+    # Real URU basin row has no per-HRU plant_cov at basin scope; the
+    # cal_sim / cal_adj block is stripped and plant_cov stays None.
     assert df.iloc[0]["plant_cov"] is None
     assert df["precip"].iloc[0] > 0
 

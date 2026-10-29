@@ -6,8 +6,11 @@ from pathlib import Path
 
 import pytest
 
+from swatplus_ai.diagnostics.drift import DriftRegistry
 from swatplus_ai.parser._base import UnsupportedSwatPlusVersionError
 from swatplus_ai.parser.inputs.file_cio import (
+    CIO_SECTIONS,
+    CioSlot,
     FileCio,
     check_swatplus_version,
     parse_file_cio,
@@ -96,3 +99,62 @@ class TestSwatplusVersionGate:
             "file.cio: custom build for SWAT+ rev.experimental",
         )
         check_swatplus_version(cio)  # no raise
+
+
+class TestManifestLookup:
+    """Positional section lookup and slot resolution, as in ``readcio_read``."""
+
+    def test_minimal_fixture_has_the_editor_line_order(self, minimal_project: Path) -> None:
+        f = parse_file_cio(minimal_project / "file.cio")
+        assert tuple(s.name for s in f.sections) == CIO_SECTIONS[: len(f.sections)]
+        assert len(f.sections) == 30  # rev.61 files stop before out_path
+        assert f.sections[0].line_no == 2
+
+    def test_file_for_resolves_named_null_and_short_slots(self, minimal_project: Path) -> None:
+        f = parse_file_cio(minimal_project / "file.cio")
+        assert f.file_for(CioSlot("simulation", 1, "time.sim")) == "time.sim"
+        assert f.file_for(CioSlot("connect", 13, "chandeg.con")) == "chandeg.con"
+        # Literal null.
+        assert f.file_for(CioSlot("simulation", 3, "object.prt")) is None
+        # rev.61 basin lines have two slots; carbon.bsn (slot 3) arrived in rev.62.
+        assert f.file_for(CioSlot("basin", 3, "carbon.bsn")) is None
+
+    def test_missing_line_resolves_to_none(self, tmp_path: Path) -> None:
+        p = tmp_path / "file.cio"
+        p.write_text("title for SWAT+ rev.61.0.2\nsimulation time.sim print.prt null null null\n")
+        f = parse_file_cio(p)
+        assert f.section("basin") is None
+        assert f.file_for(CioSlot("basin", 1, "codes.bsn")) is None
+
+    def test_sections_are_positional_and_relabels_are_drift(self, tmp_path: Path) -> None:
+        # SWAT+ reads line 3 as the basin section whatever its label says.
+        p = tmp_path / "file.cio"
+        p.write_text(
+            "title for SWAT+ rev.61.0.2\n"
+            "simulation time.sim print.prt null object.cnt null\n"
+            "bsn codes.bsn parameters.bsn\n"
+        )
+        with DriftRegistry() as reg:
+            f = parse_file_cio(p)
+        basin = f.section("basin")
+        assert basin is not None
+        assert basin.name == "bsn"
+        assert basin.line_no == 3
+        assert f.section("bsn") is None
+        assert f.file_for(CioSlot("basin", 2, "parameters.bsn")) == "parameters.bsn"
+        (rec,) = reg.all()
+        assert rec.file == "file.cio"
+        assert rec.column == "basin"
+        assert rec.observed == "bsn"
+        assert rec.category == "user_invalid"
+        assert "readcio_read.f90" in rec.source_ref
+
+    def test_uru_labels_match_positions(self, uru_project: Path) -> None:
+        with DriftRegistry() as reg:
+            f = parse_file_cio(uru_project / "file.cio")
+        assert reg.all() == ()
+        # The slots P-1 is about: null although the files are on disk.
+        assert f.file_for(CioSlot("connect", 8, "reservoir.con")) is None
+        assert f.file_for(CioSlot("reservoir", 2, "reservoir.res")) is None
+        assert f.file_for(CioSlot("reservoir", 3, "hydrology.res")) is None
+        assert f.file_for(CioSlot("reservoir", 4, "sediment.res")) == "sediment.res"

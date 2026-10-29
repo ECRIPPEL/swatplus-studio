@@ -35,4 +35,4 @@ _COLUMNS: tuple[str, ...] = (
 
 def parse_reservoir_aa(path: Path) -> pd.DataFrame:
     """Parse ``reservoir_aa.txt`` into a DataFrame."""
-    return read_aa_output(path, expected_columns=_COLUMNS)
+    return read_aa_output(path, columns=_COLUMNS)

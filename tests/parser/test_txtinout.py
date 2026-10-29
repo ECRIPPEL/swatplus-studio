@@ -4,10 +4,34 @@ from __future__ import annotations
 
 import shutil
 from pathlib import Path
+from typing import Any
 
 import pytest
 
+import swatplus_ai.telemetry as telemetry
+from swatplus_ai.parser._base import ParseError
 from swatplus_ai.parser.txtinout import TxtInOutProject
+
+
+def _stage(tmp_path: Path, minimal_project: Path) -> Path:
+    staging = tmp_path / "staging"
+    shutil.copytree(minimal_project, staging)
+    return staging
+
+
+def _set_slot(folder: Path, section: str, index: int, value: str) -> None:
+    """Rewrite slot ``index`` (1-based) of the ``section`` line of ``file.cio``."""
+    cio = folder / "file.cio"
+    lines = cio.read_text(encoding="utf-8").splitlines()
+    for i, line in enumerate(lines):
+        tokens = line.split()
+        if i > 0 and tokens and tokens[0] == section:
+            tokens[index] = value
+            lines[i] = "  ".join(tokens)
+            break
+    else:
+        raise AssertionError(f"no {section!r} line in {cio}")
+    cio.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
 def test_read_minimal(minimal_project: Path) -> None:
@@ -121,6 +145,10 @@ def test_read_minimal(minimal_project: Path) -> None:
     outfalls = p.topology.outfall_channels()
     assert all(isinstance(n, str) for n in outfalls)
 
+    # file.cio lists every input file the fixture ships, and every output parses.
+    assert p.ignored_files == ()
+    assert p.outputs.errors == ()
+
 
 def test_read_uru(uru_project: Path) -> None:
     p = TxtInOutProject.read(uru_project)
@@ -148,6 +176,15 @@ def test_read_uru(uru_project: Path) -> None:
     # URU has exactly one outfall channel (cha033).
     assert p.topology.outfall_channels() == ("cha033",)
 
+    # URU's file.cio sets reservoir.con (connect slot 8) and reservoir.res /
+    # hydrology.res (reservoir slots 2-3) to null although the files sit in
+    # the folder: SWAT+ does not read them, so neither do we.
+    assert p.reservoir_con is None
+    assert p.reservoir_res is None
+    assert p.hydrology_res is None
+    assert p.ignored_files == ("reservoir.con", "reservoir.res", "hydrology.res")
+    assert p.outputs.errors == ()
+
 
 def test_read_missing_folder_raises(tmp_path: Path) -> None:
     missing = tmp_path / "does_not_exist"
@@ -156,11 +193,132 @@ def test_read_missing_folder_raises(tmp_path: Path) -> None:
 
 
 def test_read_missing_required_file_raises(tmp_path: Path, minimal_project: Path) -> None:
-    # Copy the minimal fixture and delete a required file to prove read() fails loudly.
-    staging = tmp_path / "staging"
-    shutil.copytree(minimal_project, staging)
+    # file.cio lists time.sim but the file is gone: fail loudly, naming the slot.
+    staging = _stage(tmp_path, minimal_project)
     (staging / "time.sim").unlink()
-    with pytest.raises(FileNotFoundError):
+    with pytest.raises(ParseError) as info:
+        TxtInOutProject.read(staging)
+    assert info.value.path == staging / "time.sim"
+    assert "required input file not found (file.cio slot 1 of the 'simulation' line)" in str(
+        info.value
+    )
+
+
+def test_read_null_required_slot_raises(tmp_path: Path, minimal_project: Path) -> None:
+    # A required file switched off in file.cio is as fatal as a missing one,
+    # even though time.sim is still on disk.
+    staging = _stage(tmp_path, minimal_project)
+    _set_slot(staging, "simulation", 1, "null")
+    with pytest.raises(ParseError) as info:
+        TxtInOutProject.read(staging)
+    assert info.value.path == staging / "file.cio"
+    assert info.value.line_no == 2
+    assert "required input 'time.sim' is switched off" in str(info.value)
+
+
+def test_read_missing_file_cio_raises(tmp_path: Path, minimal_project: Path) -> None:
+    staging = _stage(tmp_path, minimal_project)
+    (staging / "file.cio").unlink()
+    with pytest.raises(ParseError, match=r"file\.cio not found"):
+        TxtInOutProject.read(staging)
+
+
+def test_null_slot_hides_existing_file(tmp_path: Path, minimal_project: Path) -> None:
+    # reservoir.con stays on disk, but connect slot 8 is null: SWAT+ skips it.
+    staging = _stage(tmp_path, minimal_project)
+    _set_slot(staging, "connect", 8, "null")
+    p = TxtInOutProject.read(staging)
+    assert (staging / "reservoir.con").is_file()
+    assert p.reservoir_con is None
+    assert p.ignored_files == ("reservoir.con",)
+
+
+def test_unlisted_file_on_disk_is_ignored(tmp_path: Path, minimal_project: Path) -> None:
+    # A tmp.cli dropped into the folder is not read while climate slot 5 is null.
+    staging = _stage(tmp_path, minimal_project)
+    shutil.copy(staging / "pcp.cli", staging / "tmp.cli")
+    p = TxtInOutProject.read(staging)
+    assert p.tmp_cli is None
+    assert p.ignored_files == ("tmp.cli",)
+
+
+def test_renamed_slot_is_read_under_new_name(tmp_path: Path, minimal_project: Path) -> None:
+    # A calibrator writes hydrology_cal.hyd and points file.cio at it; the
+    # original hydrology.hyd is left behind and must not be the one parsed.
+    staging = _stage(tmp_path, minimal_project)
+    shutil.copy(staging / "hydrology.hyd", staging / "hydrology_cal.hyd")
+    (staging / "hydrology.hyd").write_text("not a hydrology file\n", encoding="utf-8")
+    _set_slot(staging, "hydrology", 1, "hydrology_cal.hyd")
+    p = TxtInOutProject.read(staging)
+    assert p.hydrology_hyd.source_path == staging / "hydrology_cal.hyd"
+    assert len(p.hydrology_hyd.rows) > 0
+    assert p.ignored_files == ("hydrology.hyd",)
+
+
+def test_renamed_optional_slot_is_read_under_new_name(
+    tmp_path: Path, minimal_project: Path
+) -> None:
+    staging = _stage(tmp_path, minimal_project)
+    (staging / "pcp.cli").rename(staging / "pcp_obs.cli")
+    _set_slot(staging, "climate", 4, "pcp_obs.cli")
+    p = TxtInOutProject.read(staging)
+    assert p.pcp_cli is not None
+    assert p.pcp_cli.source_path.name == "pcp_obs.cli"
+    assert p.ignored_files == ()
+
+
+def test_file_cio_drift_is_kept(tmp_path: Path, minimal_project: Path) -> None:
+    # file.cio is parsed inside the project's DriftRegistry, so a label that
+    # disagrees with its position (SWAT+ reads line 3 as "basin" regardless)
+    # reaches project.drifts.
+    staging = _stage(tmp_path, minimal_project)
+    cio = staging / "file.cio"
+    lines = cio.read_text(encoding="utf-8").splitlines()
+    lines[2] = lines[2].replace("basin", "bsn", 1)
+    cio.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    p = TxtInOutProject.read(staging)
+    cio_drifts = [d for d in p.drifts if d.file == "file.cio"]
+    assert len(cio_drifts) == 1
+    assert cio_drifts[0].column == "basin"
+    assert cio_drifts[0].observed == "bsn"
+    assert cio_drifts[0].category == "user_invalid"
+    # The line is still read positionally.
+    assert p.codes_bsn.source_path.name == "codes.bsn"
+
+
+def test_truncated_output_does_not_abort_read(
+    tmp_path: Path, minimal_project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A run that aborted early leaves a 2-line output behind. The pre-run
+    # setup check must still get a project; the broken output is None and
+    # its error is reported on the namespace and in telemetry.
+    staging = _stage(tmp_path, minimal_project)
+    wb = staging / "basin_wb_aa.txt"
+    wb.write_text("\n".join(wb.read_text(encoding="utf-8").splitlines()[:2]) + "\n")
+    events: list[tuple[str, dict[str, Any]]] = []
+
+    def _record(event_type: str, **fields: Any) -> None:
+        events.append((event_type, fields))
+
+    monkeypatch.setattr(telemetry, "emit", _record)
+
+    p = TxtInOutProject.read(staging)
+
+    assert p.outputs.basin_wb_aa is None
+    assert p.outputs.hru_wb_aa is not None
+    ((name, message),) = p.outputs.errors
+    assert name == "basin_wb_aa.txt"
+    assert "file has 2 line(s); expected at least 3" in message
+    expected_event = {"filename": "basin_wb_aa.txt", "exception": "OutputParseError", "line": 0}
+    assert ("parse_error", expected_event) in events
+    assert len(p.hru_data.rows) > 0
+
+
+def test_broken_input_still_raises(tmp_path: Path, minimal_project: Path) -> None:
+    # Only output errors are tolerated; a malformed input aborts the read.
+    staging = _stage(tmp_path, minimal_project)
+    (staging / "codes.bsn").write_text("codes.bsn: broken\nnot a header\n", encoding="utf-8")
+    with pytest.raises(ParseError, match=r"codes\.bsn"):
         TxtInOutProject.read(staging)
 
 

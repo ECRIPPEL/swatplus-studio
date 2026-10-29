@@ -49,9 +49,13 @@ def _unit_row(n: int) -> str:
 
 
 def _synthetic_row(meta_tokens: tuple[str, ...], physical_values: tuple[str, ...]) -> str:
-    """Build one data row + the 3-token trailing scenario block."""
-    scenario = ("Original", "Simulation", "0.0")
-    return " ".join(meta_tokens + physical_values + scenario)
+    """Build one data row as ``basin_output.f90`` writes it (format 104).
+
+    The writer emits only the identifiers and the ``bnb_a`` fields: no
+    trailing block, and no values under the header's ``plant_cov`` /
+    ``mgt_ops`` labels.
+    """
+    return " ".join(meta_tokens + physical_values)
 
 
 def test_reordered_header_nuptake_puptake_values_follow_names(tmp_path: Path) -> None:
