@@ -11,11 +11,23 @@ rule text.
 
 from __future__ import annotations
 
-from typing import Any, Literal
+from typing import Any, Final, Literal
 
 from pydantic import BaseModel, ConfigDict
 
 Severity = Literal["info", "warning", "error"]
+
+REFERENCE_HANDLE_PATTERN: Final = r"[A-Za-z0-9_.\-:]+"
+"""Character class of a citation handle (the ``<id>`` in ``[doc:<id>]``).
+
+Shared by :class:`~swatplus_ai.diagnostics.rule.Rule`, which validates
+``references`` against it, and :mod:`swatplus_ai.prompts.formatter`,
+which extracts citations with it, so a rule can never ship a
+reference the formatter could not match. Letters, digits and
+underscores, plus hyphens, dots and colons
+(``io:parameters.bsn:surq-lag``). No ``/``: URLs are not handles and
+belong in ``Rule.sources``.
+"""
 
 
 class Finding(BaseModel):
@@ -30,6 +42,9 @@ class Finding(BaseModel):
     rule_ref: str
     message: str
     references: tuple[str, ...] = ()
+    # Upstream URLs (changelogs, Fortran source) copied from the rule;
+    # shown as plain links, never validated as citations.
+    sources: tuple[str, ...] = ()
 
 
-__all__ = ["Finding", "Severity"]
+__all__ = ["REFERENCE_HANDLE_PATTERN", "Finding", "Severity"]

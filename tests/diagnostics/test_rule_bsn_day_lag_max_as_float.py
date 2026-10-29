@@ -48,6 +48,13 @@ def test_warning_when_drift_present(clean_setup_project: TxtInOutProject) -> Non
     assert f.evidence["observed"] == "0.00000"
     assert f.evidence["fixed_in_version"] == "3.1.0"
     assert "v3.1.0" in f.message
+    # The upstream links travel as sources (plain URLs), not as citation
+    # references, so the prompt can still show them.
+    assert f.references == ()
+    assert f.sources == (
+        "https://github.com/swat-model/swatplus-editor/blob/main/CHANGELOG.md",
+        "https://github.com/swat-model/swatplus/blob/main/src/basin_module.f90",
+    )
 
 
 def test_silent_on_unrelated_drift(clean_setup_project: TxtInOutProject) -> None:

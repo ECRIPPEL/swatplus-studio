@@ -1,6 +1,6 @@
 id: test.requires_missing
 severity: error
 stage: [setup]
-requires: [no_such_project_attribute]
+requires: [slr_cli]
 check: _test_never_runs
-message: Should be skipped because ``requires`` is unsatisfied.
+message: Should be skipped because the project has no slr.cli (``requires`` unsatisfied).

@@ -4,13 +4,34 @@ The gitbook publishes every doc page flat-concatenated under a single
 ``#``-per-page rule: a *file* page (e.g. ``# time.sim``) and each of its
 *field* pages (e.g. ``# day_start``, ``# yrc_start``) are siblings, not
 parent/child, in the markdown hierarchy. That means we can't recover
-the file-to-field association from header levels alone; instead we
-track a running "last-seen file" context and attribute subsequent
-non-file pages to it. The result is a deterministic mapping from each
-``#`` section to a stable handle of the form
-``doc:io:<swatplus-file>:<section-slug>`` (or
-``doc:io:_general:<section-slug>`` for sections like
-``# Introduction to SWAT+`` that precede any file page).
+the file-to-field association from header levels alone; instead every
+``#`` title is classified as one of three page kinds and a running
+file context is tracked across them:
+
+* **field page**: a lowercase identifier, optionally quoted and
+  optionally followed by a parenthesised qualifier (``# day_start``,
+  ``# 'obj'``, ``# name (weather_sta.cli)``, ``# ob_typ (source)``).
+  Field pages never change the context; they belong to the file page
+  above them. The qualifier only disambiguates the field name and is
+  not trusted as a filename: the gitbook writes ``weather_sta.cli`` for
+  ``weather-sta.cli`` and ``rout_uni.ele`` for ``rout_unit.ele``;
+* **file page**: any other title that names a SWAT+ file
+  (``# time.sim``, ``# Master File (file.cio)``,
+  ``# pcp.cli and pcp data files``, or a template such as
+  ``# 'object'.con``, recorded without its quotes). It switches the
+  context to that file;
+* **category page**: everything else (``# Simulation Settings``,
+  ``# Basin``, theory chapters). It resets the context to
+  ``_general`` so a category page and the field pages that may follow
+  it are never attributed to the previous file.
+
+The result is a deterministic mapping from each ``#`` section to a
+stable handle of the form ``doc:io:<swatplus-file>:<section-slug>`` (or
+``doc:io:_general:<section-slug>`` for category pages and the pages
+before the first file page). When the same handle would come out twice
+(the dump has two ``# Calibration`` pages, and some files document a
+field twice), later occurrences get a ``-2``, ``-3`` ... suffix on the
+last segment, so every handle in one corpus is unique.
 
 Large sections (>~1000 tokens ≈ 4000 characters) are sub-split on the
 shallowest sub-header level they contain (``##`` preferred, falling
@@ -42,7 +63,7 @@ prompt or the findings block.
 """
 
 _GENERAL_FILE_MARKER: Final = "_general"
-"""Sentinel ``<file>`` segment for sections that precede any file page.
+"""Sentinel ``<file>`` segment for category pages and pages before any file page.
 
 Keeps the handle shape uniform (``doc:io:<file>:<slug>``) without
 requiring a wider grammar.
@@ -57,14 +78,19 @@ _SWATPLUS_FILE_EXTENSIONS: Final = (
     "sch", "frt", "til", "pes", "ops", "con", "def", "ele", "rtu", "aqu",
     "cha", "res", "wet", "cal", "sft", "dtl", "cnt", "str", "plt", "urb",
     "sep", "sno", "exc", "rec", "del", "lin", "hrd", "wro", "mtl", "slt",
-    "pth", "fld", "rtp",
+    "pth", "fld", "rtp", "cs", "cbn",
 )  # fmt: skip
 
 _EXT_ALTERNATION = "|".join(_SWATPLUS_FILE_EXTENSIONS)
+# A filename stem may be wrapped in quotes when the page documents a
+# family of files (``'object'.con`` for hru.con / chandeg.con / ...,
+# ``"name".dtl`` for every decision table file).
 _SWATPLUS_FILE_RE: Final = re.compile(
-    rf"\b([a-z][a-z0-9_-]*\.(?:{_EXT_ALTERNATION}))\b",
+    rf"(?<![a-z0-9_.-])['\"]?([a-z][a-z0-9_-]*)['\"]?\.({_EXT_ALTERNATION})(?![a-z0-9_-])",
     re.IGNORECASE,
 )
+_FIELD_TITLE_RE: Final = re.compile(r"^['\"]?[a-z][a-z0-9_]*['\"]?(?:\s*\([^()]*\))?$")
+_MARKDOWN_ESCAPE_RE: Final = re.compile(r"\\([\\`*_{}\[\]()#+\-.!|~<>'\"])")
 
 _HEADER_RE: Final = re.compile(r"^(#{1,6})\s+(.+?)\s*$", re.MULTILINE)
 
@@ -82,10 +108,9 @@ def chunk_io_docs(path: Path, *, source_ref: str = IO_DOCS_URL) -> tuple[Chunk, 
 
     current_file: str = _GENERAL_FILE_MARKER
     chunks: list[Chunk] = []
+    used_handles: set[str] = set()
     for title, body in top_sections:
-        detected = _detect_swatplus_file(title)
-        if detected is not None:
-            current_file = detected
+        current_file = _next_file_context(title, current_file)
         section_slug = _slugify(title)
 
         if len(body) <= MAX_CHUNK_CHARS:
@@ -96,6 +121,7 @@ def chunk_io_docs(path: Path, *, source_ref: str = IO_DOCS_URL) -> tuple[Chunk, 
                     title=title,
                     body=body,
                     source_ref=source_ref,
+                    used_handles=used_handles,
                 )
             )
             continue
@@ -109,6 +135,7 @@ def chunk_io_docs(path: Path, *, source_ref: str = IO_DOCS_URL) -> tuple[Chunk, 
                     title=title,
                     body=body,
                     source_ref=source_ref,
+                    used_handles=used_handles,
                 )
             )
             continue
@@ -124,10 +151,35 @@ def chunk_io_docs(path: Path, *, source_ref: str = IO_DOCS_URL) -> tuple[Chunk, 
                     sub_title=sub_title,
                     body=sub_body,
                     source_ref=source_ref,
+                    used_handles=used_handles,
                 )
             )
 
     return tuple(chunks)
+
+
+def _next_file_context(title: str, current_file: str) -> str:
+    """Return the file context that applies to the page titled ``title``.
+
+    Field pages keep ``current_file``; file pages switch to their file;
+    category pages reset to ``_general``. See the module docstring.
+    """
+    cleaned = _strip_markdown_escapes(title).strip()
+    if _FIELD_TITLE_RE.match(cleaned):
+        return current_file
+    detected = _detect_swatplus_file(cleaned)
+    return detected if detected is not None else _GENERAL_FILE_MARKER
+
+
+def _unique_handle(handle: str, used_handles: set[str]) -> str:
+    """Return ``handle``, or ``handle-2`` / ``handle-3`` ... when already taken."""
+    candidate = handle
+    suffix = 2
+    while candidate in used_handles:
+        candidate = f"{handle}-{suffix}"
+        suffix += 1
+    used_handles.add(candidate)
+    return candidate
 
 
 def _build_chunk(
@@ -137,9 +189,10 @@ def _build_chunk(
     title: str,
     body: str,
     source_ref: str,
+    used_handles: set[str],
 ) -> Chunk:
     return Chunk(
-        handle=f"doc:io:{file_segment}:{section_slug}",
+        handle=_unique_handle(f"doc:io:{file_segment}:{section_slug}", used_handles),
         text=f"# {title}\n\n{body}".strip(),
         metadata={
             "file": file_segment,
@@ -158,9 +211,13 @@ def _build_sub_chunk(
     sub_title: str,
     body: str,
     source_ref: str,
+    used_handles: set[str],
 ) -> Chunk:
     return Chunk(
-        handle=f"doc:io:{file_segment}:{section_slug}:{sub_slug}",
+        handle=_unique_handle(
+            f"doc:io:{file_segment}:{section_slug}:{sub_slug}",
+            used_handles,
+        ),
         text=f"# {parent_title}\n\n## {sub_title}\n\n{body}".strip(),
         metadata={
             "file": file_segment,
@@ -174,14 +231,16 @@ def _build_sub_chunk(
 def _detect_swatplus_file(title: str) -> str | None:
     """Return the SWAT+ filename embedded in ``title``, or ``None``.
 
-    Handles both the bare-filename form (``# time.sim``) and the
-    parenthesised form that ``Master File (file.cio)`` uses. The first
-    match in reading order wins, which matches how a human reads the
-    header.
+    Handles the bare-filename form (``# time.sim``), the parenthesised
+    form that ``Master File (file.cio)`` uses, and quoted template
+    stems (``'object'.con`` becomes ``object.con``). The first match in
+    reading order wins, which matches how a human reads the header.
     """
     cleaned = _strip_markdown_escapes(title)
     match = _SWATPLUS_FILE_RE.search(cleaned)
-    return match.group(1).lower() if match else None
+    if match is None:
+        return None
+    return f"{match.group(1)}.{match.group(2)}".lower()
 
 
 def _slugify(text: str) -> str:
@@ -200,11 +259,12 @@ def _slugify(text: str) -> str:
 
 
 def _strip_markdown_escapes(text: str) -> str:
-    # Gitbook escapes underscores in headers as ``day\_start``; strip the
-    # backslash so the filename detector and slugifier see the plain
+    # Gitbook backslash-escapes markdown punctuation in headers
+    # (``day\_start``, ``snow\.sno``); drop the backslash so the
+    # classifier, the filename detector and the slugifier see the plain
     # identifier. Also collapse the HTML entity ``&#x20;`` that gitbook
-    # sprinkles at line ends — keeps it out of titles.
-    return text.replace("\\_", "_").replace("&#x20;", " ")
+    # sprinkles at line ends, which keeps it out of titles.
+    return _MARKDOWN_ESCAPE_RE.sub(r"\1", text).replace("&#x20;", " ")
 
 
 def _split_on_level(text: str, *, level: int) -> list[tuple[str, str]]:

@@ -13,14 +13,109 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+import httpx
 import pytest
 
 from swatplus_ai.retrieval.chunking.io_spec import MAX_CHUNK_CHARS, chunk_io_docs
+from swatplus_ai.retrieval.sources.io_docs import IO_DOCS_URL, fetch_io_docs
 from swatplus_ai.retrieval.types import Chunk
 
 _FIXTURE = Path(__file__).parent / "fixtures" / "io_docs_excerpt.txt"
+_PAGES_DIR = Path(__file__).parent / "fixtures" / "io_docs_pages"
 
 _HANDLE_RE = re.compile(r"^doc:io:([a-z0-9._-]+):([a-z0-9-]+)(?::([a-z0-9-]+))?$")
+
+
+def _multi_part_chunks(tmp_path: Path) -> tuple[Chunk, ...]:
+    """Fetch the 3-part fixture through the real fetcher, then chunk it.
+
+    The parts are trimmed excerpts of the live paginated dump, chosen to
+    hold every known file-context trap: disambiguating titles that are
+    not filenames (``name (weather_sta.cli)``, ``name (rout_uni.ele)``),
+    category pages between files (``Simulation Settings``, ``Basin``),
+    an escaped dot (``snow\\.sno``), quoted template files
+    (``'object'.con``, ``"name".dtl``), and repeated titles.
+    """
+    parts = {
+        str(url): (_PAGES_DIR / f"part{i}.txt").read_bytes()
+        for i, url in enumerate((IO_DOCS_URL, f"{IO_DOCS_URL}/1", f"{IO_DOCS_URL}/2"))
+    }
+
+    def _serve(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, content=parts[str(request.url)])
+
+    corpus = fetch_io_docs(tmp_path / "cache", transport=httpx.MockTransport(_serve))
+    return chunk_io_docs(corpus)
+
+
+def test_multi_part_handles_are_unique(tmp_path: Path) -> None:
+    handles = [c.handle for c in _multi_part_chunks(tmp_path)]
+    assert len(handles) == len(set(handles)), sorted(h for h in handles if handles.count(h) > 1)
+    for handle in handles:
+        assert _HANDLE_RE.match(handle), handle
+
+
+def test_excerpt_handles_are_unique() -> None:
+    handles = [c.handle for c in _chunks_from_fixture()]
+    assert len(handles) == len(set(handles))
+
+
+@pytest.mark.parametrize(
+    ("handle", "file"),
+    [
+        # Category pages reset the context instead of inheriting a file.
+        ("doc:io:_general:simulation-settings", "_general"),
+        ("doc:io:_general:climate", "_general"),
+        ("doc:io:_general:basin", "_general"),
+        ("doc:io:_general:hydrologic-response-units", "_general"),
+        # ``name (weather_sta.cli)`` is a field of weather-sta.cli, and the
+        # fields after it stay there.
+        ("doc:io:weather-sta.cli:name-weather-sta-cli", "weather-sta.cli"),
+        ("doc:io:weather-sta.cli:wgn", "weather-sta.cli"),
+        ("doc:io:weather-sta.cli:pet", "weather-sta.cli"),
+        ("doc:io:weather-wgn.cli:name-weather-wgn-cli", "weather-wgn.cli"),
+        # Same field name in another file gets that file.
+        ("doc:io:codes.bsn:pet", "codes.bsn"),
+        # The gitbook's ``rout_uni.ele`` typo does not switch the context.
+        ("doc:io:rout_unit.ele:name-rout-uni-ele", "rout_unit.ele"),
+        ("doc:io:rout_unit.ele:obj-typ", "rout_unit.ele"),
+        # Escaped dot in the title, and files from the later parts.
+        ("doc:io:snow.sno:snow-sno", "snow.sno"),
+        ("doc:io:hru-data.hru:name-hru-data-hru", "hru-data.hru"),
+        ("doc:io:soils.sol:hyd-grp", "soils.sol"),
+        ("doc:io:management.sch:name-management-sch", "management.sch"),
+        # Quoted template pages document a family of files.
+        ("doc:io:object.con:obj-typ", "object.con"),
+        ("doc:io:name.dtl:obj", "name.dtl"),
+        # Repeated titles get a numeric suffix rather than a clash.
+        ("doc:io:name.dtl:obj-2", "name.dtl"),
+        ("doc:io:_general:calibration", "_general"),
+        ("doc:io:_general:calibration-2", "_general"),
+        ("doc:io:carb_coefs.cbn:carb-coefs-cbn", "carb_coefs.cbn"),
+    ],
+)
+def test_multi_part_file_context(tmp_path: Path, handle: str, file: str) -> None:
+    by_handle = {c.handle: c for c in _multi_part_chunks(tmp_path)}
+    assert handle in by_handle, sorted(by_handle)
+    assert by_handle[handle].metadata["file"] == file
+
+
+def test_multi_part_never_invents_files_from_titles(tmp_path: Path) -> None:
+    files = {c.metadata["file"] for c in _multi_part_chunks(tmp_path)}
+    assert "weather_sta.cli" not in files
+    assert "weather_wgn.cli" not in files
+    assert "rout_uni.ele" not in files
+
+
+def test_duplicate_titles_get_suffixed_handles(tmp_path: Path) -> None:
+    src = tmp_path / "synthetic.txt"
+    src.write_text("# Carbon\n\nOne.\n\n# Carbon\n\nTwo.\n\n# Carbon\n\nThree.\n")
+    handles = [c.handle for c in chunk_io_docs(src)]
+    assert handles == [
+        "doc:io:_general:carbon",
+        "doc:io:_general:carbon-2",
+        "doc:io:_general:carbon-3",
+    ]
 
 
 def _chunks_from_fixture() -> tuple[Chunk, ...]:

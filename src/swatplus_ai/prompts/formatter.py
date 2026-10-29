@@ -19,7 +19,7 @@ from collections.abc import Collection, Sequence
 
 from pydantic import BaseModel, ConfigDict
 
-from swatplus_ai.diagnostics.finding import Finding
+from swatplus_ai.diagnostics.finding import REFERENCE_HANDLE_PATTERN, Finding
 from swatplus_ai.prompts.builder import StaticPassage
 
 # Permissive character class — the documented convention is lowercase +
@@ -33,8 +33,9 @@ from swatplus_ai.prompts.builder import StaticPassage
 # captures ``io:time.sim:day-start`` and matches a ``StaticPassage``
 # whose ``id`` was stripped of its ``doc:`` prefix by the grounding
 # layer. Single-line by design: ``[doc:foo\nbar]`` across newlines
-# never matches, nor do nested brackets.
-_CITATION_PATTERN = re.compile(r"\[doc:([A-Za-z0-9_.\-:]+)\]")
+# never matches, nor do nested brackets. The character class lives in
+# ``diagnostics.finding`` so rule ``references`` are validated with it.
+_CITATION_PATTERN = re.compile(rf"\[doc:({REFERENCE_HANDLE_PATTERN})\]")
 
 
 class Citation(BaseModel):

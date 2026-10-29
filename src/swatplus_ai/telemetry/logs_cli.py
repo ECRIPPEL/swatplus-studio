@@ -7,14 +7,16 @@ the global flag). Production write-side wiring — calling
 already work against any session file the test suite or a hand-wired
 sink produces.
 
-Three sibling commands:
+Three sibling commands, each taking an optional ``--project PATH``
+(a SWAT+ Editor project root or a TxtInOut folder; default: the
+current directory) resolved with the same rule as ``check``:
 
-* ``logs list`` — index of sessions under the current project's
+* ``logs list``: index of sessions under the project's
   ``.swatplus-ai/logs/`` dir, newest first.
-* ``logs show`` — pretty-print one session; defaults to the newest,
+* ``logs show``: pretty-print one session; defaults to the newest,
   ``--last N`` trims to the tail, ``--session UUID_PREFIX`` picks a
   specific one.
-* ``logs export`` — byte-for-byte copy of one session's JSONL to a
+* ``logs export``: byte-for-byte copy of one session's JSONL to a
   user-chosen path, aborting on overwrite.
 """
 
@@ -27,6 +29,7 @@ import typer
 from rich.console import Console
 from rich.table import Table
 
+from swatplus_ai.project_state import project_logs_dir
 from swatplus_ai.telemetry.events import Event
 from swatplus_ai.telemetry.logs import (
     SessionSummary,
@@ -45,9 +48,19 @@ app = typer.Typer(
 
 _SESSION_ID_PREVIEW = 8
 _EMPTY_HINT = (
-    "No session logs found in {path}. Run a check first (not yet available) "
-    "or enable telemetry and re-run any command."
+    "No session logs found in {path}. Run `swatplus-ai check` on this project "
+    "first (with telemetry enabled), or point --project at the analysed project."
 )
+
+
+_PROJECT_HELP = (
+    "SWAT+ Editor project root or TxtInOut folder whose logs to read. "
+    "Default: the current directory."
+)
+
+
+def _logs_dir(project: Path | None) -> Path:
+    return default_logs_dir() if project is None else project_logs_dir(project)
 
 
 def _short(session_id: str) -> str:
@@ -125,9 +138,13 @@ def _format_time_absolute(event: Event) -> str:
 
 
 @app.command("list")
-def list_sessions() -> None:
-    """List every session log in ``.swatplus-ai/logs/``, newest first."""
-    logs_dir = default_logs_dir()
+def list_sessions(
+    project: Path | None = typer.Option(  # noqa: B008
+        None, "--project", file_okay=False, help=_PROJECT_HELP
+    ),
+) -> None:
+    """List every session log in the project's ``.swatplus-ai/logs/``, newest first."""
+    logs_dir = _logs_dir(project)
     sessions = find_sessions(logs_dir)
     if not sessions:
         typer.echo(_EMPTY_HINT.format(path=logs_dir))
@@ -160,9 +177,12 @@ def show_session(
         "--session",
         help="Select a session by uuid prefix (min 4 chars).",
     ),
+    project: Path | None = typer.Option(  # noqa: B008
+        None, "--project", file_okay=False, help=_PROJECT_HELP
+    ),
 ) -> None:
-    """Pretty-print one session — the newest by default, or one by uuid prefix."""
-    logs_dir = default_logs_dir()
+    """Pretty-print one session: the newest by default, or one by uuid prefix."""
+    logs_dir = _logs_dir(project)
     try:
         path = resolve_session(logs_dir, session)
     except FileNotFoundError as exc:
@@ -203,9 +223,12 @@ def export_session(
         "--session",
         help="Export a specific session by uuid prefix (min 4 chars).",
     ),
+    project: Path | None = typer.Option(  # noqa: B008
+        None, "--project", file_okay=False, help=_PROJECT_HELP
+    ),
 ) -> None:
     """Copy a session log to ``--output`` verbatim (no transformation)."""
-    logs_dir = default_logs_dir()
+    logs_dir = _logs_dir(project)
     try:
         path = resolve_session(logs_dir, session)
     except (FileNotFoundError, ValueError) as exc:

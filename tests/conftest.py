@@ -4,10 +4,13 @@ Three autouse guards apply to every test in the suite, including test
 packages that never thought about isolation:
 
 * ``_isolated_cwd``: each test runs with its ``tmp_path`` as the working
-  directory. Code that defaults to cwd-relative locations (session logs
-  under ``.swatplus-ai/logs``, the retrieval cache under
-  ``data/retrieval``) writes into the per-test sandbox instead of the
-  repo or wherever pytest was launched from.
+  directory. Code that defaults to cwd-relative locations (the
+  ``.swatplus-ai/`` state dir with session logs and the retrieval cache)
+  writes into the per-test sandbox instead of the repo or wherever
+  pytest was launched from. Commands that analyse a project write into
+  that project's own ``.swatplus-ai/``, so ``_fixtures_stay_clean``
+  fails a test that leaves one behind in a committed fixture: copy the
+  fixture to ``tmp_path`` first.
 * ``_block_real_network``: the real httpx transports are replaced with a
   stub that fails the test. ``pytest.fail`` raises a ``BaseException``,
   so the failure escapes the ``except Exception`` handlers the retrieval
@@ -47,12 +50,29 @@ from swatplus_ai.llm.tokens import MemoryTokenStore
 from swatplus_ai.prompts.builder import StaticPassage
 from swatplus_ai.retrieval.sources.io_docs import IO_DOCS_URL
 
+_FIXTURES_DIR = Path(__file__).parent / "fixtures"
 _IO_DOCS_EXCERPT = Path(__file__).parent / "retrieval" / "fixtures" / "io_docs_excerpt.txt"
+
+
+def _fixture_state_dirs() -> set[Path]:
+    return {p for p in _FIXTURES_DIR.glob("*/.swatplus-ai") if p.is_dir()}
 
 
 @pytest.fixture(autouse=True)
 def _isolated_cwd(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.chdir(tmp_path)
+
+
+@pytest.fixture(autouse=True)
+def _fixtures_stay_clean() -> Iterator[None]:
+    before = _fixture_state_dirs()
+    yield
+    created = sorted(_fixture_state_dirs() - before)
+    if created:
+        pytest.fail(
+            "test wrote a .swatplus-ai state dir into committed fixtures: "
+            f"{', '.join(str(p) for p in created)}; copy the fixture to tmp_path first"
+        )
 
 
 @pytest.fixture(autouse=True)
@@ -128,6 +148,7 @@ def primed_cache(tmp_path: Path) -> Path:
         "url": IO_DOCS_URL,
         "sha256": hashlib.sha256(payload).hexdigest(),
         "size_bytes": len(payload),
+        "page_count": 1,
         "fetched_at": "2026-04-21T00:00:00Z",
     }
     (cache_dir / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")

@@ -9,6 +9,9 @@ real BM25 index lives in ``test_grounding_e2e.py``.
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
+from pathlib import Path
+
+import pytest
 
 from swatplus_ai.diagnostics.finding import Finding
 from swatplus_ai.prompts.builder import ProjectSummary, StaticPassage
@@ -316,3 +319,72 @@ def _as_sequence(items: Sequence[Finding]) -> Sequence[Finding]:
     # Helper so mypy doesn't flatten list[Finding] → Sequence[Finding]
     # incorrectly when we pass literal lists to the API.
     return items
+
+
+def _fk_finding(row: int) -> Finding:
+    return Finding(
+        id="hru.fk_consistency",
+        severity="error",
+        location=f"hru-data.hru:row={row}",
+        evidence={"row_id": row},
+        rule_ref="hru.fk_consistency",
+        message=f"hru-data.hru row {row}: soil='x' has no match in soils.sol",
+        references=(),
+    )
+
+
+def test_queries_once_per_rule_id(error_a: Finding) -> None:
+    # 300 findings of one rule plus one of another: two retrieval calls.
+    fk_findings = [_fk_finding(row) for row in range(1, 301)]
+    retriever, seen = _recording_retriever(
+        {
+            "hru.fk_consistency": (_passage("doc:io:soils.sol:name-soils-sol", 2.0),),
+            "setup.files_present": (_passage("doc:io:file.cio:master-file-file-cio", 1.0),),
+        }
+    )
+    passages = retrieve_passages_for_findings([*fk_findings, error_a], retriever=retriever)
+
+    assert len(seen) == 2
+    assert seen[0].startswith("hru.fk_consistency ")
+    assert seen[1].startswith("setup.files_present ")
+    # The rule's query carries its messages, capped, not all 300.
+    assert "row 1:" in seen[0]
+    assert "row 300:" not in seen[0]
+    # The rule's hits serve every finding of that rule (one shared passage).
+    assert [p.id for p in passages] == [
+        "io:soils.sol:name-soils-sol",
+        "io:file.cio:master-file-file-cio",
+    ]
+
+
+def test_identical_messages_are_not_repeated_in_the_query() -> None:
+    duplicate = _fk_finding(7)
+    retriever, seen = _recording_retriever({})
+    retrieve_passages_for_findings([duplicate, duplicate, duplicate], retriever=retriever)
+    assert seen == [f"hru.fk_consistency {duplicate.message}"]
+
+
+def test_cache_dir_is_forwarded_to_default_retriever(
+    error_a: Finding,
+    summary: ProjectSummary,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    seen: list[tuple[str, int, Path | None]] = []
+
+    def _fake_retrieve(
+        query: str, k: int = 5, filters: object = None, *, cache_dir: Path | None = None
+    ) -> tuple[RetrievedPassage, ...]:
+        seen.append((query, k, cache_dir))
+        return (_passage("doc:io:time.sim:day-start", 1.0),)
+
+    monkeypatch.setattr("swatplus_ai.prompts.grounding.retrieve", _fake_retrieve)
+    cache = tmp_path / "project" / ".swatplus-ai" / "cache" / "retrieval"
+
+    passages = retrieve_passages_for_findings([error_a], cache_dir=cache)
+    _, grounded = build_grounded_module1_prompt([error_a], summary, cache_dir=cache)
+
+    assert [p.id for p in passages] == ["io:time.sim:day-start"]
+    assert [p.id for p in grounded] == ["io:time.sim:day-start"]
+    assert [entry[2] for entry in seen] == [cache, cache]
+    assert all(entry[1] == 3 for entry in seen)

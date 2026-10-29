@@ -123,12 +123,17 @@ def _render_findings(findings: Sequence[Finding]) -> str:
         for f in sorted(groups[sev], key=lambda finding: finding.id):
             refs = ", ".join(f.references) if f.references else "—"
             loc = f.location if f.location is not None else "—"
-            blocks.append(
+            block = (
                 f"### {sev}: {f.id}\n"
                 f"- location: {loc}\n"
                 f"- message: {f.message}\n"
                 f"- references: {refs}"
             )
+            if f.sources:
+                # Upstream links (changelog, Fortran source): plain URLs the
+                # model may pass on, never ``[doc:...]`` citation handles.
+                block += f"\n- sources: {', '.join(f.sources)}"
+            blocks.append(block)
     return "\n\n".join(blocks)
 
 

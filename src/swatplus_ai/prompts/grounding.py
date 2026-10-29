@@ -10,17 +10,19 @@ citations against the exact set the model actually received.
 
 Design notes:
 
-* The retriever is injectable (``retriever=retrieve`` default) so unit
-  tests monkeypatch in a fake without touching the retrieval package or
-  the network. The signature ``(query, k)`` is a subset of the real
-  :func:`swatplus_ai.retrieval.retrieve` signature — the grounding
-  layer doesn't use ``filters`` or ``cache_dir`` today; integration
-  tests inject a closure that pins ``cache_dir``.
+* The retriever is injectable so unit tests pass a fake without
+  touching the retrieval package or the network. The signature
+  ``(query, k)`` is a subset of the real
+  :func:`swatplus_ai.retrieval.retrieve` signature. When no retriever
+  is injected, the real one is used with ``cache_dir`` (the analysed
+  project's ``.swatplus-ai/cache/retrieval`` in a ``check`` run).
 * Query strategy V1 is intentionally coarse: one retrieval call per
-  finding, ``k=3`` per call, dedup handles globally, cap the total at
-  ``max_passages=12``. Refining the query (rule-specific templates,
-  expansion, filtering by ``file``) waits for real dogfood signal —
-  anything else is premature tuning.
+  distinct rule id (findings of the same rule share the topic, so a
+  rule that fires on 300 HRUs costs one query, not 300), ``k=3`` per
+  call, dedup handles globally, cap the total at ``max_passages=12``.
+  Refining the query (rule-specific templates, expansion, filtering by
+  ``file``) waits for real dogfood signal; anything else is premature
+  tuning.
 * Degrades gracefully on every known failure mode of :func:`retrieve`:
   exception per call, empty tuple, empty findings. The ``check`` CLI
   must never crash because retrieval did — the pipeline falls back to
@@ -31,6 +33,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Sequence
+from pathlib import Path
 from typing import Protocol
 
 from swatplus_ai.diagnostics.finding import Finding
@@ -46,6 +49,7 @@ _LOG = logging.getLogger(__name__)
 
 DEFAULT_K_PER_FINDING = 3
 DEFAULT_MAX_PASSAGES = 12
+_MAX_MESSAGES_PER_QUERY = 3
 
 
 class Retriever(Protocol):
@@ -53,7 +57,8 @@ class Retriever(Protocol):
 
     Matches the positional-or-keyword ``(query, k)`` prefix of
     :func:`swatplus_ai.retrieval.retrieve`; integration tests pass a
-    ``lambda q, k=3: retrieve(q, k=k, cache_dir=<tmp>)`` to pin cache.
+    ``lambda q, k=3: retrieve(q, k=k, cache_dir=<tmp>)`` or simply the
+    ``cache_dir`` argument of the grounding functions.
     """
 
     def __call__(
@@ -68,36 +73,44 @@ def retrieve_passages_for_findings(
     *,
     k: int = DEFAULT_K_PER_FINDING,
     max_passages: int = DEFAULT_MAX_PASSAGES,
-    retriever: Retriever = retrieve,
+    retriever: Retriever | None = None,
+    cache_dir: Path | None = None,
 ) -> tuple[StaticPassage, ...]:
-    """Retrieve I/O-spec passages for every finding, dedup, cap.
+    """Retrieve I/O-spec passages for every rule that fired, dedup, cap.
 
-    One retrieval call per finding with ``k`` hits each; passages with
-    the same :attr:`RetrievedPassage.handle` are deduped across findings
-    (highest BM25 score wins so downstream ranking stays honest); the
-    global total is capped at ``max_passages`` by score to keep the
-    prompt's ``Static reference passages`` block bounded regardless of
-    basin scale.
+    Findings are grouped by rule id and each group costs one retrieval
+    call with ``k`` hits; the hits serve every finding of that rule.
+    Passages with the same :attr:`RetrievedPassage.handle` are deduped
+    across rules (highest BM25 score wins so downstream ranking stays
+    honest); the global total is capped at ``max_passages`` by score to
+    keep the prompt's ``Static reference passages`` block bounded
+    regardless of basin scale.
 
-    Exceptions from ``retriever`` are logged and swallowed per finding:
+    ``cache_dir`` is forwarded to the real
+    :func:`~swatplus_ai.retrieval.retrieve` when ``retriever`` is
+    ``None``; an injected ``retriever`` owns its own cache and
+    ``cache_dir`` is ignored.
+
+    Exceptions from the retriever are logged and swallowed per rule:
     a network blip or a corrupt cache must not kill the surrounding
-    ``check`` run. Empty findings returns ``()`` without invoking
-    ``retriever`` at all.
+    ``check`` run. Empty findings returns ``()`` without invoking the
+    retriever at all.
     """
     if not findings:
         return ()
 
+    search = retriever if retriever is not None else _default_retriever(cache_dir)
     best: dict[str, RetrievedPassage] = {}
-    for finding in findings:
-        query = _finding_query(finding)
+    for rule_id, rule_findings in _group_by_rule(findings).items():
+        query = _rule_query(rule_id, rule_findings)
         if not query.strip():
             continue
         try:
-            hits = retriever(query, k=k)
+            hits = search(query, k=k)
         except Exception as exc:
             _LOG.warning(
                 "retrieval failed for rule %s: %s: %s",
-                finding.id,
+                rule_id,
                 type(exc).__name__,
                 exc,
             )
@@ -118,7 +131,8 @@ def build_grounded_module1_prompt(
     *,
     k: int = DEFAULT_K_PER_FINDING,
     max_passages: int = DEFAULT_MAX_PASSAGES,
-    retriever: Retriever = retrieve,
+    retriever: Retriever | None = None,
+    cache_dir: Path | None = None,
 ) -> tuple[list[Message], tuple[StaticPassage, ...]]:
     """Compose the retrieval step and the prompt assembler into one call.
 
@@ -127,25 +141,45 @@ def build_grounded_module1_prompt(
     feeds ``passages`` into
     :func:`swatplus_ai.prompts.formatter.collect_handles` alongside
     ``findings`` so the reply validator sees the same handle set the
-    model was shown.
+    model was shown. ``retriever`` and ``cache_dir`` are forwarded to
+    :func:`retrieve_passages_for_findings`.
     """
     passages = retrieve_passages_for_findings(
         findings,
         k=k,
         max_passages=max_passages,
         retriever=retriever,
+        cache_dir=cache_dir,
     )
     messages = build_module1_prompt(list(findings), project_summary, list(passages))
     return messages, passages
 
 
-def _finding_query(finding: Finding) -> str:
-    # Rule id (e.g. "setup.files_present") carries the topic; message
-    # carries the specific facts ("Required file missing: time.sim").
+def _default_retriever(cache_dir: Path | None) -> Retriever:
+    def _search(query: str, k: int = DEFAULT_K_PER_FINDING) -> tuple[RetrievedPassage, ...]:
+        return retrieve(query, k=k, cache_dir=cache_dir)
+
+    return _search
+
+
+def _group_by_rule(findings: Sequence[Finding]) -> dict[str, list[Finding]]:
+    # dicts keep insertion order, so rules are queried in the order their
+    # first finding appears.
+    groups: dict[str, list[Finding]] = {}
+    for finding in findings:
+        groups.setdefault(finding.id, []).append(finding)
+    return groups
+
+
+def _rule_query(rule_id: str, findings: Sequence[Finding]) -> str:
+    # Rule id (e.g. "setup.files_present") carries the topic; messages
+    # carry the specific facts ("Required file missing: time.sim").
     # Concatenating both gives BM25 enough signal without the noise of
     # evidence dicts or Python-side identifiers that a modeler wouldn't
-    # grep the docs for.
-    return f"{finding.id} {finding.message}"
+    # grep the docs for. A rule that fires many times usually repeats
+    # one pattern, so the first few distinct messages are enough.
+    messages = list(dict.fromkeys(f.message for f in findings))
+    return " ".join([rule_id, *messages[:_MAX_MESSAGES_PER_QUERY]])
 
 
 def _to_static_passage(passage: RetrievedPassage) -> StaticPassage:

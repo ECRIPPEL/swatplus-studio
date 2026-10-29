@@ -22,8 +22,10 @@ diagnostic report the modeler can act on without further clarification.
 - **Citations:** when you lean on a listed reference handle or static
   passage, cite it inline as `[doc:<id>]`. If no references are
   available for a claim, present the claim without a citation — do not
-  invent handles. Some findings in this build ship without references;
-  that is expected until the retrieval layer lands.
+  invent handles. Some findings ship without references; that is
+  expected. A finding's `sources` line lists upstream URLs (changelogs,
+  model source files): you may point the user to them as plain links,
+  but never cite them as `[doc:<id>]`.
 - **Severity ordering:** report errors before warnings, warnings before
   info. Within a severity, preserve the order given below.
 - **Actionability:** for every error, suggest a concrete next step

@@ -59,16 +59,27 @@ class BM25Index:
     def __init__(self) -> None:
         self._chunks: tuple[Chunk, ...] = ()
         self._bm25: BM25Okapi | None = None
+        self._corpus_sha: str | None = None
 
     @property
     def size(self) -> int:
         """Number of chunks currently indexed."""
         return len(self._chunks)
 
+    @property
+    def corpus_sha(self) -> str | None:
+        """SHA-256 of the corpus the loaded index was built from, if recorded.
+
+        Set by :meth:`load` from the value :meth:`save` stored; ``None``
+        for a freshly built index or a pickle saved without one.
+        """
+        return self._corpus_sha
+
     def build(self, chunks: Iterable[Chunk]) -> None:
         """Index ``chunks``. Replaces any existing state."""
         materialised = tuple(chunks)
         tokenised = [tokenize(chunk.text) for chunk in materialised]
+        self._corpus_sha = None
         if not tokenised:
             # rank_bm25 raises ZeroDivisionError on an empty corpus;
             # guard explicitly so callers see a stable shape instead.
@@ -116,17 +127,20 @@ class BM25Index:
 
         return tuple((self._chunks[idx], score) for idx, score in scored[:k])
 
-    def save(self, path: Path) -> None:
+    def save(self, path: Path, *, corpus_sha: str | None = None) -> None:
         """Persist the index (chunks + BM25 state) to ``path`` via pickle.
 
-        Pickle is fine for R1 — the format is "our own working copy",
-        not a cross-process contract. When embeddings land in R3+ the
-        durable format will be revisited (likely sqlite + a schema).
+        ``corpus_sha`` is stored alongside so a later :meth:`load` can
+        tell whether the pickle still matches the corpus on disk without
+        a sidecar file. Pickle is fine for R1: the format is "our own
+        working copy", not a cross-process contract. When embeddings
+        land in R3+ the durable format will be revisited (likely sqlite
+        + a schema).
         """
         path.parent.mkdir(parents=True, exist_ok=True)
         with path.open("wb") as fh:
             pickle.dump(
-                {"chunks": self._chunks, "bm25": self._bm25},
+                {"chunks": self._chunks, "bm25": self._bm25, "corpus_sha": corpus_sha},
                 fh,
                 protocol=_PICKLE_PROTOCOL,
             )
@@ -135,12 +149,16 @@ class BM25Index:
         """Restore the index from a file written by :meth:`save`."""
         with path.open("rb") as fh:
             payload = pickle.load(fh)
+        if not isinstance(payload, dict):
+            raise ValueError(f"invalid BM25 cache at {path}: payload not a dict")
         chunks = payload["chunks"]
         bm25 = payload["bm25"]
+        corpus_sha = payload.get("corpus_sha")
         if not isinstance(chunks, tuple):
             raise ValueError(f"invalid BM25 cache at {path}: chunks not a tuple")
         self._chunks = chunks
         self._bm25 = bm25
+        self._corpus_sha = corpus_sha if isinstance(corpus_sha, str) else None
 
     def _candidate_indices(self, filters: Mapping[str, Any] | None) -> list[int]:
         if not filters:

@@ -190,3 +190,48 @@ def test_no_args_shows_help(project_cwd: Path) -> None:
     assert "list" in result.stdout
     assert "show" in result.stdout
     assert "export" in result.stdout
+
+
+def _editor_logs_dir(base: Path) -> tuple[Path, Path]:
+    """Create an Editor-shaped project; return ``(TxtInOut, <root>/.swatplus-ai/logs)``."""
+    root = base / "MyBasin"
+    txtinout = root / "Scenarios" / "Default" / "TxtInOut"
+    txtinout.mkdir(parents=True)
+    return txtinout, root / ".swatplus-ai" / "logs"
+
+
+def test_project_option_reads_logs_of_another_project(project_cwd: Path) -> None:
+    txtinout, logs_dir = _editor_logs_dir(project_cwd / "projects")
+    session = logs_dir / "session-pppppppp1111.jsonl"
+    _write_session(session, [_mk_event(1, event_type="file_parsed", filename="proj.sim")])
+    root = txtinout.parent.parent.parent
+
+    # The cwd has no logs; --project points at the project, by its root
+    # or by its TxtInOut, and both resolve to <root>/.swatplus-ai/logs.
+    assert "No session logs" in _run(["list"]).stdout
+    for target in (root, txtinout):
+        listed = _run(["list", "--project", str(target)])
+        assert listed.exit_code == 0, listed.stdout
+        assert "pppppppp" in listed.stdout
+
+    shown = _run(["show", "--project", str(txtinout)])
+    assert shown.exit_code == 0
+    assert "proj.sim" in shown.stdout
+
+    output = project_cwd / "exported.jsonl"
+    exported = _run(["export", "--project", str(root), "--output", str(output)])
+    assert exported.exit_code == 0
+    assert output.read_bytes() == session.read_bytes()
+
+
+def test_default_project_is_resolved_from_cwd(
+    project_cwd: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Running from inside an Editor scenario's TxtInOut finds the logs
+    # that ``check`` wrote at the project root.
+    txtinout, logs_dir = _editor_logs_dir(project_cwd / "projects")
+    _write_session(logs_dir / "session-cccccccc1111.jsonl", [_mk_event(1)])
+    monkeypatch.chdir(txtinout)
+    result = _run(["list"])
+    assert result.exit_code == 0
+    assert "cccccccc" in result.stdout

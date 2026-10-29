@@ -11,9 +11,9 @@ Public surface:
 
 Not re-exported: the internal :class:`~swatplus_ai.retrieval.types.Chunk`
 dataclass, the BM25 wrapper, and the source-specific fetcher are
-accessible via their sub-modules but are implementation details. The
-prompt chat's Module 1 integration should depend on the two names
-below and nothing else.
+accessible via their sub-modules but are implementation details.
+Module 1's grounding layer (:mod:`swatplus_ai.prompts.grounding`)
+depends on the two names below and nothing else.
 
 Slice R1 scope (see ``dogfood/BRIEF_R1.md``): I/O spec only, BM25 only,
 no embeddings, no litdb, no hybrid rerank. Those arrive in later

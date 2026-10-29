@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Callable
 from pathlib import Path
 
 import typer
@@ -19,8 +20,8 @@ from swatplus_ai.llm.backends.mock import MockBackend
 from swatplus_ai.llm.interface import LLMBackend, LLMError
 from swatplus_ai.llm.tokens import TokenStore
 from swatplus_ai.modules import SetupCheckResult, render_setup_check_result, run_setup_check
+from swatplus_ai.project_state import project_logs_dir, resolve_txtinout_dir
 from swatplus_ai.telemetry.cli import app as telemetry_app
-from swatplus_ai.telemetry.logs import default_logs_dir
 from swatplus_ai.telemetry.logs_cli import app as logs_app
 from swatplus_ai.telemetry.sinks import JsonlFileSink, NullSink, Sink
 
@@ -49,18 +50,25 @@ def chat() -> None:
     raise typer.Exit(code=1)
 
 
-def _session_sink_factory(session_id: str) -> Sink:
-    """Build the production ``JsonlFileSink`` for a new session id.
+def _session_sink_factory(logs_dir: Path) -> Callable[[str], Sink]:
+    """Return a factory building the production ``JsonlFileSink`` for a session id.
+
+    ``logs_dir`` is the analysed project's ``.swatplus-ai/logs``
+    (:func:`swatplus_ai.project_state.project_logs_dir`), so session logs
+    land inside the project rather than in the launch directory.
 
     Respects the telemetry toggle: when the user has disabled logging
     (``telemetry disable`` or ``SWATPLUS_AI_NO_LOG=1``), no file is
-    created — emission is a no-op, but we still return a sink so the
+    created; emission is a no-op, but we still return a sink so the
     rest of the CLI doesn't branch on whether telemetry is on.
     """
-    if not telemetry.is_enabled():
-        return NullSink()
-    path = default_logs_dir() / f"session-{session_id}.jsonl"
-    return JsonlFileSink(path)
+
+    def _factory(session_id: str) -> Sink:
+        if not telemetry.is_enabled():
+            return NullSink()
+        return JsonlFileSink(logs_dir / f"session-{session_id}.jsonl")
+
+    return _factory
 
 
 def _resolve_store() -> TokenStore | None:
@@ -148,7 +156,7 @@ def check(
         file_okay=False,
         dir_okay=True,
         readable=True,
-        help="Path to a SWAT+ TxtInOut/ project folder.",
+        help="SWAT+ Editor project folder, or a TxtInOut/ folder.",
     ),
     skip_llm: bool = typer.Option(
         False,
@@ -178,8 +186,13 @@ def check(
     bracket the run, ``user_action`` records the CLI invocation), parses
     the project, runs the bundled rule set, optionally calls the LLM,
     and renders the result to the terminal.
+
+    ``path`` may be a SWAT+ Editor project root (its
+    ``Scenarios/Default/TxtInOut`` is analysed) or a TxtInOut folder.
+    The session log and the retrieval cache go to the project's
+    ``.swatplus-ai/`` directory (:mod:`swatplus_ai.project_state`).
     """
-    session_id = telemetry.start_session(_session_sink_factory)
+    session_id = telemetry.start_session(_session_sink_factory(project_logs_dir(path)))
     telemetry.emit(
         "session_start",
         command="check",
@@ -193,9 +206,10 @@ def check(
     exit_code = 0
     try:
         backend = _select_backend(provider, skip_llm=skip_llm, console=console)
+        txtinout = resolve_txtinout_dir(path)
         result = asyncio.run(
             _run_check_with_optional_live(
-                path=path,
+                path=txtinout,
                 backend=backend,
                 skip_llm=skip_llm,
                 stream=stream,
@@ -226,7 +240,7 @@ def serve(
         file_okay=False,
         dir_okay=True,
         readable=True,
-        help="Path to a SWAT+ TxtInOut/ project folder.",
+        help="SWAT+ Editor project folder, or a TxtInOut/ folder.",
     ),
     host: str = typer.Option(
         "127.0.0.1",
@@ -267,7 +281,12 @@ def serve(
         )
         raise typer.Exit(code=1) from exc
 
-    app_instance = create_app(path, static_dir=static_dir)
+    try:
+        txtinout = resolve_txtinout_dir(path)
+    except ValueError as exc:
+        typer.echo(f"serve: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    app_instance = create_app(txtinout, static_dir=static_dir)
     uvicorn.run(app_instance, host=host, port=port, log_level="info")
 
 

@@ -84,6 +84,27 @@ def test_to_finding_vm_maps_every_field() -> None:
     assert all(c.label == c.id == c.source for c in vm.citations)
 
 
+def test_to_finding_vm_appends_source_urls_after_references() -> None:
+    url = "https://github.com/swat-model/swatplus/blob/main/src/basin_module.f90"
+    finding = Finding(
+        id="F7",
+        severity="warning",
+        location=None,
+        evidence={},
+        rule_ref="setup.bsn.day_lag_max_as_float",
+        message="day_lag_max written as a float.",
+        references=("swatplus_editor_check",),
+        sources=(url,),
+    )
+
+    vm = to_finding_vm(finding)
+
+    assert [c.id for c in vm.citations] == ["swatplus_editor_check", url]
+    source_citation = vm.citations[1]
+    assert source_citation.label == "basin_module.f90"
+    assert source_citation.source == url
+
+
 def test_to_finding_vm_handles_null_location_and_empty_refs() -> None:
     finding = Finding(
         id="F0",

@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 from collections.abc import Iterable
 from datetime import date, timedelta
+from urllib.parse import urlparse
 
 from swatplus_ai.api.models import Citation, FindingVM, LanduseSlice, ProjectMeta
 from swatplus_ai.diagnostics.finding import Finding
@@ -126,6 +127,21 @@ def _references_to_citations(refs: Iterable[str]) -> tuple[Citation, ...]:
     return tuple(Citation(id=ref, label=ref, source=ref) for ref in refs)
 
 
+def _sources_to_citations(urls: Iterable[str]) -> tuple[Citation, ...]:
+    """Wrap upstream source URLs in :class:`Citation` records.
+
+    The label is the last path segment (e.g. ``basin_module.f90``), or the
+    host when the path is empty, so the UI shows something readable while
+    ``source`` keeps the full URL.
+    """
+    citations: list[Citation] = []
+    for url in urls:
+        parsed = urlparse(url)
+        label = parsed.path.rstrip("/").rsplit("/", 1)[-1] or parsed.netloc or url
+        citations.append(Citation(id=url, label=label, source=url))
+    return tuple(citations)
+
+
 def to_finding_vm(finding: Finding) -> FindingVM:
     """Convert a domain :class:`Finding` into a UI :class:`FindingVM`.
 
@@ -138,6 +154,7 @@ def to_finding_vm(finding: Finding) -> FindingVM:
     * ``references`` (tuple of opaque keys) becomes ``citations``
       (list of placeholder :class:`Citation` records); see
       :func:`_references_to_citations` for the temporary shape.
+      ``sources`` (upstream URLs) are appended after them.
     """
     return FindingVM(
         id=finding.id,
@@ -148,7 +165,9 @@ def to_finding_vm(finding: Finding) -> FindingVM:
         evidence=_format_evidence(finding.evidence),
         explanation=_UNKNOWN,
         suggestion=_UNKNOWN,
-        citations=_references_to_citations(finding.references),
+        citations=(
+            _references_to_citations(finding.references) + _sources_to_citations(finding.sources)
+        ),
     )
 
 

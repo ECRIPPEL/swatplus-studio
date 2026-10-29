@@ -172,3 +172,16 @@ def test_finding_without_references_renders_dash(
     assert "references: —" in body
     assert "references: \n" not in body
     assert "references: ," not in body
+
+
+def test_finding_sources_render_as_plain_links(
+    summary: ProjectSummary,
+    error_b: Finding,
+) -> None:
+    changelog = "https://github.com/swat-model/swatplus-editor/blob/main/CHANGELOG.md"
+    with_sources = error_b.model_copy(update={"sources": (changelog,)})
+    body = build_module1_prompt([with_sources], summary)[0].content
+    # The builder renders an empty references list as an em-dash (U+2014).
+    assert f"- references: \u2014\n- sources: {changelog}" in body
+    # Without sources the line is omitted rather than rendered empty.
+    assert "- sources:" not in build_module1_prompt([error_b], summary)[0].content

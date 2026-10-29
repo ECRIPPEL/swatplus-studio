@@ -9,6 +9,7 @@ the one side effect the CLI must get right, so we pin it explicitly.
 from __future__ import annotations
 
 import json
+import shutil
 from collections.abc import AsyncIterator, Sequence
 from pathlib import Path
 from typing import Any
@@ -385,9 +386,11 @@ def test_check_cli_exit_zero_and_writes_session_log(
     monkeypatch.chdir(tmp_path)
     result = CliRunner().invoke(root_app, ["check", str(minimal_project_path), "--skip-llm"])
     assert result.exit_code == 0, result.stdout
-    logs_dir = tmp_path / ".swatplus-ai" / "logs"
+    # A bare TxtInOut keeps its state inside itself, not in the cwd.
+    logs_dir = minimal_project_path / ".swatplus-ai" / "logs"
     sessions = sorted(logs_dir.glob("session-*.jsonl"))
     assert len(sessions) == 1
+    assert not (tmp_path / ".swatplus-ai").exists()
     # The first event must be session_start and the last session_end —
     # log readers rely on those bookends to scope a session slice.
     lines = [
@@ -430,8 +433,73 @@ def test_check_cli_no_log_when_telemetry_disabled(
     monkeypatch.chdir(tmp_path)
     result = CliRunner().invoke(root_app, ["check", str(minimal_project_path), "--skip-llm"])
     assert result.exit_code == 0
-    logs_dir = tmp_path / ".swatplus-ai" / "logs"
+    logs_dir = minimal_project_path / ".swatplus-ai" / "logs"
     assert not logs_dir.exists() or not list(logs_dir.glob("session-*.jsonl"))
+
+
+def _editor_project(base: Path, txtinout_source: Path) -> Path:
+    """Lay ``txtinout_source`` out as ``<root>/Scenarios/Default/TxtInOut``."""
+    root = base / "MyBasin"
+    (root / "Watershed").mkdir(parents=True)
+    (root / "MyBasin.sqlite").write_bytes(b"")
+    shutil.copytree(txtinout_source, root / "Scenarios" / "Default" / "TxtInOut")
+    return root
+
+
+def test_check_cli_editor_project_logs_under_project_root(
+    minimal_project_path: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    enable_telemetry: None,
+    isolated_home: Path,
+) -> None:
+    del enable_telemetry, isolated_home
+    root = _editor_project(tmp_path / "projects", minimal_project_path)
+    txtinout = root / "Scenarios" / "Default" / "TxtInOut"
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    monkeypatch.chdir(elsewhere)
+
+    by_root = CliRunner().invoke(root_app, ["check", str(root), "--skip-llm"])
+    by_txtinout = CliRunner().invoke(root_app, ["check", str(txtinout), "--skip-llm"])
+
+    assert by_root.exit_code == 0, by_root.output
+    assert by_txtinout.exit_code == 0, by_txtinout.output
+    # Both spellings of the project share <root>/.swatplus-ai/logs.
+    sessions = sorted((root / ".swatplus-ai" / "logs").glob("session-*.jsonl"))
+    assert len(sessions) == 2
+    assert not (txtinout / ".swatplus-ai").exists()
+    assert not (elsewhere / ".swatplus-ai").exists()
+
+
+async def test_run_setup_check_caches_retrieval_inside_the_project(
+    minimal_project_path: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    seen: list[Path | None] = []
+
+    def _capture(findings: Sequence[Finding], **kwargs: Any) -> tuple[StaticPassage, ...]:
+        del findings
+        seen.append(kwargs.get("cache_dir"))
+        return ()
+
+    monkeypatch.setattr("swatplus_ai.prompts.grounding.retrieve_passages_for_findings", _capture)
+    root = _editor_project(tmp_path / "projects", minimal_project_path)
+    txtinout = root / "Scenarios" / "Default" / "TxtInOut"
+    explicit = tmp_path / "explicit-cache"
+
+    await run_setup_check(minimal_project_path, backend=MockBackend(), skip_llm=False)
+    await run_setup_check(txtinout, backend=MockBackend(), skip_llm=False)
+    await run_setup_check(
+        txtinout, backend=MockBackend(), skip_llm=False, retrieval_cache_dir=explicit
+    )
+
+    assert seen == [
+        minimal_project_path / ".swatplus-ai" / "cache" / "retrieval",
+        root / ".swatplus-ai" / "cache" / "retrieval",
+        explicit,
+    ]
 
 
 def test_check_cli_missing_path_exits_nonzero(tmp_path: Path) -> None:

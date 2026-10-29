@@ -6,8 +6,17 @@ from pathlib import Path
 
 import pytest
 
-from swatplus_ai.diagnostics import CheckResult, DiagnosticEngine, register_check
+from swatplus_ai.diagnostics import CheckResult, DiagnosticEngine, Rule, register_check
 from swatplus_ai.parser.txtinout import TxtInOutProject
+
+
+def _read_without_slr(folder: Path) -> TxtInOutProject:
+    """Parse ``folder`` and drop ``slr_cli``, the attribute ``requires_missing`` needs.
+
+    Nulling it explicitly keeps the skip test independent of whether the
+    committed fixture happens to ship an ``slr.cli``.
+    """
+    return TxtInOutProject.read(folder).model_copy(update={"slr_cli": None})
 
 
 def _register_synthetic_checks() -> None:
@@ -49,7 +58,7 @@ def test_engine_loads_rules_sorted(engine: DiagnosticEngine) -> None:
 def test_engine_runs_flag_and_multi_skip_others(
     engine: DiagnosticEngine, minimal_project: Path
 ) -> None:
-    project = TxtInOutProject.read(minimal_project)
+    project = _read_without_slr(minimal_project)
     findings = engine.run(project, stage="setup")
 
     ids = sorted(f.id for f in findings)
@@ -146,10 +155,91 @@ def test_from_builtin_rules_loads_module_1_set(clean_registry: None) -> None:
 def test_engine_skips_rule_whose_requires_is_unresolved(
     engine: DiagnosticEngine, minimal_project: Path
 ) -> None:
-    project = TxtInOutProject.read(minimal_project)
+    project = _read_without_slr(minimal_project)
     findings = engine.run(project, stage="setup")
-    # test.requires_missing references a nonexistent attribute — skipped.
+    # test.requires_missing needs slr_cli, which is None here: skipped.
     assert not any(f.id == "test.requires_missing" for f in findings)
+
+
+def test_engine_unknown_requires_raises_at_construction(
+    clean_registry: None, tmp_path: Path
+) -> None:
+    @register_check("_test_typo_requires")
+    def _fn(project: TxtInOutProject) -> None:
+        return None
+
+    (tmp_path / "typo.yaml").write_text(
+        "\n".join(
+            [
+                "id: test.typo_requires",
+                "severity: warning",
+                "stage: [setup]",
+                "requires: [time_sim, tim_sim]",
+                "check: _test_typo_requires",
+                "message: never",
+            ]
+        ),
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError) as exc:
+        DiagnosticEngine.from_directory(tmp_path)
+    message = str(exc.value)
+    # The error names the rule, the bad entry, and the closest real field.
+    assert "test.typo_requires" in message
+    assert "'tim_sim'" in message
+    assert "did you mean 'time_sim'" in message
+
+
+@pytest.mark.parametrize(
+    ("entry", "bad_part"),
+    [
+        ("outputs.basin_wb_aa_typo", "basin_wb_aa_typo"),
+        ("time_sim.dya_start", "dya_start"),
+        ("no_such_namespace.basin_wb_aa", "no_such_namespace"),
+    ],
+)
+def test_engine_unknown_dotted_requires_raises(
+    clean_registry: None, tmp_path: Path, entry: str, bad_part: str
+) -> None:
+    @register_check("_test_dotted_typo")
+    def _fn(project: TxtInOutProject) -> None:
+        return None
+
+    (tmp_path / "dotted.yaml").write_text(
+        "\n".join(
+            [
+                "id: test.dotted_typo",
+                "severity: warning",
+                "stage: [setup]",
+                f"requires: [{entry}]",
+                "check: _test_dotted_typo",
+                "message: never",
+            ]
+        ),
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match=f"test.dotted_typo.*'{bad_part}'"):
+        DiagnosticEngine.from_directory(tmp_path)
+
+
+@pytest.mark.parametrize(
+    "entry",
+    ["time_sim", "basin_wb_aa", "outputs.basin_wb_aa", "time_sim.day_start", "topology"],
+)
+def test_engine_accepts_real_requires(clean_registry: None, entry: str) -> None:
+    @register_check("_test_real_requires")
+    def _fn(project: TxtInOutProject) -> None:
+        return None
+
+    rule = Rule(
+        id="test.real_requires",
+        severity="info",
+        stage=("setup",),
+        requires=(entry,),
+        check="_test_real_requires",
+        message="ok",
+    )
+    assert DiagnosticEngine((rule,)).rules == (rule,)
 
 
 def test_engine_check_errors_propagate(
@@ -234,7 +324,7 @@ def test_engine_check_requires_dotted_path_runs_and_skips(
             "id: test.needs_dotted_absent",
             "severity: info",
             "stage: [setup]",
-            "requires: [outputs.does_not_exist]",
+            "requires: [outputs.wetland_aa]",
             "check: _test_needs_dotted",
             "message: dotted absent",
         ]
@@ -243,9 +333,12 @@ def test_engine_check_requires_dotted_path_runs_and_skips(
     (tmp_path / "absent.yaml").write_text(body_absent, encoding="utf-8")
     engine = DiagnosticEngine.from_directory(tmp_path)
     project = TxtInOutProject.read(minimal_project)
+    project = project.model_copy(
+        update={"outputs": project.outputs.model_copy(update={"wetland_aa": None})}
+    )
     findings = engine.run(project)
     # Dotted path to an existing DataFrame resolves → check fires; dotted
-    # path to a nonexistent attribute bails out silently in the requires
-    # gate, so the second rule is skipped.
+    # path to an output that is None on this project bails out in the
+    # requires gate, so the second rule is skipped.
     assert [f.id for f in findings] == ["test.needs_dotted_present"]
     assert fired == ["ran"]

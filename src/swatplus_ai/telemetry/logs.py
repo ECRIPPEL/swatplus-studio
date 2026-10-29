@@ -8,8 +8,11 @@ logic is exercised directly from tests without spinning up a
 
 Conventions:
 
-* Logs live under ``<cwd>/.swatplus-ai/logs/session-<uuid>.jsonl`` —
-  per-project, not per-user. The session file is the JSONL written by
+* Logs live inside the analysed project, under
+  ``<state>/logs/session-<uuid>.jsonl`` where ``<state>`` is the
+  project's ``.swatplus-ai/`` directory (see
+  :func:`swatplus_ai.project_state.project_state_dir`): per-project,
+  not per-user. The session file is the JSONL written by
   :class:`~swatplus_ai.telemetry.sinks.JsonlFileSink`.
 * A file whose first event could not be decoded (or a completely empty
   file — a sink that crashed before writing anything) is still surfaced
@@ -30,10 +33,9 @@ from pathlib import Path
 
 from pydantic import ValidationError
 
+from swatplus_ai.project_state import project_logs_dir
 from swatplus_ai.telemetry.events import Event
 
-_LOGS_DIR_NAME = ".swatplus-ai"
-_LOGS_SUBDIR = "logs"
 _SESSION_GLOB = "session-*.jsonl"
 _SESSION_PREFIX = "session-"
 _SESSION_SUFFIX = ".jsonl"
@@ -57,8 +59,14 @@ class SessionSummary:
 
 
 def default_logs_dir() -> Path:
-    """Return the default session-log directory (``<cwd>/.swatplus-ai/logs``)."""
-    return Path.cwd() / _LOGS_DIR_NAME / _LOGS_SUBDIR
+    """Return the session-log directory of the project in the current directory.
+
+    Same rule as ``check``: ``<root>/.swatplus-ai/logs`` when the current
+    directory is a SWAT+ Editor project root or one of its
+    ``Scenarios/<name>/TxtInOut`` folders, ``<cwd>/.swatplus-ai/logs``
+    otherwise.
+    """
+    return project_logs_dir(Path.cwd())
 
 
 def session_id_from_path(path: Path) -> str:

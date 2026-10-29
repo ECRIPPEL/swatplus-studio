@@ -15,19 +15,34 @@ consistency, cycle detection, weather-gap analysis) cannot be expressed
 as one-line expressions without inventing a half-baked language. If a
 rule wants data-driven thresholds, add a ``params`` field and pass it to
 the check function — do not invent an expression parser.
+
+Two fields point outside the rule:
+
+* ``references``: citation handles only, the ``<id>`` the LLM may cite
+  as ``[doc:<id>]`` (``io:parameters.bsn:surq-lag``, ``moriasi_2015``).
+  Validated against the same pattern the response formatter extracts
+  citations with, so every reference is citable and checkable;
+* ``sources``: upstream URLs (Editor changelog, Fortran source file)
+  that back the rule. They travel on the finding and are shown as plain
+  links; they are never citation handles.
 """
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
-from typing import Literal
+from typing import Final, Literal
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from swatplus_ai.diagnostics.finding import Severity
+from swatplus_ai.diagnostics.finding import REFERENCE_HANDLE_PATTERN, Severity
 
 Stage = Literal["setup", "calibration", "evaluation"]
+
+_HANDLE_RE: Final = re.compile(REFERENCE_HANDLE_PATTERN)
+_CITATION_MARKER: Final = "doc:"
+_URL_PREFIXES: Final = ("https://", "http://")
 
 
 class Rule(BaseModel):
@@ -42,6 +57,31 @@ class Rule(BaseModel):
     check: str
     message: str
     references: tuple[str, ...] = ()
+    sources: tuple[str, ...] = ()
+
+    @field_validator("references")
+    @classmethod
+    def _references_are_handles(cls, value: tuple[str, ...]) -> tuple[str, ...]:
+        for ref in value:
+            if not _HANDLE_RE.fullmatch(ref):
+                raise ValueError(
+                    f"reference {ref!r} is not a citation handle "
+                    f"(allowed characters: {REFERENCE_HANDLE_PATTERN}); put URLs in 'sources'"
+                )
+            if ref.startswith(_CITATION_MARKER):
+                raise ValueError(
+                    f"reference {ref!r} starts with {_CITATION_MARKER!r}, which is citation "
+                    f"syntax, not part of the handle; write {ref.removeprefix(_CITATION_MARKER)!r}"
+                )
+        return value
+
+    @field_validator("sources")
+    @classmethod
+    def _sources_are_urls(cls, value: tuple[str, ...]) -> tuple[str, ...]:
+        for url in value:
+            if not url.startswith(_URL_PREFIXES) or any(ch.isspace() for ch in url):
+                raise ValueError(f"source {url!r} is not an http(s) URL")
+        return value
 
     @classmethod
     def load(cls, path: Path) -> Rule:

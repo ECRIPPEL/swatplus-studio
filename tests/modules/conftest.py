@@ -20,6 +20,7 @@ once as autouse / module-scoped fixtures:
 
 from __future__ import annotations
 
+import shutil
 from collections import deque
 from pathlib import Path
 from typing import Any
@@ -63,7 +64,13 @@ def enable_telemetry(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("swatplus_ai.telemetry.config.is_enabled", _always_enabled)
 
 
-@pytest.fixture(scope="session")
-def minimal_project_path() -> Path:
-    """Committed synthetic SWAT+ project used across module-1 orchestrator tests."""
-    return FIXTURES_DIR / "txtinout_minimal"
+@pytest.fixture
+def minimal_project_path(tmp_path: Path) -> Path:
+    """Per-test copy of the committed synthetic SWAT+ project (a bare TxtInOut).
+
+    A copy, not the committed folder: ``check`` writes its session log
+    and retrieval cache into the analysed project's ``.swatplus-ai/``.
+    """
+    project = tmp_path / "txtinout_minimal"
+    shutil.copytree(FIXTURES_DIR / "txtinout_minimal", project)
+    return project

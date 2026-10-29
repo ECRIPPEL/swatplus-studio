@@ -188,3 +188,12 @@ def test_resolve_session_unmatched_prefix_raises(tmp_path: Path) -> None:
     _write_session(logs_dir / "session-abcdef01.jsonl", [_mk_event(1)])
     with pytest.raises(ValueError, match="No session matches"):
         resolve_session(logs_dir, "zzzz")
+
+
+def test_default_logs_dir_inside_editor_scenario_uses_project_root(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    txtinout = tmp_path / "MyBasin" / "Scenarios" / "Default" / "TxtInOut"
+    txtinout.mkdir(parents=True)
+    monkeypatch.chdir(txtinout)
+    assert default_logs_dir() == tmp_path / "MyBasin" / ".swatplus-ai" / "logs"

@@ -37,6 +37,7 @@ from rich.text import Text
 from swatplus_ai.diagnostics import DiagnosticEngine, Finding
 from swatplus_ai.llm.interface import LLMBackend, Message
 from swatplus_ai.parser.txtinout import TxtInOutProject
+from swatplus_ai.project_state import project_retrieval_cache_dir
 from swatplus_ai.prompts import (
     FormattedResponse,
     ProjectSummary,
@@ -79,6 +80,7 @@ async def run_setup_check(
     stream: bool = False,
     on_delta: Callable[[str], None] | None = None,
     model: str | None = None,
+    retrieval_cache_dir: Path | None = None,
 ) -> SetupCheckResult:
     """Parse ``path``, run setup rules, and optionally call the LLM.
 
@@ -114,6 +116,12 @@ async def run_setup_check(
     model:
         Model id to request. ``None`` lets the backend use its
         ``DEFAULT_MODEL``.
+    retrieval_cache_dir:
+        Where the I/O docs corpus and BM25 index are cached. ``None``
+        (default) keeps them inside the analysed project, under
+        ``.swatplus-ai/cache/retrieval`` (see
+        :func:`swatplus_ai.project_state.project_state_dir`). Unused
+        when ``skip_llm`` is ``True``.
 
     Parse and rule-engine failures propagate. An exception raised by
     the backend call does not: the result keeps its findings, carries
@@ -131,9 +139,16 @@ async def run_setup_check(
     if not skip_llm:
         passages: tuple[StaticPassage, ...] = ()
         try:
-            messages, passages = build_grounded_module1_prompt(list(findings), summary)
+            cache_dir = (
+                retrieval_cache_dir
+                if retrieval_cache_dir is not None
+                else project_retrieval_cache_dir(path)
+            )
+            messages, passages = build_grounded_module1_prompt(
+                list(findings), summary, cache_dir=cache_dir
+            )
         except Exception as exc:
-            # Grounding already swallows per-finding retriever exceptions
+            # Grounding already swallows per-rule retriever exceptions
             # (`retrieve_passages_for_findings` logs + continues), so this
             # only fires on a genuinely broken prompt-build path — e.g. a
             # future retrieval-API change that raises at import / setup, or
