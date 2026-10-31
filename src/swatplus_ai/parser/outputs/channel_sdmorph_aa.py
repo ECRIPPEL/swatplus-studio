@@ -20,7 +20,7 @@ import pandas as pd
 
 from swatplus_ai.parser.outputs._base import read_aa_output
 
-_COLUMNS: tuple[str, ...] = (
+COLUMNS: tuple[str, ...] = (
     "jday", "mon", "day", "yr", "unit", "gis_id", "name",
     "flo_in", "geo_bf", "flo_out", "peakr",
     "sed_in", "sed_out", "washld", "bedld",
@@ -30,8 +30,14 @@ _COLUMNS: tuple[str, ...] = (
     "sed_stor", "n_tot", "p_tot",
     "dep_bf", "velav_bf",
 )  # fmt: skip
+"""``sdch_hdr`` (``sd_channel_module.f90``), written at every time step.
+
+``channel_sdmorph_day`` / ``_mon`` use the same header and row layout
+(``header_sd_channel.f90`` L150-170, ``sd_chanmorph_output.f90``), so the
+series reader shares this table.
+"""
 
 
 def parse_channel_sdmorph_aa(path: Path) -> pd.DataFrame:
     """Parse ``channel_sdmorph_aa.txt`` into a DataFrame."""
-    return read_aa_output(path, columns=_COLUMNS)
+    return read_aa_output(path, columns=COLUMNS)

@@ -6,7 +6,10 @@ whatever directory the command happened to be launched from:
 
 * ``<state>/logs/session-<uuid>.jsonl``: telemetry session logs;
 * ``<state>/cache/retrieval/``: the I/O docs corpus, its manifest and
-  the BM25 index.
+  the BM25 index;
+* ``<state>/cache/outputs/``: parquet copies of the daily / monthly
+  output files, one subfolder per TxtInOut (regenerable, always safe
+  to delete).
 
 The user-level telemetry on/off flag is a preference, not project
 data, and stays in ``~/.swatplus-ai/config.toml``
@@ -122,11 +125,21 @@ def project_retrieval_cache_dir(path: Path) -> Path:
     return project_state_dir(path) / "cache" / "retrieval"
 
 
+def project_outputs_cache_dir(path: Path) -> Path:
+    """Parquet cache directory for the output series of the project at ``path``.
+
+    Every scenario of an Editor project shares this directory; the
+    series reader adds one level per TxtInOut below it.
+    """
+    return project_state_dir(path) / "cache" / "outputs"
+
+
 __all__ = [
     "STATE_DIR_NAME",
     "editor_project_root",
     "is_editor_project_root",
     "project_logs_dir",
+    "project_outputs_cache_dir",
     "project_retrieval_cache_dir",
     "project_state_dir",
     "resolve_txtinout_dir",

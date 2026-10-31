@@ -14,7 +14,11 @@ slot, a ``null`` slot means "absent" even when a same-named file sits in
 the folder, and a renamed slot is read under its new name. Files on disk
 that no slot enables are not parsed; their names land in
 :attr:`TxtInOutProject.ignored_files`. Output files (``*_aa.txt``) are
-not listed in ``file.cio`` and are discovered by name, as before.
+not listed in ``file.cio`` and are discovered by name, as before, in the
+output folder: TxtInOut itself unless ``file.cio``'s ``out_path`` line
+names another one (see :func:`_output_folder`). The daily / monthly
+series of that folder are opened lazily through
+:attr:`TxtInOutProject.series`.
 
 Required files must be enabled in ``file.cio`` and present, otherwise
 :meth:`TxtInOutProject.read` raises :class:`ParseError`. Optional files
@@ -48,6 +52,8 @@ reservoir is actually modeled.
 
 from __future__ import annotations
 
+import functools
+import os
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -125,7 +131,12 @@ from swatplus_ai.parser.inputs.weather_sta_cli import WeatherStaCli, parse_weath
 from swatplus_ai.parser.inputs.weather_wgn_cli import WeatherWgnCli, parse_weather_wgn_cli
 from swatplus_ai.parser.inputs.wetland_wet import WetlandWet, parse_wetland_wet
 from swatplus_ai.parser.models import ParsedFile
-from swatplus_ai.parser.outputs import OutputsNamespace
+from swatplus_ai.parser.outputs import (
+    OutputParseError,
+    OutputsNamespace,
+    SeriesAccessor,
+    series_cache_dir,
+)
 from swatplus_ai.parser.topology import TopologyAccessor
 
 
@@ -310,6 +321,68 @@ def _read_input(
     return timed_parse(name, entry.parser, folder / name)
 
 
+# ``readcio_read.f90`` at 61.0.2.61 and main (L87-103) reads the line after
+# the 30 list-directed sections as raw text, skips the first word and keeps
+# the rest; ``output_path_module.f90`` (``init_output_path`` L11-125) treats
+# ``null`` / ``NULL`` / blank as the current folder, converts the slashes for
+# the OS, prefixes ``C:`` to a leading ``/`` on Windows, and makes every
+# output opened through ``open_output_file`` land there, ``files_out.out``
+# included. ``simulation.out`` and ``erosion.txt`` stay in TxtInOut
+# (``main.f90.in`` L30 / L38); 61.0.1 has no such line and ignores it.
+# https://github.com/swat-model/swatplus/blob/61.0.2.61/src/output_path_module.f90#L11-L125
+_OUT_PATH_NULL = frozenset({"", "null", "NULL"})
+
+
+def _out_path_value(file_cio: FileCio) -> tuple[str, int] | None:
+    """The raw ``out_path`` value and its line number, or ``None`` when unset."""
+    section = file_cio.section("out_path")
+    if section is None:
+        return None
+    data = file_cio.source_path.read_bytes()
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError:
+        # ``parse_file_cio`` already recorded the cp1252 fallback as drift.
+        text = data.decode("cp1252", errors="replace")
+    line = text.splitlines()[section.line_no - 1]
+    parts = line.strip().split(" ", 1)
+    value = parts[1].strip() if len(parts) == 2 else ""
+    return None if value in _OUT_PATH_NULL else (value, section.line_no)
+
+
+def _output_folder(folder: Path, file_cio: FileCio) -> tuple[Path, str | None]:
+    """Resolve the folder SWAT+ writes outputs to, plus an error when it is missing.
+
+    TxtInOut unless ``file.cio`` line 32 (the 31st section, ``out_path``,
+    rev 61.0.2.61 on) names another folder; a relative value is relative
+    to TxtInOut, SWAT+'s working directory. A named folder that does not
+    exist is not replaced by TxtInOut: outputs written by an earlier run
+    without ``out_path`` would be read as if they were current. SWAT+
+    creates the folder when it runs, so its absence means no run wrote
+    there, and the returned message says so.
+    """
+    found = _out_path_value(file_cio)
+    if found is None:
+        return folder, None
+    value, line_no = found
+    if os.name == "nt":
+        value = ("C:" if value.startswith("/") else "") + value.replace("/", "\\")
+    else:
+        value = value.replace("\\", "/")
+    out = Path(value)
+    if not out.is_absolute():
+        out = folder / out
+    if out.is_dir():
+        return out, None
+    error = OutputParseError(
+        file_cio.source_path,
+        line_no,
+        f"out_path names the output folder {out}, which does not exist; no outputs were read "
+        "(SWAT+ creates it when it runs)",
+    )
+    return out, str(error)
+
+
 class TxtInOutProject(BaseModel):
     """A fully-parsed SWAT+ ``TxtInOut/`` project."""
 
@@ -420,6 +493,7 @@ class TxtInOutProject(BaseModel):
     # Annual-average / yearly outputs. Every DataFrame
     # inside is optional — projects whose simulation hasn't been run
     # will have ``outputs`` present but all fields ``None``.
+    # ``outputs.folder`` is the output folder (see ``_output_folder``).
     outputs: OutputsNamespace
 
     # Tool-bug / spec-divergence observations captured while parsing this
@@ -439,6 +513,22 @@ class TxtInOutProject(BaseModel):
     def topology(self) -> TopologyAccessor:
         """Graph-level queries derived from parsed ``*.con`` tables."""
         return TopologyAccessor(self)
+
+    @functools.cached_property
+    def series(self) -> SeriesAccessor:
+        """Daily / monthly output series of the output folder, opened on demand.
+
+        Built on first access and reused afterwards (a cached property
+        writes the instance ``__dict__`` directly, so the frozen model
+        allows it). Nothing is read until a series is asked for; rows
+        are cached as parquet under the project's
+        ``.swatplus-ai/cache/outputs/<scenario>/``.
+        """
+        return SeriesAccessor(
+            self.outputs.folder,
+            csvout=self.print_prt.csvout,
+            cache_dir=series_cache_dir(self.folder),
+        )
 
     @classmethod
     def read(cls, folder: Path) -> TxtInOutProject:
@@ -473,7 +563,12 @@ class TxtInOutProject(BaseModel):
         inputs: dict[str, Any] = {
             entry.field: _read_input(folder, file_cio, entry, ignored) for entry in _INPUTS
         }
-        outputs = OutputsNamespace.read(folder)
+        out_folder, out_error = _output_folder(folder, file_cio)
+        outputs = (
+            OutputsNamespace.read(out_folder)
+            if out_error is None
+            else OutputsNamespace(folder=out_folder, errors=(("file.cio", out_error),))
+        )
         return cls(
             folder=folder,
             file_cio=file_cio,

@@ -35,16 +35,16 @@ def test_row_width_differing_from_header_raises(tmp_path: Path, extra: int) -> N
     # ``sd_channel_output.f90`` writes one token per header column and
     # nothing after them, so any other width is a malformed row: raise
     # with path and line instead of padding or dropping values.
-    from swatplus_ai.parser.outputs.channel_sd_aa import _COLUMNS
+    from swatplus_ai.parser.outputs.channel_sd_aa import COLUMNS
 
     p = tmp_path / "channel_sd_aa.txt"
-    good_row = " ".join(["0"] * len(_COLUMNS))
-    bad_row = " ".join(["0"] * (len(_COLUMNS) + extra))
+    good_row = " ".join(["0"] * len(COLUMNS))
+    bad_row = " ".join(["0"] * (len(COLUMNS) + extra))
     content = (
         "title line\n"
-        + " ".join(_COLUMNS)
+        + " ".join(COLUMNS)
         + "\n"
-        + " ".join(["-"] * len(_COLUMNS))
+        + " ".join(["-"] * len(COLUMNS))
         + "\n"
         + good_row
         + "\n"
@@ -52,7 +52,7 @@ def test_row_width_differing_from_header_raises(tmp_path: Path, extra: int) -> N
         + "\n"
     )
     p.write_text(content)
-    width = len(_COLUMNS) + extra
+    width = len(COLUMNS) + extra
     with pytest.raises(
         OutputParseError, match=rf"row has {width} token\(s\); expected 66 "
     ) as info:

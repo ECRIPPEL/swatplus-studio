@@ -9,6 +9,7 @@ import pytest
 from swatplus_ai.project_state import (
     editor_project_root,
     project_logs_dir,
+    project_outputs_cache_dir,
     project_retrieval_cache_dir,
     project_state_dir,
     resolve_txtinout_dir,
@@ -35,6 +36,7 @@ def test_bare_txtinout_keeps_state_inside_itself(tmp_path: Path) -> None:
     assert project_retrieval_cache_dir(txtinout) == (
         txtinout / ".swatplus-ai" / "cache" / "retrieval"
     )
+    assert project_outputs_cache_dir(txtinout) == txtinout / ".swatplus-ai" / "cache" / "outputs"
 
 
 def test_editor_root_and_its_scenarios_share_one_state_dir(tmp_path: Path) -> None:
@@ -48,6 +50,9 @@ def test_editor_root_and_its_scenarios_share_one_state_dir(tmp_path: Path) -> No
         assert project_state_dir(txtinout) == expected
     assert project_logs_dir(root) == expected / "logs"
     assert project_retrieval_cache_dir(root) == expected / "cache" / "retrieval"
+    for scenario in ("Default", "calib"):
+        txtinout = root / "Scenarios" / scenario / "TxtInOut"
+        assert project_outputs_cache_dir(txtinout) == expected / "cache" / "outputs"
 
 
 def test_editor_folder_names_match_case_insensitively(tmp_path: Path) -> None:
@@ -68,6 +73,7 @@ def test_helpers_never_create_directories(tmp_path: Path) -> None:
     root = _editor_project(tmp_path)
     project_logs_dir(root)
     project_retrieval_cache_dir(root)
+    project_outputs_cache_dir(root)
     assert not (root / ".swatplus-ai").exists()
 
 

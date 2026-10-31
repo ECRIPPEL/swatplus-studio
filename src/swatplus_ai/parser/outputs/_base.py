@@ -61,9 +61,17 @@ header), so name-based mapping sees unique labels.
   fields and is not declared in the header; :func:`strip_trailing_scenario_tokens`
   removes it, but only when it is really there.
 
+* Daily and monthly ``channel_sd``, ``channel_sdmorph`` and ``aquifer``
+  files (the series of :mod:`~swatplus_ai.parser.outputs.series`): the
+  same writers and header types as ``_aa`` at every time step, one token
+  per header column, no trailing block (``sd_channel_output.f90`` L33-35 /
+  L58-60, ``sd_chanmorph_output.f90`` L20 / L35, ``aquifer_output.f90``
+  L22 / L37, identical at 61.0.1, 61.0.2.61 and main).
+
 A row whose width cannot be reconciled with its header raises
 :class:`OutputParseError` naming the file and line, instead of padding
-or dropping real values.
+or dropping real values. :func:`reconcile_row` holds these rules for the
+eager ``_aa`` reader and the series converter alike.
 """
 
 from __future__ import annotations
@@ -71,6 +79,7 @@ from __future__ import annotations
 import re
 from collections import Counter
 from collections.abc import Sequence
+from dataclasses import dataclass
 from pathlib import Path
 
 import pandas as pd
@@ -107,6 +116,124 @@ class OutputParseError(ParseError):
     ``<path>:<line>: <reason>`` and carries ``line_no``. The outputs
     namespace catches it per file; input-file errors keep propagating.
     """
+
+
+# A header line is about 1,000 characters (66 columns of 15); the cap only
+# stops a file without line breaks from being read whole as "line 1".
+_MAX_HEADER_LINE_BYTES = 1 << 20
+
+
+@dataclass(frozen=True)
+class OutputHeader:
+    """The three header lines of a SWAT+ output file.
+
+    ``header`` and ``units`` are the raw tokens of lines 2 and 3: split
+    on whitespace for a ``.txt``, on commas and stripped for a ``.csv``
+    (where blank unit fields are kept, so the units line stays 1:1 with
+    the header). Repeated names are not de-duplicated here;
+    :func:`map_columns_by_name` does that.
+    """
+
+    path: Path
+    title: str
+    header: tuple[str, ...]
+    units: tuple[str, ...]
+    first_data_line: int  # 1-based; 4 for both formats
+
+
+def read_output_header(path: Path) -> OutputHeader:
+    """Read the title, header and units lines of ``path``, and nothing more.
+
+    Opens the file in binary mode and calls ``readline()`` three times,
+    so a series file of hundreds of MB costs the same as a small one, and
+    bytes after line 3 are never decoded. The CSV twins that SWAT+ writes
+    with ``print.prt`` ``csvout = y`` carry the same three lines,
+    comma-separated (``header_sd_channel.f90`` L42-44 at main).
+
+    Raises :class:`OutputParseError` when the file has fewer than three
+    lines (line 0) or a header line is not UTF-8 (that line's number).
+    """
+    is_csv = path.suffix.lower() == ".csv"
+    lines: list[str] = []
+    with path.open("rb") as fh:
+        for line_no in range(1, 4):
+            raw = fh.readline(_MAX_HEADER_LINE_BYTES)
+            if not raw:
+                raise OutputParseError(
+                    path,
+                    0,
+                    f"file has {len(lines)} line(s); expected at least 3 (title + header + units)",
+                )
+            if len(raw) == _MAX_HEADER_LINE_BYTES and not raw.endswith(b"\n"):
+                raise OutputParseError(
+                    path, line_no, f"line is longer than {_MAX_HEADER_LINE_BYTES} bytes"
+                )
+            try:
+                lines.append(raw.decode("utf-8").rstrip("\r\n"))
+            except UnicodeDecodeError as exc:
+                raise OutputParseError(path, line_no, f"not UTF-8 text ({exc.reason})") from exc
+    title, header_line, units_line = lines
+    if is_csv:
+        header = tuple(tok.strip() for tok in header_line.split(","))
+        units = tuple(tok.strip() for tok in units_line.split(","))
+    else:
+        header = tuple(header_line.split())
+        units = tuple(units_line.split())
+    return OutputHeader(
+        path=path,
+        title=title.rstrip(),
+        header=header,
+        units=units,
+        first_data_line=4,
+    )
+
+
+def _expected_widths(header_width: int, data_width: int, scenario_tail: bool) -> str:
+    widths = " or ".join(str(w) for w in sorted({header_width, data_width}, reverse=True))
+    expected = f"expected {widths} for a {header_width}-column header"
+    if scenario_tail:
+        expected += " (plus the cal_sim / cal_adj block)"
+    return expected
+
+
+def reconcile_row(
+    tokens: Sequence[str],
+    *,
+    header_width: int,
+    data_width: int,
+    scenario_tail: bool,
+    path: Path,
+    line_no: int,
+) -> Sequence[str | None]:
+    """Return one data row as exactly ``header_width`` values, or raise.
+
+    The width rules of the module docstring, in one place for the eager
+    ``_aa`` reader and the series converter:
+
+    * ``scenario_tail`` (``basin_wb_aa``) first strips the ``cal_sim`` /
+      ``cal_adj`` block when it is really there;
+    * a row of ``header_width`` tokens is returned unchanged;
+    * a row of ``data_width`` tokens (basin scope, where the trailing
+      optional labels of the shared HRU header carry no values) is
+      padded with ``None`` for those labels;
+    * any other width raises :class:`OutputParseError` with ``path`` and
+      ``line_no``; values are never padded or dropped otherwise.
+
+    Channel and aquifer files, daily to average annual, pass
+    ``data_width == header_width`` and no tail: one token per column.
+    """
+    raw_width = len(tokens)
+    if scenario_tail:
+        tokens = strip_trailing_scenario_tokens(tokens, data_width)[0]
+    if len(tokens) == header_width:
+        return tokens
+    if len(tokens) == data_width:
+        return [*tokens, *([None] * (header_width - data_width))]
+    raise OutputParseError(
+        path,
+        line_no,
+        f"row has {raw_width} token(s); {_expected_widths(header_width, data_width, scenario_tail)}",
+    )
 
 
 def strip_trailing_scenario_tokens(
@@ -325,34 +452,26 @@ def _build_dataframe(
     built by looking up each canonical name in ``name_to_idx`` and
     pulling the corresponding on-disk token. Canonical names whose
     ``name_to_idx`` entry is ``-1`` (not emitted by this writer rev)
-    render as ``None`` / ``NaN``. A row must carry one token per header
-    column, or exactly ``data_width`` tokens (basin scope: the trailing
-    optional labels are then ``None``), after the scenario block is
-    removed when ``scenario_tail`` is set.
+    render as ``None`` / ``NaN``. Row widths go through
+    :func:`reconcile_row`: one token per header column, or exactly
+    ``data_width`` tokens (basin scope: the trailing optional labels are
+    then ``None``), after the scenario block is removed when
+    ``scenario_tail`` is set.
     """
     header_width = len(header_deduped)
-    widths = " or ".join(str(w) for w in sorted({header_width, data_width}, reverse=True))
-    expected = f"expected {widths} for a {header_width}-column header"
-    if scenario_tail:
-        expected += " (plus the cal_sim / cal_adj block)"
 
     rows: list[list[str | None]] = []
     for offset, raw in enumerate(data_lines):
         if not raw.strip():
             continue
-        line_no = line_offset + offset
-        raw_tokens = raw.split()
-        tokens = (
-            strip_trailing_scenario_tokens(raw_tokens, data_width)[0]
-            if scenario_tail
-            else tuple(raw_tokens)
+        header_row = reconcile_row(
+            raw.split(),
+            header_width=header_width,
+            data_width=data_width,
+            scenario_tail=scenario_tail,
+            path=path,
+            line_no=line_offset + offset,
         )
-        if len(tokens) == header_width:
-            header_row: list[str | None] = list(tokens)
-        elif len(tokens) == data_width:
-            header_row = [*tokens, *([None] * (header_width - data_width))]
-        else:
-            raise OutputParseError(path, line_no, f"row has {len(raw_tokens)} token(s); {expected}")
 
         row: list[str | None] = []
         for name in df_columns:

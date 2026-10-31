@@ -1,4 +1,4 @@
-"""SWAT+ output-file parsers (annual-average / yearly summaries).
+"""SWAT+ output-file parsers: annual-average summaries and daily / monthly series.
 
 This subpackage sits alongside ``parser/inputs/`` but is intentionally
 different in shape: inputs are validated pydantic row-models, whereas
@@ -6,7 +6,9 @@ outputs are pandas DataFrames. The motivation is Tier A of a three-tier
 output design: the per-year / annual-average files are small (one row
 per basin / HRU / channel / aquifer / reservoir / wetland) and are read
 eagerly into DataFrames for downstream analysis. Per-timestep Tier B
-files are planned to go through DuckDB, and Tier C streaming is for
+files (daily / monthly channel and aquifer series) are read lazily
+through :mod:`.series`: converted once to a parquet cache in the
+project, then read with pyarrow filters. Tier C streaming is for
 flow_duration / hydrograph detail.
 
 ``OutputsNamespace`` bundles the DataFrames produced by the 13
@@ -28,7 +30,7 @@ import pandas as pd
 from pydantic import BaseModel, ConfigDict
 
 from swatplus_ai.parser._base import timed_parse
-from swatplus_ai.parser.outputs._base import OutputParseError
+from swatplus_ai.parser.outputs._base import OutputHeader, OutputParseError, read_output_header
 from swatplus_ai.parser.outputs.aquifer_aa import parse_aquifer_aa
 from swatplus_ai.parser.outputs.basin_ls_aa import parse_basin_ls_aa
 from swatplus_ai.parser.outputs.basin_nb_aa import parse_basin_nb_aa
@@ -41,6 +43,14 @@ from swatplus_ai.parser.outputs.hru_nb_aa import parse_hru_nb_aa
 from swatplus_ai.parser.outputs.hru_pw_aa import parse_hru_pw_aa
 from swatplus_ai.parser.outputs.hru_wb_aa import parse_hru_wb_aa
 from swatplus_ai.parser.outputs.reservoir_aa import parse_reservoir_aa
+from swatplus_ai.parser.outputs.series import (
+    SERIES_NAMES,
+    OutputSeries,
+    SeriesAccessor,
+    SeriesName,
+    pivot_objects,
+    series_cache_dir,
+)
 from swatplus_ai.parser.outputs.wetland_aa import parse_wetland_aa
 
 
@@ -135,8 +145,13 @@ class OutputsNamespace(BaseModel):
 
 
 __all__ = [
+    "SERIES_NAMES",
+    "OutputHeader",
     "OutputParseError",
+    "OutputSeries",
     "OutputsNamespace",
+    "SeriesAccessor",
+    "SeriesName",
     "parse_aquifer_aa",
     "parse_basin_ls_aa",
     "parse_basin_nb_aa",
@@ -150,4 +165,7 @@ __all__ = [
     "parse_hru_wb_aa",
     "parse_reservoir_aa",
     "parse_wetland_aa",
+    "pivot_objects",
+    "read_output_header",
+    "series_cache_dir",
 ]
