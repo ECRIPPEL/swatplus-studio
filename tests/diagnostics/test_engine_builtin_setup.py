@@ -15,10 +15,12 @@ from swatplus_ai.parser.inputs.management_sch import (
     ManagementSchedule,
     ScheduledOp,
 )
+from swatplus_ai.parser.outputs import OutputsNamespace
 from swatplus_ai.parser.txtinout import TxtInOutProject
 
 _EXPECTED_RULE_IDS = {
     "chan.routing_topology",
+    "hru.can_max_uniform",
     "hru.fk_consistency",
     "setup.bsn.day_lag_max_as_float",
     "setup.files_present",
@@ -28,6 +30,12 @@ _EXPECTED_RULE_IDS = {
     "setup.sim_period_sanity",
     "setup.warmup_ratio",
     "wb.et_precip_ratio",
+    "wb.gw_ratio",
+    "wb.latq_vs_gw",
+    "wb.precip_range",
+    "wb.surq_ratio",
+    "wb.surq_vs_cn",
+    "wb.water_yield_ratio",
     "wx.source_consistency",
 }
 
@@ -110,11 +118,28 @@ def test_broken_project_fires_four_setup_rules(
 def test_evaluation_stage_only_runs_evaluation_rules(
     clean_setup_project: TxtInOutProject,
 ) -> None:
-    # On a project with no outputs loaded, the evaluation-stage rule's
-    # `requires` gate skips it — so the stage filter produces an empty
-    # list exactly like setup did on a clean project.
+    # The fixture's synthetic outputs are not a consistent run (object.cnt
+    # tot_area of 200 ha against a 40,744 ha aquifer, among others), so the
+    # SWAT+ Editor hydrology checks flag them; every finding must still
+    # come from an evaluation-stage rule.
     engine = DiagnosticEngine.from_builtin_rules()
-    assert engine.run(clean_setup_project, stage="evaluation") == []
+    evaluation_ids = {r.id for r in engine.rules if "evaluation" in r.stage}
+    findings = engine.run(clean_setup_project, stage="evaluation")
+    assert findings
+    assert {f.rule_ref for f in findings} <= evaluation_ids
+
+
+def test_evaluation_stage_emits_nothing_without_outputs(
+    clean_setup_project: TxtInOutProject,
+) -> None:
+    # On a project with no outputs loaded, every evaluation-stage rule's
+    # `requires` gate skips it, so the stage filter produces an empty
+    # list exactly like setup did on a clean project.
+    no_outputs = clean_setup_project.model_copy(
+        update={"outputs": OutputsNamespace(folder=clean_setup_project.folder)}
+    )
+    engine = DiagnosticEngine.from_builtin_rules()
+    assert engine.run(no_outputs, stage="evaluation") == []
 
 
 def test_calibration_stage_emits_nothing(

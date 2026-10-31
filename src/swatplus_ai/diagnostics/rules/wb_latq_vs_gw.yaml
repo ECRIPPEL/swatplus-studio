@@ -1,0 +1,11 @@
+id: wb.latq_vs_gw
+severity: warning
+stage: [evaluation]
+requires: [outputs.basin_wb_aa, outputs.aquifer_aa, aquifer_con, object_cnt]
+check: wb_latq_vs_gw
+message: "{reason}"
+references: [swatplus_editor_check]
+sources:
+  - https://github.com/swat-model/swatplus-editor/blob/c234440344e4bf2072bccb536a666d7cc111584b/src/api/actions/get_swatplus_check.py#L97-L98
+  - https://github.com/swat-model/swatplus/blob/61.0.2.61/src/basin_aquifer_output.f90
+  - https://github.com/swat-model/swatplus/blob/61.0.2.61/src/basin_read_objs.f90

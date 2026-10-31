@@ -69,4 +69,60 @@ def hru_fk_consistency(project: TxtInOutProject) -> list[CheckResult]:
     return results
 
 
-__all__ = ["hru_fk_consistency"]
+_COMMUNITY_SAMPLE = 10
+"""How many plant-community names ``hru.can_max_uniform`` lists in its evidence."""
+
+
+@register_check("hru_can_max_uniform")
+def hru_can_max_uniform(project: TxtInOutProject) -> CheckResult | None:
+    """Warn when every HRU has the same ``can_max`` across several plant communities.
+
+    ``can_max`` (``hydrology.hyd``) is the maximum canopy storage. SWAT+
+    scales it by the day's LAI (``sq_canopyint.f90``) and evaporates the
+    stored water first, at the potential rate (``et_act.f90``), so it
+    should differ between, say, forest and pasture. One value shared by
+    HRUs of different plant communities removes that difference, and
+    calibration cannot bring it back: ``absval`` and ``pctchg`` changes
+    keep a uniform baseline uniform.
+
+    Links followed: ``hru-data.hru`` ``hydro`` -> ``hydrology.hyd`` for the
+    value, ``lu_mgt`` -> ``landuse.lum`` ``plnt_com`` for the community.
+    HRUs whose ``hydro`` does not resolve are left out (``hru.fk_consistency``
+    reports them); HRUs without a resolvable community still count
+    towards the uniform value but add no community.
+    """
+    # Dict lookups: ``by_name`` scans linearly and real projects have
+    # 10k+ HRUs. ``setdefault`` keeps the first row, as ``by_name`` does.
+    can_max_by_hydro: dict[str, float] = {}
+    for hyd in project.hydrology_hyd.rows:
+        can_max_by_hydro.setdefault(hyd.name, hyd.can_max)
+    community_by_lum: dict[str, str | None] = {}
+    for lum in project.landuse_lum.rows:
+        community_by_lum.setdefault(lum.name, lum.plnt_com)
+
+    values: set[float] = set()
+    communities: set[str] = set()
+    hru_count = 0
+    for hru in project.hru_data.rows:
+        if hru.hydro is None or hru.hydro not in can_max_by_hydro:
+            continue
+        hru_count += 1
+        values.add(can_max_by_hydro[hru.hydro])
+        community = community_by_lum.get(hru.lu_mgt) if hru.lu_mgt is not None else None
+        if community is not None:
+            communities.add(community)
+    if len(values) != 1 or len(communities) < 2:
+        return None
+    (can_max,) = values
+    return CheckResult(
+        location="hydrology.hyd",
+        evidence={
+            "can_max": can_max,
+            "hru_count": hru_count,
+            "community_count": len(communities),
+            "communities_sample": tuple(sorted(communities)[:_COMMUNITY_SAMPLE]),
+        },
+    )
+
+
+__all__ = ["hru_can_max_uniform", "hru_fk_consistency"]

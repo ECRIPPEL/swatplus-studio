@@ -144,11 +144,14 @@ def test_from_builtin_rules_loads_module_1_set(clean_registry: None) -> None:
     # false-premise ``setup.print.crop_yld_nonstandard_value`` (Fortran
     # source explicitly documents ``a|y|b|n``) and added
     # ``setup.bsn.day_lag_max_as_float`` (Editor < v3.1.0 tool-bug drift).
+    # The SWAT+ Editor check port added six ``wb.*`` hydrology rules (and
+    # took over ``wb.et_precip_ratio``) plus ``hru.can_max_uniform``.
     # Assert the exact set so accidental additions or deletions fail this
     # test loudly; per-rule detail lives in dedicated test files.
     ids = {rule.id for rule in engine.rules}
     assert ids == {
         "chan.routing_topology",
+        "hru.can_max_uniform",
         "hru.fk_consistency",
         "setup.bsn.day_lag_max_as_float",
         "setup.files_present",
@@ -158,6 +161,12 @@ def test_from_builtin_rules_loads_module_1_set(clean_registry: None) -> None:
         "setup.sim_period_sanity",
         "setup.warmup_ratio",
         "wb.et_precip_ratio",
+        "wb.gw_ratio",
+        "wb.latq_vs_gw",
+        "wb.precip_range",
+        "wb.surq_ratio",
+        "wb.surq_vs_cn",
+        "wb.water_yield_ratio",
         "wx.source_consistency",
     }
 

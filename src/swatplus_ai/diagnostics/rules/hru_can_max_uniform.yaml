@@ -1,0 +1,24 @@
+id: hru.can_max_uniform
+severity: warning
+stage: [setup]
+requires: [hru_data, hydrology_hyd, landuse_lum]
+check: hru_can_max_uniform
+message: >-
+  All {hru_count} HRUs share can_max = {can_max:.2f} mm in hydrology.hyd,
+  although they belong to {community_count} plant communities (landuse.lum
+  plnt_com). can_max is the maximum canopy storage: the canopy holds rain up
+  to it and that water evaporates first, at the potential rate, which can be
+  15-25% of ET in forested basins. Typical values are 6-8 mm for plantations,
+  5-10 mm for native forest, 1.5-3 mm for pasture, 0.5-1.5 mm for annual crops
+  and 0 for bare or urban land. A single value underestimates forest ET, and
+  calibration then tends to push esco, epco, pet_co or soil awc to unphysical
+  values to compensate; neither absval nor pctchg changes can restore
+  per-community differences from a uniform baseline. A likely cause is
+  land-use codes that the SWAT+ Editor did not recognise when it wrote
+  hydrology.hyd (for example remapped MapBiomas classes), which leaves one
+  default value for every HRU. Restore per-community can_max values before
+  calibrating.
+references: []
+sources:
+  - https://github.com/swat-model/swatplus/blob/61.0.2.61/src/sq_canopyint.f90
+  - https://github.com/swat-model/swatplus/blob/61.0.2.61/src/et_act.f90
