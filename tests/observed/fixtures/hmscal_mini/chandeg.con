@@ -1,0 +1,5 @@
+chandeg.con: synthetic fixture for the observed-data tests (gis_id differs from id)
+      id  name                gis_id          area           lat           lon          elev      lcha               wst       cst      ovfl      rule   out_tot       obj_typ    obj_id       hyd_typ          frac
+       1  cha001                 101  161781.13280     -26.62453     -51.93257             0         1            sta001         0         0         0         0
+       2  cha002                 102   20200.46880     -26.55077     -52.27572             0         2            sta001         0         0         0         1           sdc         1           tot       1.00000
+       3  cha003                 103  354512.17920     -26.72324     -52.61419             0         3            sta001         0         0         0         1           sdc         1           tot       1.00000
