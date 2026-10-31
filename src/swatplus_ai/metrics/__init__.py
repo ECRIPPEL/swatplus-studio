@@ -2,7 +2,10 @@
 
 Public surface is a handful of pure functions over ``(obs, sim)`` arrays
 plus a ``classify()`` entry point that maps a metric value to the
-Moriasi et al. 2015 performance rating.
+Moriasi et al. 2015 performance rating. Hydrological signatures ported
+from HMSCal (runoff coefficient, Eckhardt baseflow filter, baseflow
+index and the HMSCal objective terms) live in
+:mod:`swatplus_ai.metrics.signatures` and are re-exported here.
 
 All metric functions accept any :class:`numpy.typing.ArrayLike` (lists,
 tuples, :class:`numpy.ndarray`, :class:`pandas.Series`). Inputs are cast
@@ -22,22 +25,51 @@ from typing import Literal
 import numpy as np
 from numpy.typing import ArrayLike
 
+from swatplus_ai.metrics.signatures import (
+    ObservedBFI,
+    aquifer_bfi,
+    bfi_max_from_q90_q50,
+    eckhardt_baseflow,
+    eckhardt_bfi,
+    flow_to_depth_mm,
+    obj_bfi_mdae,
+    obj_rc,
+    observed_bfi,
+    q90_q50_ratio,
+    recession_constant,
+    runoff_coefficient,
+)
+
 __all__ = [
     "Classification",
     "Constituent",
     "MetricName",
+    "ObservedBFI",
+    "TimeStep",
+    "aquifer_bfi",
+    "bfi_max_from_q90_q50",
     "classify",
+    "eckhardt_baseflow",
+    "eckhardt_bfi",
+    "flow_to_depth_mm",
     "kling_gupta",
     "nash_sutcliffe",
+    "obj_bfi_mdae",
+    "obj_rc",
+    "observed_bfi",
     "p_factor",
     "pbias",
+    "q90_q50_ratio",
     "r_factor",
     "r_squared",
+    "recession_constant",
+    "runoff_coefficient",
 ]
 
 MetricName = Literal["NSE", "KGE", "PBIAS", "R2"]
 Constituent = Literal["streamflow", "sediment", "nitrogen", "phosphorus"]
 Classification = Literal["unsatisfactory", "satisfactory", "good", "very_good"]
+TimeStep = Literal["daily", "monthly", "annual"]
 
 
 def _reject_infinite(**arrays: np.ndarray) -> None:
@@ -233,10 +265,10 @@ def r_factor(obs: ArrayLike, sim_lower: ArrayLike, sim_upper: ArrayLike) -> floa
 #
 # Temporal scale (Table 9 column "Temporal Scale"): flow rows hold for
 # daily, monthly and annual (D-M-A) series; the sediment NSE and R2 rows
-# are monthly (M) only; the sediment PBIAS row is D-M-A. classify() does
-# not check the time step: rating a daily sediment NSE against the
-# monthly row is the caller's call. Table 9 footnote [b]: "flow" covers
-# stream flow, surface runoff, base flow and tile flow.
+# are monthly (M) only; the sediment PBIAS row is D-M-A. classify()
+# enforces this when the caller passes ``time_step`` and skips the check
+# when it is left at None. Table 9 footnote [b]: "flow" covers stream
+# flow, surface runoff, base flow and tile flow.
 #
 # Only streamflow and sediment are shipped. Nitrogen, phosphorus, and
 # the KGE metric are intentionally deferred: their thresholds vary by
@@ -254,12 +286,25 @@ _THRESHOLDS_MORIASI_2015: dict[tuple[MetricName, Constituent], tuple[float, floa
     ("PBIAS", "sediment"): (10.0, 15.0, 20.0),
 }
 
+_ALL_TIME_STEPS: frozenset[TimeStep] = frozenset({"daily", "monthly", "annual"})
+
+# Table 9 "Temporal Scale" column per row: D-M-A, or M only.
+_TIME_STEPS_MORIASI_2015: dict[tuple[MetricName, Constituent], frozenset[TimeStep]] = {
+    ("NSE", "streamflow"): _ALL_TIME_STEPS,
+    ("R2", "streamflow"): _ALL_TIME_STEPS,
+    ("PBIAS", "streamflow"): _ALL_TIME_STEPS,
+    ("NSE", "sediment"): frozenset({"monthly"}),
+    ("R2", "sediment"): frozenset({"monthly"}),
+    ("PBIAS", "sediment"): _ALL_TIME_STEPS,
+}
+
 
 def classify(
     metric: MetricName,
     value: float,
     *,
     constituent: Constituent = "streamflow",
+    time_step: TimeStep | None = None,
     version: Literal["2015"] = "2015",
 ) -> Classification:
     """Map a metric value to a Moriasi performance rating.
@@ -274,9 +319,14 @@ def classify(
     constituent
         ``"streamflow"`` (default) or ``"sediment"``. Nitrogen and
         phosphorus are not yet implemented; add them alongside the
-        diagnostic rule that cites them. Moriasi et al. (2015) Table 9 rates
-        streamflow at daily, monthly or annual steps, but sediment NSE
-        and R2 at the monthly step only; the time step is not checked.
+        diagnostic rule that cites them.
+    time_step
+        ``"daily"``, ``"monthly"`` or ``"annual"``: the time step of the
+        series the metric was computed on. Moriasi et al. (2015) Table 9
+        rates streamflow at all three steps and sediment PBIAS too, but
+        sediment NSE and R2 at the monthly step only, so a daily or
+        annual sediment NSE or R2 raises ``ValueError``. ``None`` (the
+        default) skips the check and rates against the row as given.
     version
         Only ``"2015"`` is supported in this release.
 
@@ -286,8 +336,9 @@ def classify(
         For KGE (no canonical threshold table) or for nitrogen /
         phosphorus constituents.
     ValueError
-        For unknown metric / constituent / version labels, or for a
-        NaN or infinite ``value`` (an undefined metric has no rating).
+        For unknown metric / constituent / time step / version labels,
+        for a time step the Table 9 row does not cover, or for a NaN or
+        infinite ``value`` (an undefined metric has no rating).
     """
     if version != "2015":
         raise ValueError(f"unsupported Moriasi version: {version!r} (expected '2015')")
@@ -306,6 +357,18 @@ def classify(
         raise ValueError(
             f"no Moriasi 2015 threshold for metric={metric!r}, constituent={constituent!r}"
         )
+    if time_step is not None:
+        if time_step not in _ALL_TIME_STEPS:
+            raise ValueError(
+                f"unknown time_step: {time_step!r} (expected 'daily', 'monthly' or 'annual')"
+            )
+        allowed = _TIME_STEPS_MORIASI_2015[key]
+        if time_step not in allowed:
+            steps = ", ".join(sorted(allowed))
+            raise ValueError(
+                f"Moriasi 2015 Table 9 rates {constituent} {metric} at the {steps} time step "
+                f"only; got time_step={time_step!r}"
+            )
     if not math.isfinite(value):
         raise ValueError(f"{metric} value {value!r} is not finite; it has no Moriasi rating")
     vg_min, good_min, sat_min = _THRESHOLDS_MORIASI_2015[key]

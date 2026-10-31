@@ -17,6 +17,7 @@ import pytest
 from swatplus_ai.metrics import (
     Constituent,
     MetricName,
+    TimeStep,
     classify,
     kling_gupta,
     nash_sutcliffe,
@@ -425,6 +426,48 @@ def test_classify_phosphorus_not_implemented() -> None:
 def test_classify_unsupported_version_raises() -> None:
     with pytest.raises(ValueError, match="unsupported Moriasi version"):
         classify("NSE", 0.8, version="2007")  # type: ignore[arg-type]
+
+
+# Moriasi et al. (2015) Table 9 "Temporal Scale" column: every row is
+# D-M-A except sediment NSE and R2, which are M only.
+_TABLE_9_TIME_STEPS: list[tuple[MetricName, Constituent, set[TimeStep]]] = [
+    ("NSE", "streamflow", {"daily", "monthly", "annual"}),
+    ("R2", "streamflow", {"daily", "monthly", "annual"}),
+    ("PBIAS", "streamflow", {"daily", "monthly", "annual"}),
+    ("NSE", "sediment", {"monthly"}),
+    ("R2", "sediment", {"monthly"}),
+    ("PBIAS", "sediment", {"daily", "monthly", "annual"}),
+]
+
+
+@pytest.mark.parametrize(("metric", "constituent", "allowed"), _TABLE_9_TIME_STEPS)
+@pytest.mark.parametrize("time_step", ["daily", "monthly", "annual"])
+def test_classify_enforces_table_9_time_steps(
+    metric: MetricName, constituent: Constituent, allowed: set[TimeStep], time_step: TimeStep
+) -> None:
+    value = 0.9 if metric != "PBIAS" else 1.0
+    if time_step in allowed:
+        assert classify(metric, value, constituent=constituent, time_step=time_step) == "very_good"
+    else:
+        with pytest.raises(ValueError, match="at the monthly time step only"):
+            classify(metric, value, constituent=constituent, time_step=time_step)
+
+
+def test_classify_without_time_step_does_not_check_it() -> None:
+    # Backward compatible default: a sediment NSE is rated even when the
+    # caller does not say it came from a monthly series.
+    assert classify("NSE", 0.6, constituent="sediment") == "satisfactory"
+
+
+def test_classify_time_step_does_not_change_the_rating() -> None:
+    steps: tuple[TimeStep, ...] = ("daily", "monthly", "annual")
+    for step in steps:
+        assert classify("NSE", 0.75, time_step=step) == classify("NSE", 0.75)
+
+
+def test_classify_unknown_time_step_raises() -> None:
+    with pytest.raises(ValueError, match="unknown time_step"):
+        classify("NSE", 0.8, time_step="hourly")  # type: ignore[arg-type]
 
 
 # --- Sanity: module exports what __init__ declares ---------------------------
