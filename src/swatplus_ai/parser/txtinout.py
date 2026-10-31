@@ -57,7 +57,7 @@ import os
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, NoReturn
+from typing import TYPE_CHECKING, Any, NoReturn
 
 from pydantic import BaseModel, ConfigDict
 
@@ -138,6 +138,9 @@ from swatplus_ai.parser.outputs import (
     series_cache_dir,
 )
 from swatplus_ai.parser.topology import TopologyAccessor
+
+if TYPE_CHECKING:
+    from swatplus_ai.observed.gauges import GaugeIndex
 
 
 @dataclass(frozen=True)
@@ -508,6 +511,21 @@ class TxtInOutProject(BaseModel):
     # enable (slot is ``null`` or names another file). SWAT+ does not read
     # them, so neither do we; the names are kept for diagnostics.
     ignored_files: tuple[str, ...] = ()
+
+    # Observed streamflow at gauges (a ``swatplus_ai.observed.GaugeIndex``),
+    # attached with :meth:`with_observed`. It does not come from the
+    # TxtInOut folder, so it is ``None`` after :meth:`read`, and the
+    # evaluation rules that ``require`` it are skipped. Typed ``Any`` here
+    # because ``swatplus_ai.observed`` imports this module.
+    observed: Any = None
+
+    def with_observed(self, index: GaugeIndex) -> TxtInOutProject:
+        """A copy of this project with observed gauge data attached."""
+        from swatplus_ai.observed import GaugeIndex
+
+        if not isinstance(index, GaugeIndex):
+            raise TypeError(f"with_observed needs a GaugeIndex, got {type(index).__name__}")
+        return self.model_copy(update={"observed": index})
 
     @property
     def topology(self) -> TopologyAccessor:

@@ -35,7 +35,7 @@ import re
 from collections.abc import Iterable
 from datetime import date
 from pathlib import Path
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
 from pydantic import BaseModel, ConfigDict
 
@@ -50,7 +50,9 @@ from swatplus_ai.observed._csv import (
 )
 from swatplus_ai.observed.series import ObservedSeries, Timestep, read_observed_series
 from swatplus_ai.parser.inputs.chandeg_con import ChandegCon
-from swatplus_ai.parser.txtinout import TxtInOutProject
+
+if TYPE_CHECKING:
+    from swatplus_ai.parser.txtinout import TxtInOutProject
 
 __all__ = [
     "BfiTarget",
@@ -502,7 +504,7 @@ def check_channels(
 
     Raises ``ValueError`` when ``project`` has no ``chandeg.con``.
     """
-    chandeg = project.chandeg_con if isinstance(project, TxtInOutProject) else project
+    chandeg = project if isinstance(project, ChandegCon) else project.chandeg_con
     if chandeg is None:
         raise ValueError("the project has no chandeg.con; gauge channels cannot be checked")
     gauge_list = gauges.gauges if isinstance(gauges, GaugeIndex) else tuple(gauges)

@@ -1,0 +1,9 @@
+id: gauge.streamflow_fit
+severity: info
+stage: [evaluation]
+requires: [observed]
+check: gauge_streamflow_fit
+message: "{summary}"
+references: [moriasi_2015]
+sources:
+  - https://web.ics.purdue.edu/~mgitau/pdf/Moriasi%20et%20al%202015.pdf

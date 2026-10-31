@@ -20,6 +20,7 @@ from swatplus_ai.parser.txtinout import TxtInOutProject
 
 _EXPECTED_RULE_IDS = {
     "chan.routing_topology",
+    "gauge.streamflow_fit",
     "hru.can_max_uniform",
     "hru.fk_consistency",
     "setup.bsn.day_lag_max_as_float",

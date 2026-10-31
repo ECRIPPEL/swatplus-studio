@@ -145,12 +145,14 @@ def test_from_builtin_rules_loads_module_1_set(clean_registry: None) -> None:
     # source explicitly documents ``a|y|b|n``) and added
     # ``setup.bsn.day_lag_max_as_float`` (Editor < v3.1.0 tool-bug drift).
     # The SWAT+ Editor check port added six ``wb.*`` hydrology rules (and
-    # took over ``wb.et_precip_ratio``) plus ``hru.can_max_uniform``.
+    # took over ``wb.et_precip_ratio``) plus ``hru.can_max_uniform``, and the
+    # observed-flow evaluation added ``gauge.streamflow_fit``.
     # Assert the exact set so accidental additions or deletions fail this
     # test loudly; per-rule detail lives in dedicated test files.
     ids = {rule.id for rule in engine.rules}
     assert ids == {
         "chan.routing_topology",
+        "gauge.streamflow_fit",
         "hru.can_max_uniform",
         "hru.fk_consistency",
         "setup.bsn.day_lag_max_as_float",
