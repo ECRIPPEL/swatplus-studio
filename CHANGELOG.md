@@ -16,6 +16,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`sources:` field on rules and findings** for upstream URLs (e.g. the SWAT+ Fortran source). They reach the LLM prompt as plain links and the UI as citations labelled with the file name.
 - **Host-header check** in `serve` when bound to a loopback address (guards against DNS rebinding).
 - **Python 3.14** support; CI tests Python 3.11 to 3.14.
+- **Daily and monthly output series.** `project.series` queries the `channel_sd`, `channel_sdmorph` and `aquifer` daily and monthly outputs by object name, variable and date without loading the whole file. Each file is converted once to a parquet cache in `<project>/.swatplus-ai/cache/outputs/<scenario>/`.
+- **Observed streamflow loader** (`swatplus_ai.observed`) for the HMSCal multisite format: one `Date,Flow` file per gauge, `obs_index.csv` and `bfi_targets.csv`. Gauges are matched to channels through `chandeg.con`, and observed and simulated series are paired by day or month, with the gaps on each side counted.
+- **Fit at the gauges.** `observed.project_gauge_fits` pairs the simulated `flo_out` of each gauge's channel with the observed flow, daily or monthly, and reports NSE, KGE, PBIAS and R², with the Moriasi et al. (2015) Table 9 streamflow rating for NSE, PBIAS and R².
+- **Hydrological signatures** in `swatplus_ai.metrics`: runoff coefficient, Eckhardt baseflow filter and baseflow index (BFI), Vogel and Kroll recession constant, Collischonn and Fan BFImax, and a simulated BFI from aquifer outputs. Validated against the HMSCal R code.
+- **SWAT+ Editor hydrology checks.** Seven evaluation-stage `wb.*` rules port the Hydrology section of the SWAT+ Editor model check, with its thresholds and messages. A new setup rule, `hru.can_max_uniform`, warns when every HRU shares one `can_max` across several plant communities.
 
 ### Changed
 - **`file.cio` is the manifest.** Each input file is read under the name its `file.cio` slot gives, as SWAT+ does. A slot set to `null` means the file is absent even if a default-named file sits in the folder, a renamed file is read under its new name, and a required file that is switched off or missing raises an error naming the file and the `file.cio` line.
@@ -32,6 +37,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A typo in a rule's `requires:` list raises an error naming the rule when the engine is built, instead of silently skipping the rule. `references:` holds citation handles only.
 - Retrieval runs one query per rule instead of one per finding, and loaded indexes are reused within a process.
 - The unimplemented `chat` command is hidden from `--help`.
+- Outputs are read from the folder named by the `file.cio` `out_path` line (SWAT+ rev 61.0.2.61 and later). A named folder that does not exist is reported instead of falling back to the TxtInOut folder.
+- `metrics.classify()` takes an optional `time_step` (`daily`, `monthly` or `annual`) and enforces the time steps of Moriasi et al. (2015) Table 9.
+- `wb.et_precip_ratio` flags evapotranspiration greater than precipitation, as the SWAT+ Editor check does. Its uncited 0.35–0.95 range is gone; `wb.water_yield_ratio` covers both ends.
 - **UI:** endpoints the server does not provide yet show a "not available yet" card instead of an endless loading skeleton. Outside mock mode the assistant bar is disabled and the sidebar no longer shows a placeholder model and cost. Moriasi ratings follow the same 2015 streamflow criteria as `metrics.classify()` (four classes; KGE is shown but not rated). Fonts are bundled locally, so the UI makes no Google Fonts request.
 
 ### Fixed
