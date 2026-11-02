@@ -1,0 +1,127 @@
+"""Tests for the assistant endpoints behind the UI's assistant bar (``/api/assistant``)."""
+
+from __future__ import annotations
+
+import json
+import shutil
+from collections.abc import AsyncIterator
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+
+from swatplus_ai.api.server import create_app
+from swatplus_ai.llm.backends.mock import MockBackend
+from swatplus_ai.llm.interface import LLMError, Message
+from swatplus_ai.modules.chat import BRIEF_INSTRUCTION
+
+MINIMAL = Path(__file__).parent.parent / "fixtures" / "txtinout_minimal"
+
+
+class _Recording(MockBackend):
+    """Mock backend that keeps every message list it streams an answer to."""
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.seen: list[list[Message]] = []
+
+    async def stream(self, messages: list[Message], **kwargs: Any) -> AsyncIterator[str]:
+        self.seen.append(list(messages))
+        async for chunk in super().stream(messages, **kwargs):
+            yield chunk
+
+
+class _Failing(MockBackend):
+    async def stream(self, messages: list[Message], **kwargs: Any) -> AsyncIterator[str]:
+        raise LLMError("provider down")
+        yield ""  # pragma: no cover  (makes this an async generator)
+
+
+@pytest.fixture(autouse=True)
+def _no_retrieval(no_real_retrieval: None) -> None:
+    del no_real_retrieval
+
+
+@pytest.fixture
+def project(tmp_path: Path) -> Path:
+    # A copy: the assistant writes its transcript into the project.
+    copy = tmp_path / "txtinout_minimal"
+    shutil.copytree(MINIMAL, copy)
+    return copy
+
+
+def _ask(client: TestClient, text: str, mode: str = "free") -> Any:
+    return client.post("/api/assistant", json={"text": text, "mode": mode})
+
+
+def _transcript(project: Path) -> list[dict[str, Any]]:
+    (path,) = (project / ".swatplus-ai" / "chats").glob("chat-*.jsonl")
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+
+
+def test_without_a_backend_the_assistant_is_not_connected() -> None:
+    client = TestClient(create_app(MINIMAL))
+    assert client.get("/api/assistant").json() == {
+        "connected": False,
+        "provider": None,
+        "model": None,
+    }
+    assert _ask(client, "hello").status_code == 501
+
+
+def test_info_names_the_backend(project: Path) -> None:
+    client = TestClient(create_app(project, backend=MockBackend(), model="m-1"))
+    assert client.get("/api/assistant").json() == {
+        "connected": True,
+        "provider": "mock",
+        "model": "m-1",
+    }
+
+
+def test_answers_stream_and_keep_the_conversation(project: Path) -> None:
+    backend = _Recording(replies=["First answer.", "Second answer."])
+    client = TestClient(create_app(project, backend=backend))
+    first = _ask(client, "What is nyskip?")
+    assert first.status_code == 200
+    assert first.headers["content-type"].startswith("text/plain")
+    assert first.text == "First answer."
+    assert _ask(client, "And esco?").text == "Second answer."
+    # The second turn carries the first exchange as history.
+    roles = [m.role for m in backend.seen[1]]
+    assert roles == ["system", "user", "assistant", "user"]
+    assert "findings" in backend.seen[1][0].content.lower()
+    assert [r["content"] for r in _transcript(project)] == [
+        "What is nyskip?",
+        "First answer.",
+        "And esco?",
+        "Second answer.",
+    ]
+
+
+def test_concise_mode_asks_for_a_short_answer(project: Path) -> None:
+    backend = _Recording(replies=["Short."])
+    client = TestClient(create_app(project, backend=backend))
+    _ask(client, "Is the warmup long enough?", mode="concise")
+    question = backend.seen[0][-1].content
+    assert question.startswith("Is the warmup long enough?")
+    assert BRIEF_INSTRUCTION in question
+    assert _transcript(project)[0]["content"] == "Is the warmup long enough?"
+
+
+def test_requests_that_are_not_json_or_not_valid_are_refused(project: Path) -> None:
+    client = TestClient(create_app(project, backend=MockBackend()))
+    plain = client.post(
+        "/api/assistant", content='{"text": "x"}', headers={"content-type": "text/plain"}
+    )
+    assert plain.status_code == 415
+    assert _ask(client, "").status_code == 422
+    assert client.post("/api/assistant", json={"text": "x", "mode": "loud"}).status_code == 422
+
+
+def test_a_backend_failure_is_reported_in_the_answer(project: Path) -> None:
+    client = TestClient(create_app(project, backend=_Failing()))
+    res = _ask(client, "hello")
+    assert res.status_code == 200
+    assert "LLM unavailable: provider down" in res.text
+    assert not (project / ".swatplus-ai" / "chats").exists()

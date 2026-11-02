@@ -132,7 +132,18 @@ class GaugeFitVM(BaseModel):
     note: str | None
 
 
+class AssistantInfoVM(BaseModel):
+    """Which LLM answers the UI's assistant bar (``GET /api/assistant``)."""
+
+    model_config = _vm_config()
+
+    connected: bool
+    provider: str | None
+    model: str | None
+
+
 __all__ = [
+    "AssistantInfoVM",
     "Citation",
     "FindingVM",
     "GaugeFitVM",

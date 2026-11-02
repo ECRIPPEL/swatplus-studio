@@ -37,16 +37,19 @@ not on the list with HTTP 400.
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import functools
 import ipaddress
 import threading
-from collections.abc import Sequence
+from collections.abc import AsyncIterator, Sequence
 from pathlib import Path
 from typing import Literal
 
-from fastapi import FastAPI
-from fastapi.responses import JSONResponse
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, ConfigDict, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from swatplus_ai import __version__
@@ -57,8 +60,10 @@ from swatplus_ai.api.adapters import (
     to_landuse_slices,
     to_project_meta,
 )
-from swatplus_ai.api.models import GaugeFitVM
+from swatplus_ai.api.models import AssistantInfoVM, GaugeFitVM
 from swatplus_ai.diagnostics import DiagnosticEngine
+from swatplus_ai.llm.interface import LLMBackend, LLMError
+from swatplus_ai.modules.chat import ChatSession, ChatStore
 from swatplus_ai.observed import (
     GaugeIndex,
     project_gauge_fits,
@@ -66,6 +71,8 @@ from swatplus_ai.observed import (
     read_gauge_index,
 )
 from swatplus_ai.parser.txtinout import TxtInOutProject
+from swatplus_ai.project_state import project_chats_dir
+from swatplus_ai.prompts import ProjectSummary
 
 _TIMESTEPS: tuple[Literal["daily", "monthly"], ...] = ("daily", "monthly")
 
@@ -79,6 +86,15 @@ _NOT_IMPLEMENTED_DETAIL = (
     "{path} is not implemented by the current swatplus-ai serve. "
     "It will be added in a later release; the UI shows a placeholder until then."
 )
+
+
+class _AssistantRequest(BaseModel):
+    """Body of ``POST /api/assistant``: what the UI's assistant bar sends."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    text: str = Field(min_length=1, max_length=4000)
+    mode: Literal["concise", "free"] = "free"
 
 
 class ProjectLoadError(RuntimeError):
@@ -117,6 +133,8 @@ def create_app(
     static_dir: Path | None = None,
     allowed_hosts: Sequence[str] | None = None,
     observed: Path | None = None,
+    backend: LLMBackend | None = None,
+    model: str | None = None,
 ) -> FastAPI:
     """Build the FastAPI instance that backs ``swatplus-ai serve``.
 
@@ -139,6 +157,12 @@ def create_app(
         Optional observed streamflow (the folder holding ``obs_index.csv``,
         or that file), attached with :meth:`TxtInOutProject.with_observed`.
         It enables ``/api/gauges`` and ``/api/hydrograph``.
+    backend, model:
+        The LLM that answers ``POST /api/assistant`` (the UI's assistant
+        bar), as a :class:`~swatplus_ai.modules.chat.ChatSession` grounded
+        in the project's findings and the I/O docs; its transcript goes
+        to the project's ``.swatplus-ai/chats/``. ``None`` answers 501.
+        The backend's HTTP client is closed when the server shuts down.
 
     Raises
     ------
@@ -161,10 +185,19 @@ def create_app(
         raise ProjectLoadError(f"cannot load the SWAT+ project at {project_path}: {exc}") from exc
     ready = not any(f.severity == "error" for f in findings)
 
+    @contextlib.asynccontextmanager
+    async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+        yield
+        # Release the LLM client inside the server's own event loop.
+        aclose = getattr(backend, "aclose", None)
+        if aclose is not None:
+            await aclose()
+
     app = FastAPI(
         title="swatplus-ai",
         description="Local API for the SWAT+ai UI.",
         version=__version__,
+        lifespan=lifespan,
     )
     if allowed_hosts is not None:
         app.add_middleware(TrustedHostMiddleware, allowed_hosts=list(allowed_hosts))
@@ -223,6 +256,76 @@ def create_app(
             content={"detail": f"no {timestep} observed and simulated flow to pair for {which}"},
         )
 
+    chat_lock = asyncio.Lock()
+    chat_sessions: list[ChatSession] = []
+
+    def chat_session() -> ChatSession:
+        # Built on the first question, so the evaluation rules (and, with
+        # observed data, the gauge fits) only run when someone asks.
+        if not chat_sessions:
+            assert backend is not None
+            with series_lock:
+                evaluation = DiagnosticEngine.from_builtin_rules().run(project, stage="evaluation")
+            chat_sessions.append(
+                ChatSession(
+                    project_path=project_path,
+                    summary=ProjectSummary.from_project(project),
+                    findings=(*findings, *evaluation),
+                    backend=backend,
+                    store=ChatStore.new(project_chats_dir(project_path)),
+                    model=model,
+                )
+            )
+        return chat_sessions[0]
+
+    @app.get("/api/assistant")
+    def _assistant_info() -> JSONResponse:
+        info = AssistantInfoVM(
+            connected=backend is not None,
+            provider=None if backend is None else _provider_name(backend),
+            model=model,
+        )
+        return JSONResponse(content=info.model_dump(by_alias=True))
+
+    @app.post("/api/assistant")
+    async def _assistant(request: Request) -> Response:
+        if backend is None:
+            detail = "/api/assistant needs an LLM backend; start the server with swatplus-ai serve."
+            return JSONResponse(status_code=501, content={"detail": detail})
+        if not request.headers.get("content-type", "").startswith("application/json"):
+            # A JSON body forces a CORS preflight, which this server never
+            # grants, so a page from another origin cannot spend the LLM key.
+            return JSONResponse(status_code=415, content={"detail": "send application/json"})
+        try:
+            ask = _AssistantRequest.model_validate(await request.json())
+        except ValueError as exc:
+            return JSONResponse(status_code=422, content={"detail": str(exc)})
+        chunks: asyncio.Queue[str | None] = asyncio.Queue()
+
+        async def answer() -> None:
+            try:
+                async with chat_lock:
+                    session = await asyncio.to_thread(chat_session)
+                    await session.ask(
+                        ask.text,
+                        stream=True,
+                        on_delta=chunks.put_nowait,
+                        brief=ask.mode == "concise",
+                    )
+            except LLMError as exc:
+                chunks.put_nowait(f"\n\nLLM unavailable: {exc}")
+            finally:
+                chunks.put_nowait(None)
+
+        task = asyncio.create_task(answer())
+
+        async def body() -> AsyncIterator[str]:
+            while (chunk := await chunks.get()) is not None:
+                yield chunk
+            await task
+
+        return StreamingResponse(body(), media_type="text/plain; charset=utf-8")
+
     for path in _UNIMPLEMENTED_PATHS:
         _register_not_implemented(app, path)
 
@@ -230,6 +333,11 @@ def create_app(
         app.mount("/", StaticFiles(directory=static_dir, html=True), name="ui")
 
     return app
+
+
+def _provider_name(backend: LLMBackend) -> str:
+    """``anthropic`` / ``openai`` / ``mock`` from the backend class name."""
+    return type(backend).__name__.removesuffix("Backend").lower()
 
 
 def _no_observed(path: str) -> JSONResponse:

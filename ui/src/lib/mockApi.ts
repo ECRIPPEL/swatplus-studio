@@ -5,6 +5,7 @@ import iterationsData from "@/mock/iterations.json";
 import landuseData from "@/mock/landuse.json";
 import type {
   ActivityEntry,
+  AssistantInfo,
   CalParameter,
   Finding,
   GaugeFit,
@@ -184,6 +185,10 @@ export type ReplyMode = "concise" | "free";
 
 /** The mock "assistant" answers with the canned replies below. */
 export const assistantConnected = true;
+
+export async function getAssistantInfo(): Promise<AssistantInfo> {
+  return { connected: true, provider: "mock", model: "canned replies (VITE_USE_MOCK=1)" };
+}
 
 const MOCK_CONCISE: string[] = [
   "Widen CN2 to [-15%, +10%] and add GW_DELAY — peaks should climb.",

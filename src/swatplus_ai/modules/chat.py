@@ -43,6 +43,9 @@ from swatplus_ai.prompts import (
 MAX_HISTORY_MESSAGES: Final = 20
 """Prior messages sent with each question (ten exchanges). Older ones stay in the transcript."""
 
+BRIEF_INSTRUCTION: Final = "(Answer in at most two sentences.)"
+"""Appended to a question asked with ``brief=True`` (the UI's compact assistant bar)."""
+
 
 class ChatStore:
     """The JSON-lines transcript of one chat, appended one message at a time."""
@@ -115,10 +118,13 @@ class ChatSession:
         *,
         stream: bool = False,
         on_delta: Callable[[str], None] | None = None,
+        brief: bool = False,
     ) -> FormattedResponse:
         """Answer ``question`` and add the exchange to the history (and the transcript).
 
-        A backend failure propagates and leaves the history unchanged.
+        ``brief`` asks for a short answer; the history keeps the plain
+        question. A backend failure propagates and leaves the history
+        unchanged.
         """
         cache_dir = (
             self.retrieval_cache_dir
@@ -130,7 +136,7 @@ class ChatSession:
             self.findings,
             self.summary,
             self.history[-MAX_HISTORY_MESSAGES:],
-            question,
+            f"{question}\n\n{BRIEF_INSTRUCTION}" if brief else question,
             passages,
         )
         raw = await _dispatch(
@@ -189,4 +195,4 @@ def open_chat(
     )
 
 
-__all__ = ["MAX_HISTORY_MESSAGES", "ChatSession", "ChatStore", "open_chat"]
+__all__ = ["BRIEF_INSTRUCTION", "MAX_HISTORY_MESSAGES", "ChatSession", "ChatStore", "open_chat"]

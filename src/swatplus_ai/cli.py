@@ -537,11 +537,28 @@ def serve(
             "obs_index.csv, or that file); enables the gauge fits and the hydrograph."
         ),
     ),
+    provider: str | None = typer.Option(
+        None,
+        "--provider",
+        help=(
+            f"LLM for the UI's assistant bar: {' | '.join(PROVIDER_CHOICES)}. Default: "
+            f"auto-detect from configured keys ({', '.join(PROVIDERS)}), else mock."
+        ),
+        callback=_provider_callback,
+    ),
+    model: str | None = typer.Option(
+        None,
+        "--model",
+        help=_MODEL_HELP,
+    ),
 ) -> None:
     """Serve the UI API from a SWAT+ project folder.
 
     Starts a local FastAPI server exposing ``/api/project``,
-    ``/api/findings``, and ``/api/landuse`` against the parsed project.
+    ``/api/findings`` and ``/api/landuse`` against the parsed project,
+    ``/api/gauges`` and ``/api/hydrograph`` with ``--observed``, and
+    ``/api/assistant``, which streams the assistant bar's answers from
+    the LLM chosen with ``--provider`` (the mock backend without a key).
     Endpoints the UI needs but the backend can't populate yet return
     HTTP 501 — the UI renders a graceful placeholder.
 
@@ -578,6 +595,8 @@ def serve(
             static_dir=static_dir,
             allowed_hosts=allowed_hosts_for(host),
             observed=observed,
+            backend=_select_backend(provider, skip_llm=False, console=Console()),
+            model=model,
         )
     except ProjectLoadError as exc:
         typer.echo(f"serve: {exc}", err=True)

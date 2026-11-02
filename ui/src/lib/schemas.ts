@@ -10,6 +10,17 @@
  */
 export interface SwatplusAiApi {}
 /**
+ * Which LLM answers the UI's assistant bar (``GET /api/assistant``).
+ *
+ * This interface was referenced by `SwatplusAiApi`'s JSON-Schema
+ * via the `definition` "AssistantInfoVM".
+ */
+export interface AssistantInfoVM {
+  connected: boolean;
+  model: string | null;
+  provider: string | null;
+}
+/**
  * One citation attached to a finding or LLM response.
  *
  * This interface was referenced by `SwatplusAiApi`'s JSON-Schema

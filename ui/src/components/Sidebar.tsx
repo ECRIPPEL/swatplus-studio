@@ -8,7 +8,8 @@ import {
   Sliders,
   Terminal,
 } from "lucide-react";
-import { assistantConnected } from "@/lib/client";
+import { getAssistantInfo } from "@/lib/client";
+import { dataOf, useEndpoint } from "@/lib/useEndpoint";
 import { cn } from "@/lib/utils";
 
 type NavItem = {
@@ -30,6 +31,17 @@ const RESOURCES = [
 ];
 
 export default function Sidebar() {
+  const assistant = dataOf(useEndpoint(getAssistantInfo));
+  const connected = assistant?.connected ?? false;
+  const providerLabel = !connected
+    ? "Not connected"
+    : assistant?.provider === "mock"
+      ? "Mock assistant"
+      : `Assistant · ${assistant?.provider ?? "LLM"}`;
+  const modelLabel = !connected
+    ? "start swatplus-ai serve"
+    : (assistant?.model ??
+      (assistant?.provider === "mock" ? "no API key configured" : "default model"));
   return (
     <aside className="flex h-full w-[232px] shrink-0 flex-col border-r border-border/70 bg-card/60">
       <Link
@@ -146,10 +158,10 @@ export default function Sidebar() {
           </div>
           <div className="min-w-0">
             <div className="truncate text-xs font-medium">
-              {assistantConnected ? "Mock assistant" : "Not connected"}
+              {providerLabel}
             </div>
             <div className="truncate text-[10px] text-muted-foreground">
-              {assistantConnected ? "canned replies (VITE_USE_MOCK=1)" : "arrives in a later release"}
+              {modelLabel}
             </div>
           </div>
         </div>

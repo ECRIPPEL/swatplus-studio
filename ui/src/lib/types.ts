@@ -7,6 +7,7 @@
 import type { FindingVM } from "./schemas";
 
 export type {
+  AssistantInfoVM as AssistantInfo,
   Citation,
   FindingVM as Finding,
   GaugeFitVM as GaugeFit,

@@ -27,6 +27,7 @@ export const {
   getCalParameters,
   getRecentActivity,
   streamAssistantReply,
+  getAssistantInfo,
   ctxForRoute,
   assistantConnected,
 } = impl;

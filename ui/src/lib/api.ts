@@ -17,6 +17,7 @@
 import type { ReplyMode, RouteContext } from "./mockApi";
 import type {
   ActivityEntry,
+  AssistantInfo,
   CalParameter,
   Finding,
   GaugeFit,
@@ -93,16 +94,39 @@ export class AssistantNotConnectedError extends Error {
   }
 }
 
-/** False until `swatplus-ai serve` exposes an assistant endpoint. */
-export const assistantConnected = false;
+/** `swatplus-ai serve` always answers: with the configured LLM, or its mock backend. */
+export const assistantConnected = true;
 
+export async function getAssistantInfo(): Promise<AssistantInfo> {
+  return fetchJson<AssistantInfo>("/api/assistant");
+}
+
+/** Stream the server's answer to `userText`; `concise` asks for a short one. */
 export async function streamAssistantReply(
-  _userText: string,
-  _mode: ReplyMode,
-  _onChunk: (chunk: string) => void,
-  _signal?: AbortSignal
+  userText: string,
+  mode: ReplyMode,
+  onChunk: (chunk: string) => void,
+  signal?: AbortSignal
 ): Promise<void> {
-  throw new AssistantNotConnectedError();
+  const res = await fetch("/api/assistant", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ text: userText, mode }),
+    signal,
+  });
+  if (res.status === 501) throw new AssistantNotConnectedError();
+  if (!res.ok || !res.body) {
+    throw new Error(`/api/assistant failed: ${res.status} ${res.statusText}`);
+  }
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    onChunk(decoder.decode(value, { stream: true }));
+  }
+  const tail = decoder.decode();
+  if (tail) onChunk(tail);
 }
 
 const ROUTE_TITLES: Record<RouteContext["route"], string> = {
