@@ -258,3 +258,18 @@ def test_no_host_check_without_allowed_hosts() -> None:
     with TestClient(create_app(MINIMAL)) as client:
         res = client.get("/api/project", headers={"host": "anything.example"})
     assert res.status_code == 200
+
+
+def test_static_ui_serves_client_routes(tmp_path: Path) -> None:
+    dist = tmp_path / "dist"
+    (dist / "assets").mkdir(parents=True)
+    (dist / "index.html").write_text("<html>ui</html>", encoding="utf-8")
+    (dist / "assets" / "app.js").write_text("console.log(1)", encoding="utf-8")
+    client = TestClient(create_app(MINIMAL, static_dir=dist))
+    for route in ("/", "/evaluation", "/setup"):
+        res = client.get(route)
+        assert res.status_code == 200, route
+        assert res.text == "<html>ui</html>"
+    assert client.get("/assets/app.js").text == "console.log(1)"
+    assert client.get("/assets/missing.js").status_code == 404
+    assert client.get("/api/nope").status_code == 404

@@ -50,7 +50,9 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
+from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.trustedhost import TrustedHostMiddleware
+from starlette.types import Scope
 
 from swatplus_ai import __version__
 from swatplus_ai.api.adapters import (
@@ -86,6 +88,31 @@ _NOT_IMPLEMENTED_DETAIL = (
     "{path} is not implemented by the current swatplus-ai serve. "
     "It will be added in a later release; the UI shows a placeholder until then."
 )
+
+
+class _SpaStaticFiles(StaticFiles):
+    """The built UI; a client-side route such as ``/evaluation`` gets ``index.html``.
+
+    The UI routes in the browser, so a reload or a typed link asks the
+    server for a path that is not a file. Paths whose last segment has no
+    extension get ``index.html``; ``api/...`` paths and missing files with
+    an extension stay 404.
+    """
+
+    async def get_response(self, path: str, scope: Scope) -> Response:
+        try:
+            response = await super().get_response(path, scope)
+        except StarletteHTTPException as exc:
+            if exc.status_code != 404 or not _is_ui_route(path):
+                raise
+            return await super().get_response("index.html", scope)
+        if response.status_code == 404 and _is_ui_route(path):
+            return await super().get_response("index.html", scope)
+        return response
+
+
+def _is_ui_route(path: str) -> bool:
+    return not path.startswith("api") and "." not in path.rsplit("/", 1)[-1]
 
 
 class _AssistantRequest(BaseModel):
@@ -330,7 +357,7 @@ def create_app(
         _register_not_implemented(app, path)
 
     if static_dir is not None:
-        app.mount("/", StaticFiles(directory=static_dir, html=True), name="ui")
+        app.mount("/", _SpaStaticFiles(directory=static_dir, html=True), name="ui")
 
     return app
 

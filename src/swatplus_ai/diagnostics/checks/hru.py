@@ -11,7 +11,7 @@ front-loads those FK checks into the pre-run stage.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Mapping
 from typing import TYPE_CHECKING
 
 from swatplus_ai.diagnostics.registry import CheckResult, register_check
@@ -23,7 +23,7 @@ if TYPE_CHECKING:
 
 def _collect_broken_fks(
     row: HruDataRow,
-    project: TxtInOutProject,
+    known: Mapping[str, frozenset[str]],
 ) -> list[CheckResult]:
     """Emit one :class:`CheckResult` per unresolved FK on a single HRU row.
 
@@ -35,17 +35,17 @@ def _collect_broken_fks(
     field), so checking it belongs to a different rule.
     """
     location = f"hru-data.hru:row={row.id}"
-    checks: tuple[tuple[str | None, str, str, Callable[[str], object | None]], ...] = (
-        (row.lu_mgt, "lu_mgt", "landuse.lum", project.landuse_lum.by_name),
-        (row.soil, "soil", "soils.sol", project.soils_sol.by_name),
-        (row.topo, "topo", "topography.hyd", project.topography_hyd.by_name),
-        (row.hydro, "hydro", "hydrology.hyd", project.hydrology_hyd.by_name),
+    checks: tuple[tuple[str | None, str, str], ...] = (
+        (row.lu_mgt, "lu_mgt", "landuse.lum"),
+        (row.soil, "soil", "soils.sol"),
+        (row.topo, "topo", "topography.hyd"),
+        (row.hydro, "hydro", "hydrology.hyd"),
     )
     results: list[CheckResult] = []
-    for value, field, target, lookup in checks:
+    for value, field, target in checks:
         if value is None:
             continue
-        if lookup(value) is None:
+        if value not in known[target]:
             results.append(
                 CheckResult(
                     location=location,
@@ -63,9 +63,17 @@ def _collect_broken_fks(
 @register_check("hru_fk_consistency")
 def hru_fk_consistency(project: TxtInOutProject) -> list[CheckResult]:
     """Flag every ``hru-data.hru`` cell whose FK does not resolve."""
+    # Name sets built once: a ``by_name`` scan per HRU made this check
+    # quadratic (33 s on a 12,458-HRU project).
+    known = {
+        "landuse.lum": frozenset(r.name for r in project.landuse_lum.rows),
+        "soils.sol": frozenset(s.name for s in project.soils_sol.soils),
+        "topography.hyd": frozenset(r.name for r in project.topography_hyd.rows),
+        "hydrology.hyd": frozenset(r.name for r in project.hydrology_hyd.rows),
+    }
     results: list[CheckResult] = []
     for row in project.hru_data.rows:
-        results.extend(_collect_broken_fks(row, project))
+        results.extend(_collect_broken_fks(row, known))
     return results
 
 

@@ -57,7 +57,9 @@ class MockBackend:
             (m.content for m in reversed(messages) if m.role == "user"),
             "",
         )
-        return f"[mock] {last_user}"
+        # Echo the question only: prompts add sections (passages, a length
+        # instruction) after a blank line.
+        return f"[mock] {last_user.split(chr(10) * 2, 1)[0]}"
 
     async def complete(
         self,
