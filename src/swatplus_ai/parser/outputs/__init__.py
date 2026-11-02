@@ -32,6 +32,7 @@ from pydantic import BaseModel, ConfigDict
 from swatplus_ai.parser._base import timed_parse
 from swatplus_ai.parser.outputs._base import OutputHeader, OutputParseError, read_output_header
 from swatplus_ai.parser.outputs.aquifer_aa import parse_aquifer_aa
+from swatplus_ai.parser.outputs.basin_crop_yld import parse_basin_crop_yld
 from swatplus_ai.parser.outputs.basin_ls_aa import parse_basin_ls_aa
 from swatplus_ai.parser.outputs.basin_nb_aa import parse_basin_nb_aa
 from swatplus_ai.parser.outputs.basin_pw_aa import parse_basin_pw_aa
@@ -48,6 +49,7 @@ from swatplus_ai.parser.outputs.series import (
     OutputSeries,
     SeriesAccessor,
     SeriesName,
+    _read_files_out,
     pivot_objects,
     series_cache_dir,
 )
@@ -92,6 +94,7 @@ _PARSERS: tuple[tuple[str, Callable[[Path], pd.DataFrame]], ...] = (
     ("aquifer_aa", parse_aquifer_aa),
     ("reservoir_aa", parse_reservoir_aa),
     ("wetland_aa", parse_wetland_aa),
+    ("basin_crop_yld_yr", parse_basin_crop_yld),
 )
 """``(field, parser)`` pairs; each field is read from ``<field>.txt``."""
 
@@ -125,13 +128,23 @@ class OutputsNamespace(BaseModel):
     reservoir_aa: pd.DataFrame | None = None
     wetland_aa: pd.DataFrame | None = None
 
+    # Yearly harvested area and yield per plant (small: one row per plant
+    # and year), read eagerly like the ``_aa`` files.
+    basin_crop_yld_yr: pd.DataFrame | None = None
+
     # ``(filename, message)`` for each output file that exists but could
     # not be parsed; its field above is ``None``.
     errors: tuple[tuple[str, str], ...] = ()
 
     @classmethod
     def read(cls, folder: Path) -> OutputsNamespace:
-        """Parse every known annual-average output file in ``folder``."""
+        """Parse every known annual-average output file in ``folder``.
+
+        Each frame's ``attrs["listed_in_files_out"]`` says whether the run
+        that wrote the folder's ``files_out.out`` listed the file: ``False``
+        marks a file left by an earlier run, ``None`` a folder without
+        ``files_out.out``.
+        """
         folder = Path(folder)
         if not folder.is_dir():
             raise NotADirectoryError(f"Outputs folder not found: {folder}")
@@ -141,6 +154,12 @@ class OutputsNamespace(BaseModel):
             field: _optional_output(folder, f"{field}.txt", parser, errors)
             for field, parser in _PARSERS
         }
+        listed = _read_files_out(folder / "files_out.out")
+        for field, frame in frames.items():
+            if frame is not None:
+                frame.attrs["listed_in_files_out"] = (
+                    None if listed is None else f"{field}.txt" in listed
+                )
         return cls(folder=folder, errors=tuple(errors), **frames)
 
 
@@ -153,6 +172,7 @@ __all__ = [
     "SeriesAccessor",
     "SeriesName",
     "parse_aquifer_aa",
+    "parse_basin_crop_yld",
     "parse_basin_ls_aa",
     "parse_basin_nb_aa",
     "parse_basin_pw_aa",

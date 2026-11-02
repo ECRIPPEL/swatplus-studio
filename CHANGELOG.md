@@ -10,6 +10,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - **`chat` command.** `swatplus-ai chat <project> [--observed <folder>]` answers questions about a project, grounded in its setup and evaluation findings and in I/O-docs passages retrieved for each question; citations are checked as in `check`. Transcripts are saved in `<project>/.swatplus-ai/chats/` (`--no-save` to skip) and `--resume <id|last>` continues one.
 - **UI assistant bar.** `serve` answers the assistant bar through `/api/assistant` with the same grounded chat (`--provider` / `--model`; the mock backend without a key); the compact bar asks for short answers, the expanded panel for full ones. The sidebar shows the provider and model in use.
+- **Crops harvested with zero yield.** `basin_crop_yld_yr.txt` is parsed, and the evaluation rule `crop.harvest_zero_yield` reports each plant that a harvest operation removed nothing from in some year (a positive harvested area next to a zero yield), with a note when the file is not listed in the last run's `files_out.out`.
+- Every parsed output frame records in `attrs["listed_in_files_out"]` whether the last run listed the file, so files left by an earlier run can be told apart.
+
+### Fixed
+- `serve --static-dir` answers the UI's own routes (`/evaluation`, `/setup`) with the app, so a reload or a typed link no longer gets a 404.
+- `hru.fk_consistency` builds its name lookups once (33 s down to 0.02 s on a 12,458-HRU project, which also shortens the `serve` startup).
+- Without an LLM key, the mock backend echoes only the question instead of the whole prompt turn.
 
 ## [0.2.0a0] - 2026-11-02
 

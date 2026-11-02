@@ -1,0 +1,10 @@
+id: crop.harvest_zero_yield
+severity: warning
+stage: [evaluation]
+requires: [outputs.basin_crop_yld_yr]
+check: crop_harvest_zero_yield
+message: "{plant} was harvested in {years_zero} of its {years_harvested} harvest years ({span}, {area_ha} ha summed over those harvests) with a zero yield: the harvest ran but removed nothing. The plant may not have grown before it (planting date, heat units) or the harvest operation may not fit the crop.{stale_note}"
+references: []
+sources:
+  - https://github.com/swat-model/swatplus/blob/61.0.2.61/src/mgt_sched.f90#L289-L294
+  - https://github.com/swat-model/swatplus/blob/61.0.2.61/src/time_control.f90#L279-L299
