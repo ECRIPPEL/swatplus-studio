@@ -38,6 +38,7 @@ from rich.text import Text
 from swatplus_ai.diagnostics import DiagnosticEngine, DriftRecord, Finding
 from swatplus_ai.diagnostics.rule import Stage
 from swatplus_ai.llm.interface import LLMBackend, Message
+from swatplus_ai.observed import read_gauge_index
 from swatplus_ai.parser.txtinout import TxtInOutProject
 from swatplus_ai.project_state import project_retrieval_cache_dir
 from swatplus_ai.prompts import (
@@ -94,6 +95,7 @@ async def run_setup_check(
     on_delta: Callable[[str], None] | None = None,
     model: str | None = None,
     retrieval_cache_dir: Path | None = None,
+    observed: Path | None = None,
 ) -> SetupCheckResult:
     """Parse ``path``, run setup rules, and optionally call the LLM.
 
@@ -136,6 +138,12 @@ async def run_setup_check(
         :func:`swatplus_ai.project_state.project_state_dir`). Unused
         when ``skip_llm`` is ``True``.
 
+    observed:
+        Observed streamflow in the HMSCal multisite format (the folder
+        holding ``obs_index.csv``, or that file), attached to the project
+        with :meth:`TxtInOutProject.with_observed` so the evaluation
+        rules on gauges run. ``None`` leaves those rules skipped.
+
     Parse failures propagate; a rule that fails is reported by the
     engine as an internal-error finding. Retrieval failures degrade
     inside :mod:`swatplus_ai.prompts.grounding` (the prompt then carries
@@ -146,6 +154,8 @@ async def run_setup_check(
     """
     t0 = time.perf_counter()
     project = TxtInOutProject.read(path)
+    if observed is not None:
+        project = project.with_observed(read_gauge_index(observed))
     engine = DiagnosticEngine.from_builtin_rules()
     findings = tuple(engine.run(project, stage=stage))
     summary = ProjectSummary.from_project(project)

@@ -200,23 +200,11 @@ def check(
     The session log and the retrieval cache go to the project's
     ``.swatplus-ai/`` directory (:mod:`swatplus_ai.project_state`).
     """
-    session_id = telemetry.start_session(_session_sink_factory(project_logs_dir(path)))
-    telemetry.emit(
-        "session_start",
-        command="check",
-        project_path=str(path),
-        skip_llm=skip_llm,
-        provider=provider,
-        model=model,
-        stream=stream,
-    )
-    console = Console()
-    exit_code = 0
-    try:
-        txtinout = resolve_txtinout_dir(path)
+
+    def produce(txtinout: Path, console: Console) -> SetupCheckResult:
         # Built last, right before the run that closes it.
         backend = _select_backend(provider, skip_llm=skip_llm, console=console)
-        result = asyncio.run(
+        return asyncio.run(
             _run_check_with_optional_live(
                 path=txtinout,
                 backend=backend,
@@ -226,6 +214,82 @@ def check(
                 console=console,
             )
         )
+
+    _run_diagnostic(
+        "check",
+        path,
+        produce,
+        skip_llm=skip_llm,
+        provider=provider,
+        model=model,
+        stream=stream,
+    )
+
+
+@app.command()
+def evaluate(
+    path: Path = typer.Argument(  # noqa: B008
+        ...,
+        exists=True,
+        file_okay=False,
+        dir_okay=True,
+        readable=True,
+        help="SWAT+ Editor project folder, or a TxtInOut/ folder, after a run.",
+    ),
+    observed: Path | None = typer.Option(  # noqa: B008
+        None,
+        "--observed",
+        exists=True,
+        readable=True,
+        help=(
+            "Observed streamflow in the HMSCal multisite format: the folder holding "
+            "obs_index.csv, or that file. Without it only the water-balance checks run."
+        ),
+    ),
+) -> None:
+    """Rate a finished SWAT+ run (Module 3 evaluation stage).
+
+    Runs the evaluation rules: the SWAT+ Editor hydrology checks on the
+    annual-average outputs and, with ``--observed``, NSE, KGE, PBIAS and
+    R2 at every gauge, daily and monthly, rated by Moriasi et al. (2015).
+    Daily and monthly outputs are cached as parquet in the project's
+    ``.swatplus-ai/`` directory. No LLM call yet: the explanation prompt
+    is written for the setup check.
+    """
+
+    def produce(txtinout: Path, console: Console) -> SetupCheckResult:
+        del console
+        return asyncio.run(
+            run_setup_check(
+                txtinout,
+                backend=MockBackend(),
+                skip_llm=True,
+                stage="evaluation",
+                observed=observed,
+            )
+        )
+
+    _run_diagnostic(
+        "evaluate",
+        path,
+        produce,
+        observed=None if observed is None else str(observed),
+    )
+
+
+def _run_diagnostic(
+    command: str,
+    path: Path,
+    produce: Callable[[Path, Console], SetupCheckResult],
+    **session_fields: object,
+) -> None:
+    """Session, rendering and exit-code handling shared by ``check`` and ``evaluate``."""
+    session_id = telemetry.start_session(_session_sink_factory(project_logs_dir(path)))
+    telemetry.emit("session_start", command=command, project_path=str(path), **session_fields)
+    console = Console()
+    exit_code = 0
+    try:
+        result = produce(resolve_txtinout_dir(path), console)
         render_setup_check_result(result, console)
     except typer.Exit as exc:
         exit_code = exc.exit_code
@@ -235,10 +299,10 @@ def check(
         raise
     except Exception as exc:
         exit_code = 1
-        console.print(f"[bold red]check failed:[/bold red] {exc}")
+        console.print(f"[bold red]{command} failed:[/bold red] {exc}")
     finally:
-        telemetry.emit("user_action", command="check", exit_code=exit_code)
-        telemetry.emit("session_end", command="check", exit_code=exit_code)
+        telemetry.emit("user_action", command=command, exit_code=exit_code)
+        telemetry.emit("session_end", command=command, exit_code=exit_code)
     if exit_code != 0:
         raise typer.Exit(code=exit_code)
     # The id only helps locate a log file, so say nothing when none was written.

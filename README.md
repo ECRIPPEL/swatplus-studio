@@ -22,14 +22,16 @@ Everything runs locally. Only the LLM call leaves your machine, and only when yo
 
 ## What's already built
 
-Module 1 (setup check) is functional end-to-end. Concretely, the codebase currently ships:
+Module 1 (setup check) is functional end-to-end. Module 3 (evaluation) runs its rules from the command line (`evaluate`), without an LLM explanation yet. Concretely, the codebase currently ships:
 
 - **61 input file parsers** (67 input files, located through `file.cio` as SWAT+ does) covering control / inventory, HRU core, weather stations, weather generator and observed-series index files, management schedules + operation databases, land-use lookup tables, spatial connectivity, routing bodies, HRU chemistry initial conditions, calibration parameter registry and soft-calibration files, and decision tables.
-- **13 annual-average output parsers** with column-drift tolerance across SWAT+ simulator revisions (headers reconciled by name, not by position).
-- **10 setup-stage diagnostic rules** covering object-count consistency, simulation period and warmup sanity, PET-vs-climate availability, HRU cross-references (land use, soils, topography, hydrology), management date order, channel routing topology, weather-file references, and `parameters.bsn` Editor-bug detection. Plus one evaluation-stage rule (basin ET / precipitation ratio), not run by any command yet.
+- **13 annual-average output parsers** with column-drift tolerance across SWAT+ simulator revisions (headers reconciled by name, not by position), plus lazy queries over the daily and monthly channel and aquifer outputs (converted once to a parquet cache in the project).
+- **Observed streamflow loader** for per-gauge CSV files with a gauge index (the HMSCal multisite layout), matched to SWAT+ channels through `chandeg.con`.
+- **11 setup-stage diagnostic rules** covering object-count consistency, simulation period and warmup sanity, PET-vs-climate availability, HRU cross-references (land use, soils, topography, hydrology), management date order, channel routing topology, weather-file references, `parameters.bsn` Editor-bug detection, and a single canopy storage (`can_max`) shared by every plant community.
+- **8 evaluation-stage rules**: the hydrology section of the SWAT+ Editor model check on the annual-average water balance, and observed vs simulated streamflow at each gauge (daily and monthly).
 - **3 LLM backends**: Anthropic, OpenAI, and a deterministic mock. Streaming on by default; secure API-key storage via the OS keyring.
 - **BM25 retrieval** over the official SWAT+ I/O documentation, with citation validation against the passages the model was shown.
-- **Goodness-of-fit metrics module**: NSE, KGE (2009 and 2012), PBIAS, R², P-factor, R-factor, plus Moriasi et al. (2015) performance classification for streamflow.
+- **Goodness-of-fit metrics module**: NSE, KGE (2009 and 2012), PBIAS, R², P-factor, R-factor, plus Moriasi et al. (2015) performance classification for streamflow, and hydrological signatures (runoff coefficient, Eckhardt baseflow filter and baseflow index).
 - **Local session telemetry** (redacted JSONL logs) and an experimental FastAPI server for the React UI prototype.
 
 ## Quick start
@@ -48,13 +50,16 @@ uv run swatplus-ai check /path/to/project --skip-llm
 # with LLM (needs Anthropic or OpenAI key; you are prompted for it)
 uv run swatplus-ai config set-key anthropic
 uv run swatplus-ai check /path/to/project
+
+# after a run: water-balance checks and, with --observed, the fit at each gauge
+uv run swatplus-ai evaluate /path/to/project --observed /path/to/obs
 ```
 
 Use `uv run swatplus-ai --help` for the full command surface.
 
 ## Known limitations
 
-- Modules 2 and 3 have no command yet; evaluation so far is the metrics module plus one evaluation-stage rule, neither wired to the CLI
+- Module 2 (calibration) has no command yet; `evaluate` gives no LLM explanation yet and reads observed data in the HMSCal multisite layout only
 - SWAT+ Editor < v3.0 (format `rev.60.x`) is rejected by design at the version gate
 - Retrieval grounding covers the SWAT+ I/O documentation only
 - UI is experimental: `serve` provides only project, findings and land-use data, everything else shows "not available yet", and the assistant bar works only in mock mode (canned replies)
