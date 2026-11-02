@@ -47,8 +47,7 @@ class Chunk:
     """Internal chunk record produced by a chunker and stored in the index.
 
     ``metadata`` is deliberately permissive — different sources carry
-    different metadata shapes (``file`` + ``section`` for I/O docs,
-    ``doi`` + ``year`` for the future litdb source, etc.). The retrieval
+    different metadata shapes (``file`` + ``section`` for I/O docs). The retrieval
     API only requires the three core fields below plus whatever the
     source-specific :func:`chunk_*` function chooses to attach.
     """

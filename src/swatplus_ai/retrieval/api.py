@@ -9,9 +9,9 @@ signature. Module 1 consumes it through
 
 The contract is deliberately narrow: one source (SWAT+ I/O spec), one
 ranker (BM25), one handle shape (``doc:io:<file>:<slug>`` or the
-sub-chunk variant with a fourth segment). Embeddings, hybrid rerank,
-and a SWAT Literature Database source would arrive as new public entry
-points, not as extra kwargs on this one.
+sub-chunk variant with a fourth segment). Embeddings or a hybrid
+rerank would arrive as new public entry points, not as extra kwargs on
+this one.
 
 Loaded indexes are memoised in-process per ``(cache dir, corpus
 SHA-256)``: a ``check`` run issues one query per rule, and only the

@@ -85,7 +85,7 @@ First public alpha. Module 1 (setup check) is functional end-to-end on real SWAT
 ### Known limitations
 - **Calibration (Module 2) and Evaluation (Module 3) are not implemented.** Only the setup check is usable this release.
 - **SWAT+ Editor < v3.0 not supported.** Projects in format `rev.60.x` are rejected. Re-open in a newer editor and Save As to upgrade the format.
-- **Retrieval corpus is SWAT+ I/O docs only.** The SWAT Literature Database is not yet wired as a retrieval source.
+- **Retrieval corpus is the SWAT+ I/O documentation.**
 - **UI is experimental.** Most endpoints return HTTP 501; the UI renders placeholders for unimplemented stages.
 - **Windows + Unix only tested informally.** CI validates Linux; Windows works locally but isn't yet part of the CI matrix.
 

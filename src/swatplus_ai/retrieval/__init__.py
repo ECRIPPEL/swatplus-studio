@@ -15,9 +15,9 @@ accessible via their sub-modules but are implementation details.
 Module 1's grounding layer (:mod:`swatplus_ai.prompts.grounding`)
 depends on the two names below and nothing else.
 
-Current scope: I/O spec only, BM25 only, no embeddings, no SWAT
-Literature Database, no hybrid rerank. Any of those would be added as
-*additions* to this surface, not modifications.
+Current scope: I/O spec only, BM25 only, no embeddings, no hybrid
+rerank. Either would be added as *additions* to this surface, not
+modifications.
 """
 
 from __future__ import annotations

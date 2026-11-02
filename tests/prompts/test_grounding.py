@@ -76,7 +76,7 @@ def test_single_finding_hits_are_converted_to_static_passages(
     passages = retrieve_passages_for_findings([error_a], retriever=retriever)
     assert len(passages) == 2
     # The ``doc:`` marker prefix is stripped; the ``io:`` source segment
-    # stays intact so future corpora (litdb) key off the prefix cleanly.
+    # stays intact: it names the corpus the passage came from.
     ids = [p.id for p in passages]
     assert ids == ["io:time.sim:day-start", "io:time.sim:day-end"]
     # Field mapping is stable: handle → id (stripped), text → body,

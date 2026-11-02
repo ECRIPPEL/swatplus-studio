@@ -1,5 +1,4 @@
 import { useMemo, useState } from "react";
-import { Copy, FileText } from "lucide-react";
 import {
   Area,
   AreaChart,
@@ -23,7 +22,6 @@ import {
 } from "@/components/ui/table";
 import PageHeader from "@/components/PageHeader";
 import ChartTooltip from "@/components/ChartTooltip";
-import CitePop from "@/components/CitePop";
 import EndpointPlaceholder from "@/components/EndpointPlaceholder";
 import {
   classify,
@@ -37,33 +35,10 @@ import {
   type MetricKind,
   type MoriasiClass,
 } from "@/lib/moriasi";
-import { getGauges, getHydrograph, getIterations } from "@/lib/client";
-import type { Citation, GaugeFit, Timestep } from "@/lib/types";
+import { getGauges, getHydrograph } from "@/lib/client";
+import type { GaugeFit, Timestep } from "@/lib/types";
 import { dataOf, useEndpoint } from "@/lib/useEndpoint";
 import { cn, formatNumber } from "@/lib/utils";
-
-const DRAFT_CITATIONS: Citation[] = [
-  {
-    id: "m15",
-    label: "Moriasi 2015",
-    source: "Moriasi et al., Trans. ASABE 58(6), 2015: performance measures and evaluation criteria.",
-  },
-  {
-    id: "a12",
-    label: "Arnold 2012",
-    source: "Arnold et al., Trans. ASABE 55(4), 2012 — SWAT model development.",
-  },
-  {
-    id: "d15",
-    label: "Daggupati 2015",
-    source: "Daggupati et al., JAWRA 51(6), 2015 — warmup and validation framework.",
-  },
-  {
-    id: "w14",
-    label: "White 2014",
-    source: "White et al., JAWRA 50(5), 2014 — evapotranspiration budgets in humid basins.",
-  },
-];
 
 type MetricView = {
   label: string;
@@ -93,9 +68,7 @@ const STEP_LABEL: Record<Timestep, string> = { daily: "Daily", monthly: "Monthly
 
 export default function Evaluation() {
   const gaugesState = useEndpoint(getGauges);
-  const itersState = useEndpoint(getIterations);
   const gauges = dataOf(gaugesState);
-  const iters = dataOf(itersState);
 
   const [timestep, setTimestep] = useState<Timestep>("monthly");
   const [picked, setPicked] = useState<string | null>(null);
@@ -421,66 +394,6 @@ export default function Evaluation() {
         </CardContent>
       </Card>
 
-      <Card className="shadow-card">
-        <CardHeader className="flex flex-row items-start justify-between space-y-0 pb-2">
-          <div>
-            <CardTitle className="flex items-center gap-2 text-[14px] font-semibold">
-              <FileText className="h-4 w-4 text-muted-foreground" />
-              Draft paragraph
-            </CardTitle>
-            <div className="mt-1 text-[11.5px] text-muted-foreground">
-              Generated from current metrics. Click any citation marker to
-              inspect the source.
-            </div>
-          </div>
-          <Button variant="outline" size="sm" className="gap-1.5">
-            <Copy className="h-3.5 w-3.5" />
-            Copy
-          </Button>
-        </CardHeader>
-        <CardContent>
-          {/* The paragraph is sample text for the mock dataset: render it
-              only next to the metrics it describes, never for a real
-              project whose iterations are not available. */}
-          {!iters?.length ? (
-            <EndpointPlaceholder
-              state={itersState}
-              label="Draft paragraph"
-              skeleton={<Skeleton className="h-24 w-full" />}
-            />
-          ) : (
-            <div className="space-y-3 text-[13.5px] leading-[1.7]">
-              <p>
-                The model was calibrated against daily discharge at the basin
-                outlet (cha033) for the period 2011–2016 and validated over
-                2017–2019. The final calibration achieved NSE = 0.58, KGE = 0.54,
-                and PBIAS = −8.3%
-                <CitePop n={1} citation={DRAFT_CITATIONS[0]} />
-                {" "}(Moriasi et al. 2015 classification: <em>satisfactory</em>
-                {" "}for NSE and <em>good</em> for PBIAS; KGE is not rated by
-                {" "}Moriasi 2015).
-              </p>
-              <p>
-                Residual analysis indicates systematic under-prediction of storm
-                peaks (mean peak residual −19%), consistent with reports for
-                humid subtropical clay-dominated basins when CN2 is tightly
-                bounded
-                <CitePop n={2} citation={DRAFT_CITATIONS[1]} />. Baseflow
-                separation yields a simulated baseflow index of 0.71 versus an
-                observed 0.58; further iterations relaxing ALPHA_BF and GW_DELAY
-                are expected to close this gap
-                <CitePop n={3} citation={DRAFT_CITATIONS[3]} />.
-              </p>
-              <p>
-                Warmup (3 years) meets the threshold recommended for
-                shallow-aquifer basins
-                <CitePop n={4} citation={DRAFT_CITATIONS[2]} />
-                {" "}and was excluded from all reported metrics.
-              </p>
-            </div>
-          )}
-        </CardContent>
-      </Card>
     </div>
   );
 }

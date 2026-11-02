@@ -93,7 +93,7 @@ export default function SetupCheck() {
       <PageHeader
         overline="Module 1 · Diagnostics"
         title="Setup Check"
-        desc="Deterministic rule engine over the TxtInOut project. Every finding is grounded against the SWAT+ I/O spec and the Literature DB."
+        desc="Deterministic rule engine over the TxtInOut project. Every finding is grounded against the SWAT+ I/O spec."
         status={
           findings ? (
             ready ? (
@@ -412,7 +412,7 @@ function FindingDetail({
 
           <div className="flex items-center gap-2 rounded-lg border border-dashed bg-muted/30 p-3 text-[11.5px] text-muted-foreground">
             <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />
-            Grounded in SWAT+ I/O spec and the Literature DB. Every claim is
+            Grounded in the SWAT+ I/O spec. Every claim is
             traceable to the citations above.
           </div>
         </div>

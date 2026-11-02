@@ -104,8 +104,6 @@ Rules:
   Category pages (`# Simulation Settings`, `# Basin`, theory chapters)
   reset it to `_general`.
 - **Source-prefixed.** The `<source>` segment is `io` for I/O docs.
-  Future sources will use their own prefix (`litdb`, etc.) and the
-  Module 1 allowlist is keyed off the prefix.
 - **Never invented.** The chunker only emits handles it derived from
   the corpus. Downstream code (e.g. Module 1's response formatter)
   validates every `[doc:<id>]` citation against the handles present
@@ -140,7 +138,6 @@ returns up to `k` hits.
 ## What it does *not* do (yet)
 
 - No embeddings, no hybrid rerank, no semantic search.
-- No SWAT+ Literature Database.
 - No calibration-tool profiles, no Moriasi papers.
 - No `filters` predicates beyond metadata equality on `file`. Keyed
   filtering by category / rev / tool is not implemented.

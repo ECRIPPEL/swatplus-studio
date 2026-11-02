@@ -215,8 +215,7 @@ def _to_static_passage(passage: RetrievedPassage) -> StaticPassage:
     # Strip the ``doc:`` marker prefix: the formatter treats ``doc:`` as
     # citation syntax (``[doc:<id>]``), so the ``<id>`` stored on the
     # passage must be the bare form. The ``io:`` source segment stays
-    # intact: that is how the formatter's handle allowlist will key off
-    # source once a SWAT Literature Database corpus is added.
+    # intact: it names the corpus a passage came from.
     handle_id = passage.handle.removeprefix("doc:")
     return StaticPassage(
         id=handle_id,

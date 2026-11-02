@@ -162,7 +162,7 @@ export async function getRecentActivity(): Promise<ActivityEntry[]> {
     {
       id: "a3",
       kind: "evaluation",
-      summary: "Evaluation draft paragraph generated",
+      summary: "Evaluation run on 4 gauges",
       timestamp: "2026-04-16T17:22:44Z",
     },
     {
@@ -189,7 +189,7 @@ const MOCK_CONCISE: string[] = [
   "Widen CN2 to [-15%, +10%] and add GW_DELAY — peaks should climb.",
   "ALPHA_BF is pinned at the upper bound; freeing it fixes the baseflow drift.",
   "Daily NSE = 0.58 sits right at Moriasi's satisfactory threshold.",
-  "A 3-year warmup is adequate for shallow-aquifer basins per Daggupati 2015.",
+  "A 3-year warmup is adequate given the basin's groundwater share.",
   "PBIAS of −8.3% is 'good' by Moriasi — the sign means slight over-prediction.",
   "Peak under-prediction is textbook CN2-too-low for clay-loam basins.",
   "NSE plateaued because the parameter set lost sensitivity around iteration 12.",
@@ -206,23 +206,16 @@ Both are consistent with **CN2 bound too tight** for a clay-loam basin. Recommen
 
 1. Widen \`CN2\` to \`[-15%, +10%]\` (currently \`[-5%, +5%]\`)
 2. Free \`ALPHA_BF\` by widening to \`[0.01, 0.8]\` — it's pinned at the upper bound
-3. Add \`GW_DELAY\` to the set with range \`[0, 450]\` days
+3. Add \`GW_DELAY\` to the set with range \`[0, 450]\` days`,
 
-This follows Arnold et al. 2012 and the broader Moriasi 2015 guidance for humid subtropical basins.`,
-
-  `Daily NSE of **0.58** is *satisfactory* under Moriasi et al. 2015 (> 0.50), below the *good* threshold (> 0.70). For a 412 km² basin on clay-loam dominant soils, expect to land in the 0.65–0.75 band with a well-calibrated parameter set; above 0.80 on daily streamflow is rare.
+  `Daily NSE of **0.58** is *satisfactory* under Moriasi et al. 2015 (> 0.50), below the *good* threshold (> 0.70).
 
 Progression over the last 10 iterations (0.51 → 0.58) shows the sensitivity surface flattening. If the next widened run adds less than +0.02, consider pivoting to a different structural assumption (e.g. plant uptake or soil AWC) rather than squeezing more out of CN2.`,
 
-  `A 3-year warmup is **adequate** for shallow-aquifer basins. Daggupati et al. 2015 found no further reduction in output bias beyond 2 years when groundwater contributes under 50% to total flow. Your baseflow index is 0.71, so groundwater is significant but not dominant — 3 years is conservative and safe.
+  `A 3-year warmup is **adequate** here: your baseflow index is 0.71, so groundwater storage matters and needs time to settle, and 3 years is conservative.
 
 Don't extend just because the early years look odd — **those are already excluded from the calibration metrics**. The warmup buffer is doing what it's designed to do.`,
 
-  `Draft paragraph for the results section:
-
-> The model was calibrated against daily discharge at the outlet (cha033) over 2011–2016 and validated on 2017–2019. The final calibration achieved NSE = 0.58, KGE = 0.54, and PBIAS = −8.3%: *satisfactory* for NSE and *good* for PBIAS per Moriasi et al. 2015 (which does not rate KGE). Residual analysis indicates systematic under-prediction of storm peaks (mean peak residual −19%), consistent with reports for humid subtropical clay-dominated basins (Arnold et al. 2012).
-
-Citations carried: \`Moriasi 2015\`, \`Arnold 2012\`, \`Daggupati 2015\`, \`White 2014\`.`,
 ];
 
 export async function streamAssistantReply(
@@ -291,12 +284,12 @@ export function ctxForRoute(pathname: string): RouteContext {
     return {
       route: "evaluation",
       title: "Evaluation context",
-      placeholder: "Ask about residuals, Moriasi, or the draft paragraph…",
+      placeholder: "Ask about residuals, Moriasi, or a gauge…",
       items: ["NSE 0.58", "PBIAS −8.3%", "cha033"],
       suggestions: [
-        "How does my NSE compare for similar basins?",
+        "Why is the daily NSE lower than the monthly one?",
         "Is PBIAS of −8.3% good or satisfactory?",
-        "Draft a paragraph for the results section.",
+        "Which gauge fits worst, and why?",
       ],
     };
   }

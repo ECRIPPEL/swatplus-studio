@@ -1,7 +1,6 @@
 import { Link, NavLink } from "react-router-dom";
 import {
   BarChart3,
-  Book,
   ChevronDown,
   Droplets,
   Folder,
@@ -26,7 +25,6 @@ const NAV: NavItem[] = [
 ];
 
 const RESOURCES = [
-  { label: "Literature DB", icon: Book, hint: "6.2k" },
   { label: "Rule catalog", icon: Terminal, hint: "52" },
   { label: "Settings", icon: Settings, hint: undefined },
 ];

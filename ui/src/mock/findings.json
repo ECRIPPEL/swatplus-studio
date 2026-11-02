@@ -33,11 +33,10 @@
     "title": "ET/precip ratio of 0.83 is at the upper range",
     "location": "basin_wb_aa.txt · whole-basin averages",
     "evidence": "precip = 1427 mm/yr · et = 1186 mm/yr · ratio = 0.83",
-    "explanation": "For humid subtropical basins, the literature typical range is 0.55–0.85 (White et al. 2014). A ratio at the edge of the range suggests ET may be slightly over-predicted — commonly traced to low ESCO or aggressive PET (Penman-Monteith with undercalibrated canopy resistance).",
+    "explanation": "ET close to precipitation leaves little water for runoff and recharge, so ET may be over-predicted; this is commonly traced to a low ESCO or an aggressive PET method (Penman-Monteith with an undercalibrated canopy resistance).",
     "suggestion": "Inspect ESCO (currently 0.95) and consider lowering to 0.75 for forested HRUs. Compare against a PET-only sensitivity run.",
     "citations": [
-      { "id": "c4", "label": "White 2014", "source": "White et al., JAWRA 50(5), 2014" },
-      { "id": "c5", "label": "Arnold 2012 §4.3", "source": "Arnold et al., Trans. ASABE 55(4), 2012" }
+      { "id": "c5", "label": "hydrology.hyd · esco", "source": "SWAT+ I/O documentation" }
     ]
   },
   {
@@ -96,13 +95,13 @@
     "id": "f008",
     "severity": "info",
     "ruleId": "meta.warmup_ok",
-    "title": "Warmup period (3 years) meets Daggupati 2015 guidance",
+    "title": "Warmup period of 3 years over a 12-year simulation",
     "location": "time.sim · print.prt",
     "evidence": "warmup = 3 yr · sim = 12 yr · ratio 0.25",
     "explanation": "Warmup length is adequate for a mid-sized basin with shallow aquifer storage.",
     "suggestion": "No action required.",
     "citations": [
-      { "id": "c10", "label": "Daggupati 2015", "source": "Daggupati et al., JAWRA 51(6), 2015" }
+      { "id": "c10", "label": "print.prt · nyskip", "source": "SWAT+ I/O documentation" }
     ]
   },
   {
