@@ -83,6 +83,60 @@ def _log(project: TxtInOutProject) -> tuple[_MgtSummary, str] | None:
     return _summary(path), note
 
 
+def _harvest_ops(project: TxtInOutProject, plant: str) -> list[str]:
+    """``harv.ops`` names that harvest ``plant``: schedule ``harv`` / ``hvkl`` ops and
+    ``lum.dtl`` ``harvest`` / ``harvest_kill`` actions (their ``fp``,
+    ``dtbl_lum_read.f90`` L112-124)."""
+    names: set[str] = set()
+    if project.management_sch is not None:
+        for schedule in project.management_sch.schedules:
+            for op in schedule.ops:
+                if op.op_typ in ("harv", "hvkl") and op.op_data1 == plant and op.op_data2:
+                    names.add(op.op_data2)
+    if project.lum_dtl is not None:
+        for table in project.lum_dtl.tables:
+            for action in table.actions:
+                harvests = action.act_typ in ("harvest", "harvest_kill")
+                if harvests and action.option == plant and action.fp:
+                    names.add(action.fp)
+    return sorted(names)
+
+
+def _harvest_context(project: TxtInOutProject, plant: str) -> str:
+    """The inputs behind a harvest that found biomass but no yield, as one sentence."""
+    parts: list[str] = []
+    row = project.plants_plt.by_name(plant) if project.plants_plt is not None else None
+    if row is not None:
+        parts.append(
+            f"plants.plt has {plant} as plnt_typ {row.plnt_typ}, days_mat {row.days_mat:g},"
+            f" harv_idx {row.harv_idx:g}"
+        )
+    ops = []
+    grain = False
+    for name in _harvest_ops(project, plant):
+        op = project.harv_ops.by_name(name) if project.harv_ops is not None else None
+        if op is None:
+            ops.append(name)
+            continue
+        ops.append(f"{name} ({op.harv_typ}, harv_eff {op.harv_eff:g})")
+        if op.harv_typ in ("grain", "picker"):
+            grain = op.harv_eff > 0 or grain
+    if ops:
+        parts.append(f"it is harvested with {', '.join(ops)}")
+    if not parts:
+        return ""
+    text = f" Inputs: {'; '.join(parts)}."
+    if grain:
+        # mgt_harvgrain.f90 L47: yield = harv_eff x seed mass; pl_seed_gro.f90
+        # L35: the harvest index (seed fraction) only grows once phuacc > 0.5.
+        text += (
+            " A grain harvest takes harv_eff times the seed mass, and SWAT+ only forms seed"
+            " once the plant has accumulated more than half of its heat units to maturity,"
+            " so the plant most likely had not reached that point when it was harvested."
+        )
+    return text
+
+
 def _span(years: set[int]) -> str:
     low, high = min(years), max(years)
     return str(low) if low == high else f"{low}-{high}"
@@ -128,6 +182,7 @@ def mgt_harvest_zero_yield(project: TxtInOutProject) -> list[CheckResult]:
                     "hrus": len(tally.hrus),
                     "span": _span(tally.years),
                     "causes": "; ".join(causes),
+                    "context": _harvest_context(project, plant) if tally.with_biomass else "",
                     "stale_note": note,
                 },
             )

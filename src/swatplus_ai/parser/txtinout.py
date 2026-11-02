@@ -109,6 +109,7 @@ from swatplus_ai.parser.inputs.pesticide_pes import PesticidePes, parse_pesticid
 from swatplus_ai.parser.inputs.plant_gro_sft import PlantGroSft, parse_plant_gro_sft
 from swatplus_ai.parser.inputs.plant_ini import PlantIni, parse_plant_ini
 from swatplus_ai.parser.inputs.plant_parms_sft import PlantParmsSft, parse_plant_parms_sft
+from swatplus_ai.parser.inputs.plants_plt import PlantsPlt, parse_plants_plt
 from swatplus_ai.parser.inputs.print_prt import PrintPrt, parse_print_prt
 from swatplus_ai.parser.inputs.res_rel_dtl import ResRelDtl, parse_res_rel_dtl
 from swatplus_ai.parser.inputs.reservoir_con import ReservoirCon, parse_reservoir_con
@@ -187,6 +188,7 @@ _INPUTS: tuple[_Input, ...] = (
     _Input(
         "management_sch", CioSlot("lum", 2, "management.sch"), parse_management_sch, required=True
     ),
+    _Input("plants_plt", CioSlot("hru_parm_db", 1, "plants.plt"), parse_plants_plt),
     _Input("fertilizer_frt", CioSlot("hru_parm_db", 2, "fertilizer.frt"), parse_fertilizer_frt),
     _Input("tillage_til", CioSlot("hru_parm_db", 3, "tillage.til"), parse_tillage_til),
     _Input("pesticide_pes", CioSlot("hru_parm_db", 4, "pesticide.pes"), parse_pesticide_pes),
@@ -414,6 +416,7 @@ class TxtInOutProject(BaseModel):
     management_sch: ManagementSch
 
     # Operation / parameter databases referenced from management.sch + landuse.lum
+    plants_plt: PlantsPlt | None
     fertilizer_frt: FertilizerFrt | None
     tillage_til: TillageTil | None
     pesticide_pes: PesticidePes | None

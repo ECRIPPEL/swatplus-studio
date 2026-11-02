@@ -6,6 +6,13 @@ from pathlib import Path
 
 from swatplus_ai.diagnostics import DiagnosticEngine
 from swatplus_ai.diagnostics.finding import Finding
+from swatplus_ai.parser.inputs.harv_ops import HarvOps, HarvOpsRow
+from swatplus_ai.parser.inputs.management_sch import (
+    ManagementSch,
+    ManagementSchedule,
+    ScheduledOp,
+)
+from swatplus_ai.parser.inputs.plants_plt import PlantsPlt, PlantsPltRow
 from swatplus_ai.parser.txtinout import TxtInOutProject
 
 HEADER = " title\n header\n units\n"
@@ -82,4 +89,49 @@ def test_skipped_plantings_and_an_unlisted_log(
     )
     assert finding.message.endswith(
         "mgt_out.txt is not listed in files_out.out, so it may come from an earlier run."
+    )
+
+
+def test_a_grain_harvest_without_yield_names_its_inputs(
+    clean_setup_project: TxtInOutProject, tmp_path: Path
+) -> None:
+    here = Path("test")
+    hvkl = ScheduledOp(
+        op_typ="hvkl", mon=9, day=30, hu_sch=0.0, op_data1="wwht", op_data2="grain", op_data3=0.0
+    )
+    schedule = ManagementSchedule(name="rot", numb_ops=1, numb_auto=0, ops=(hvkl,), autos=())
+    project = clean_setup_project.model_copy(
+        update={
+            "management_sch": ManagementSch(source_path=here, title="", schedules=(schedule,)),
+            "harv_ops": HarvOps(
+                source_path=here,
+                title="",
+                rows=(
+                    HarvOpsRow(
+                        name="grain",
+                        harv_typ="grain",
+                        harv_idx=0.0,
+                        harv_eff=0.95,
+                        harv_bm_min=0.0,
+                        description=None,
+                    ),
+                ),
+            ),
+            "plants_plt": PlantsPlt(
+                source_path=here,
+                title="",
+                rows=(
+                    PlantsPltRow(name="wwht", plnt_typ="cold_annual", days_mat=160.0, harv_idx=0.4),
+                ),
+            ),
+        }
+    )
+    project = _project_with_log(project, tmp_path, _harvest(1, 1980, "wwht", 5000.0, 0.0), None)
+    (finding,) = _findings(project, "mgt.harvest_zero_yield")
+    assert (
+        " Inputs: plants.plt has wwht as plnt_typ cold_annual, days_mat 160, harv_idx 0.4;"
+        " it is harvested with grain (grain, harv_eff 0.95)."
+    ) in finding.message
+    assert finding.message.endswith(
+        "so the plant most likely had not reached that point when it was harvested."
     )
