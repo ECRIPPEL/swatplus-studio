@@ -84,6 +84,9 @@ class SetupCheckResult:
     drifts: tuple[DriftRecord, ...] = ()
     ignored_files: tuple[str, ...] = ()
     output_errors: tuple[tuple[str, str], ...] = ()
+    # Output files that were read but are not listed in the last run's
+    # ``files_out.out``: most likely left by an earlier run.
+    stale_outputs: tuple[str, ...] = ()
 
 
 async def run_setup_check(
@@ -201,6 +204,7 @@ async def run_setup_check(
         drifts=project.drifts,
         ignored_files=project.ignored_files,
         output_errors=project.outputs.errors,
+        stale_outputs=stale_output_files(project),
     )
 
 
@@ -308,15 +312,25 @@ def _short_output_error(name: str, error: str) -> str:
     return error[start:] if start >= 0 else f"{name}: {error}"
 
 
+def stale_output_files(project: TxtInOutProject) -> tuple[str, ...]:
+    """Output files read from the folder that the last run's ``files_out.out`` does not list."""
+    frames = project.outputs.model_dump(exclude={"folder", "errors"})
+    return tuple(
+        f"{name}.txt"
+        for name, frame in frames.items()
+        if frame is not None and frame.attrs.get("listed_in_files_out") is False
+    )
+
+
 def _render_parser_notes(result: SetupCheckResult) -> Panel | None:
     """Footer listing what the parser saw but no rule reports, or None if nothing.
 
     Informational: unknown header columns (grouped by file), default-named
-    input files that ``file.cio`` leaves unread, and output files that
-    failed to parse.
+    input files that ``file.cio`` leaves unread, output files that failed
+    to parse, and output files the last run did not write.
     """
     unknown = _unknown_columns_by_file(result.drifts)
-    if not (unknown or result.ignored_files or result.output_errors):
+    if not (unknown or result.ignored_files or result.output_errors or result.stale_outputs):
         return None
     # Text (not markup): file names and parser messages may hold brackets.
     sections: list[Text] = []
@@ -341,6 +355,12 @@ def _render_parser_notes(result: SetupCheckResult) -> Panel | None:
         text.append(" (left out of the analysis):")
         for name, error in result.output_errors:
             text.append(f"\n  {_short_output_error(name, error)}")
+        sections.append(text)
+    if result.stale_outputs:
+        text = Text()
+        text.append("Outputs from an earlier run", style="bold")
+        text.append(" (not listed in files_out.out; their values may not match this run): ")
+        text.append(", ".join(result.stale_outputs))
         sections.append(text)
     return Panel(Text("\n").join(sections), title="Parser notes", border_style="dim")
 
