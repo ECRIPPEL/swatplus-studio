@@ -156,6 +156,8 @@ def test_from_builtin_rules_loads_module_1_set(clean_registry: None) -> None:
         "gauge.streamflow_fit",
         "hru.can_max_uniform",
         "hru.fk_consistency",
+        "mgt.harvest_zero_yield",
+        "mgt.plant_already_growing",
         "setup.bsn.day_lag_max_as_float",
         "setup.files_present",
         "setup.mgt_date_order",
