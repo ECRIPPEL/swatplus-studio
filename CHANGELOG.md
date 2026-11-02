@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0a0] - 2026-11-02
+
 ### Added
 - **SWAT+ Editor project folders.** `check` and `serve` accept an Editor project root as well as a TxtInOut folder; the root resolves to `Scenarios/Default/TxtInOut` (or to the only scenario when there is just one).
 - **SWAT+ Editor v4 projects (SWAT+ rev 62) parse.** `print.prt` column 2 is read as `use_obj_lbls` from rev 61.0.2.61 on, `codes.bsn` accepts the optional `idc_till` and the SWAT+ Toolbox column labels.
