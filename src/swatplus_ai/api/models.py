@@ -108,9 +108,34 @@ class LanduseSlice(BaseModel):
     area_km2: float
 
 
+class GaugeFitVM(BaseModel):
+    """One gauge at one time step, as the Evaluation screen lists it.
+
+    Built from :class:`swatplus_ai.observed.GaugeFit`. Metric values are
+    ``None`` when undefined or when the gauge was skipped; ``note`` then
+    says why. Ratings are left to the UI's Moriasi table, as for the
+    other metric views.
+    """
+
+    model_config = _vm_config()
+
+    code: str
+    channel: str | None
+    timestep: Literal["daily", "monthly"]
+    window_start: str | None
+    window_end: str | None
+    n_pairs: int
+    nse: float | None
+    kge: float | None
+    pbias: float | None
+    r2: float | None
+    note: str | None
+
+
 __all__ = [
     "Citation",
     "FindingVM",
+    "GaugeFitVM",
     "LanduseSlice",
     "ProjectMeta",
     "Severity",

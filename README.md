@@ -22,7 +22,7 @@ Everything runs locally. Only the LLM call leaves your machine, and only when yo
 
 ## What's already built
 
-Module 1 (setup check) is functional end-to-end. Module 3 (evaluation) runs its rules from the command line (`evaluate`), without an LLM explanation yet. Concretely, the codebase currently ships:
+Module 1 (setup check) is functional end-to-end. Module 3 (evaluation) runs from the command line (`evaluate`): rules on a finished run plus an LLM explanation; its UI screen is not built yet. Concretely, the codebase currently ships:
 
 - **61 input file parsers** (67 input files, located through `file.cio` as SWAT+ does) covering control / inventory, HRU core, weather stations, weather generator and observed-series index files, management schedules + operation databases, land-use lookup tables, spatial connectivity, routing bodies, HRU chemistry initial conditions, calibration parameter registry and soft-calibration files, and decision tables.
 - **13 annual-average output parsers** with column-drift tolerance across SWAT+ simulator revisions (headers reconciled by name, not by position), plus lazy queries over the daily and monthly channel and aquifer outputs (converted once to a parquet cache in the project).
@@ -59,10 +59,10 @@ Use `uv run swatplus-ai --help` for the full command surface.
 
 ## Known limitations
 
-- Module 2 (calibration) has no command yet; `evaluate` gives no LLM explanation yet and reads observed data in the HMSCal multisite layout only
+- Module 2 (calibration) has no command yet; `evaluate` reads observed data in the HMSCal multisite layout only
 - SWAT+ Editor < v3.0 (format `rev.60.x`) is rejected by design at the version gate
 - Retrieval grounding covers the SWAT+ I/O documentation only
-- UI is experimental: `serve` provides only project, findings and land-use data, everything else shows "not available yet", and the assistant bar works only in mock mode (canned replies)
+- UI is experimental: `serve` provides project, findings and land-use data, plus gauge fits and hydrographs with `--observed` (the Evaluation screen does not use them yet); everything else shows "not available yet", and the assistant bar works only in mock mode (canned replies)
 - CI validates Linux only; Windows works locally but isn't yet part of the CI matrix
 
 ## License

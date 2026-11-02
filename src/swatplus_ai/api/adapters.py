@@ -15,8 +15,9 @@ from collections.abc import Iterable
 from datetime import date, timedelta
 from urllib.parse import urlparse
 
-from swatplus_ai.api.models import Citation, FindingVM, LanduseSlice, ProjectMeta
+from swatplus_ai.api.models import Citation, FindingVM, GaugeFitVM, LanduseSlice, ProjectMeta
 from swatplus_ai.diagnostics.finding import Finding
+from swatplus_ai.observed import AlignedPairs, GaugeFitReport
 from swatplus_ai.parser.txtinout import TxtInOutProject
 
 _UNKNOWN = ""
@@ -217,8 +218,44 @@ def to_landuse_slices(project: TxtInOutProject) -> tuple[LanduseSlice, ...]:
     return tuple(slices)
 
 
+def to_gauge_fit_vms(reports: Iterable[GaugeFitReport]) -> list[GaugeFitVM]:
+    """One row per gauge and time step, in report order (daily, then monthly)."""
+    vms: list[GaugeFitVM] = []
+    for report in reports:
+        for fit in report.gauges:
+            values = {m.metric: m.value for m in fit.metrics}
+            vms.append(
+                GaugeFitVM(
+                    code=fit.code,
+                    channel=fit.channel,
+                    timestep=fit.timestep,
+                    window_start=None if fit.window is None else fit.window[0].isoformat(),
+                    window_end=None if fit.window is None else fit.window[1].isoformat(),
+                    n_pairs=fit.n_pairs,
+                    nse=values.get("NSE"),
+                    kge=values.get("KGE"),
+                    pbias=values.get("PBIAS"),
+                    r2=values.get("R2"),
+                    note=fit.note,
+                )
+            )
+    return vms
+
+
+def to_hydrograph_points(pairs: AlignedPairs) -> list[dict[str, object]]:
+    """``HydrographPoint`` rows (``ui/src/lib/types.ts``) from paired flows, in date order."""
+    return [
+        {"date": when.date().isoformat(), "observed": float(obs), "simulated": float(sim)}
+        for when, obs, sim in zip(
+            pairs.pairs.index, pairs.pairs["obs"], pairs.pairs["sim"], strict=True
+        )
+    ]
+
+
 __all__ = [
     "to_finding_vm",
+    "to_gauge_fit_vms",
+    "to_hydrograph_points",
     "to_landuse_slices",
     "to_project_meta",
 ]

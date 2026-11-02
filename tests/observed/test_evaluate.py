@@ -209,3 +209,18 @@ def test_project_fits_without_outputs(index: GaugeIndex, chandeg: ChandegCon) ->
         "cha002 has no simulated flo_out",
         "cha003 has no simulated flo_out",
     ]
+
+
+def test_project_gauge_pairs_for_one_gauge(index: GaugeIndex, chandeg: ChandegCon) -> None:
+    from swatplus_ai.observed import project_gauge_pairs
+
+    accessor = _StubAccessor({"channel_sdmorph_day": _daily_output(index)})
+    gauge = index.by_code("11110000")
+    pairs = project_gauge_pairs(chandeg, gauge, timestep="daily", series=accessor)  # type: ignore[arg-type]
+    assert pairs is not None
+    assert pairs.n_pairs == gauge.read_series("daily").n_valid
+    assert (pairs.pairs["obs"] == pairs.pairs["sim"]).all()
+    other = index.by_code("22220000")
+    # No monthly observed file, then no simulated output at all.
+    assert project_gauge_pairs(chandeg, other, timestep="monthly", series=accessor) is None  # type: ignore[arg-type]
+    assert project_gauge_pairs(chandeg, gauge, timestep="daily", series=_StubAccessor({})) is None  # type: ignore[arg-type]

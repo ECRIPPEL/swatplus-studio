@@ -45,6 +45,30 @@ export interface FindingVM {
   title: string;
 }
 /**
+ * One gauge at one time step, as the Evaluation screen lists it.
+ *
+ * Built from :class:`swatplus_ai.observed.GaugeFit`. Metric values are
+ * ``None`` when undefined or when the gauge was skipped; ``note`` then
+ * says why. Ratings are left to the UI's Moriasi table, as for the
+ * other metric views.
+ *
+ * This interface was referenced by `SwatplusAiApi`'s JSON-Schema
+ * via the `definition` "GaugeFitVM".
+ */
+export interface GaugeFitVM {
+  channel: string | null;
+  code: string;
+  kge: number | null;
+  nPairs: number;
+  note: string | null;
+  nse: number | null;
+  pbias: number | null;
+  r2: number | null;
+  timestep: "daily" | "monthly";
+  windowEnd: string | null;
+  windowStart: string | null;
+}
+/**
  * One class row in the Home landuse donut chart.
  *
  * This interface was referenced by `SwatplusAiApi`'s JSON-Schema

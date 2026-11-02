@@ -67,3 +67,11 @@ def test_evaluate_help_lists_observed() -> None:
     result = CliRunner().invoke(root_app, ["evaluate", "--help"])
     assert result.exit_code == 0
     assert "--observed" in _ANSI.sub("", result.stdout)
+
+
+def test_evaluate_explains_with_the_llm_unless_skipped(minimal_project_path: Path) -> None:
+    # No key is configured in the test home, so the mock backend answers.
+    result = CliRunner().invoke(root_app, ["evaluate", str(minimal_project_path), "--no-stream"])
+    assert result.exit_code == 0, result.output
+    start = _session_events(minimal_project_path)[0]["fields"]
+    assert start["skip_llm"] is False

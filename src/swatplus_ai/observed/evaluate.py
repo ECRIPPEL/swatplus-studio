@@ -36,7 +36,7 @@ from swatplus_ai.metrics import (
     pbias,
     r_squared,
 )
-from swatplus_ai.observed.align import align_series
+from swatplus_ai.observed.align import AlignedPairs, align_series
 from swatplus_ai.observed.gauges import (
     ChannelCheck,
     ChannelProblem,
@@ -158,6 +158,34 @@ def project_gauge_fits(
     return gauge_fits(items, channels, simulated, timestep=timestep, simulated_source=source)
 
 
+def project_gauge_pairs(
+    project: TxtInOutProject,
+    gauge: Gauge,
+    *,
+    timestep: Timestep,
+    series: SeriesAccessor | None = None,
+) -> AlignedPairs | None:
+    """Observed and simulated flow of one gauge, paired as :func:`project_gauge_fits` scores it.
+
+    ``None`` when the gauge has no observed file at ``timestep``, its
+    channel does not resolve, there is no simulated flow for it, or the
+    two series share no window.
+    """
+    if (gauge.daily_file if timestep == "daily" else gauge.monthly_file) is None:
+        return None
+    channel = check_channels([gauge], project).names.get(gauge.code)
+    if channel is None:
+        return None
+    accessor = project.series if series is None else series
+    simulated, _ = _simulated_flow(accessor, [channel], timestep)
+    if channel not in simulated.columns:
+        return None
+    try:
+        return align_series(gauge.read_series(timestep), simulated[channel], timestep=timestep)
+    except ValueError:
+        return None
+
+
 def monthly_means(daily: pd.DataFrame) -> pd.DataFrame:
     """Month-end means of a date-indexed frame, NaN for months with a missing day."""
     grouped = daily.resample("ME")
@@ -244,4 +272,5 @@ __all__ = [
     "gauge_fits",
     "monthly_means",
     "project_gauge_fits",
+    "project_gauge_pairs",
 ]

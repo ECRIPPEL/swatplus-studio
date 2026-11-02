@@ -26,7 +26,12 @@ Public surface:
 
 from __future__ import annotations
 
-from swatplus_ai.prompts.builder import ProjectSummary, StaticPassage, build_module1_prompt
+from swatplus_ai.prompts.builder import (
+    ProjectSummary,
+    StaticPassage,
+    build_module1_prompt,
+    build_module3_prompt,
+)
 from swatplus_ai.prompts.formatter import (
     Citation,
     FormattedResponse,
@@ -35,6 +40,7 @@ from swatplus_ai.prompts.formatter import (
 )
 from swatplus_ai.prompts.grounding import (
     build_grounded_module1_prompt,
+    build_grounded_module3_prompt,
     retrieve_passages_for_findings,
 )
 
@@ -44,7 +50,9 @@ __all__ = [
     "ProjectSummary",
     "StaticPassage",
     "build_grounded_module1_prompt",
+    "build_grounded_module3_prompt",
     "build_module1_prompt",
+    "build_module3_prompt",
     "collect_handles",
     "format_module1_response",
     "retrieve_passages_for_findings",

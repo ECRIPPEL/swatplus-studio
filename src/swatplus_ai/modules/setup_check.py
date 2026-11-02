@@ -45,6 +45,7 @@ from swatplus_ai.prompts import (
     FormattedResponse,
     ProjectSummary,
     build_grounded_module1_prompt,
+    build_grounded_module3_prompt,
     collect_handles,
     format_module1_response,
 )
@@ -168,9 +169,13 @@ async def run_setup_check(
             if retrieval_cache_dir is not None
             else project_retrieval_cache_dir(path)
         )
-        messages, passages = build_grounded_module1_prompt(
-            list(findings), summary, cache_dir=cache_dir
+        # The evaluation stage is Module 3; every other stage reads as a setup check.
+        build_prompt = (
+            build_grounded_module3_prompt
+            if stage == "evaluation"
+            else build_grounded_module1_prompt
         )
+        messages, passages = build_prompt(list(findings), summary, cache_dir=cache_dir)
         try:
             raw_text = await _dispatch(
                 backend, messages, stream=stream, on_delta=on_delta, model=model

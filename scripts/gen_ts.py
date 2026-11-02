@@ -42,6 +42,7 @@ from pydantic.json_schema import models_json_schema  # noqa: E402
 from swatplus_ai.api.models import (  # noqa: E402
     Citation,
     FindingVM,
+    GaugeFitVM,
     LanduseSlice,
     ProjectMeta,
 )
@@ -49,6 +50,7 @@ from swatplus_ai.api.models import (  # noqa: E402
 _MODELS = [
     (Citation, "validation"),
     (FindingVM, "validation"),
+    (GaugeFitVM, "validation"),
     (LanduseSlice, "validation"),
     (ProjectMeta, "validation"),
 ]

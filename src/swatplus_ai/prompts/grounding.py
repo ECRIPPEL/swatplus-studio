@@ -44,6 +44,7 @@ from swatplus_ai.prompts.builder import (
     ProjectSummary,
     StaticPassage,
     build_module1_prompt,
+    build_module3_prompt,
 )
 from swatplus_ai.retrieval import RetrievedPassage, retrieve
 
@@ -157,6 +158,27 @@ def build_grounded_module1_prompt(
     return messages, passages
 
 
+def build_grounded_module3_prompt(
+    findings: Sequence[Finding],
+    project_summary: ProjectSummary,
+    *,
+    k: int = DEFAULT_K_PER_FINDING,
+    max_passages: int = DEFAULT_MAX_PASSAGES,
+    retriever: Retriever | None = None,
+    cache_dir: Path | None = None,
+) -> tuple[list[Message], tuple[StaticPassage, ...]]:
+    """:func:`build_grounded_module1_prompt` with the Module 3 (evaluation) template."""
+    passages = retrieve_passages_for_findings(
+        findings,
+        k=k,
+        max_passages=max_passages,
+        retriever=retriever,
+        cache_dir=cache_dir,
+    )
+    messages = build_module3_prompt(list(findings), project_summary, list(passages))
+    return messages, passages
+
+
 def _default_retriever(cache_dir: Path | None) -> Retriever:
     def _search(query: str, k: int = DEFAULT_K_PER_FINDING) -> tuple[RetrievedPassage, ...]:
         return retrieve(query, k=k, cache_dir=cache_dir)
@@ -209,5 +231,6 @@ __all__ = [
     "DEFAULT_MAX_PASSAGES",
     "Retriever",
     "build_grounded_module1_prompt",
+    "build_grounded_module3_prompt",
     "retrieve_passages_for_findings",
 ]

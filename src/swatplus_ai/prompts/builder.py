@@ -24,6 +24,7 @@ from swatplus_ai.llm.interface import Message
 from swatplus_ai.parser.txtinout import TxtInOutProject
 
 _TEMPLATE_RESOURCE = "module1_system.md"
+_MODULE3_TEMPLATE_RESOURCE = "module3_system.md"
 
 _SEVERITY_ORDER: tuple[Severity, ...] = ("error", "warning", "info")
 
@@ -35,6 +36,14 @@ _USER_OPENING = (
     "provide a diagnostic report: (1) summarize the project, (2) list "
     "errors with suggested fixes, (3) list warnings with context, "
     "(4) note any setup concerns not captured by the rules."
+)
+
+_MODULE3_USER_OPENING = (
+    "Based on the structured findings and project summary above, please "
+    "provide an evaluation report: (1) summarize the simulated water "
+    "balance, (2) assess the fit at each gauge, daily and monthly, "
+    "(3) explain what the shortfalls point to, (4) say whether the run "
+    "looks ready for calibration and which processes it should target."
 )
 
 
@@ -100,9 +109,9 @@ class StaticPassage(BaseModel):
     source: str
 
 
-def _load_template() -> str:
-    """Read the markdown template shipped alongside this module."""
-    return files("swatplus_ai.prompts").joinpath(_TEMPLATE_RESOURCE).read_text(encoding="utf-8")
+def _load_template(resource: str = _TEMPLATE_RESOURCE) -> str:
+    """Read a markdown template shipped alongside this module."""
+    return files("swatplus_ai.prompts").joinpath(resource).read_text(encoding="utf-8")
 
 
 def _render_project_summary(summary: ProjectSummary) -> str:
@@ -162,7 +171,32 @@ def build_module1_prompt(
     is responsible for dispatching the list to an
     :class:`~swatplus_ai.llm.interface.LLMBackend`.
     """
-    template = _load_template()
+    return _build(_TEMPLATE_RESOURCE, _USER_OPENING, findings, project_summary, static_passages)
+
+
+def build_module3_prompt(
+    findings: Sequence[Finding],
+    project_summary: ProjectSummary,
+    static_passages: Sequence[StaticPassage] | None = None,
+) -> list[Message]:
+    """Build the Module 3 (evaluation) prompt, shaped like :func:`build_module1_prompt`."""
+    return _build(
+        _MODULE3_TEMPLATE_RESOURCE,
+        _MODULE3_USER_OPENING,
+        findings,
+        project_summary,
+        static_passages,
+    )
+
+
+def _build(
+    resource: str,
+    opening: str,
+    findings: Sequence[Finding],
+    project_summary: ProjectSummary,
+    static_passages: Sequence[StaticPassage] | None,
+) -> list[Message]:
+    template = _load_template(resource)
     system = (
         template.replace("{{PROJECT_SUMMARY}}", _render_project_summary(project_summary))
         .replace("{{FINDINGS}}", _render_findings(findings))
@@ -170,8 +204,8 @@ def build_module1_prompt(
     )
     return [
         Message(role="system", content=system),
-        Message(role="user", content=_USER_OPENING),
+        Message(role="user", content=opening),
     ]
 
 
-__all__ = ["ProjectSummary", "StaticPassage", "build_module1_prompt"]
+__all__ = ["ProjectSummary", "StaticPassage", "build_module1_prompt", "build_module3_prompt"]

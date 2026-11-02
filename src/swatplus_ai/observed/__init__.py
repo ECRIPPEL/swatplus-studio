@@ -40,6 +40,7 @@ from swatplus_ai.observed.evaluate import (
     MetricValue,
     gauge_fits,
     project_gauge_fits,
+    project_gauge_pairs,
 )
 from swatplus_ai.observed.gauges import (
     BfiTarget,
@@ -78,6 +79,7 @@ __all__ = [
     "check_channels",
     "gauge_fits",
     "project_gauge_fits",
+    "project_gauge_pairs",
     "read_bfi_targets",
     "read_gauge_index",
     "read_observed_series",

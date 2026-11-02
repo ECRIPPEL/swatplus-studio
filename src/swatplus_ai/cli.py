@@ -14,6 +14,7 @@ from rich.text import Text
 
 from swatplus_ai import __version__, telemetry
 from swatplus_ai.config_cli import app as config_app
+from swatplus_ai.diagnostics.rule import Stage
 from swatplus_ai.llm import credentials
 from swatplus_ai.llm.backends.mock import MockBackend
 from swatplus_ai.llm.credentials import DEFAULT_MODELS, MOCK_PROVIDER, PROVIDER_CHOICES, PROVIDERS
@@ -246,6 +247,30 @@ def evaluate(
             "obs_index.csv, or that file. Without it only the water-balance checks run."
         ),
     ),
+    skip_llm: bool = typer.Option(
+        False,
+        "--skip-llm",
+        help="Run rules + render only; do not dispatch any LLM call.",
+    ),
+    provider: str | None = typer.Option(
+        None,
+        "--provider",
+        help=(
+            f"{' | '.join(PROVIDER_CHOICES)}. Default: auto-detect from configured keys "
+            f"({', '.join(PROVIDERS)}, in that order), else mock."
+        ),
+        callback=_provider_callback,
+    ),
+    model: str | None = typer.Option(
+        None,
+        "--model",
+        help=_MODEL_HELP,
+    ),
+    stream: bool = typer.Option(
+        True,
+        "--stream/--no-stream",
+        help="Stream the LLM response token-by-token (default on).",
+    ),
 ) -> None:
     """Rate a finished SWAT+ run (Module 3 evaluation stage).
 
@@ -253,17 +278,21 @@ def evaluate(
     annual-average outputs and, with ``--observed``, NSE, KGE, PBIAS and
     R2 at every gauge, daily and monthly, rated by Moriasi et al. (2015).
     Daily and monthly outputs are cached as parquet in the project's
-    ``.swatplus-ai/`` directory. No LLM call yet: the explanation prompt
-    is written for the setup check.
+    ``.swatplus-ai/`` directory. Unless ``--skip-llm`` is given, the LLM
+    explains the findings with the Module 3 (evaluation) prompt.
     """
 
     def produce(txtinout: Path, console: Console) -> SetupCheckResult:
-        del console
+        # Built last, right before the run that closes it.
+        backend = _select_backend(provider, skip_llm=skip_llm, console=console)
         return asyncio.run(
-            run_setup_check(
-                txtinout,
-                backend=MockBackend(),
-                skip_llm=True,
+            _run_check_with_optional_live(
+                path=txtinout,
+                backend=backend,
+                skip_llm=skip_llm,
+                stream=stream,
+                model=model,
+                console=console,
                 stage="evaluation",
                 observed=observed,
             )
@@ -274,6 +303,10 @@ def evaluate(
         path,
         produce,
         observed=None if observed is None else str(observed),
+        skip_llm=skip_llm,
+        provider=provider,
+        model=model,
+        stream=stream,
     )
 
 
@@ -339,6 +372,16 @@ def serve(
         readable=True,
         help="Directory with a built UI bundle (e.g. ui/dist/) to mount at /.",
     ),
+    observed: Path | None = typer.Option(  # noqa: B008
+        None,
+        "--observed",
+        exists=True,
+        readable=True,
+        help=(
+            "Observed streamflow in the HMSCal multisite format (the folder holding "
+            "obs_index.csv, or that file); enables the gauge fits and the hydrograph."
+        ),
+    ),
 ) -> None:
     """Serve the UI API from a SWAT+ project folder.
 
@@ -379,6 +422,7 @@ def serve(
             txtinout,
             static_dir=static_dir,
             allowed_hosts=allowed_hosts_for(host),
+            observed=observed,
         )
     except ProjectLoadError as exc:
         typer.echo(f"serve: {exc}", err=True)
@@ -394,6 +438,8 @@ async def _run_check_with_optional_live(
     stream: bool,
     model: str | None,
     console: Console,
+    stage: Stage = "setup",
+    observed: Path | None = None,
 ) -> SetupCheckResult:
     """Thin wrapper that binds a Rich ``Live`` panel to streamed deltas.
 
@@ -405,7 +451,13 @@ async def _run_check_with_optional_live(
     try:
         if skip_llm or not stream:
             return await run_setup_check(
-                path, backend=backend, skip_llm=skip_llm, stream=False, model=model
+                path,
+                backend=backend,
+                skip_llm=skip_llm,
+                stream=False,
+                model=model,
+                stage=stage,
+                observed=observed,
             )
         buffer = Text()
         panel = Panel(buffer, title="LLM response (streaming…)", border_style="green")
@@ -422,6 +474,8 @@ async def _run_check_with_optional_live(
                 stream=True,
                 on_delta=_on_delta,
                 model=model,
+                stage=stage,
+                observed=observed,
             )
     finally:
         await _close_backend(backend)

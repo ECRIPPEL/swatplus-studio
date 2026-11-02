@@ -5,7 +5,13 @@ by ``ui/src/lib/api.ts``. Designed to run from ``swatplus-ai serve <path>``
 on localhost only by default (``127.0.0.1:8765``).
 
 Three endpoints are wired today: ``/api/project``, ``/api/findings`` and
-``/api/landuse``. Every other endpoint the UI ``api.ts`` calls returns
+``/api/landuse``. Two more answer when the server was given observed
+streamflow (``serve --observed``): ``/api/gauges`` (the fit at each gauge,
+daily and monthly) and ``/api/hydrograph`` (observed and simulated flow of
+one gauge); without observed data they answer 501 with a detail saying
+so. The first of those requests converts the daily or monthly channel
+output to the project's parquet cache, which can take seconds on a large
+basin. Every other endpoint the UI ``api.ts`` calls returns
 HTTP 501 with a stable JSON body so the UI's ``EndpointNotImplementedError``
 renders a clean placeholder. The unimplemented list shrinks as the backend
 grows (hydrograph and iterations arrive with the calibration and
@@ -31,9 +37,12 @@ not on the list with HTTP 400.
 
 from __future__ import annotations
 
+import functools
 import ipaddress
+import threading
 from collections.abc import Sequence
 from pathlib import Path
+from typing import Literal
 
 from fastapi import FastAPI
 from fastapi.responses import JSONResponse
@@ -43,14 +52,24 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from swatplus_ai import __version__
 from swatplus_ai.api.adapters import (
     to_finding_vm,
+    to_gauge_fit_vms,
+    to_hydrograph_points,
     to_landuse_slices,
     to_project_meta,
 )
+from swatplus_ai.api.models import GaugeFitVM
 from swatplus_ai.diagnostics import DiagnosticEngine
+from swatplus_ai.observed import (
+    GaugeIndex,
+    project_gauge_fits,
+    project_gauge_pairs,
+    read_gauge_index,
+)
 from swatplus_ai.parser.txtinout import TxtInOutProject
 
+_TIMESTEPS: tuple[Literal["daily", "monthly"], ...] = ("daily", "monthly")
+
 _UNIMPLEMENTED_PATHS: tuple[str, ...] = (
-    "/api/hydrograph",
     "/api/iterations",
     "/api/cal-parameters",
     "/api/activity",
@@ -97,6 +116,7 @@ def create_app(
     *,
     static_dir: Path | None = None,
     allowed_hosts: Sequence[str] | None = None,
+    observed: Path | None = None,
 ) -> FastAPI:
     """Build the FastAPI instance that backs ``swatplus-ai serve``.
 
@@ -115,6 +135,10 @@ def create_app(
         Optional ``Host`` header allow-list, enforced with Starlette's
         ``TrustedHostMiddleware`` (see :func:`allowed_hosts_for`).
         ``None`` disables the check.
+    observed:
+        Optional observed streamflow (the folder holding ``obs_index.csv``,
+        or that file), attached with :meth:`TxtInOutProject.with_observed`.
+        It enables ``/api/gauges`` and ``/api/hydrograph``.
 
     Raises
     ------
@@ -127,6 +151,8 @@ def create_app(
         raise NotADirectoryError(f"static_dir is not a directory: {static_dir}")
     try:
         project = TxtInOutProject.read(project_path)
+        if observed is not None:
+            project = project.with_observed(read_gauge_index(observed))
         findings = tuple(DiagnosticEngine.from_builtin_rules().run(project, stage="setup"))
     except Exception as exc:
         # Parser and rule failures come in several types (ParseError,
@@ -158,6 +184,45 @@ def create_app(
         slices = to_landuse_slices(project)
         return JSONResponse(content=[s.model_dump(by_alias=True) for s in slices])
 
+    # The first request converts a channel output to parquet; the UI asks
+    # for gauges and the hydrograph at once, so build one at a time.
+    series_lock = threading.Lock()
+
+    @functools.cache
+    def gauge_fits() -> list[GaugeFitVM]:
+        return to_gauge_fit_vms(
+            project_gauge_fits(project, project.observed, timestep=step) for step in _TIMESTEPS
+        )
+
+    @app.get("/api/gauges")
+    def _gauges() -> JSONResponse:
+        if project.observed is None:
+            return _no_observed("/api/gauges")
+        with series_lock:
+            fits = gauge_fits()
+        return JSONResponse(content=[vm.model_dump(by_alias=True) for vm in fits])
+
+    @app.get("/api/hydrograph")
+    def _hydrograph(
+        gauge: str | None = None, timestep: Literal["daily", "monthly"] = "monthly"
+    ) -> JSONResponse:
+        if project.observed is None:
+            return _no_observed("/api/hydrograph")
+        index: GaugeIndex = project.observed
+        candidates = [g for g in index.gauges if gauge is None or g.code == gauge]
+        if not candidates:
+            return JSONResponse(status_code=404, content={"detail": f"unknown gauge {gauge!r}"})
+        with series_lock:
+            for candidate in candidates:
+                pairs = project_gauge_pairs(project, candidate, timestep=timestep)
+                if pairs is not None:
+                    return JSONResponse(content=to_hydrograph_points(pairs))
+        which = "any gauge" if gauge is None else f"gauge {gauge}"
+        return JSONResponse(
+            status_code=404,
+            content={"detail": f"no {timestep} observed and simulated flow to pair for {which}"},
+        )
+
     for path in _UNIMPLEMENTED_PATHS:
         _register_not_implemented(app, path)
 
@@ -165,6 +230,12 @@ def create_app(
         app.mount("/", StaticFiles(directory=static_dir, html=True), name="ui")
 
     return app
+
+
+def _no_observed(path: str) -> JSONResponse:
+    """501 for an observed-data endpoint on a server started without ``--observed``."""
+    detail = f"{path} needs observed streamflow: start swatplus-ai serve with --observed <folder>."
+    return JSONResponse(status_code=501, content={"detail": detail})
 
 
 def _register_not_implemented(app: FastAPI, path: str) -> None:

@@ -42,7 +42,13 @@ def test_gen_ts_emits_every_view_model() -> None:
 
     assert schema["$schema"].startswith("http://json-schema.org/")
     defs = schema["$defs"]
-    assert set(defs.keys()) == {"Citation", "FindingVM", "LanduseSlice", "ProjectMeta"}
+    assert set(defs.keys()) == {
+        "Citation",
+        "FindingVM",
+        "GaugeFitVM",
+        "LanduseSlice",
+        "ProjectMeta",
+    }
 
 
 def test_gen_ts_emits_camel_case_properties() -> None:

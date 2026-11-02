@@ -89,7 +89,6 @@ def test_landuse_endpoint_returns_list_of_slices(client: TestClient) -> None:
 @pytest.mark.parametrize(
     "path",
     [
-        "/api/hydrograph",
         "/api/iterations",
         "/api/cal-parameters",
         "/api/activity",
