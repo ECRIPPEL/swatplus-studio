@@ -53,6 +53,9 @@ uv run swatplus-ai check /path/to/project
 
 # after a run: water-balance checks and, with --observed, the fit at each gauge
 uv run swatplus-ai evaluate /path/to/project --observed /path/to/obs
+
+# questions about the project, grounded in its findings and the I/O docs
+uv run swatplus-ai chat /path/to/project
 ```
 
 Use `uv run swatplus-ai --help` for the full command surface.

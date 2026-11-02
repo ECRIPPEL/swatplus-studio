@@ -21,6 +21,7 @@ from swatplus_ai.llm.credentials import DEFAULT_MODELS, MOCK_PROVIDER, PROVIDER_
 from swatplus_ai.llm.interface import LLMBackend, LLMError
 from swatplus_ai.llm.tokens import TokenStore
 from swatplus_ai.modules import SetupCheckResult, render_setup_check_result, run_setup_check
+from swatplus_ai.modules.chat import open_chat
 from swatplus_ai.project_state import project_logs_dir, resolve_txtinout_dir
 from swatplus_ai.telemetry.cli import app as telemetry_app
 from swatplus_ai.telemetry.logs_cli import app as logs_app
@@ -47,13 +48,6 @@ _EXIT_INTERRUPTED = 130
 def version() -> None:
     """Print the installed SWAT+ai version."""
     typer.echo(f"swatplus-ai {__version__}")
-
-
-@app.command(hidden=True)
-def chat() -> None:
-    """Start an interactive chat session (not yet implemented)."""
-    typer.echo("chat: not yet implemented")
-    raise typer.Exit(code=1)
 
 
 def _session_sink_factory(logs_dir: Path) -> Callable[[str], Sink]:
@@ -316,14 +310,27 @@ def _run_diagnostic(
     produce: Callable[[Path, Console], SetupCheckResult],
     **session_fields: object,
 ) -> None:
-    """Session, rendering and exit-code handling shared by ``check`` and ``evaluate``."""
+    """``check`` / ``evaluate``: run :func:`_run_session` and render the result."""
+
+    def body(txtinout: Path, console: Console) -> None:
+        render_setup_check_result(produce(txtinout, console), console)
+
+    _run_session(command, path, body, **session_fields)
+
+
+def _run_session(
+    command: str,
+    path: Path,
+    body: Callable[[Path, Console], None],
+    **session_fields: object,
+) -> None:
+    """Session log, error reporting and exit code shared by the project commands."""
     session_id = telemetry.start_session(_session_sink_factory(project_logs_dir(path)))
     telemetry.emit("session_start", command=command, project_path=str(path), **session_fields)
     console = Console()
     exit_code = 0
     try:
-        result = produce(resolve_txtinout_dir(path), console)
-        render_setup_check_result(result, console)
+        body(resolve_txtinout_dir(path), console)
     except typer.Exit as exc:
         exit_code = exc.exit_code
         raise
@@ -341,6 +348,154 @@ def _run_diagnostic(
     # The id only helps locate a log file, so say nothing when none was written.
     if telemetry.is_enabled():
         typer.echo(f"session: {session_id}")
+
+
+_CHAT_EXIT = frozenset({"/exit", "/quit"})
+
+
+@app.command()
+def chat(
+    path: Path = typer.Argument(  # noqa: B008
+        ...,
+        exists=True,
+        file_okay=False,
+        dir_okay=True,
+        readable=True,
+        help="SWAT+ Editor project folder, or a TxtInOut/ folder.",
+    ),
+    observed: Path | None = typer.Option(  # noqa: B008
+        None,
+        "--observed",
+        exists=True,
+        readable=True,
+        help=(
+            "Observed streamflow (HMSCal multisite format: the folder holding "
+            "obs_index.csv, or that file), so the fit at each gauge is part of the context."
+        ),
+    ),
+    resume: str | None = typer.Option(
+        None,
+        "--resume",
+        help="Continue a saved chat: its id (chat-<time>-<hex>) or 'last'.",
+    ),
+    save: bool = typer.Option(
+        True,
+        "--save/--no-save",
+        help="Keep the transcript in the project's .swatplus-ai/chats/ (default on).",
+    ),
+    provider: str | None = typer.Option(
+        None,
+        "--provider",
+        help=(
+            f"{' | '.join(PROVIDER_CHOICES)}. Default: auto-detect from configured keys "
+            f"({', '.join(PROVIDERS)}, in that order), else mock."
+        ),
+        callback=_provider_callback,
+    ),
+    model: str | None = typer.Option(
+        None,
+        "--model",
+        help=_MODEL_HELP,
+    ),
+    stream: bool = typer.Option(
+        True,
+        "--stream/--no-stream",
+        help="Stream each answer token-by-token (default on).",
+    ),
+) -> None:
+    """Ask questions about a SWAT+ project, grounded in its findings and the SWAT+ I/O docs.
+
+    The project is parsed and its setup and evaluation rules run once;
+    every question then gets its own I/O-docs passages. Type ``/exit``
+    (or end the input) to quit.
+    """
+
+    def body(txtinout: Path, console: Console) -> None:
+        backend = _select_backend(provider, skip_llm=False, console=console)
+        asyncio.run(
+            _chat_loop(
+                txtinout,
+                backend=backend,
+                console=console,
+                observed=observed,
+                resume=resume,
+                save=save,
+                model=model,
+                stream=stream,
+            )
+        )
+
+    _run_session(
+        "chat",
+        path,
+        body,
+        observed=None if observed is None else str(observed),
+        resume=resume,
+        save=save,
+        provider=provider,
+        model=model,
+        stream=stream,
+    )
+
+
+async def _chat_loop(
+    txtinout: Path,
+    *,
+    backend: LLMBackend,
+    console: Console,
+    observed: Path | None,
+    resume: str | None,
+    save: bool,
+    model: str | None,
+    stream: bool,
+) -> None:
+    """Read questions until ``/exit`` or end of input; print each answer."""
+    try:
+        session = open_chat(
+            txtinout,
+            backend=backend,
+            observed=observed,
+            resume=resume,
+            save=save,
+            model=model,
+        )
+        earlier = len(session.history) // 2
+        saved = f"saved as {session.session_id}" if session.session_id else "not saved"
+        console.print(
+            f"[bold]chat[/bold] on {txtinout}: {len(session.findings)} findings"
+            + (f", {earlier} earlier exchanges" if earlier else "")
+            + f"; {saved}. Type /exit to quit."
+        )
+        while True:
+            try:
+                question = (await asyncio.to_thread(console.input, "[bold]you>[/bold] ")).strip()
+            except EOFError:
+                break
+            if question in _CHAT_EXIT:
+                break
+            if not question:
+                continue
+            try:
+                if stream:
+                    response = await session.ask(
+                        question,
+                        stream=True,
+                        on_delta=lambda chunk: console.print(
+                            chunk, end="", markup=False, highlight=False
+                        ),
+                    )
+                    console.print()
+                else:
+                    response = await session.ask(question)
+                    console.print(response.text, markup=False, highlight=False)
+            except LLMError as exc:
+                console.print(f"[bold red]LLM unavailable:[/bold red] {exc}")
+                continue
+            if response.unknown_citations:
+                unknown = ", ".join(response.unknown_citations)
+                console.print(f"[yellow]citations not in the passages shown: {unknown}[/yellow]")
+    finally:
+        await _close_backend(backend)
 
 
 @app.command()

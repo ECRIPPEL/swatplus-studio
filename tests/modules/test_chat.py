@@ -1,0 +1,162 @@
+"""Tests for the chat session and its transcript store (``swatplus_ai.modules.chat``)."""
+
+from __future__ import annotations
+
+import json
+import shutil
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from swatplus_ai.llm.backends.mock import MockBackend
+from swatplus_ai.llm.interface import LLMError, Message
+from swatplus_ai.modules.chat import MAX_HISTORY_MESSAGES, ChatSession, ChatStore, open_chat
+from swatplus_ai.prompts import ProjectSummary, StaticPassage, build_chat_messages, grounding
+
+MINIMAL = Path(__file__).parent.parent / "fixtures" / "txtinout_minimal"
+PASSAGE = StaticPassage(
+    id="io:print.prt:nyskip",
+    title="nyskip",
+    body="Number of years to skip before printing output.",
+    source="https://swatplus.gitbook.io/io-docs",
+)
+
+
+class _Recording(MockBackend):
+    """Mock backend that keeps every message list it was sent."""
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.seen: list[list[Message]] = []
+
+    async def complete(self, messages: list[Message], **kwargs: Any) -> Any:
+        self.seen.append(list(messages))
+        return await super().complete(messages, **kwargs)
+
+
+class _Failing(MockBackend):
+    async def complete(self, messages: list[Message], **kwargs: Any) -> Any:
+        raise LLMError("provider down")
+
+
+@pytest.fixture
+def one_passage(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        grounding, "retrieve_passages_for_question", lambda question, **_: (PASSAGE,)
+    )
+
+
+@pytest.fixture
+def project(tmp_path: Path) -> Path:
+    copy = tmp_path / "txtinout_minimal"
+    shutil.copytree(MINIMAL, copy)
+    return copy
+
+
+def _session(backend: MockBackend, store: ChatStore | None = None) -> ChatSession:
+    return ChatSession(
+        project_path=Path("unused"),
+        summary=ProjectSummary(n_channels=3),
+        findings=(),
+        backend=backend,
+        store=store,
+        retrieval_cache_dir=Path("unused"),
+    )
+
+
+# --- store ---------------------------------------------------------------------------
+
+
+def test_store_round_trip_and_lookup(tmp_path: Path) -> None:
+    store = ChatStore.new(tmp_path)
+    assert store.session_id.startswith("chat-")
+    assert store.load() == []
+    store.append(Message(role="user", content="Wie viel? ¿cuánto?"))
+    store.append(Message(role="assistant", content="42"))
+    assert [m.content for m in store.load()] == ["Wie viel? ¿cuánto?", "42"]
+    record = json.loads(store.path.read_text(encoding="utf-8").splitlines()[0])
+    assert set(record) == {"time", "role", "content"}
+    assert ChatStore.find(tmp_path, "last").path == store.path
+    assert ChatStore.find(tmp_path, store.session_id).path == store.path
+    with pytest.raises(FileNotFoundError, match="no saved chat"):
+        ChatStore.find(tmp_path, "chat-nope")
+    with pytest.raises(FileNotFoundError, match="no saved chat"):
+        ChatStore.find(tmp_path / "empty", "last")
+
+
+# --- messages ------------------------------------------------------------------------
+
+
+def test_chat_messages_keep_passages_on_the_current_question_only() -> None:
+    history = [Message(role="user", content="q1"), Message(role="assistant", content="a1")]
+    system, *middle, last = build_chat_messages(
+        (), ProjectSummary(n_hrus=7), history, "q2", [PASSAGE]
+    )
+    assert system.role == "system"
+    assert system.content.startswith("# SWAT+ Project Assistant")
+    assert "{{" not in system.content
+    assert "- n_hrus: 7" in system.content
+    assert middle == history
+    assert last.role == "user"
+    assert last.content.startswith("q2\n\n## Reference passages for this question")
+    assert "[io:print.prt:nyskip] nyskip" in last.content
+
+
+# --- session -------------------------------------------------------------------------
+
+
+async def test_ask_answers_records_and_checks_citations(one_passage: None, tmp_path: Path) -> None:
+    del one_passage
+    store = ChatStore.new(tmp_path)
+    backend = _Recording(replies=["See [doc:io:print.prt:nyskip] and [doc:io:made:up]."])
+    session = _session(backend, store)
+    response = await session.ask("What does nyskip do?")
+    assert response.unknown_citations == ("io:made:up",)
+    assert [m.role for m in session.history] == ["user", "assistant"]
+    assert session.history[0].content == "What does nyskip do?"
+    assert [m.content for m in store.load()] == [m.content for m in session.history]
+
+
+async def test_only_the_last_messages_are_sent(one_passage: None) -> None:
+    del one_passage
+    backend = _Recording()
+    session = _session(backend)
+    session.history = [
+        Message(role="user" if i % 2 == 0 else "assistant", content=f"m{i}") for i in range(30)
+    ]
+    await session.ask("latest?")
+    sent = backend.seen[0]
+    assert len(sent) == MAX_HISTORY_MESSAGES + 2  # system + window + question
+    assert sent[1].content == "m10"
+    assert len(session.history) == 32
+
+
+async def test_a_backend_failure_leaves_the_history_unchanged(
+    one_passage: None, tmp_path: Path
+) -> None:
+    del one_passage
+    store = ChatStore.new(tmp_path)
+    session = _session(_Failing(), store)
+    with pytest.raises(LLMError):
+        await session.ask("anything")
+    assert session.history == []
+    assert not store.path.exists()
+
+
+# --- open_chat -----------------------------------------------------------------------
+
+
+def test_open_chat_runs_the_rules_and_resumes(project: Path) -> None:
+    first = open_chat(project, backend=MockBackend())
+    assert first.findings  # the minimal fixture fires setup and evaluation rules
+    assert first.session_id is not None
+    assert first.store is not None
+    first.store.append(Message(role="user", content="hello"))
+    resumed = open_chat(project, backend=MockBackend(), resume="last")
+    assert resumed.session_id == first.session_id
+    assert [m.content for m in resumed.history] == ["hello"]
+    unsaved = open_chat(project, backend=MockBackend(), resume="last", save=False)
+    assert unsaved.store is None
+    assert [m.content for m in unsaved.history] == ["hello"]
+    assert open_chat(project, backend=MockBackend(), save=False).session_id is None

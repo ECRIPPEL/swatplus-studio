@@ -52,6 +52,7 @@ _LOG = logging.getLogger(__name__)
 
 DEFAULT_K_PER_FINDING = 3
 DEFAULT_MAX_PASSAGES = 12
+DEFAULT_K_PER_QUESTION = 5
 _MAX_MESSAGES_PER_QUERY = 3
 
 
@@ -179,6 +180,30 @@ def build_grounded_module3_prompt(
     return messages, passages
 
 
+def retrieve_passages_for_question(
+    question: str,
+    *,
+    k: int = DEFAULT_K_PER_QUESTION,
+    retriever: Retriever | None = None,
+    cache_dir: Path | None = None,
+) -> tuple[StaticPassage, ...]:
+    """I/O-docs passages for one free-text question (a chat turn).
+
+    The question itself is the BM25 query. A retriever failure is logged
+    and yields no passages, as for the findings: the turn still gets an
+    answer, grounded in the findings and the summary only.
+    """
+    if not question.strip():
+        return ()
+    search = retriever if retriever is not None else _default_retriever(cache_dir)
+    try:
+        hits = search(question, k=k)
+    except Exception as exc:
+        _LOG.warning("retrieval failed for a chat question: %s: %s", type(exc).__name__, exc)
+        return ()
+    return tuple(_to_static_passage(p) for p in hits)
+
+
 def _default_retriever(cache_dir: Path | None) -> Retriever:
     def _search(query: str, k: int = DEFAULT_K_PER_FINDING) -> tuple[RetrievedPassage, ...]:
         return retrieve(query, k=k, cache_dir=cache_dir)
@@ -232,4 +257,5 @@ __all__ = [
     "build_grounded_module1_prompt",
     "build_grounded_module3_prompt",
     "retrieve_passages_for_findings",
+    "retrieve_passages_for_question",
 ]

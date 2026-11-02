@@ -120,6 +120,11 @@ def project_logs_dir(path: Path) -> Path:
     return project_state_dir(path) / "logs"
 
 
+def project_chats_dir(path: Path) -> Path:
+    """Saved chat transcripts (``swatplus-ai chat``) of the project at ``path``."""
+    return project_state_dir(path) / "chats"
+
+
 def project_retrieval_cache_dir(path: Path) -> Path:
     """Retrieval cache directory (corpus, manifest, index) for ``path``."""
     return project_state_dir(path) / "cache" / "retrieval"
@@ -138,6 +143,7 @@ __all__ = [
     "STATE_DIR_NAME",
     "editor_project_root",
     "is_editor_project_root",
+    "project_chats_dir",
     "project_logs_dir",
     "project_outputs_cache_dir",
     "project_retrieval_cache_dir",

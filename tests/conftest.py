@@ -178,6 +178,16 @@ def no_real_retrieval(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr("swatplus_ai.prompts.grounding.retrieve_passages_for_findings", _empty)
 
+    def _empty_question(question: str, **_kwargs: Any) -> tuple[StaticPassage, ...]:
+        del question
+        return ()
+
+    # Chat turns retrieve per question (``swatplus_ai.modules.chat`` calls it
+    # through the module, so this one patch covers them too).
+    monkeypatch.setattr(
+        "swatplus_ai.prompts.grounding.retrieve_passages_for_question", _empty_question
+    )
+
 
 @pytest.fixture
 def primed_cache(tmp_path: Path) -> Path:

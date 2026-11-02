@@ -25,6 +25,7 @@ from swatplus_ai.parser.txtinout import TxtInOutProject
 
 _TEMPLATE_RESOURCE = "module1_system.md"
 _MODULE3_TEMPLATE_RESOURCE = "module3_system.md"
+_CHAT_TEMPLATE_RESOURCE = "chat_system.md"
 
 _SEVERITY_ORDER: tuple[Severity, ...] = ("error", "warning", "info")
 
@@ -189,6 +190,36 @@ def build_module3_prompt(
     )
 
 
+def build_chat_messages(
+    findings: Sequence[Finding],
+    project_summary: ProjectSummary,
+    history: Sequence[Message],
+    question: str,
+    static_passages: Sequence[StaticPassage] | None = None,
+) -> list[Message]:
+    """Messages for one chat turn: the system prompt, the prior turns, then ``question``.
+
+    The system prompt carries the project summary and the findings, which
+    hold for the whole conversation. The passages retrieved for this
+    question travel with it in the last user message only, so ``history``
+    stays the plain questions and answers.
+    """
+    system = (
+        _load_template(_CHAT_TEMPLATE_RESOURCE)
+        .replace("{{PROJECT_SUMMARY}}", _render_project_summary(project_summary))
+        .replace("{{FINDINGS}}", _render_findings(findings))
+    )
+    turn = (
+        f"{question}\n\n## Reference passages for this question\n\n"
+        f"{_render_static_passages(static_passages)}"
+    )
+    return [
+        Message(role="system", content=system),
+        *history,
+        Message(role="user", content=turn),
+    ]
+
+
 def _build(
     resource: str,
     opening: str,
@@ -208,4 +239,10 @@ def _build(
     ]
 
 
-__all__ = ["ProjectSummary", "StaticPassage", "build_module1_prompt", "build_module3_prompt"]
+__all__ = [
+    "ProjectSummary",
+    "StaticPassage",
+    "build_chat_messages",
+    "build_module1_prompt",
+    "build_module3_prompt",
+]

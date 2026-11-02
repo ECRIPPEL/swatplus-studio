@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **`chat` command.** `swatplus-ai chat <project> [--observed <folder>]` answers questions about a project, grounded in its setup and evaluation findings and in I/O-docs passages retrieved for each question; citations are checked as in `check`. Transcripts are saved in `<project>/.swatplus-ai/chats/` (`--no-save` to skip) and `--resume <id|last>` continues one.
+
 ## [0.2.0a0] - 2026-11-02
 
 ### Added
