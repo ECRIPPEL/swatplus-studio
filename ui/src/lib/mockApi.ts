@@ -7,8 +7,10 @@ import type {
   ActivityEntry,
   CalParameter,
   Finding,
+  GaugeFit,
   HydrographPoint,
   IterationResult,
+  Timestep,
   LanduseClass,
   ProjectMeta,
 } from "./types";
@@ -25,7 +27,31 @@ export async function getFindings(): Promise<Finding[]> {
   return findingsData as Finding[];
 }
 
-export async function getHydrograph(): Promise<HydrographPoint[]> {
+// Mock gauges: the outlet, scored daily and monthly from the last mock
+// iteration, so the Evaluation screen has rows to show offline.
+export async function getGauges(): Promise<GaugeFit[]> {
+  await sleep(300);
+  const last = (iterationsData as IterationResult[]).at(-1);
+  const points = hydrographData as HydrographPoint[];
+  const window = { windowStart: points[0]?.date ?? null, windowEnd: points.at(-1)?.date ?? null };
+  return (["daily", "monthly"] as const).map((timestep) => ({
+    code: "MOCK0001",
+    channel: "cha033",
+    timestep,
+    ...window,
+    nPairs: timestep === "daily" ? points.length : Math.round(points.length / 30),
+    nse: last?.nse ?? null,
+    kge: last?.kge ?? null,
+    pbias: last?.pbias ?? null,
+    r2: last?.r2 ?? null,
+    note: null,
+  }));
+}
+
+export async function getHydrograph(
+  _gauge?: string,
+  _timestep: Timestep = "monthly"
+): Promise<HydrographPoint[]> {
   await sleep(400);
   return hydrographData as HydrographPoint[];
 }

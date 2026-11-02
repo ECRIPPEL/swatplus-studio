@@ -18,7 +18,7 @@ export type EndpointState<T> =
   // Network failure, server error, or anything else.
   | { status: "error"; message: string };
 
-export function useEndpoint<T>(fetcher: () => Promise<T>): EndpointState<T> {
+export function useEndpoint<T>(fetcher: () => Promise<T>, key = ""): EndpointState<T> {
   const [state, setState] = useState<EndpointState<T>>({ status: "loading" });
 
   useEffect(() => {
@@ -42,10 +42,11 @@ export function useEndpoint<T>(fetcher: () => Promise<T>): EndpointState<T> {
     return () => {
       cancelled = true;
     };
-    // `fetcher` is a module-level client function, stable for the page's
-    // lifetime: fetch once on mount, like the `useEffect(..., [])` calls
-    // this hook replaces.
-  }, []);
+    // Fetch once on mount, like the `useEffect(..., [])` calls this hook
+    // replaces, and again whenever `key` changes: a caller whose fetcher
+    // closes over parameters (a gauge, a time step) encodes them in `key`.
+    // The previous data stays on screen until the new response arrives.
+  }, [key]);
 
   return state;
 }

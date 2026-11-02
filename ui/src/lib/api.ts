@@ -19,8 +19,10 @@ import type {
   ActivityEntry,
   CalParameter,
   Finding,
+  GaugeFit,
   HydrographPoint,
   IterationResult,
+  Timestep,
   LanduseClass,
   ProjectMeta,
 } from "./types";
@@ -58,8 +60,18 @@ export async function getLanduse(): Promise<LanduseClass[]> {
   return fetchJson<LanduseClass[]>("/api/landuse");
 }
 
-export async function getHydrograph(): Promise<HydrographPoint[]> {
-  return fetchJson<HydrographPoint[]>("/api/hydrograph");
+export async function getGauges(): Promise<GaugeFit[]> {
+  return fetchJson<GaugeFit[]>("/api/gauges");
+}
+
+/** Paired flows of one gauge; without a gauge the server picks the first that pairs. */
+export async function getHydrograph(
+  gauge?: string,
+  timestep: Timestep = "monthly"
+): Promise<HydrographPoint[]> {
+  const params = new URLSearchParams({ timestep });
+  if (gauge) params.set("gauge", gauge);
+  return fetchJson<HydrographPoint[]>(`/api/hydrograph?${params.toString()}`);
 }
 
 export async function getIterations(): Promise<IterationResult[]> {

@@ -9,11 +9,14 @@ import type { FindingVM } from "./schemas";
 export type {
   Citation,
   FindingVM as Finding,
+  GaugeFitVM as GaugeFit,
   LanduseSlice as LanduseClass,
   ProjectMeta,
 } from "./schemas";
 
 export type Severity = FindingVM["severity"];
+
+export type Timestep = "daily" | "monthly";
 
 export interface HydrographPoint {
   date: string;

@@ -1,5 +1,5 @@
-import { useMemo } from "react";
-import { Copy, FileText, Sparkles } from "lucide-react";
+import { useMemo, useState } from "react";
+import { Copy, FileText } from "lucide-react";
 import {
   Area,
   AreaChart,
@@ -13,6 +13,14 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import PageHeader from "@/components/PageHeader";
 import ChartTooltip from "@/components/ChartTooltip";
 import CitePop from "@/components/CitePop";
@@ -29,8 +37,8 @@ import {
   type MetricKind,
   type MoriasiClass,
 } from "@/lib/moriasi";
-import { getHydrograph, getIterations } from "@/lib/client";
-import type { Citation } from "@/lib/types";
+import { getGauges, getHydrograph, getIterations } from "@/lib/client";
+import type { Citation, GaugeFit, Timestep } from "@/lib/types";
 import { dataOf, useEndpoint } from "@/lib/useEndpoint";
 import { cn, formatNumber } from "@/lib/utils";
 
@@ -57,30 +65,58 @@ const DRAFT_CITATIONS: Citation[] = [
   },
 ];
 
+type MetricView = {
+  label: string;
+  value: number;
+  kind: MetricKind;
+  fmt: (n: number) => string;
+};
+
+/** The metrics a gauge row defines; undefined ones (null) are left out. */
+function metricViews(g: GaugeFit): MetricView[] {
+  const all: [string, number | null, MetricKind, (n: number) => string][] = [
+    ["NSE", g.nse, "nse", (n) => formatNumber(n, 3)],
+    ["KGE", g.kge, "kge", (n) => formatNumber(n, 3)],
+    ["PBIAS", g.pbias, "pbias", (n) => `${formatNumber(n, 1)}%`],
+    ["R²", g.r2, "r2", (n) => formatNumber(n, 3)],
+  ];
+  return all.flatMap(([label, value, kind, fmt]) =>
+    value === null ? [] : [{ label, value, kind, fmt }]
+  );
+}
+
+function rowClass(g: GaugeFit): MoriasiClass | null {
+  return overallClass(metricViews(g).map((m) => classify(m.value, m.kind)));
+}
+
+const STEP_LABEL: Record<Timestep, string> = { daily: "Daily", monthly: "Monthly" };
+
 export default function Evaluation() {
-  const hydroState = useEndpoint(getHydrograph);
+  const gaugesState = useEndpoint(getGauges);
   const itersState = useEndpoint(getIterations);
-  const hydro = dataOf(hydroState);
+  const gauges = dataOf(gaugesState);
   const iters = dataOf(itersState);
 
-  const latest = iters?.[iters.length - 1] ?? null;
+  const [timestep, setTimestep] = useState<Timestep>("monthly");
+  const [picked, setPicked] = useState<string | null>(null);
 
-  const metrics = useMemo<
-    { label: string; value: number; kind: MetricKind; fmt: (n: number) => string }[] | null
-  >(() => {
-    if (!latest) return null;
-    return [
-      { label: "NSE", value: latest.nse, kind: "nse", fmt: (n) => formatNumber(n, 3) },
-      { label: "KGE", value: latest.kge, kind: "kge", fmt: (n) => formatNumber(n, 3) },
-      {
-        label: "PBIAS",
-        value: latest.pbias,
-        kind: "pbias",
-        fmt: (n) => `${formatNumber(n, 1)}%`,
-      },
-      { label: "R²", value: latest.r2, kind: "r2", fmt: (n) => formatNumber(n, 3) },
-    ];
-  }, [latest]);
+  const rows = useMemo(
+    () => (gauges ?? []).filter((g) => g.timestep === timestep),
+    [gauges, timestep]
+  );
+  // The gauge the user picked, else the first one scored at this step.
+  const selected = useMemo(
+    () => rows.find((g) => g.code === picked) ?? rows.find((g) => g.note === null) ?? null,
+    [rows, picked]
+  );
+
+  const hydroState = useEndpoint(
+    () => getHydrograph(selected?.code, timestep),
+    `${selected?.code ?? ""}|${timestep}`
+  );
+  const hydro = dataOf(hydroState);
+
+  const metrics = useMemo(() => (selected ? metricViews(selected) : null), [selected]);
 
   const overall = useMemo<MoriasiClass | null>(() => {
     if (!metrics) return null;
@@ -89,60 +125,79 @@ export default function Evaluation() {
 
   const hydroWindow = useMemo(() => {
     if (!hydro) return null;
-    return hydro.slice(-365);
-  }, [hydro]);
+    return timestep === "daily" ? hydro.slice(-365) : hydro;
+  }, [hydro, timestep]);
+
+  // Gauges loaded, but none could be scored at this step (each row has a note).
+  const noneScored = gaugesState.status === "ready" && selected === null;
+  const noneScoredText = `No gauge could be scored at the ${timestep} step; the gauge table says why.`;
 
   return (
     <div className="mx-auto max-w-[1280px] space-y-6">
       <PageHeader
         overline="Module 3 · Evaluation"
         title="Evaluation"
-        desc="Final metrics classified against the Moriasi et al. (2015) streamflow criteria. Residuals grounded against literature for comparable basins."
+        desc="Observed vs simulated streamflow at each gauge, rated by the Moriasi et al. (2015) streamflow criteria."
         status={
           overall ? (
             <Badge variant={classBadgeVariant(overall)}>
-              Overall · {classLabel(overall)}
+              {selected?.code} · {classLabel(overall)}
             </Badge>
           ) : null
         }
         actions={
-          <Button size="sm" variant="outline" className="gap-1.5">
-            <Sparkles className="h-3.5 w-3.5" />
-            Re-evaluate
-          </Button>
+          <div className="flex gap-1.5">
+            {(["daily", "monthly"] as const).map((step) => (
+              <Button
+                key={step}
+                size="sm"
+                variant={step === timestep ? "default" : "outline"}
+                onClick={() => setTimestep(step)}
+              >
+                {STEP_LABEL[step]}
+              </Button>
+            ))}
+          </div>
         }
       />
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        {metrics
-          ? metrics.map((m) => (
-              <MoriasiMetricCard
-                key={m.label}
-                label={m.label}
-                value={m.value}
-                kind={m.kind}
-                display={m.fmt(m.value)}
-              />
-            ))
-          : (
-              <EndpointPlaceholder
-                state={itersState}
-                label="Final metrics"
-                className="col-span-2 h-[130px] md:col-span-4"
-                skeleton={Array.from({ length: 4 }).map((_, i) => (
-                  <Skeleton key={i} className="h-[130px] w-full rounded-xl" />
-                ))}
-              />
-            )}
+        {metrics ? (
+          metrics.map((m) => (
+            <MoriasiMetricCard
+              key={m.label}
+              label={m.label}
+              value={m.value}
+              kind={m.kind}
+              display={m.fmt(m.value)}
+            />
+          ))
+        ) : noneScored ? (
+          <div className="col-span-2 text-[12.5px] text-muted-foreground md:col-span-4">
+            {noneScoredText}
+          </div>
+        ) : (
+          <EndpointPlaceholder
+            state={gaugesState}
+            label="Gauge metrics"
+            className="col-span-2 h-[130px] md:col-span-4"
+            skeleton={Array.from({ length: 4 }).map((_, i) => (
+              <Skeleton key={i} className="h-[130px] w-full rounded-xl" />
+            ))}
+          />
+        )}
       </div>
 
       <Card className="shadow-card">
         <CardHeader className="pb-2">
           <CardTitle className="text-[14px] font-semibold">
-            Observed vs simulated — outfall cha033
+            Observed vs simulated
+            {selected ? ` · gauge ${selected.code} (${selected.channel ?? "channel unknown"})` : ""}
           </CardTitle>
           <div className="text-[11.5px] text-muted-foreground">
-            Daily discharge (m³/s) · last 365 days of simulation
+            {timestep === "daily"
+              ? "Daily discharge (m³/s) · last 365 days of the common window"
+              : "Monthly mean discharge (m³/s) · whole common window"}
           </div>
         </CardHeader>
         <CardContent>
@@ -186,7 +241,9 @@ export default function Evaluation() {
                   />
                   <XAxis
                     dataKey="date"
-                    tickFormatter={(d) => (d as string).slice(5)}
+                    tickFormatter={(d) =>
+                      timestep === "daily" ? (d as string).slice(5) : (d as string).slice(0, 7)
+                    }
                     tickLine={false}
                     axisLine={false}
                     tick={{
@@ -249,33 +306,118 @@ export default function Evaluation() {
       <Card className="shadow-card">
         <CardHeader className="pb-2">
           <CardTitle className="text-[14px] font-semibold">
+            Gauges · {STEP_LABEL[timestep].toLowerCase()}
+          </CardTitle>
+          <div className="text-[11.5px] text-muted-foreground">
+            Click a gauge to show it above. Rating: the weakest Moriasi class among
+            NSE, PBIAS and R².
+          </div>
+        </CardHeader>
+        <CardContent>
+          {gauges ? (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Gauge</TableHead>
+                  <TableHead>Channel</TableHead>
+                  <TableHead>Window</TableHead>
+                  <TableHead className="text-right">Steps</TableHead>
+                  <TableHead className="text-right">NSE</TableHead>
+                  <TableHead className="text-right">KGE</TableHead>
+                  <TableHead className="text-right">PBIAS</TableHead>
+                  <TableHead className="text-right">R²</TableHead>
+                  <TableHead>Rating</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {rows.map((g) => {
+                  const cls = rowClass(g);
+                  return (
+                    <TableRow
+                      key={g.code}
+                      onClick={() => setPicked(g.code)}
+                      className={cn("cursor-pointer", g.code === selected?.code && "bg-muted")}
+                    >
+                      <TableCell className="font-mono text-[12px]">{g.code}</TableCell>
+                      <TableCell className="font-mono text-[12px]">{g.channel ?? "?"}</TableCell>
+                      {g.note === null ? (
+                        <>
+                          <TableCell className="text-[12px]">
+                            {g.windowStart} to {g.windowEnd}
+                          </TableCell>
+                          <TableCell className="text-right tabular-nums">{g.nPairs}</TableCell>
+                          <TableCell className="text-right tabular-nums">
+                            {fmtOrDash(g.nse, 2)}
+                          </TableCell>
+                          <TableCell className="text-right tabular-nums">
+                            {fmtOrDash(g.kge, 2)}
+                          </TableCell>
+                          <TableCell className="text-right tabular-nums">
+                            {g.pbias === null ? "n/a" : `${formatNumber(g.pbias, 1)}%`}
+                          </TableCell>
+                          <TableCell className="text-right tabular-nums">
+                            {fmtOrDash(g.r2, 2)}
+                          </TableCell>
+                          <TableCell>
+                            {cls ? (
+                              <Badge variant={classBadgeVariant(cls)}>{classLabel(cls)}</Badge>
+                            ) : (
+                              "n/a"
+                            )}
+                          </TableCell>
+                        </>
+                      ) : (
+                        <TableCell colSpan={7} className="text-[12px] text-muted-foreground">
+                          {g.note}
+                        </TableCell>
+                      )}
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+          ) : (
+            <EndpointPlaceholder
+              state={gaugesState}
+              label="Gauges"
+              skeleton={<Skeleton className="h-24 w-full" />}
+            />
+          )}
+        </CardContent>
+      </Card>
+
+      <Card className="shadow-card">
+        <CardHeader className="pb-2">
+          <CardTitle className="text-[14px] font-semibold">
             Moriasi classification
           </CardTitle>
           <div className="text-[11.5px] text-muted-foreground">
-            Current metric placed inside the Moriasi et al. (2015) streamflow
-            bands. KGE has no Moriasi rating.
+            The selected gauge's metrics inside the Moriasi et al. (2015)
+            streamflow bands. KGE has no Moriasi rating.
           </div>
         </CardHeader>
         <CardContent className="space-y-4">
-          {metrics
-            ? metrics.map((m) => (
-                <ClassificationBar
-                  key={m.label}
-                  label={m.label}
-                  value={m.value}
-                  kind={m.kind}
-                  display={m.fmt(m.value)}
-                />
-              ))
-            : (
-                <EndpointPlaceholder
-                  state={itersState}
-                  label="Moriasi classification"
-                  skeleton={Array.from({ length: 4 }).map((_, i) => (
-                    <Skeleton key={i} className="h-8 w-full" />
-                  ))}
-                />
-              )}
+          {metrics ? (
+            metrics.map((m) => (
+              <ClassificationBar
+                key={m.label}
+                label={m.label}
+                value={m.value}
+                kind={m.kind}
+                display={m.fmt(m.value)}
+              />
+            ))
+          ) : noneScored ? (
+            <div className="text-[12.5px] text-muted-foreground">{noneScoredText}</div>
+          ) : (
+            <EndpointPlaceholder
+              state={gaugesState}
+              label="Moriasi classification"
+              skeleton={Array.from({ length: 4 }).map((_, i) => (
+                <Skeleton key={i} className="h-8 w-full" />
+              ))}
+            />
+          )}
         </CardContent>
       </Card>
 
@@ -300,7 +442,7 @@ export default function Evaluation() {
           {/* The paragraph is sample text for the mock dataset: render it
               only next to the metrics it describes, never for a real
               project whose iterations are not available. */}
-          {!metrics ? (
+          {!iters?.length ? (
             <EndpointPlaceholder
               state={itersState}
               label="Draft paragraph"
@@ -467,4 +609,8 @@ function LegendSwatch({ color, label }: { color: string; label: string }) {
       {label}
     </span>
   );
+}
+
+function fmtOrDash(value: number | null, digits: number): string {
+  return value === null ? "n/a" : formatNumber(value, digits);
 }
