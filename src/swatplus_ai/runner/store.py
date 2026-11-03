@@ -1,0 +1,145 @@
+"""SQLite store of one batch of runs: its definition, each run, and the extracted outputs.
+
+One file, ``runs.sqlite``, in the batch folder:
+
+* ``batch``: key/value definition of the batch (project, executable,
+  parameter changes, output names), checked when a batch is resumed;
+* ``runs``: one row per parameter set (``run_id``, the parameter values
+  as JSON, ``status`` ``pending`` / ``ok`` / ``failed`` / ``timeout``,
+  worker, start time, seconds, message);
+* ``out_<name>``: one table per extracted output, the extractor's columns
+  plus ``run_id``.
+
+Only the batch's orchestrating process writes, one committed transaction
+per finished run, so an interrupted batch keeps every run it finished.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import sqlite3
+from collections.abc import Iterator, Mapping, Sequence
+from contextlib import closing, contextmanager
+from pathlib import Path
+from typing import Any, Final
+
+import pandas as pd
+
+STORE_NAME: Final = "runs.sqlite"
+
+
+class BatchMismatchError(ValueError):
+    """A batch folder already holds runs defined differently."""
+
+
+class RunStore:
+    def __init__(self, path: Path) -> None:
+        self.path = Path(path)
+
+    @contextmanager
+    def _db(self) -> Iterator[sqlite3.Connection]:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        with closing(sqlite3.connect(self.path)) as con, con:
+            yield con
+
+    def initialize(
+        self, definition: Mapping[str, Any], parameter_sets: Sequence[Mapping[str, float]]
+    ) -> None:
+        """Record the batch, or check it against a batch already in the store."""
+        wanted = {key: json.dumps(value, sort_keys=True) for key, value in definition.items()}
+        params = [json.dumps(dict(p), sort_keys=True) for p in parameter_sets]
+        with self._db() as con:
+            con.execute("CREATE TABLE IF NOT EXISTS batch (key TEXT PRIMARY KEY, value TEXT)")
+            con.execute(
+                "CREATE TABLE IF NOT EXISTS runs (run_id INTEGER PRIMARY KEY, parameters TEXT,"
+                " status TEXT, worker TEXT, started TEXT, seconds REAL, message TEXT)"
+            )
+            stored = dict(con.execute("SELECT key, value FROM batch").fetchall())
+            if stored:
+                changed = sorted(
+                    k for k in wanted.keys() | stored.keys() if wanted.get(k) != stored.get(k)
+                )
+                if changed:
+                    raise BatchMismatchError(
+                        f"{self.path} holds a batch defined differently ({', '.join(changed)})"
+                    )
+                saved = [
+                    row[0] for row in con.execute("SELECT parameters FROM runs ORDER BY run_id")
+                ]
+                if saved != params:
+                    raise BatchMismatchError(f"{self.path} holds other parameter sets")
+                return
+            con.executemany("INSERT INTO batch VALUES (?, ?)", wanted.items())
+            con.executemany(
+                "INSERT INTO runs (run_id, parameters, status) VALUES (?, ?, 'pending')",
+                enumerate(params, start=1),
+            )
+
+    def pending(self) -> list[int]:
+        """Run ids not finished successfully (pending, failed or timed out)."""
+        with self._db() as con:
+            rows = con.execute("SELECT run_id FROM runs WHERE status != 'ok' ORDER BY run_id")
+            return [r[0] for r in rows]
+
+    def record(
+        self,
+        run_id: int,
+        *,
+        status: str,
+        worker: str,
+        started: str,
+        seconds: float,
+        message: str | None,
+        outputs: Mapping[str, pd.DataFrame],
+    ) -> None:
+        """Store one finished run and its outputs in a single transaction."""
+        with self._db() as con:
+            for name, frame in outputs.items():
+                table = _table(name)
+                if _has_table(con, table):  # a rerun of a failed run replaces nothing stale
+                    con.execute(f'DELETE FROM "{table}" WHERE run_id = ?', (run_id,))
+                frame.assign(run_id=run_id).to_sql(table, con, if_exists="append", index=False)
+            con.execute(
+                "UPDATE runs SET status = ?, worker = ?, started = ?, seconds = ?, message = ?"
+                " WHERE run_id = ?",
+                (status, worker, started, seconds, message, run_id),
+            )
+
+    def runs(self) -> pd.DataFrame:
+        """Every run with its status and parameter values (one column per parameter)."""
+        with self._db() as con:
+            frame = pd.read_sql("SELECT * FROM runs ORDER BY run_id", con)
+        params = pd.DataFrame([json.loads(p) for p in frame.pop("parameters")], index=frame.index)
+        return pd.concat([frame, params], axis=1)
+
+    def load(self, name: str, runs: Sequence[int] | None = None) -> pd.DataFrame:
+        """The extracted output ``name``, optionally for some run ids only."""
+        with self._db() as con:
+            table = _table(name)
+            if not _has_table(con, table):
+                raise KeyError(f"no output {name!r} in {self.path}")
+            if runs is None:
+                return pd.read_sql(f'SELECT * FROM "{table}"', con)
+            marks = ", ".join("?" for _ in runs)
+            return pd.read_sql(
+                f'SELECT * FROM "{table}" WHERE run_id IN ({marks})', con, params=list(runs)
+            )
+
+
+_NAME = re.compile(r"^[A-Za-z][A-Za-z0-9_]*$")
+
+
+def _table(name: str) -> str:
+    """``out_<name>``; output names are identifiers, so they are safe in SQL."""
+    if not _NAME.match(name):
+        raise ValueError(f"output names are letters, digits and _: {name!r}")
+    return f"out_{name}"
+
+
+def _has_table(con: sqlite3.Connection, name: str) -> bool:
+    row = con.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", (name,))
+    return row.fetchone() is not None
+
+
+__all__ = ["STORE_NAME", "BatchMismatchError", "RunStore"]

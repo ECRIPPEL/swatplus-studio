@@ -32,6 +32,7 @@ Module 1 (setup check) is functional end-to-end. Module 3 (evaluation) runs from
 - **3 LLM backends**: Anthropic, OpenAI, and a deterministic mock. Streaming on by default; secure API-key storage via the OS keyring.
 - **BM25 retrieval** over the official SWAT+ I/O documentation, with citation validation against the passages the model was shown.
 - **Goodness-of-fit metrics module**: NSE, KGE (2009 and 2012), PBIAS, R², P-factor, R-factor, plus Moriasi et al. (2015) performance classification for streamflow, and hydrological signatures (runoff coefficient, Eckhardt baseflow filter and baseflow index).
+- **Batch runner** for calibration (Python API, no command yet): parallel runs in copies of the project, one `calibration.cal` per run, results saved per run in SQLite with automatic resume, trimmed outputs and gauge flows through `object.prt`, Latin Hypercube or uniform sampling from one base seed.
 - **Local session telemetry** (redacted JSONL logs) and an experimental FastAPI server for the React UI prototype.
 
 ## Quick start
@@ -62,7 +63,7 @@ Use `uv run swatplus-ai --help` for the full command surface.
 
 ## Known limitations
 
-- Module 2 (calibration) has no command yet; `evaluate` reads observed data in the HMSCal multisite layout only
+- Module 2 (calibration) has no command yet, only the batch runner it will use; `evaluate` reads observed data in the HMSCal multisite layout only
 - SWAT+ Editor < v3.0 (format `rev.60.x`) is rejected by design at the version gate
 - Retrieval grounding covers the SWAT+ I/O documentation only
 - UI is experimental: `serve` provides project, findings and land-use data, plus the gauge fits and hydrographs of the Evaluation screen with `--observed`; everything else shows "not available yet"; the assistant bar answers through `serve`'s LLM (`--provider`, or the mock backend without a key)
