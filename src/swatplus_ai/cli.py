@@ -304,6 +304,70 @@ def evaluate(
     )
 
 
+@app.command()
+def topology(
+    path: Path = typer.Argument(  # noqa: B008
+        ...,
+        exists=True,
+        file_okay=False,
+        dir_okay=True,
+        readable=True,
+        help="SWAT+ Editor project folder, or a TxtInOut/ folder.",
+    ),
+    out: Path | None = typer.Option(  # noqa: B008
+        None,
+        "--out",
+        file_okay=False,
+        help="Folder for the tables. Default: the project's .swatplus-ai/topology/.",
+    ),
+) -> None:
+    """Build the basin graph and write its tables (channels, subbasins, aquifers, routing units).
+
+    Reads chandeg.con, reservoir.con, aquifer.con and rout_unit.con, finds
+    the subbasin of every channel through the aquifers and routing units,
+    the outlet of every subbasin and the outfalls, and writes
+    channels.csv, subbasins.csv, aquifers.csv and routing_units.csv
+    (notes.txt lists anything that did not fit together).
+    """
+
+    def body(txtinout: Path, console: Console) -> None:
+        from rich.table import Table
+
+        from swatplus_ai.parser.txtinout import TxtInOutProject
+        from swatplus_ai.project_state import project_state_dir
+
+        graph = TxtInOutProject.read(txtinout).topology.graph()
+        folder = out if out is not None else project_state_dir(path) / "topology"
+        paths = graph.write_tables(folder)
+        receiving = sum(r.receives_water for r in graph.reservoirs.values())
+        console.print(
+            f"[bold]{len(graph.channels)}[/bold] channels, [bold]{len(graph.subbasins)}[/bold] "
+            f"subbasins, [bold]{len(graph.aquifers)}[/bold] aquifers, "
+            f"[bold]{len(graph.routing_units)}[/bold] routing units, "
+            f"{len(graph.reservoirs)} reservoirs ({receiving} receive water); "
+            f"outfalls: {', '.join(str(o) for o in graph.outfalls) or 'none'}"
+        )
+        subbasins = graph.subbasin_table()
+        if not subbasins.empty:
+            table = Table("subbasin", "outlet channel", "channels", "area km2", "upstream km2")
+            for row in subbasins.head(40).itertuples(index=False):
+                table.add_row(
+                    str(row.subbasin),
+                    str(row.outlet_channel),
+                    str(row.channels),
+                    f"{row.area_km2:,.1f}",
+                    f"{row.upstream_area_km2:,.1f}",
+                )
+            console.print(table)
+            if len(subbasins) > 40:
+                console.print(f"... {len(subbasins) - 40} more in subbasins.csv")
+        for note in graph.notes:
+            console.print(f"[yellow]note:[/yellow] {note}")
+        console.print("Tables: " + ", ".join(str(p) for p in paths))
+
+    _run_session("topology", path, body)
+
+
 def _run_diagnostic(
     command: str,
     path: Path,

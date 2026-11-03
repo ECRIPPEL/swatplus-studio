@@ -8,11 +8,11 @@ caller to re-interpret ``out_tot`` and the trailing connection tuples
 — :class:`TopologyAccessor` wraps a parsed :class:`TxtInOutProject` and
 exposes the most common graph-level questions as one-line methods.
 
-For now it answers a single question, "which channels are outfalls?":
-a channel is an outfall iff its ``out_tot == 0`` (no downstream
-receivers). On the URU fixture this should return exactly ``["cha033"]``.
-Upstream / subbasin / tributary helpers can be added here as the need
-arises.
+:meth:`TopologyAccessor.outfall_channels` names the channels with
+``out_tot == 0`` (no downstream receivers); on the URU fixture that is
+exactly ``["cha033"]``. :meth:`TopologyAccessor.graph` builds the whole
+basin graph (:mod:`swatplus_ai.parser.basin_graph`): subbasins, their
+outlets, aquifers, routing units and the upstream area of every channel.
 """
 
 from __future__ import annotations
@@ -20,6 +20,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from swatplus_ai.parser.basin_graph import BasinGraph
     from swatplus_ai.parser.txtinout import TxtInOutProject
 
 
@@ -41,6 +42,12 @@ class TopologyAccessor:
         if chandeg is None:
             return ()
         return tuple(row.name for row in chandeg.rows if row.out_tot == 0)
+
+    def graph(self) -> BasinGraph:
+        """The basin graph: channels, reservoirs, aquifers, routing units and subbasins."""
+        from swatplus_ai.parser.basin_graph import build_basin_graph
+
+        return build_basin_graph(self._project)
 
 
 __all__ = ["TopologyAccessor"]

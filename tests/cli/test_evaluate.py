@@ -75,3 +75,14 @@ def test_evaluate_explains_with_the_llm_unless_skipped(minimal_project_path: Pat
     assert result.exit_code == 0, result.output
     start = _session_events(minimal_project_path)[0]["fields"]
     assert start["skip_llm"] is False
+
+
+def test_topology_writes_the_basin_tables(minimal_project_path: Path, tmp_path: Path) -> None:
+    out = tmp_path / "tables"
+    result = CliRunner().invoke(
+        root_app, ["topology", str(minimal_project_path), "--out", str(out)]
+    )
+    assert result.exit_code == 0, result.output
+    assert "channels" in _ANSI.sub("", result.output)
+    written = {p.name for p in out.iterdir()}
+    assert {"aquifers.csv", "channels.csv", "routing_units.csv", "subbasins.csv"} <= written
