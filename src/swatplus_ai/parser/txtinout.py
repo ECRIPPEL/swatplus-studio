@@ -40,14 +40,15 @@ at all. HRU initial / chemistry files (``soil_plant.ini``,
 ``om_water.ini``) are optional for the same reason: projects that
 don't use HRU soil/plant initial-condition sets or organic-matter
 water states simply don't ship them. Calibration / change files
-(``cal_parms.cal`` plus the soft-calibration set ``codes.sft``,
-``plant_gro.sft``, ``plant_parms.sft``, ``water_balance.sft``,
-``wb_parms.sft``) are optional for the same reason — a project that
-only runs forward simulations without calibration may ship none of
-them. Decision-table files (``lum.dtl``, ``res_rel.dtl``) are
-optional because projects can drive management through operation
-schedules alone, and reservoir release logic is only present when a
-reservoir is actually modeled.
+(``cal_parms.cal``, ``calibration.cal`` plus the soft-calibration set
+``codes.sft``, ``plant_gro.sft``, ``plant_parms.sft``,
+``water_balance.sft``, ``wb_parms.sft``) are optional for the same
+reason: a project that only runs forward simulations without
+calibration may ship none of them. Decision-table files (``lum.dtl``,
+``res_rel.dtl``) are optional because projects can drive management
+through operation schedules alone, and reservoir release logic is only
+present when a reservoir is actually modeled. ``object.prt`` is
+optional too: SWAT+ prints single-object hydrographs only when asked.
 """
 
 from __future__ import annotations
@@ -68,6 +69,7 @@ from swatplus_ai.parser.inputs.aqu_catunit_ele import AquCatunitEle, parse_aqu_c
 from swatplus_ai.parser.inputs.aquifer_aqu import AquiferAqu, parse_aquifer_aqu
 from swatplus_ai.parser.inputs.aquifer_con import AquiferCon, parse_aquifer_con
 from swatplus_ai.parser.inputs.cal_parms_cal import CalParmsCal, parse_cal_parms_cal
+from swatplus_ai.parser.inputs.calibration_cal import CalibrationCal, parse_calibration_cal
 from swatplus_ai.parser.inputs.chandeg_con import ChandegCon, parse_chandeg_con
 from swatplus_ai.parser.inputs.channel_lte_cha import ChannelLteCha, parse_channel_lte_cha
 from swatplus_ai.parser.inputs.chem_app_ops import ChemAppOps, parse_chem_app_ops
@@ -102,6 +104,7 @@ from swatplus_ai.parser.inputs.nutrients_cha import NutrientsCha, parse_nutrient
 from swatplus_ai.parser.inputs.nutrients_res import NutrientsRes, parse_nutrients_res
 from swatplus_ai.parser.inputs.nutrients_sol import NutrientsSol, parse_nutrients_sol
 from swatplus_ai.parser.inputs.object_cnt import ObjectCnt, parse_object_cnt
+from swatplus_ai.parser.inputs.object_prt import ObjectPrt, parse_object_prt
 from swatplus_ai.parser.inputs.om_water_ini import OmWaterIni, parse_om_water_ini
 from swatplus_ai.parser.inputs.ovn_table_lum import OvnTableLum, parse_ovn_table_lum
 from swatplus_ai.parser.inputs.parameters_bsn import ParametersBsn, parse_parameters_bsn
@@ -163,6 +166,7 @@ class _Input:
 _INPUTS: tuple[_Input, ...] = (
     _Input("time_sim", CioSlot("simulation", 1, "time.sim"), parse_time_sim, required=True),
     _Input("print_prt", CioSlot("simulation", 2, "print.prt"), parse_print_prt, required=True),
+    _Input("object_prt", CioSlot("simulation", 3, "object.prt"), parse_object_prt),
     _Input("object_cnt", CioSlot("simulation", 4, "object.cnt"), parse_object_cnt),
     _Input("codes_bsn", CioSlot("basin", 1, "codes.bsn"), parse_codes_bsn, required=True),
     _Input(
@@ -228,6 +232,7 @@ _INPUTS: tuple[_Input, ...] = (
     _Input("soil_plant_ini", CioSlot("init", 2, "soil_plant.ini"), parse_soil_plant_ini),
     _Input("om_water_ini", CioSlot("init", 3, "om_water.ini"), parse_om_water_ini),
     _Input("cal_parms_cal", CioSlot("chg", 1, "cal_parms.cal"), parse_cal_parms_cal),
+    _Input("calibration_cal", CioSlot("chg", 2, "calibration.cal"), parse_calibration_cal),
     _Input("codes_sft", CioSlot("chg", 3, "codes.sft"), parse_codes_sft),
     _Input("wb_parms_sft", CioSlot("chg", 4, "wb_parms.sft"), parse_wb_parms_sft),
     _Input("water_balance_sft", CioSlot("chg", 5, "water_balance.sft"), parse_water_balance_sft),
@@ -398,6 +403,7 @@ class TxtInOutProject(BaseModel):
     # Simulation / print control
     time_sim: TimeSim
     print_prt: PrintPrt
+    object_prt: ObjectPrt | None
     file_cio: FileCio
     object_cnt: ObjectCnt | None
 
@@ -468,10 +474,11 @@ class TxtInOutProject(BaseModel):
     soil_plant_ini: SoilPlantIni | None
     om_water_ini: OmWaterIni | None
 
-    # Calibration / change: hard-cal registry plus the
-    # soft-calibration switches, parameter bounds, and basin-scoped
-    # water-balance and plant-growth targets.
+    # Calibration / change: hard-cal registry and the changes applied
+    # at start-up, plus the soft-calibration switches, parameter bounds,
+    # and basin-scoped water-balance and plant-growth targets.
     cal_parms_cal: CalParmsCal | None
+    calibration_cal: CalibrationCal | None
     codes_sft: CodesSft | None
     wb_parms_sft: WbParmsSft | None
     water_balance_sft: WaterBalanceSft | None
