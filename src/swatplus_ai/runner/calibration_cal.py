@@ -31,7 +31,7 @@ class Parameter(BaseModel):
     """A calibrated parameter: a ``cal_parms.cal`` name and how its value changes it.
 
     ``label`` names the parameter in parameter sets and results (default:
-    ``name``), so one batch can tell apart two uses of the same name.
+    ``name``), for example ``alpha_bf`` for ``alpha``.
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid")

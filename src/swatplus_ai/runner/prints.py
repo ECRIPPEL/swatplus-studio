@@ -78,6 +78,43 @@ def trim_print_prt(worker: Path, keep: Mapping[str, Collection[TimeStep]]) -> No
     path.write_text("\n".join(out) + "\n", encoding="utf-8")
 
 
+def set_period(worker: Path, *, first_year: int, last_year: int, warmup_years: int) -> None:
+    """Simulate whole years ``first_year`` to ``last_year`` and print after ``warmup_years``.
+
+    Rewrites the value row of ``time.sim`` (``day_start`` and ``day_end``
+    0: whole years, ``time_control.f90`` L129-137; the time step is kept)
+    and the period row of ``print.prt``: ``nyskip`` and its own print
+    period at 0, so the printed years are ``first_year + warmup_years`` to
+    ``last_year`` (the print interval is kept).
+    """
+    if not first_year <= last_year:
+        raise ValueError(f"first year {first_year} is after last year {last_year}")
+    if not 0 <= warmup_years <= last_year - first_year:
+        raise ValueError(
+            f"{warmup_years} warm-up years leave nothing to print in {first_year}-{last_year}"
+        )
+    worker = Path(worker)
+    sim = worker / "time.sim"
+    lines = sim.read_text(encoding="utf-8", errors="replace").splitlines()
+    step = lines[2].split()[4] if len(lines) > 2 and len(lines[2].split()) > 4 else "0"
+    lines[2] = f"{0:>10}{first_year:>10}{0:>10}{last_year:>10}{step:>10}"
+    sim.unlink()
+    sim.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    prt = worker / "print.prt"
+    lines = prt.read_text(encoding="utf-8", errors="replace").splitlines()
+    for i, line in enumerate(lines[:-1]):
+        if line.split()[:1] == ["nyskip"]:
+            values = lines[i + 1].split()
+            values[0] = str(warmup_years)
+            values[1:5] = ["0", "0", "0", "0"]  # day_start yrc_start day_end yrc_end: the whole run
+            lines[i + 1] = "  ".join(f"{v:<8}" for v in values).rstrip()
+            break
+    else:
+        raise ValueError(f"{prt}: no nyskip row")
+    prt.unlink()
+    prt.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
 def object_file(channel: int) -> str:
     """The ``object.prt`` output file of a channel, ``cha033_obj.txt`` for 33."""
     return f"cha{channel:03d}_obj.txt"
@@ -118,14 +155,14 @@ def write_object_prt(worker: Path, channels: Sequence[int]) -> None:
 
 
 def first_printed_year(worker: Path) -> int:
-    """The first year SWAT+ prints: ``time.sim`` start year plus ``print.prt`` ``nyskip``."""
+    """The first year SWAT+ prints: the ``time.sim`` start year plus ``print.prt`` ``nyskip``,
+    or the ``print.prt`` start year (``yrc_start``) when that is later."""
     from swatplus_ai.parser.inputs.print_prt import parse_print_prt
     from swatplus_ai.parser.inputs.time_sim import parse_time_sim
 
     worker = Path(worker)
-    return (
-        parse_time_sim(worker / "time.sim").yrc_start + parse_print_prt(worker / "print.prt").nyskip
-    )
+    prints = parse_print_prt(worker / "print.prt")
+    return max(parse_time_sim(worker / "time.sim").yrc_start + prints.nyskip, prints.yrc_start)
 
 
 def read_object_flows(
@@ -166,6 +203,7 @@ __all__ = [
     "first_printed_year",
     "object_file",
     "read_object_flows",
+    "set_period",
     "trim_print_prt",
     "write_object_prt",
 ]

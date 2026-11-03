@@ -5,8 +5,8 @@
 * :func:`sample` draws ``n`` sets by Latin Hypercube (``lhs``: each
   parameter has one value in each of ``n`` equal strata of its range) or
   plain uniform sampling (``random``).
-* Seeds: a calibration has one base ``seed``; each step (``"morris1"``,
-  ``"iteration1"``...) draws from a generator derived from the seed and the
+* Seeds: a calibration has one base ``seed``; each step (``"iteration1/morris"``,
+  ``"iteration1/sample"``...) draws from a generator derived from the seed and the
   step's name, so steps never reuse each other's draws and every step is
   reproduced from the base seed alone. Only uniform doubles of numpy's
   PCG64 are used, which numpy keeps stable across versions.

@@ -56,6 +56,8 @@ from swatplus_ai.runner.workers import CALIBRATION_CAL, is_input_file, prepare_w
 SUCCESS_TEXT: Final = "Execution successfully completed"
 STDOUT_NAME: Final = "swatplus_stdout.txt"
 WORKERS_DIR: Final = "workers"
+# inputs that configure hooks edit, copied fresh from the project for every batch
+RESET_FILES: Final = ("print.prt", "time.sim", "object.prt")
 _TAIL_BYTES: Final = 65536
 _DISK_MARGIN: Final = 2**30
 _TAG = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*$")
@@ -135,6 +137,8 @@ def run_batch(
     workers: int | None = None,
     timeout: float | None = None,
     stop_after_failures: int | None = 5,
+    workers_dir: Path | None = None,
+    retry_failed: bool = True,
     progress: Callable[[RunResult, int, int], None] | None = None,
 ) -> RunStore:
     """Run every parameter set not yet ``ok`` in ``batch_dir``; return the batch's store.
@@ -145,7 +149,10 @@ def run_batch(
     describes ``configure`` and ``extract`` (gauges, printed objects...)
     for the batch record, since a resumed batch must keep them. The batch
     stops with :class:`BatchAbortedError` after ``stop_after_failures``
-    runs in a row that are not ``ok`` (``None``: never). ``progress`` is
+    runs in a row that are not ``ok`` (``None``: never). Worker folders go
+    in ``workers_dir`` (default ``<batch_dir>/workers``), which batches of
+    one calibration can share. ``retry_failed=False`` leaves failed and
+    timed-out runs as they are (a finished batch stays as it was). ``progress`` is
     called after each run with the result, the runs ``ok`` so far and the total.
     """
     txtinout, batch_dir = Path(txtinout).resolve(), Path(batch_dir).resolve()
@@ -163,11 +170,12 @@ def run_batch(
         },
         parameter_sets,
     )
-    pending = store.pending()
+    pending = store.pending(include_failed=retry_failed)
     if not pending:
         return store
     count = min(workers or default_workers(), len(pending))
-    folders = [batch_dir / WORKERS_DIR / f"w{i:02d}" for i in range(1, count + 1)]
+    pool_dir = Path(workers_dir).resolve() if workers_dir is not None else batch_dir / WORKERS_DIR
+    folders = [pool_dir / f"w{i:02d}" for i in range(1, count + 1)]
     _check_disk(batch_dir, input_bytes * sum(not f.exists() for f in folders))
     free: queue.SimpleQueue[_Worker] = queue.SimpleQueue()
     for folder in folders:
@@ -246,13 +254,19 @@ def run_batch(
 
 
 def _command(executable: Path | Sequence[str | Path]) -> list[str]:
-    """The command line of a run: the executable, or a program and its arguments."""
+    """The command line of a run: the executable, or a program and its arguments.
+
+    A program that is not a file at the given path is looked up on PATH.
+    """
     parts = [executable] if isinstance(executable, (str, Path)) else list(executable)
     if not parts:
         raise ValueError("empty SWAT+ command")
     program = Path(parts[0]).resolve()
     if not program.is_file():
-        raise FileNotFoundError(f"no SWAT+ executable at {program}")
+        found = shutil.which(str(parts[0]))
+        if found is None:
+            raise FileNotFoundError(f"no SWAT+ executable at {program}, nor {parts[0]} on PATH")
+        program = Path(found).resolve()
     return [str(program), *(str(a) for a in parts[1:])]
 
 
@@ -306,10 +320,19 @@ def _clear(folder: Path, keep: frozenset[str]) -> None:
 
 
 def _prepare(txtinout: Path, folder: Path, configure: Configure | None) -> _Worker:
-    """Build or refresh a worker; its input files are the ones present after ``configure``."""
+    """Build or refresh a worker; its input files are the ones present after ``configure``.
+
+    The files ``configure`` hooks edit (:data:`RESET_FILES`) are copied
+    fresh from the project first, so a batch never inherits the edits of
+    another batch that shared the worker.
+    """
     prepare_worker(txtinout, folder)
     sources = {e.name for e in txtinout.iterdir() if e.is_file() and is_input_file(e.name)}
     _clear(folder, frozenset(sources))  # outputs of an interrupted run
+    for name in RESET_FILES:
+        (folder / name).unlink(missing_ok=True)
+        if (txtinout / name).is_file():
+            shutil.copy2(txtinout / name, folder / name)
     if configure is not None:
         configure(folder)
     names = {e.name for e in folder.iterdir() if e.is_file()}
@@ -404,6 +427,7 @@ def _tail(path: Path) -> str:
 
 
 __all__ = [
+    "RESET_FILES",
     "STDOUT_NAME",
     "SUCCESS_TEXT",
     "WORKERS_DIR",

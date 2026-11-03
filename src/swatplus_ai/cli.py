@@ -368,6 +368,161 @@ def topology(
     _run_session("topology", path, body)
 
 
+@app.command()
+def calibrate(
+    config_path: Path = typer.Argument(  # noqa: B008
+        ...,
+        exists=True,
+        dir_okay=False,
+        readable=True,
+        help="Calibration YAML (project, executable, observed data, gauges, parameters, iterations).",
+    ),
+    root: Path | None = typer.Option(  # noqa: B008
+        None,
+        "--root",
+        file_okay=False,
+        help="Calibration folder. Default: the latest matching <name>_v<N> in .swatplus-ai/runs, or a new one.",
+    ),
+) -> None:
+    """Run the hierarchical calibration (Module 2): Morris, sampling, runs, acceptance, narrowing.
+
+    Each iteration screens its parameters with Morris (LH-OAT), draws its
+    parameter sets, runs them in parallel worker folders, scores every run
+    (relative errors of runoff coefficient, BFI and ET; NSE and KGE at a
+    monthly or daily step) and narrows the ranges from the accepted runs
+    by Morris class. Every finished run is saved at once: running the same
+    command again resumes an interrupted calibration.
+    """
+    import yaml
+    from rich.table import Table
+
+    from swatplus_ai.calibration.config import load_config
+    from swatplus_ai.calibration.driver import run_calibration
+    from swatplus_ai.runner.engine import RunResult
+
+    try:
+        config = load_config(config_path)
+    except (OSError, ValueError, yaml.YAMLError) as exc:
+        Console().print(f"[bold red]calibrate failed:[/bold red] {config_path}: {exc}")
+        raise typer.Exit(code=1) from exc
+
+    def body(txtinout: Path, console: Console) -> None:
+        def progress(step: str, result: RunResult, ok: int, total: int) -> None:
+            note = "" if result.message is None else f": {result.message}"
+            console.print(
+                f"[{step}] run {result.run_id} {result.status} in {result.seconds:,.0f} s "
+                f"({ok}/{total} ok){note}"
+            )
+
+        outcome = run_calibration(config, root=root, progress=progress)
+        console.print(f"Calibration folder: {outcome.root}")
+        for result in outcome.iterations:
+            console.print(
+                f"[bold]{result.name}[/bold]: {result.accepted} of {result.runs} runs accepted "
+                f"({result.ok} ran); tables in {result.folder}"
+            )
+            table = Table("parameter", "class", "range", "narrowed to")
+            narrowed = {r.key: r for r in result.next_ranges}
+            for r in result.ranges:
+                new = narrowed[r.key]
+                table.add_row(
+                    r.key,
+                    result.classes.get(r.key, "Not screened"),
+                    f"{r.min:g} to {r.max:g}",
+                    f"{new.min:g} to {new.max:g}",
+                )
+            console.print(table)
+        check = outcome.validation
+        if check is not None:
+            console.print(
+                f"[bold]validation[/bold] ({check.window.start} to {check.window.end}): "
+                f"{check.accepted} of {check.runs} accepted sets still accepted ({check.ok} ran); "
+                f"tables in {check.folder}"
+            )
+
+    _run_session("calibrate", Path(config.project), body)
+
+
+@app.command()
+def runs(
+    folder: Path = typer.Argument(  # noqa: B008
+        ...,
+        exists=True,
+        file_okay=False,
+        help="A calibration folder (<name>_v<N>) or one batch folder (holding runs.sqlite).",
+    ),
+    workers: int | None = typer.Option(
+        None,
+        "--workers",
+        min=1,
+        help="Parallel runs for the time-left estimate (default: cores - 1).",
+    ),
+    show_failures: bool = typer.Option(
+        False, "--failures", help="List the failed and timed-out runs."
+    ),
+    export: Path | None = typer.Option(  # noqa: B008
+        None,
+        "--export",
+        file_okay=False,
+        help="Write runs.csv and one CSV per kept output (batch folder only).",
+    ),
+) -> None:
+    """Show how far a calibration or a batch is: runs ok, failed, pending, and the time left.
+
+    Reads only the runs.sqlite files, so it works while the calibration runs.
+    """
+    from rich.table import Table
+
+    from swatplus_ai.runner.engine import default_workers
+    from swatplus_ai.runner.report import batch_status, calibration_status, export_tables, failures
+    from swatplus_ai.runner.store import STORE_NAME
+
+    console = Console()
+    parallel = workers or default_workers()
+    batches = [folder] if (folder / STORE_NAME).is_file() else []
+    if batches:
+        steps = [batch_status(folder)]
+    else:
+        table = calibration_status(folder)
+        if table.empty:
+            console.print(
+                f"[bold red]runs failed:[/bold red] no {STORE_NAME} in {folder} or its steps"
+            )
+            raise typer.Exit(code=1)
+        steps = [batch_status(folder / step) for step in table["step"]]
+        batches = [folder / step for step in table["step"]]
+    view = Table(
+        "step", "runs", "ok", "failed", "timeout", "pending", "mean run", "time left", "finished"
+    )
+    for path, status in zip(batches, steps, strict=True):
+        left = status.hours_left(parallel)
+        view.add_row(
+            path.name if path == folder else path.relative_to(folder).as_posix(),
+            str(status.total),
+            str(status.ok),
+            str(status.failed),
+            str(status.timeout),
+            str(status.pending),
+            "" if status.mean_seconds is None else f"{status.mean_seconds / 60:,.1f} min",
+            "" if left is None or status.pending == 0 else f"{left:,.1f} h",
+            "yes" if status.finished else "no",
+        )
+    console.print(view)
+    console.print(f"time left assumes {parallel} runs at a time")
+    if show_failures:
+        for path in batches:
+            bad = failures(path)
+            for row in bad.itertuples(index=False):
+                step = path.name if path == folder else path.relative_to(folder).as_posix()
+                console.print(f"{step} run {row.run_id} {row.status}: {row.message}")
+    if export is not None:
+        if len(batches) != 1 or batches[0] != folder:
+            console.print("[bold red]runs failed:[/bold red] --export needs one batch folder")
+            raise typer.Exit(code=1)
+        for path in export_tables(folder, export):
+            console.print(f"wrote {path}")
+
+
 def _run_diagnostic(
     command: str,
     path: Path,

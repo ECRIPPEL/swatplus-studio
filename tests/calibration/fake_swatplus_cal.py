@@ -1,0 +1,63 @@
+"""A stand-in for SWAT+ in the calibration tests, run as ``python fake_swatplus_cal.py``.
+
+From ``calibration.cal`` (cn2 as a percent change, esco as a value) it
+writes, for every ``time.sim`` day, the ``object.prt`` flow
+``(10 + cn2 / 5) * (1 + 0.5 sin(doy / 10))`` m3/s (in m3/day), an
+``aquifer_aa.txt`` with ``flo_cha = 1000 * esco`` mm for every aquifer of
+``aquifer.con``, and an ``lsunit_wb_mon.txt`` with ``et = 50 * esco`` mm
+for every routing unit and printed month (``print.prt`` ``nyskip``).
+"""
+
+from __future__ import annotations
+
+import math
+from datetime import date, timedelta
+from pathlib import Path
+
+lines = Path("calibration.cal").read_text().splitlines()
+values = {t[0]: float(t[2]) for t in (line.split() for line in lines[3:]) if t}
+cn2, esco = values.get("cn2", 0.0), values.get("esco", 0.5)
+period = Path("time.sim").read_text().splitlines()[2].split()
+first, last = int(period[1]), int(period[3])
+nyskip = int(Path("print.prt").read_text().splitlines()[2].split()[0])
+
+rows = [line.split() for line in Path("object.prt").read_text().splitlines()[2:] if line.strip()]
+for row in rows:
+    with Path(row[4]).open("w") as out:
+        out.write("jday mon day yr name type flo\n")
+        day = date(first, 1, 1)
+        while day.year <= last:
+            doy = day.timetuple().tm_yday
+            flow = (10 + cn2 / 5) * (1 + 0.5 * math.sin(doy / 10)) * 86400
+            out.write(
+                f"{doy} {day.month} {day.day} {day.year} chandeg cha{int(row[2]):03d} {flow:.4f}\n"
+            )
+            day += timedelta(days=1)
+
+
+def ids(name: str) -> list[tuple[int, str]]:
+    body = Path(name).read_text().splitlines()[2:]
+    return [(int(t[0]), t[1]) for t in (line.split() for line in body) if t]
+
+
+with Path("aquifer_aa.txt").open("w") as out:
+    out.write(
+        " fake\n jday mon day yr unit gis_id name flo dep_wt stor rchrg seep revap no3_st minp orgn"
+    )
+    out.write(" orgp no3_rchg no3_loss no3_lat no3_seep flo_cha flo_res flo_ls\n")
+    out.write(
+        " - - - - - - - mm m mm mm mm mm kg/ha kg/ha kg/ha kg/ha kg/ha kg/ha kg/ha kg/ha mm mm mm\n"
+    )
+    for unit, name in ids("aquifer.con"):
+        out.write(
+            f"365 12 31 {last} {unit} {unit} {name} 1 1 1 1 1 1 1 1 1 1 1 1 1 1 {1000 * esco:.4f} 0 0\n"
+        )
+
+with Path("lsunit_wb_mon.txt").open("w") as out:
+    out.write(" fake\n jday mon day yr unit gis_id name precip et\n - - - - - - - mm mm\n")
+    for year in range(first + nyskip, last + 1):
+        for month in range(1, 13):
+            for unit, name in ids("rout_unit.con"):
+                out.write(f"1 {month} 1 {year} {unit} {unit} {name} 100.0 {50 * esco:.4f}\n")
+
+print(" Execution successfully completed")

@@ -76,10 +76,11 @@ class RunStore:
                 enumerate(params, start=1),
             )
 
-    def pending(self) -> list[int]:
-        """Run ids not finished successfully (pending, failed or timed out)."""
+    def pending(self, *, include_failed: bool = True) -> list[int]:
+        """Run ids still to run: never run, and with ``include_failed`` also failed or timed out."""
+        where = "status != 'ok'" if include_failed else "status = 'pending'"
         with self._db() as con:
-            rows = con.execute("SELECT run_id FROM runs WHERE status != 'ok' ORDER BY run_id")
+            rows = con.execute(f"SELECT run_id FROM runs WHERE {where} ORDER BY run_id")
             return [r[0] for r in rows]
 
     def record(

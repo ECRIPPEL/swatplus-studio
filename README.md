@@ -33,8 +33,9 @@ Module 1 (setup check) is functional end-to-end. Module 3 (evaluation) runs from
 - **BM25 retrieval** over the official SWAT+ I/O documentation, with citation validation against the passages the model was shown.
 - **Goodness-of-fit metrics module**: NSE, KGE (2009 and 2012), PBIAS, R², P-factor, R-factor, plus Moriasi et al. (2015) performance classification for streamflow, and hydrological signatures (runoff coefficient, Eckhardt baseflow filter and baseflow index).
 - **Basin graph** (`topology` command): the subbasin of every channel, subbasin outlets, outfalls, upstream areas, aquifers and routing units, written as CSV tables.
+- **Hierarchical calibration** (`calibrate` command, Module 2): Morris screening, sampling, parallel runs, acceptance and range narrowing per iteration, from one YAML file, resumable.
 - **Calibration criteria** (Python API): per-run relative errors of runoff coefficient, BFI (aquifer-to-channel discharge at subbasin outlets) and subbasin ET, NSE and KGE terms, the Morris aggregate error and acceptance with percent tolerances.
-- **Batch runner** for calibration (Python API, no command yet): parallel runs in copies of the project, one `calibration.cal` per run, results saved per run in SQLite with automatic resume, trimmed outputs and gauge flows through `object.prt`, Latin Hypercube or uniform sampling from one base seed.
+- **Batch runner** under the `calibrate` command: parallel runs in copies of the project, one `calibration.cal` per run, results saved per run in SQLite with automatic resume, trimmed outputs and gauge flows through `object.prt`, Latin Hypercube or uniform sampling from one base seed.
 - **Local session telemetry** (redacted JSONL logs) and an experimental FastAPI server for the React UI prototype.
 
 ## Quick start
@@ -60,6 +61,9 @@ uv run swatplus-ai evaluate /path/to/project --observed /path/to/obs
 # subbasins, outlets and upstream areas as CSV tables (in <project>/.swatplus-ai/topology/)
 uv run swatplus-ai topology /path/to/project
 
+# hierarchical calibration from a YAML file (see swatplus_ai/calibration/config.py)
+uv run swatplus-ai calibrate calibration.yaml
+
 # questions about the project, grounded in its findings and the I/O docs
 uv run swatplus-ai chat /path/to/project
 ```
@@ -68,7 +72,7 @@ Use `uv run swatplus-ai --help` for the full command surface.
 
 ## Known limitations
 
-- Module 2 (calibration) has no command yet, only the batch runner it will use; `evaluate` reads observed data in the HMSCal multisite layout only
+- Module 2 (calibration) runs from the command line only, and has been checked against the thesis R outputs piece by piece but not yet on a full calibration; `evaluate` reads observed data in the HMSCal multisite layout only
 - SWAT+ Editor < v3.0 (format `rev.60.x`) is rejected by design at the version gate
 - Retrieval grounding covers the SWAT+ I/O documentation only
 - UI is experimental: `serve` provides project, findings and land-use data, plus the gauge fits and hydrographs of the Evaluation screen with `--observed`; everything else shows "not available yet"; the assistant bar answers through `serve`'s LLM (`--provider`, or the mock backend without a key)

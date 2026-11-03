@@ -52,7 +52,7 @@ def _run(
         batch,
         PARAMETERS,
         sets,
-        executable=FAKE,
+        executable=kwargs.pop("executable", FAKE),
         configure=_configure,
         extract=_extract,
         workers=workers,
@@ -149,6 +149,14 @@ def test_parameter_sets_are_checked_before_anything_runs(project: Path, tmp_path
             extract=_extract,
         )
     assert not batch.exists()
+
+
+def test_a_program_name_is_looked_up_on_path(project: Path, tmp_path: Path) -> None:
+    python = Path(sys.executable)
+    store = _run(project, tmp_path / "batch", [0.0], executable=[python.stem, *FAKE[1:]], workers=1)
+    assert list(store.runs()["status"]) == ["ok"]
+    with pytest.raises(FileNotFoundError, match="nor no-such-program on PATH"):
+        _run(project, tmp_path / "other", [0.0], executable=["no-such-program"])
 
 
 def test_next_batch_dir_counts_versions(tmp_path: Path) -> None:
