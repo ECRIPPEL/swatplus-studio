@@ -72,10 +72,10 @@ Use `uv run swatplus-ai --help` for the full command surface.
 
 ## Known limitations
 
-- Module 2 (calibration) runs from the command line only, and has been checked against the thesis R outputs piece by piece but not yet on a full calibration; `evaluate` reads observed data in the HMSCal multisite layout only
+- Module 2 (calibration) runs from the command line (the UI's Calibration screen follows it but cannot start it or save edits yet), and has been checked against the thesis R outputs piece by piece but not yet on a full calibration; `evaluate` reads observed data in the HMSCal multisite layout only
 - SWAT+ Editor < v3.0 (format `rev.60.x`) is rejected by design at the version gate
 - Retrieval grounding covers the SWAT+ I/O documentation only
-- UI is experimental: `serve` provides project, findings and land-use data, plus the gauge fits and hydrographs of the Evaluation screen with `--observed`; everything else shows "not available yet"; the assistant bar answers through `serve`'s LLM (`--provider`, or the mock backend without a key)
+- UI is experimental: `serve` provides project, findings and land-use data, plus the gauge fits and hydrographs of the Evaluation screen with `--observed` and a calibration's blocks, progress and results on the Calibration screen; everything else shows "not available yet"; the assistant bar answers through `serve`'s LLM (`--provider`, or the mock backend without a key)
 - CI validates Linux only; Windows works locally but isn't yet part of the CI matrix
 
 ## License

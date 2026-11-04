@@ -770,14 +770,26 @@ def serve(
         "--model",
         help=_MODEL_HELP,
     ),
+    calibration: Path | None = typer.Option(  # noqa: B008
+        None,
+        "--calibration",
+        exists=True,
+        readable=True,
+        help=(
+            "Calibration for the Calibration screen: a calibration folder, or the calibration "
+            "YAML. Default: the project's calibration started or resumed last."
+        ),
+    ),
 ) -> None:
     """Serve the UI API from a SWAT+ project folder.
 
     Starts a local FastAPI server exposing ``/api/project``,
     ``/api/findings`` and ``/api/landuse`` against the parsed project,
-    ``/api/gauges`` and ``/api/hydrograph`` with ``--observed``, and
-    ``/api/assistant``, which streams the assistant bar's answers from
-    the LLM chosen with ``--provider`` (the mock backend without a key).
+    ``/api/gauges`` and ``/api/hydrograph`` with ``--observed``,
+    ``/api/calibration`` (a calibration's blocks, progress and results,
+    read again on every request), and ``/api/assistant``, which streams
+    the assistant bar's answers from the LLM chosen with ``--provider``
+    (the mock backend without a key).
     Endpoints the UI needs but the backend can't populate yet return
     HTTP 501 — the UI renders a graceful placeholder.
 
@@ -816,6 +828,7 @@ def serve(
             observed=observed,
             backend=_select_backend(provider, skip_llm=False, console=Console()),
             model=model,
+            calibration=calibration,
         )
     except ProjectLoadError as exc:
         typer.echo(f"serve: {exc}", err=True)

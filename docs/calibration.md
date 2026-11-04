@@ -383,6 +383,28 @@ Scores, acceptance and the CSV tables are computed again from `runs.sqlite` each
 
 Each step's `runs.sqlite` holds a fingerprint of the project's input files (names, sizes and modification times) and the step's parameter sets. If either no longer matches (the project's inputs changed after the calibration started, for example), the command stops and asks you to start a new calibration: another `name`, or another folder with `--root`.
 
+## Following a calibration
+
+Both ways below only read the calibration folder, so they can be used while `calibrate` runs, from another terminal.
+
+**From the command line**, `runs` counts the runs of every step (ok, failed, timed out, pending), with the mean run time and a rough time left:
+
+```bash
+uv run swatplus-ai runs C:/SWAT/URU/.swatplus-ai/runs/uru_v1
+uv run swatplus-ai runs C:/SWAT/URU/.swatplus-ai/runs/uru_v1/iteration1/runs --failures
+```
+
+`--workers` sets the parallel runs of the time-left estimate, `--failures` lists the failed and timed-out runs with their messages, and `--export <folder>` writes one batch's runs and kept outputs as CSV.
+
+**In the UI**, the Calibration screen of `serve` shows the calibration as blocks: a sensitivity analysis (Morris) and a calibration per iteration, or only the calibration when the iteration has `morris: null`. Each block shows its progress, the Morris classes or the accepted runs and narrowed ranges, and the validation follows the last block.
+
+```bash
+uv run swatplus-ai serve C:/SWAT/URU --static-dir ui/dist                                  # the calibration started or resumed last
+uv run swatplus-ai serve C:/SWAT/URU --static-dir ui/dist --calibration calibration.yaml   # this YAML's calibration
+```
+
+Without `--calibration`, the screen shows the project's calibration started or resumed last (in `.swatplus-ai/runs`). `--calibration` takes a calibration folder or the YAML; a YAML whose calibration has not started shows the plan, every block not run yet, with the configured ranges. The folder is read again on every page load, so reloading the page shows the latest progress. A step that started but saved no run for a while (three mean run times or twice `timeout_s`, whichever is longer, and at least 15 minutes; two hours while no run of the calibration has finished) shows as stopped: the calibration was interrupted, and running `calibrate` again resumes it. Until an iteration finishes, the blocks after it show the ranges it will narrow.
+
 ## Time and disk
 
 Measured on the author's 8-thread laptop with URU (211 channels, 12,458 HRUs):

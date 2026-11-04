@@ -41,6 +41,7 @@ from pydantic.json_schema import models_json_schema  # noqa: E402
 
 from swatplus_ai.api.models import (  # noqa: E402
     AssistantInfoVM,
+    CalibrationViewVM,
     Citation,
     FindingVM,
     GaugeFitVM,
@@ -50,6 +51,7 @@ from swatplus_ai.api.models import (  # noqa: E402
 
 _MODELS = [
     (AssistantInfoVM, "validation"),
+    (CalibrationViewVM, "validation"),  # brings its blocks, parameters, steps, ...
     (Citation, "validation"),
     (FindingVM, "validation"),
     (GaugeFitVM, "validation"),

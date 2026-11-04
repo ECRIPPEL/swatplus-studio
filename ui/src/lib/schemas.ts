@@ -21,6 +21,174 @@ export interface AssistantInfoVM {
   provider: string | null;
 }
 /**
+ * One parameter of a block: the range it tests and, once the block ran, what it found.
+ *
+ * ``range_from`` is ``initial`` (the configuration's range) or
+ * ``previous`` (narrowed by the calibration block before); the UI sets
+ * ``edited`` on a range changed on the page. ``active`` is false for a
+ * parameter the iteration drops. Sensitivity blocks fill ``mu_star``,
+ * ``sigma`` and ``group``, calibration blocks ``new_min`` and ``new_max``.
+ *
+ * This interface was referenced by `SwatplusAiApi`'s JSON-Schema
+ * via the `definition` "BlockParameterVM".
+ */
+export interface BlockParameterVM {
+  active: boolean;
+  change: "absval" | "pctchg" | "abschg";
+  group: ("High importance + interaction" | "High importance" | "Low importance" | "Not screened") | null;
+  key: string;
+  max: number;
+  min: number;
+  muStar: number | null;
+  name: string;
+  newMax: number | null;
+  newMin: number | null;
+  rangeFrom: "initial" | "previous" | "edited";
+  sigma: number | null;
+}
+/**
+ * An iteration's sampled runs; ``best`` is the accepted run with the lowest ``e_agg``.
+ *
+ * This interface was referenced by `SwatplusAiApi`'s JSON-Schema
+ * via the `definition` "CalibrationBlockVM".
+ */
+export interface CalibrationBlockVM {
+  accepted: number | null;
+  best: CalibrationScoresVM | null;
+  id: string;
+  kind: "calibration";
+  parameters: BlockParameterVM[];
+  progress: CalibrationStepVM | null;
+  scale: "annual" | "monthly" | "daily";
+  settings: CalibrationSettingsVM;
+  status: "finished" | "running" | "stopped" | "waiting";
+}
+/**
+ * The criteria of one run; relative errors as fractions.
+ *
+ * This interface was referenced by `SwatplusAiApi`'s JSON-Schema
+ * via the `definition` "CalibrationScoresVM".
+ */
+export interface CalibrationScoresVM {
+  eAgg: number | null;
+  eBfi: number | null;
+  eEt: number | null;
+  eRc: number | null;
+  kge: number | null;
+  nse: number | null;
+}
+/**
+ * One batch of runs (a block's step), counted from its ``runs.sqlite``.
+ *
+ * This interface was referenced by `SwatplusAiApi`'s JSON-Schema
+ * via the `definition` "CalibrationStepVM".
+ */
+export interface CalibrationStepVM {
+  failed: number;
+  finished: boolean;
+  meanSeconds: number | null;
+  ok: number;
+  pending: number;
+  step: string;
+  timeout: number;
+  total: number;
+}
+/**
+ * Runs and acceptance limits of a calibration block (tolerances in percent).
+ *
+ * This interface was referenced by `SwatplusAiApi`'s JSON-Schema
+ * via the `definition` "CalibrationSettingsVM".
+ */
+export interface CalibrationSettingsVM {
+  bfiPct: number;
+  etPct: number;
+  kgeMin: number | null;
+  nseMin: number | null;
+  rcPct: number;
+  runs: number;
+}
+/**
+ * Gauge channels by role, as names when the served project has them.
+ *
+ * This interface was referenced by `SwatplusAiApi`'s JSON-Schema
+ * via the `definition` "CalibrationGaugesVM".
+ */
+export interface CalibrationGaugesVM {
+  bfi: string[];
+  fit: string[];
+  rc: string[];
+}
+/**
+ * The split-sample validation of the last block's accepted sets.
+ *
+ * This interface was referenced by `SwatplusAiApi`'s JSON-Schema
+ * via the `definition` "CalibrationValidationVM".
+ */
+export interface CalibrationValidationVM {
+  accepted: number | null;
+  firstYear: number;
+  lastYear: number;
+  ok: number | null;
+  runs: number | null;
+  status: "finished" | "running" | "stopped" | "waiting";
+  warmupYears: number;
+}
+/**
+ * A calibration as the Calibration screen shows it (``GET /api/calibration``).
+ *
+ * One sensitivity block and one calibration block per iteration, or
+ * only a calibration block when the iteration reuses the previous
+ * Morris classes. ``root`` is the calibration folder (``folder`` its
+ * name, ``<name>_v<N>``), which does not exist yet for a calibration
+ * not started: every block is then waiting.
+ *
+ * This interface was referenced by `SwatplusAiApi`'s JSON-Schema
+ * via the `definition` "CalibrationViewVM".
+ */
+export interface CalibrationViewVM {
+  blocks: (SensitivityBlockVM | CalibrationBlockVM)[];
+  folder: string;
+  gauges: CalibrationGaugesVM;
+  name: string;
+  root: string;
+  sampling: "lhs" | "random";
+  seed: number;
+  validation: CalibrationValidationVM | null;
+  window: CalibrationWindowVM;
+  workers: number;
+}
+/**
+ * A Morris screening (an iteration's ``morris`` step).
+ *
+ * This interface was referenced by `SwatplusAiApi`'s JSON-Schema
+ * via the `definition` "SensitivityBlockVM".
+ */
+export interface SensitivityBlockVM {
+  id: string;
+  kind: "sensitivity";
+  parameters: BlockParameterVM[];
+  progress: CalibrationStepVM | null;
+  scale: "annual" | "monthly" | "daily";
+  settings: SensitivitySettingsVM;
+  status: "finished" | "running" | "stopped" | "waiting";
+}
+/**
+ * This interface was referenced by `SwatplusAiApi`'s JSON-Schema
+ * via the `definition` "SensitivitySettingsVM".
+ */
+export interface SensitivitySettingsVM {
+  delta: number;
+  trajectories: number;
+}
+/**
+ * This interface was referenced by `SwatplusAiApi`'s JSON-Schema
+ * via the `definition` "CalibrationWindowVM".
+ */
+export interface CalibrationWindowVM {
+  end: string | null;
+  start: string | null;
+}
+/**
  * One citation attached to a finding or LLM response.
  *
  * This interface was referenced by `SwatplusAiApi`'s JSON-Schema

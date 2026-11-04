@@ -11,7 +11,10 @@ daily and monthly) and ``/api/hydrograph`` (observed and simulated flow of
 one gauge); without observed data they answer 501 with a detail saying
 so. The first of those requests converts the daily or monthly channel
 output to the project's parquet cache, which can take seconds on a large
-basin. Every other endpoint the UI ``api.ts`` calls returns
+basin. ``/api/calibration`` reads a calibration folder afresh on every
+request (``serve --calibration``, else the project's latest), so a
+reload shows how far a running calibration is; without one it answers
+501. Every other endpoint the UI ``api.ts`` calls returns
 HTTP 501 with a stable JSON body so the UI's ``EndpointNotImplementedError``
 renders a clean placeholder. The unimplemented list shrinks as the backend
 grows (hydrograph and iterations arrive with the calibration and
@@ -62,6 +65,7 @@ from swatplus_ai.api.adapters import (
     to_landuse_slices,
     to_project_meta,
 )
+from swatplus_ai.api.calibration import calibration_view, find_calibration
 from swatplus_ai.api.models import AssistantInfoVM, GaugeFitVM
 from swatplus_ai.diagnostics import DiagnosticEngine
 from swatplus_ai.llm.interface import LLMBackend, LLMError
@@ -162,6 +166,7 @@ def create_app(
     observed: Path | None = None,
     backend: LLMBackend | None = None,
     model: str | None = None,
+    calibration: Path | None = None,
 ) -> FastAPI:
     """Build the FastAPI instance that backs ``swatplus-ai serve``.
 
@@ -190,6 +195,11 @@ def create_app(
         in the project's findings and the I/O docs; its transcript goes
         to the project's ``.swatplus-ai/chats/``. ``None`` answers 501.
         The backend's HTTP client is closed when the server shuts down.
+    calibration:
+        The calibration ``/api/calibration`` shows: a calibration folder
+        or a calibration YAML (see
+        :func:`~swatplus_ai.api.calibration.find_calibration`). ``None``
+        shows the project's calibration started or resumed last.
 
     Raises
     ------
@@ -211,6 +221,11 @@ def create_app(
         # needs one to catch and the reason to show.
         raise ProjectLoadError(f"cannot load the SWAT+ project at {project_path}: {exc}") from exc
     ready = not any(f.severity == "error" for f in findings)
+    if calibration is not None:
+        try:  # a typo in the folder or YAML should stop the server, as a bad project does
+            find_calibration(project_path, calibration)
+        except Exception as exc:
+            raise ProjectLoadError(f"cannot read the calibration {calibration}: {exc}") from exc
 
     @contextlib.asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
@@ -282,6 +297,27 @@ def create_app(
             status_code=404,
             content={"detail": f"no {timestep} observed and simulated flow to pair for {which}"},
         )
+
+    @functools.cache
+    def channel_names() -> dict[int, str]:
+        try:
+            return {c.id: c.name for c in project.topology.graph().channels.values()}
+        except Exception:  # names are a nicety; the screen falls back to channel numbers
+            return {}
+
+    @app.get("/api/calibration")
+    def _calibration() -> JSONResponse:
+        found = find_calibration(project_path, calibration)
+        if found is None:
+            detail = (
+                "/api/calibration found no calibration in the project's .swatplus-ai/runs: "
+                "run swatplus-ai calibrate, or start serve with --calibration <folder or YAML>."
+            )
+            return JSONResponse(status_code=501, content={"detail": detail})
+        config, root = found
+        names = channel_names() if _same_project(Path(config.project), project_path) else None
+        view = calibration_view(config, root, channel_names=names)
+        return JSONResponse(content=view.model_dump(by_alias=True))
 
     chat_lock = asyncio.Lock()
     chat_sessions: list[ChatSession] = []
@@ -360,6 +396,16 @@ def create_app(
         app.mount("/", _SpaStaticFiles(directory=static_dir, html=True), name="ui")
 
     return app
+
+
+def _same_project(a: Path, b: Path) -> bool:
+    """Whether two project paths (Editor root or TxtInOut) name the same TxtInOut folder."""
+    from swatplus_ai.project_state import resolve_txtinout_dir
+
+    try:
+        return resolve_txtinout_dir(a).resolve() == resolve_txtinout_dir(b).resolve()
+    except (OSError, ValueError):
+        return False
 
 
 def _provider_name(backend: LLMBackend) -> str:

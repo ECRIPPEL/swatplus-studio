@@ -44,11 +44,22 @@ def test_gen_ts_emits_every_view_model() -> None:
     defs = schema["$defs"]
     assert set(defs.keys()) == {
         "AssistantInfoVM",
+        "BlockParameterVM",
+        "CalibrationBlockVM",
+        "CalibrationGaugesVM",
+        "CalibrationScoresVM",
+        "CalibrationSettingsVM",
+        "CalibrationStepVM",
+        "CalibrationValidationVM",
+        "CalibrationViewVM",
+        "CalibrationWindowVM",
         "Citation",
         "FindingVM",
         "GaugeFitVM",
         "LanduseSlice",
         "ProjectMeta",
+        "SensitivityBlockVM",
+        "SensitivitySettingsVM",
     }
 
 
@@ -96,6 +107,8 @@ def _ts_type(prop: dict[str, Any]) -> str | None:
     """TypeScript type json2ts emits for ``prop``; ``None`` when not modelled here."""
     if "enum" in prop:
         return " | ".join(json.dumps(v) for v in prop["enum"])
+    if "const" in prop:  # a one-value Literal, such as a union's discriminator
+        return json.dumps(prop["const"])
     kind = prop.get("type")
     if kind == "string":
         return "string"

@@ -121,7 +121,7 @@ def run_calibration(
 ) -> CalibrationResult:
     """Run (or resume) every iteration of ``config``, then its validation; return what they found."""
     from swatplus_ai.parser.txtinout import TxtInOutProject
-    from swatplus_ai.project_state import project_state_dir, resolve_txtinout_dir
+    from swatplus_ai.project_state import resolve_txtinout_dir
 
     txtinout = resolve_txtinout_dir(Path(config.project))
     graph = TxtInOutProject.read(txtinout).topology.graph()
@@ -145,14 +145,7 @@ def run_calibration(
     check_outputs(graph, outputs)
     observed = _restricted(observed, outputs)
 
-    if root is None:
-        runs_root = (
-            Path(config.runs_dir)
-            if config.runs_dir
-            else project_state_dir(Path(config.project)) / "runs"
-        )
-        root = _root(config, runs_root)
-    root = Path(root)
+    root = Path(root) if root is not None else calibration_root(config)
     root.mkdir(parents=True, exist_ok=True)
     (root / CONFIG_NAME).write_text(config.model_dump_json(indent=2), encoding="utf-8")
     extract = make_extractor(graph, outputs)
@@ -307,18 +300,35 @@ def run_calibration(
     return CalibrationResult(root=root, iterations=tuple(results), validation=validation)
 
 
-def _root(config: CalibrationConfig, runs_root: Path) -> Path:
+def runs_root(config: CalibrationConfig) -> Path:
+    """The folder holding the ``<name>_v<N>`` calibration folders (``runs_dir``, else the project's)."""
+    from swatplus_ai.project_state import project_state_dir
+
+    if config.runs_dir:
+        return Path(config.runs_dir)
+    return project_state_dir(Path(config.project)) / "runs"
+
+
+def calibration_root(config: CalibrationConfig) -> Path:
+    """Where ``config`` runs: the newest ``<name>_v<N>`` with this configuration, else a new version.
+
+    Nothing is created; :func:`run_calibration` creates the folder when it starts.
+    """
+    return _root(config, runs_root(config))
+
+
+def _root(config: CalibrationConfig, parent: Path) -> Path:
     """The newest ``<name>_v<N>`` whose ``calibration.json`` matches ``config``, else a new version."""
     wanted = json.loads(config.model_dump_json())
     versions = []
-    for folder in runs_root.glob(f"{config.name}_v*"):
+    for folder in parent.glob(f"{config.name}_v*"):
         suffix = folder.name.rsplit("_v", 1)[1]
         if suffix.isdigit() and (folder / CONFIG_NAME).is_file():
             versions.append((int(suffix), folder))
     for _, folder in sorted(versions, reverse=True):
         if json.loads((folder / CONFIG_NAME).read_text(encoding="utf-8")) == wanted:
             return folder
-    return next_batch_dir(runs_root, config.name)
+    return next_batch_dir(parent, config.name)
 
 
 def _iteration_ranges(
@@ -445,5 +455,7 @@ __all__ = [
     "IterationResult",
     "Progress",
     "ValidationResult",
+    "calibration_root",
     "run_calibration",
+    "runs_root",
 ]
