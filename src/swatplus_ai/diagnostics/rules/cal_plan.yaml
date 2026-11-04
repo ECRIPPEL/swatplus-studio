@@ -1,0 +1,6 @@
+id: cal.plan
+severity: info
+stage: [calibration]
+requires: [calibration]
+check: cal_plan
+message: "Calibration {name}: {summary}"

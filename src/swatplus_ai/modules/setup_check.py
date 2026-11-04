@@ -45,6 +45,7 @@ from swatplus_ai.prompts import (
     FormattedResponse,
     ProjectSummary,
     build_grounded_module1_prompt,
+    build_grounded_module2_prompt,
     build_grounded_module3_prompt,
     collect_handles,
     format_module1_response,
@@ -100,6 +101,7 @@ async def run_setup_check(
     model: str | None = None,
     retrieval_cache_dir: Path | None = None,
     observed: Path | None = None,
+    calibration: Path | None = None,
 ) -> SetupCheckResult:
     """Parse ``path``, run setup rules, and optionally call the LLM.
 
@@ -147,6 +149,14 @@ async def run_setup_check(
         holding ``obs_index.csv``, or that file), attached to the project
         with :meth:`TxtInOutProject.with_observed` so the evaluation
         rules on gauges run. ``None`` leaves those rules skipped.
+    calibration:
+        Only for ``stage="calibration"``: the calibration folder or YAML
+        to review (see :func:`~swatplus_ai.calibration.results.find_calibration`);
+        ``None`` reviews the project's calibration started or resumed
+        last. It is read and attached with
+        :meth:`TxtInOutProject.with_calibration`, and the LLM explains the
+        findings with the Module 2 (calibration) prompt, grounded in the
+        I/O docs on the calibrated parameters.
 
     Parse failures propagate; a rule that fails is reported by the
     engine as an internal-error finding. Retrieval failures degrade
@@ -160,6 +170,19 @@ async def run_setup_check(
     project = TxtInOutProject.read(path)
     if observed is not None:
         project = project.with_observed(read_gauge_index(observed))
+    terms: tuple[str, ...] = ()
+    if stage == "calibration":
+        from swatplus_ai.calibration.results import find_calibration, read_calibration
+
+        found = find_calibration(path, calibration)
+        if found is None:
+            raise ValueError(
+                f"no calibration in the .swatplus-ai/runs folder of {path}; "
+                "name a calibration folder or YAML"
+            )
+        record = read_calibration(*found)
+        project = project.with_calibration(record)
+        terms = tuple(dict.fromkeys(r.name for it in record.iterations for r, _active in it.listed))
     engine = DiagnosticEngine.from_builtin_rules()
     findings = tuple(engine.run(project, stage=stage))
     summary = ProjectSummary.from_project(project)
@@ -172,13 +195,18 @@ async def run_setup_check(
             if retrieval_cache_dir is not None
             else project_retrieval_cache_dir(path)
         )
-        # The evaluation stage is Module 3; every other stage reads as a setup check.
-        build_prompt = (
-            build_grounded_module3_prompt
-            if stage == "evaluation"
-            else build_grounded_module1_prompt
-        )
-        messages, passages = build_prompt(list(findings), summary, cache_dir=cache_dir)
+        # The evaluation stage is Module 3, calibration Module 2; setup is Module 1.
+        if stage == "calibration":
+            messages, passages = build_grounded_module2_prompt(
+                list(findings), summary, terms=terms, cache_dir=cache_dir
+            )
+        else:
+            build_prompt = (
+                build_grounded_module3_prompt
+                if stage == "evaluation"
+                else build_grounded_module1_prompt
+            )
+            messages, passages = build_prompt(list(findings), summary, cache_dir=cache_dir)
         try:
             raw_text = await _dispatch(
                 backend, messages, stream=stream, on_delta=on_delta, model=model

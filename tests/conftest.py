@@ -188,6 +188,13 @@ def no_real_retrieval(monkeypatch: pytest.MonkeyPatch) -> None:
         "swatplus_ai.prompts.grounding.retrieve_passages_for_question", _empty_question
     )
 
+    def _empty_terms(terms: Sequence[str], **_kwargs: Any) -> tuple[StaticPassage, ...]:
+        del terms
+        return ()
+
+    # The Module 2 prompt also searches the calibrated parameters' names.
+    monkeypatch.setattr("swatplus_ai.prompts.grounding.retrieve_passages_for_terms", _empty_terms)
+
 
 @pytest.fixture
 def primed_cache(tmp_path: Path) -> Path:
@@ -209,3 +216,18 @@ def primed_cache(tmp_path: Path) -> Path:
     }
     (cache_dir / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
     return cache_dir
+
+
+@pytest.fixture(scope="session")
+def finished_calibration(tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, Path]:
+    """The YAML and the folder of a small calibration run to the end with the fake SWAT+.
+
+    Run once per session (a few seconds); tests that change the folder
+    copy it first.
+    """
+    from swatplus_ai.calibration.config import load_config
+    from swatplus_ai.calibration.driver import run_calibration
+    from tests.calibration.project import write_setup
+
+    yaml_path = write_setup(tmp_path_factory.mktemp("calibration"))
+    return yaml_path, run_calibration(load_config(yaml_path)).root

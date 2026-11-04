@@ -19,6 +19,13 @@ from swatplus_ai.parser.outputs import OutputsNamespace
 from swatplus_ai.parser.txtinout import TxtInOutProject
 
 _EXPECTED_RULE_IDS = {
+    "cal.acceptance",
+    "cal.failed_runs",
+    "cal.morris_classes",
+    "cal.narrowing",
+    "cal.plan",
+    "cal.step_progress",
+    "cal.validation",
     "chan.routing_topology",
     "crop.harvest_zero_yield",
     "gauge.streamflow_fit",

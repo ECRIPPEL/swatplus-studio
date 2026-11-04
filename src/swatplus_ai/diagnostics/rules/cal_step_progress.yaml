@@ -1,0 +1,6 @@
+id: cal.step_progress
+severity: info
+stage: [calibration]
+requires: [calibration]
+check: cal_step_progress
+message: "{summary}"

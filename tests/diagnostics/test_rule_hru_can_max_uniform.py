@@ -32,9 +32,10 @@ def _with_uniform_can_max(project: TxtInOutProject, value: float = 1.0) -> TxtIn
     return project.model_copy(update={"hydrology_hyd": hyd})
 
 
-def test_rule_loads_in_setup_stage() -> None:
+def test_rule_loads_in_setup_and_calibration_stages() -> None:
     rule = next(r for r in _engine().rules if r.id == _RULE)
-    assert rule.stage == ("setup",)
+    # It also runs in a calibration review: no parameter change repairs it.
+    assert rule.stage == ("setup", "calibration")
     assert rule.severity == "warning"
     assert set(rule.requires) == {"hru_data", "hydrology_hyd", "landuse_lum"}
 

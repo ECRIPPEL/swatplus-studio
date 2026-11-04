@@ -305,6 +305,87 @@ def evaluate(
 
 
 @app.command()
+def review(
+    calibration: Path = typer.Argument(  # noqa: B008
+        ...,
+        exists=True,
+        readable=True,
+        help="A calibration folder (<name>_v<N>), or the calibration YAML.",
+    ),
+    skip_llm: bool = typer.Option(
+        False,
+        "--skip-llm",
+        help="Run rules + render only; do not dispatch any LLM call.",
+    ),
+    provider: str | None = typer.Option(
+        None,
+        "--provider",
+        help=(
+            f"{' | '.join(PROVIDER_CHOICES)}. Default: auto-detect from configured keys "
+            f"({', '.join(PROVIDERS)}, in that order), else mock."
+        ),
+        callback=_provider_callback,
+    ),
+    model: str | None = typer.Option(
+        None,
+        "--model",
+        help=_MODEL_HELP,
+    ),
+    stream: bool = typer.Option(
+        True,
+        "--stream/--no-stream",
+        help="Stream the LLM response token-by-token (default on).",
+    ),
+) -> None:
+    """Review a calibration (Module 2), finished or still running.
+
+    Reads the calibration folder (a YAML names the folder it runs in) and
+    runs the calibration rules: the plan, steps running or stopped,
+    failed runs, the Morris classes, the accepted runs and why the others
+    were rejected, how the ranges narrowed, and the validation; setup
+    rules that bias a calibration (a uniform can_max) run too. Nothing is
+    run or changed. Unless ``--skip-llm`` is given, the LLM explains the
+    findings with the Module 2 (calibration) prompt, grounded in the I/O
+    docs on the calibrated parameters.
+    """
+    from swatplus_ai.calibration.results import find_calibration
+
+    try:
+        found = find_calibration(Path("."), calibration)
+    except Exception as exc:  # a YAML or calibration.json that does not load
+        typer.echo(f"review failed: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    assert found is not None  # a named calibration is always found or raises
+    project = Path(found[0].project)
+
+    def produce(txtinout: Path, console: Console) -> SetupCheckResult:
+        backend = _select_backend(provider, skip_llm=skip_llm, console=console)
+        return asyncio.run(
+            _run_check_with_optional_live(
+                path=txtinout,
+                backend=backend,
+                skip_llm=skip_llm,
+                stream=stream,
+                model=model,
+                console=console,
+                stage="calibration",
+                calibration=calibration,
+            )
+        )
+
+    _run_diagnostic(
+        "review",
+        project,
+        produce,
+        calibration=str(calibration),
+        skip_llm=skip_llm,
+        provider=provider,
+        model=model,
+        stream=stream,
+    )
+
+
+@app.command()
 def topology(
     path: Path = typer.Argument(  # noqa: B008
         ...,
@@ -846,6 +927,7 @@ async def _run_check_with_optional_live(
     console: Console,
     stage: Stage = "setup",
     observed: Path | None = None,
+    calibration: Path | None = None,
 ) -> SetupCheckResult:
     """Thin wrapper that binds a Rich ``Live`` panel to streamed deltas.
 
@@ -864,6 +946,7 @@ async def _run_check_with_optional_live(
                 model=model,
                 stage=stage,
                 observed=observed,
+                calibration=calibration,
             )
         buffer = Text()
         panel = Panel(buffer, title="LLM response (streaming…)", border_style="green")
@@ -882,6 +965,7 @@ async def _run_check_with_optional_live(
                 model=model,
                 stage=stage,
                 observed=observed,
+                calibration=calibration,
             )
     finally:
         await _close_backend(backend)

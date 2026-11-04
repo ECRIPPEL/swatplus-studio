@@ -302,15 +302,14 @@ def test_engine_non_matching_stage_emits_nothing(enable_telemetry: None) -> None
     # no rule_evaluated event for them.
     project = TxtInOutProject.read(MINIMAL)
     engine = DiagnosticEngine.from_builtin_rules()
-    calibration_rules = [r for r in engine.rules if "calibration" in r.stage]
-    # The current bundled rule set has no calibration-stage rules, so a
-    # calibration run should produce zero rule_evaluated events.
-    assert calibration_rules == []
+    calibration_rules = {r.id for r in engine.rules if "calibration" in r.stage}
+    assert calibration_rules and len(calibration_rules) < len(engine.rules)
 
     sink = InMemorySink()
     telemetry.configure(sink)
     engine.run(project, stage="calibration")
-    assert _rule_events(sink.events, "rule_evaluated") == []
+    evaluated = {e.fields["rule_id"] for e in _rule_events(sink.events, "rule_evaluated")}
+    assert evaluated <= calibration_rules  # no setup-only or evaluation-only rule ran
 
 
 def test_engine_finding_list_identity_unchanged(enable_telemetry: None) -> None:

@@ -1,0 +1,6 @@
+id: cal.morris_classes
+severity: info
+stage: [calibration]
+requires: [calibration]
+check: cal_morris_classes
+message: "{summary}"

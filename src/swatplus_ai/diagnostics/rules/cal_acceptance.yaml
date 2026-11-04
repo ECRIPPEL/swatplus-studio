@@ -1,0 +1,6 @@
+id: cal.acceptance
+severity: info
+stage: [calibration]
+requires: [calibration]
+check: cal_acceptance
+message: "{summary}"

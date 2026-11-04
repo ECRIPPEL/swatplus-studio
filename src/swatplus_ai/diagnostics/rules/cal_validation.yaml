@@ -1,0 +1,6 @@
+id: cal.validation
+severity: info
+stage: [calibration]
+requires: [calibration]
+check: cal_validation
+message: "{summary}"

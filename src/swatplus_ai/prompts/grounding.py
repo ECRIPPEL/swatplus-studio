@@ -34,6 +34,7 @@ Design notes:
 from __future__ import annotations
 
 import logging
+import re
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Protocol
@@ -44,6 +45,7 @@ from swatplus_ai.prompts.builder import (
     ProjectSummary,
     StaticPassage,
     build_module1_prompt,
+    build_module2_prompt,
     build_module3_prompt,
 )
 from swatplus_ai.retrieval import RetrievedPassage, retrieve
@@ -53,6 +55,8 @@ _LOG = logging.getLogger(__name__)
 DEFAULT_K_PER_FINDING = 3
 DEFAULT_MAX_PASSAGES = 12
 DEFAULT_K_PER_QUESTION = 5
+DEFAULT_K_PER_TERM = 2
+DEFAULT_MAX_CALIBRATION_PASSAGES = 16
 _MAX_MESSAGES_PER_QUERY = 3
 
 
@@ -180,6 +184,75 @@ def build_grounded_module3_prompt(
     return messages, passages
 
 
+def retrieve_passages_for_terms(
+    terms: Sequence[str],
+    *,
+    k_per_term: int = DEFAULT_K_PER_TERM,
+    retriever: Retriever | None = None,
+    cache_dir: Path | None = None,
+) -> tuple[StaticPassage, ...]:
+    """I/O-docs passages on named things, such as the calibrated parameters.
+
+    Each term is one query; of its hits only those whose text names the
+    term count, at most ``k_per_term``. Every term's best passage comes
+    before any second one, so a long list of terms is covered first by
+    breadth. A retriever failure is logged and that term yields nothing.
+    """
+    search = retriever if retriever is not None else _default_retriever(cache_dir)
+    ranked: list[list[RetrievedPassage]] = []
+    for term in dict.fromkeys(t.strip() for t in terms if t.strip()):
+        try:
+            hits = search(term, k=k_per_term + 2)
+        except Exception as exc:
+            _LOG.warning("retrieval failed for %s: %s: %s", term, type(exc).__name__, exc)
+            continue
+        named = re.compile(rf"(?<![A-Za-z0-9_]){re.escape(term)}(?![A-Za-z0-9_])", re.IGNORECASE)
+        ranked.append([h for h in hits if named.search(h.text)][:k_per_term])
+    passages: dict[str, StaticPassage] = {}
+    for rank in range(k_per_term):  # every term's first hit, then every term's second...
+        for named_hits in ranked:
+            if rank < len(named_hits):
+                static = _to_static_passage(named_hits[rank])
+                passages.setdefault(static.id, static)
+    return tuple(passages.values())
+
+
+def build_grounded_module2_prompt(
+    findings: Sequence[Finding],
+    project_summary: ProjectSummary,
+    *,
+    terms: Sequence[str] = (),
+    k: int = DEFAULT_K_PER_FINDING,
+    k_per_term: int = DEFAULT_K_PER_TERM,
+    max_passages: int = DEFAULT_MAX_CALIBRATION_PASSAGES,
+    retriever: Retriever | None = None,
+    cache_dir: Path | None = None,
+) -> tuple[list[Message], tuple[StaticPassage, ...]]:
+    """The Module 2 (calibration) prompt, grounded in passages on its parameters.
+
+    ``terms`` are the calibrated parameters' names, searched with
+    :func:`retrieve_passages_for_terms`, so the I/O docs on what the
+    parameters do reach the prompt. The ``cal.*`` findings are reports of
+    the run (counts and ranges) and query nothing; other findings that run
+    at this stage (setup rules such as ``hru.can_max_uniform``) query as in
+    Module 1, and their passages come first. The total is capped at
+    ``max_passages``.
+    """
+    others = [f for f in findings if not f.rule_ref.startswith("cal.")]
+    by_finding = retrieve_passages_for_findings(
+        others, k=k, max_passages=max_passages, retriever=retriever, cache_dir=cache_dir
+    )
+    by_term = retrieve_passages_for_terms(
+        terms, k_per_term=k_per_term, retriever=retriever, cache_dir=cache_dir
+    )
+    passages: dict[str, StaticPassage] = {}
+    for passage in (*by_finding, *by_term):
+        passages.setdefault(passage.id, passage)
+    capped = tuple(list(passages.values())[:max_passages])
+    messages = build_module2_prompt(list(findings), project_summary, list(capped))
+    return messages, capped
+
+
 def retrieve_passages_for_question(
     question: str,
     *,
@@ -255,7 +328,9 @@ __all__ = [
     "DEFAULT_MAX_PASSAGES",
     "Retriever",
     "build_grounded_module1_prompt",
+    "build_grounded_module2_prompt",
     "build_grounded_module3_prompt",
     "retrieve_passages_for_findings",
     "retrieve_passages_for_question",
+    "retrieve_passages_for_terms",
 ]

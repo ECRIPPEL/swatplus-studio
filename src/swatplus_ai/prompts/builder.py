@@ -24,6 +24,7 @@ from swatplus_ai.llm.interface import Message
 from swatplus_ai.parser.txtinout import TxtInOutProject
 
 _TEMPLATE_RESOURCE = "module1_system.md"
+_MODULE2_TEMPLATE_RESOURCE = "module2_system.md"
 _MODULE3_TEMPLATE_RESOURCE = "module3_system.md"
 _CHAT_TEMPLATE_RESOURCE = "chat_system.md"
 
@@ -37,6 +38,16 @@ _USER_OPENING = (
     "provide a diagnostic report: (1) summarize the project, (2) list "
     "errors with suggested fixes, (3) list warnings with context, "
     "(4) note any setup concerns not captured by the rules."
+)
+
+_MODULE2_USER_OPENING = (
+    "Based on the structured findings and project summary above, please "
+    "provide a calibration report: (1) say where the calibration stands and "
+    "what needs action first, (2) for each finished iteration, explain the "
+    "Morris ranking and which criteria rejected the runs, (3) comment on how "
+    "the ranges narrowed and which parameters the accepted runs constrained "
+    "or left open, (4) say whether the results support moving on to the "
+    "next iteration or to the validation, and what to check if not."
 )
 
 _MODULE3_USER_OPENING = (
@@ -175,6 +186,21 @@ def build_module1_prompt(
     return _build(_TEMPLATE_RESOURCE, _USER_OPENING, findings, project_summary, static_passages)
 
 
+def build_module2_prompt(
+    findings: Sequence[Finding],
+    project_summary: ProjectSummary,
+    static_passages: Sequence[StaticPassage] | None = None,
+) -> list[Message]:
+    """Build the Module 2 (calibration) prompt, shaped like :func:`build_module1_prompt`."""
+    return _build(
+        _MODULE2_TEMPLATE_RESOURCE,
+        _MODULE2_USER_OPENING,
+        findings,
+        project_summary,
+        static_passages,
+    )
+
+
 def build_module3_prompt(
     findings: Sequence[Finding],
     project_summary: ProjectSummary,
@@ -244,5 +270,6 @@ __all__ = [
     "StaticPassage",
     "build_chat_messages",
     "build_module1_prompt",
+    "build_module2_prompt",
     "build_module3_prompt",
 ]

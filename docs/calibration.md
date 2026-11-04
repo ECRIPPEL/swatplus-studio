@@ -385,7 +385,7 @@ Each step's `runs.sqlite` holds a fingerprint of the project's input files (name
 
 ## Following a calibration
 
-Both ways below only read the calibration folder, so they can be used while `calibrate` runs, from another terminal.
+The three ways below only read the calibration folder, so they can be used while `calibrate` runs, from another terminal.
 
 **From the command line**, `runs` counts the runs of every step (ok, failed, timed out, pending), with the mean run time and a rough time left:
 
@@ -404,6 +404,25 @@ uv run swatplus-ai serve C:/SWAT/URU --static-dir ui/dist --calibration calibrat
 ```
 
 Without `--calibration`, the screen shows the project's calibration started or resumed last (in `.swatplus-ai/runs`). `--calibration` takes a calibration folder or the YAML; a YAML whose calibration has not started shows the plan, every block not run yet, with the configured ranges. The folder is read again on every page load, so reloading the page shows the latest progress. A step that started but saved no run for a while (three mean run times or twice `timeout_s`, whichever is longer, and at least 15 minutes; two hours while no run of the calibration has finished) shows as stopped: the calibration was interrupted, and running `calibrate` again resumes it. Until an iteration finishes, the blocks after it show the ranges it will narrow.
+
+**A review with an explanation**, `review`, reports what the folder holds as findings, like `check` and `evaluate` do for a project, and the LLM explains them:
+
+```bash
+uv run swatplus-ai review C:/SWAT/URU/.swatplus-ai/runs/uru_v1
+uv run swatplus-ai review calibration.yaml --skip-llm   # the findings only, no LLM call
+```
+
+| Rule | Reports |
+|---|---|
+| `cal.plan` | The configuration iteration by iteration (scale, Morris settings or the classes reused, runs, acceptance limits, parameters added or dropped) and the status of each step. |
+| `cal.step_progress` | Each step that started and has not finished: running (info) or stopped (warning). |
+| `cal.failed_runs` | Each step with failed or timed-out runs (warning), with the most common messages. |
+| `cal.morris_classes` | Each finished screening: the parameters by Morris class, with `mu_star` and `sigma` on `E_agg`, and those auto-drop left out. |
+| `cal.acceptance` | Each finished iteration: the runs accepted, how many ok runs missed each criterion (and how many missed only that one), and the best accepted run. |
+| `cal.narrowing` | Each finished iteration: per parameter, the tested range, the accepted runs' range and median, and the narrowed range with its share of the tested width. |
+| `cal.validation` | The validation: how many accepted sets stay accepted over the validation years (a warning when none does), and which criteria the others missed. |
+
+The rules report facts from the folder and set no targets of their own (for the share of accepted runs, or how much a range should narrow). `hru.can_max_uniform`, a setup rule, runs too: a canopy storage shared by every plant community is something no parameter change can repair. The LLM explains the findings with the Module 2 prompt, grounded in the SWAT+ I/O documentation on the calibrated parameters; it does not choose parameter values, ranges or tolerances. The options are those of `evaluate`: `--skip-llm`, `--provider`, `--model` and `--no-stream`.
 
 ## Time and disk
 

@@ -144,6 +144,7 @@ from swatplus_ai.parser.outputs import (
 from swatplus_ai.parser.topology import TopologyAccessor
 
 if TYPE_CHECKING:
+    from swatplus_ai.calibration.results import CalibrationRecord
     from swatplus_ai.observed.gauges import GaugeIndex
 
 
@@ -536,6 +537,23 @@ class TxtInOutProject(BaseModel):
         if not isinstance(index, GaugeIndex):
             raise TypeError(f"with_observed needs a GaugeIndex, got {type(index).__name__}")
         return self.model_copy(update={"observed": index})
+
+    # A calibration of this project (a ``swatplus_ai.calibration.results.
+    # CalibrationRecord``), attached with :meth:`with_calibration` so the
+    # calibration-stage rules that ``require`` it run. ``None`` after
+    # :meth:`read`; typed ``Any`` because the calibration package imports
+    # this module.
+    calibration: Any = None
+
+    def with_calibration(self, record: CalibrationRecord) -> TxtInOutProject:
+        """A copy of this project with a calibration attached."""
+        from swatplus_ai.calibration.results import CalibrationRecord
+
+        if not isinstance(record, CalibrationRecord):
+            raise TypeError(
+                f"with_calibration needs a CalibrationRecord, got {type(record).__name__}"
+            )
+        return self.model_copy(update={"calibration": record})
 
     @property
     def topology(self) -> TopologyAccessor:

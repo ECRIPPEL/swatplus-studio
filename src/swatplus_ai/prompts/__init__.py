@@ -31,6 +31,7 @@ from swatplus_ai.prompts.builder import (
     StaticPassage,
     build_chat_messages,
     build_module1_prompt,
+    build_module2_prompt,
     build_module3_prompt,
 )
 from swatplus_ai.prompts.formatter import (
@@ -41,9 +42,11 @@ from swatplus_ai.prompts.formatter import (
 )
 from swatplus_ai.prompts.grounding import (
     build_grounded_module1_prompt,
+    build_grounded_module2_prompt,
     build_grounded_module3_prompt,
     retrieve_passages_for_findings,
     retrieve_passages_for_question,
+    retrieve_passages_for_terms,
 )
 
 __all__ = [
@@ -53,11 +56,14 @@ __all__ = [
     "StaticPassage",
     "build_chat_messages",
     "build_grounded_module1_prompt",
+    "build_grounded_module2_prompt",
     "build_grounded_module3_prompt",
     "build_module1_prompt",
+    "build_module2_prompt",
     "build_module3_prompt",
     "collect_handles",
     "format_module1_response",
     "retrieve_passages_for_findings",
     "retrieve_passages_for_question",
+    "retrieve_passages_for_terms",
 ]

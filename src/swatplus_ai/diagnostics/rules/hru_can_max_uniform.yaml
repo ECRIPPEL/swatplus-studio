@@ -1,6 +1,6 @@
 id: hru.can_max_uniform
 severity: warning
-stage: [setup]
+stage: [setup, calibration]
 requires: [hru_data, hydrology_hyd, landuse_lum]
 check: hru_can_max_uniform
 message: >-

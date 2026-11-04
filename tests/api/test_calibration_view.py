@@ -3,92 +3,28 @@
 from __future__ import annotations
 
 import json
-import math
 import shutil
-import sys
 from pathlib import Path
 from typing import Any
 
 import pandas as pd
 import pytest
-import yaml
 from fastapi.testclient import TestClient
 
 import swatplus_ai.api.server as server
 from swatplus_ai.api.calibration import calibration_view, find_calibration, read_stored_config
 from swatplus_ai.api.models import CalibrationBlockVM, CalibrationViewVM, SensitivityBlockVM
 from swatplus_ai.calibration.config import load_config
-from swatplus_ai.calibration.driver import run_calibration
 from swatplus_ai.parser.txtinout import TxtInOutProject
+from tests.calibration.project import FIXTURE, write_setup
 
-FIXTURE = Path(__file__).parents[1] / "fixtures" / "txtinout_minimal"
-FAKE = Path(__file__).parents[1] / "calibration" / "fake_swatplus_cal.py"
 MOCK = Path(__file__).parents[2] / "ui" / "src" / "mock" / "calibration.json"
 
 
-def _write_setup(folder: Path) -> Path:
-    """A project copy, observed flow and ET, and a calibration YAML (as in the driver tests)."""
-    project = Path(shutil.copytree(FIXTURE, folder / "TxtInOut"))
-    with (project / "print.prt").open("a", encoding="utf-8") as prt:
-        prt.write("lsunit_wb  n  n  n  n\naquifer  n  n  n  n\n")
-    days = pd.date_range("2001-01-01", "2001-12-31", freq="D")
-    flow = [10 * (1 + 0.5 * math.sin(d.dayofyear / 10)) for d in days]
-    pd.DataFrame({"channel": 1, "date": days.strftime("%Y-%m-%d"), "flow": flow}).to_csv(
-        folder / "flow.csv", index=False
-    )
-    months = pd.date_range("2001-01-01", periods=12, freq="MS").strftime("%Y-%m-%d")
-    pd.DataFrame({"subbasin": 0, "date": months, "et_mm": 25.0}).to_csv(
-        folder / "et.csv", index=False
-    )
-    config = {
-        "name": "test",
-        "project": "TxtInOut",
-        "executable": [sys.executable, str(FAKE)],
-        "seed": 123,
-        "workers": 2,
-        "window": {"start": "2001-01-01", "end": "2001-12-31"},
-        "observed": {"flow": "flow.csv", "et": "et.csv"},
-        "gauges": {"rc": [1], "bfi": [1]},
-        "parameters": [
-            {"name": "cn2", "change": "pctchg", "min": -20, "max": 20},
-            {"name": "esco", "change": "absval", "min": 0.1, "max": 0.9},
-        ],
-        "iterations": [
-            {
-                "name": "iteration1",
-                "morris": {"trajectories": 2},
-                "runs": 20,
-                "bfi_tolerance_pct": 500,
-                "et_tolerance_pct": 40,
-            },
-            {
-                "name": "iteration2",
-                "step": "monthly",
-                "morris": None,
-                "runs": 10,
-                "bfi_tolerance_pct": 500,
-                "nse_min": -10,
-            },
-        ],
-        "validation": {"first_year": 2000, "last_year": 2001, "warmup_years": 1},
-    }
-    path = folder / "calibration.yaml"
-    path.write_text(yaml.safe_dump(config), encoding="utf-8")
-    return path
-
-
-@pytest.fixture(scope="module")
-def finished(tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, Path]:
-    """The YAML and the folder of a calibration that ran to the end (fake SWAT+)."""
-    yaml_path = _write_setup(tmp_path_factory.mktemp("calibration"))
-    outcome = run_calibration(load_config(yaml_path))
-    return yaml_path, outcome.root
-
-
 @pytest.fixture
-def copy(finished: tuple[Path, Path], tmp_path: Path) -> Path:
+def copy(finished_calibration: tuple[Path, Path], tmp_path: Path) -> Path:
     """A copy of the finished calibration folder, to cut back to an earlier state."""
-    return Path(shutil.copytree(finished[1], tmp_path / finished[1].name))
+    return Path(shutil.copytree(finished_calibration[1], tmp_path / finished_calibration[1].name))
 
 
 def _sensitivity(view: CalibrationViewVM, index: int) -> SensitivityBlockVM:
@@ -104,7 +40,7 @@ def _calibration(view: CalibrationViewVM, index: int) -> CalibrationBlockVM:
 
 
 def test_a_calibration_not_started_shows_the_plan(tmp_path: Path) -> None:
-    config = load_config(_write_setup(tmp_path))
+    config = load_config(write_setup(tmp_path))
     view = calibration_view(config, tmp_path / "runs" / "test_v1")
 
     assert [(b.id, b.kind, b.scale, b.status) for b in view.blocks] == [
@@ -131,8 +67,8 @@ def test_a_calibration_not_started_shows_the_plan(tmp_path: Path) -> None:
     assert view.gauges.rc == ("1",) and view.gauges.fit == ("1",)
 
 
-def test_a_finished_calibration_shows_its_results(finished: tuple[Path, Path]) -> None:
-    root = finished[1]
+def test_a_finished_calibration_shows_its_results(finished_calibration: tuple[Path, Path]) -> None:
+    root = finished_calibration[1]
     view = calibration_view(read_stored_config(root), root, channel_names={1: "cha01"})
 
     assert [b.status for b in view.blocks] == ["finished"] * 3
@@ -203,8 +139,8 @@ def test_auto_drop_and_drop_switch_parameters_off(copy: Path) -> None:
     assert weakest not in {p.key for p in _calibration(view, 1).parameters}
 
 
-def test_find_calibration(finished: tuple[Path, Path], tmp_path: Path) -> None:
-    yaml_path, root = finished
+def test_find_calibration(finished_calibration: tuple[Path, Path], tmp_path: Path) -> None:
+    yaml_path, root = finished_calibration
     by_folder = find_calibration(tmp_path, root)
     assert by_folder is not None and by_folder[1] == root
     by_yaml = find_calibration(tmp_path, yaml_path)
@@ -216,8 +152,8 @@ def test_find_calibration(finished: tuple[Path, Path], tmp_path: Path) -> None:
         find_calibration(tmp_path, tmp_path)
 
 
-def test_the_endpoint_serves_the_view(finished: tuple[Path, Path]) -> None:
-    yaml_path, root = finished
+def test_the_endpoint_serves_the_view(finished_calibration: tuple[Path, Path]) -> None:
+    yaml_path, root = finished_calibration
     project = yaml_path.parent / "TxtInOut"
     res = TestClient(server.create_app(project)).get("/api/calibration")
     assert res.status_code == 200

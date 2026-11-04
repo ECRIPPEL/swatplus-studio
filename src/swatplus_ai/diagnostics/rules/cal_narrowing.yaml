@@ -1,0 +1,6 @@
+id: cal.narrowing
+severity: info
+stage: [calibration]
+requires: [calibration]
+check: cal_narrowing
+message: "{summary}"

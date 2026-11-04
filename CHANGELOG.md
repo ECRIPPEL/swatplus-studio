@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **`review` command (Module 2).** `swatplus-ai review <calibration folder or YAML>` reports what a calibration folder holds, finished or still running, as calibration-stage findings: the plan and the status of each step (`cal.plan`), steps running or stopped (`cal.step_progress`), failed and timed-out runs with their messages (`cal.failed_runs`), the Morris classes (`cal.morris_classes`), the accepted runs with how many ok runs missed each criterion and the best accepted run (`cal.acceptance`), each parameter's tested, accepted and narrowed range (`cal.narrowing`) and the validation (`cal.validation`). The rules set no targets of their own; warnings mark only failed runs, a stopped step and a validation that kept no set. `hru.can_max_uniform` also runs at this stage. Unless `--skip-llm` is given, the LLM explains the findings with a Module 2 prompt, grounded in the I/O docs on the calibrated parameters and citation-checked as in `check`.
+
+### Changed
+- The calibration folder is read in one place (`swatplus_ai.calibration.results`), for the Calibration screen and the `review` rules alike.
+
 ## [0.3.0a0] - 2026-11-04
 
 ### Added
