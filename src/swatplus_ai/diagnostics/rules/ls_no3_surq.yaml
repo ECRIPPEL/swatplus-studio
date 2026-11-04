@@ -1,0 +1,9 @@
+id: ls.no3_surq
+severity: warning
+stage: [evaluation]
+requires: [outputs.basin_ls_aa]
+check: ls_no3_surq
+message: "{reason}"
+references: [swatplus_editor_check]
+sources:
+  - https://github.com/swat-model/swatplus-editor/blob/c234440344e4bf2072bccb536a666d7cc111584b/src/api/actions/get_swatplus_check.py

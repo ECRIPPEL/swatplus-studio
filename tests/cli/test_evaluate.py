@@ -37,10 +37,10 @@ def test_evaluate_runs_the_evaluation_rules(minimal_project_path: Path) -> None:
     assert events[0]["fields"]["command"] == "evaluate"
     assert events[-1]["fields"]["exit_code"] == 0
     fired = _fired_rules(minimal_project_path)
-    # The fixture's outputs trip the Editor water-balance checks; without
-    # --observed the gauge rule is skipped.
+    # The fixture's outputs trip SWAT+ Editor checks (water balance, nutrient
+    # cycles); without --observed the gauge rule is skipped.
     assert fired
-    assert all(rule.startswith("wb.") for rule in fired)
+    assert all(rule.split(".")[0] in {"wb", "nb", "pw", "ls"} for rule in fired)
 
 
 def test_evaluate_with_observed_runs_the_gauge_rule(minimal_project_path: Path) -> None:

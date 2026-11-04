@@ -147,7 +147,9 @@ def test_from_builtin_rules_loads_module_1_set(clean_registry: None) -> None:
     # The SWAT+ Editor check port added six ``wb.*`` hydrology rules (and
     # took over ``wb.et_precip_ratio``) plus ``hru.can_max_uniform``, and the
     # observed-flow evaluation added ``gauge.streamflow_fit``, and the
-    # calibration review (``review``) the seven ``cal.*`` rules.
+    # calibration review (``review``) the seven ``cal.*`` rules; the Editor
+    # check port went on with its nutrient, plant growth and landscape
+    # losses sections (``nb.*``, ``pw.*``, ``ls.*``).
     # Assert the exact set so accidental additions or deletions fail this
     # test loudly; per-rule detail lives in dedicated test files.
     ids = {rule.id for rule in engine.rules}
@@ -166,6 +168,21 @@ def test_from_builtin_rules_loads_module_1_set(clean_registry: None) -> None:
         "hru.fk_consistency",
         "mgt.harvest_zero_yield",
         "mgt.plant_already_growing",
+        "ls.n_solubility",
+        "ls.n_total",
+        "ls.no3_surq",
+        "ls.orgn",
+        "ls.orgp",
+        "ls.p_solubility",
+        "ls.solp_surq",
+        "nb.denitrification",
+        "nb.n_uptake",
+        "nb.p_uptake",
+        "pw.biomass",
+        "pw.n_stress",
+        "pw.p_stress",
+        "pw.water_stress",
+        "pw.yield",
         "setup.bsn.day_lag_max_as_float",
         "setup.files_present",
         "setup.mgt_date_order",

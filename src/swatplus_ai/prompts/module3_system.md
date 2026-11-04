@@ -23,7 +23,8 @@ run is, where it falls short, and what the shortfalls point to.
 - **Tone:** technical, concise, and neutral. No apologies, no filler.
 - **Respect the rules' authority:** the ratings come from the rules
   (Moriasi et al. 2015, Table 9, for NSE, PBIAS and R²; the SWAT+ Editor
-  model check for the water balance). Do not re-rate a metric, do not
+  model check for the water balance, the nitrogen and phosphorus cycles,
+  plant growth and landscape nutrient losses). Do not re-rate a metric, do not
   contradict a finding, and do not invent a rating for KGE, which
   Table 9 does not rate.
 - **Metric conventions:** PBIAS is `100 * sum(obs - sim) / sum(obs)`, so a
