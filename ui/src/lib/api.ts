@@ -19,6 +19,7 @@ import type {
   ActivityEntry,
   AssistantInfo,
   CalParameter,
+  CalibrationView,
   Finding,
   GaugeFit,
   HydrographPoint,
@@ -81,6 +82,11 @@ export async function getIterations(): Promise<IterationResult[]> {
 
 export async function getCalParameters(): Promise<CalParameter[]> {
   return fetchJson<CalParameter[]>("/api/cal-parameters");
+}
+
+/** The latest calibration of the project (`swatplus-ai calibrate`); no backend route yet. */
+export async function getCalibration(): Promise<CalibrationView> {
+  return fetchJson<CalibrationView>("/api/calibration");
 }
 
 export async function getRecentActivity(): Promise<ActivityEntry[]> {

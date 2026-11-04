@@ -2,11 +2,13 @@ import projectData from "@/mock/project.json";
 import findingsData from "@/mock/findings.json";
 import hydrographData from "@/mock/hydrograph.json";
 import iterationsData from "@/mock/iterations.json";
+import calibrationData from "@/mock/calibration.json";
 import landuseData from "@/mock/landuse.json";
 import type {
   ActivityEntry,
   AssistantInfo,
   CalParameter,
+  CalibrationView,
   Finding,
   GaugeFit,
   HydrographPoint,
@@ -60,6 +62,13 @@ export async function getHydrograph(
 export async function getIterations(): Promise<IterationResult[]> {
   await sleep(300);
   return iterationsData as IterationResult[];
+}
+
+// A calibration caught mid-way, built from the URU thesis results: iterations 1
+// and 2 finished, iteration 3 sampling, iteration 4 and the validation waiting.
+export async function getCalibration(): Promise<CalibrationView> {
+  await sleep(300);
+  return calibrationData as CalibrationView;
 }
 
 export async function getLanduse(): Promise<LanduseClass[]> {
