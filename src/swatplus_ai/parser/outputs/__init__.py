@@ -36,6 +36,7 @@ from swatplus_ai.parser.outputs.basin_crop_yld import parse_basin_crop_yld
 from swatplus_ai.parser.outputs.basin_ls_aa import parse_basin_ls_aa
 from swatplus_ai.parser.outputs.basin_nb_aa import parse_basin_nb_aa
 from swatplus_ai.parser.outputs.basin_pw_aa import parse_basin_pw_aa
+from swatplus_ai.parser.outputs.basin_sd_cha_aa import parse_basin_sd_cha_aa
 from swatplus_ai.parser.outputs.basin_wb_aa import parse_basin_wb_aa
 from swatplus_ai.parser.outputs.channel_sd_aa import parse_channel_sd_aa
 from swatplus_ai.parser.outputs.channel_sdmorph_aa import parse_channel_sdmorph_aa
@@ -43,6 +44,7 @@ from swatplus_ai.parser.outputs.hru_ls_aa import parse_hru_ls_aa
 from swatplus_ai.parser.outputs.hru_nb_aa import parse_hru_nb_aa
 from swatplus_ai.parser.outputs.hru_pw_aa import parse_hru_pw_aa
 from swatplus_ai.parser.outputs.hru_wb_aa import parse_hru_wb_aa
+from swatplus_ai.parser.outputs.recall_aa import parse_recall_aa
 from swatplus_ai.parser.outputs.reservoir_aa import parse_reservoir_aa
 from swatplus_ai.parser.outputs.series import (
     SERIES_NAMES,
@@ -94,6 +96,8 @@ _PARSERS: tuple[tuple[str, Callable[[Path], pd.DataFrame]], ...] = (
     ("aquifer_aa", parse_aquifer_aa),
     ("reservoir_aa", parse_reservoir_aa),
     ("wetland_aa", parse_wetland_aa),
+    ("basin_sd_cha_aa", parse_basin_sd_cha_aa),
+    ("recall_aa", parse_recall_aa),
     ("basin_crop_yld_yr", parse_basin_crop_yld),
 )
 """``(field, parser)`` pairs; each field is read from ``<field>.txt``."""
@@ -127,6 +131,9 @@ class OutputsNamespace(BaseModel):
     aquifer_aa: pd.DataFrame | None = None
     reservoir_aa: pd.DataFrame | None = None
     wetland_aa: pd.DataFrame | None = None
+    # The basin's channels added up, and the point sources / inlets.
+    basin_sd_cha_aa: pd.DataFrame | None = None
+    recall_aa: pd.DataFrame | None = None
 
     # Yearly harvested area and yield per plant (small: one row per plant
     # and year), read eagerly like the ``_aa`` files.
@@ -176,6 +183,7 @@ __all__ = [
     "parse_basin_ls_aa",
     "parse_basin_nb_aa",
     "parse_basin_pw_aa",
+    "parse_basin_sd_cha_aa",
     "parse_basin_wb_aa",
     "parse_channel_sd_aa",
     "parse_channel_sdmorph_aa",
@@ -183,6 +191,7 @@ __all__ = [
     "parse_hru_nb_aa",
     "parse_hru_pw_aa",
     "parse_hru_wb_aa",
+    "parse_recall_aa",
     "parse_reservoir_aa",
     "parse_wetland_aa",
     "pivot_objects",

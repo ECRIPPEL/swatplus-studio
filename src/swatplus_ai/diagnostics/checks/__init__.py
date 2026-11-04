@@ -19,11 +19,14 @@ from swatplus_ai.diagnostics.checks import chan as _chan  # noqa: F401 — side-
 from swatplus_ai.diagnostics.checks import crop as _crop  # noqa: F401  (side-effect import)
 from swatplus_ai.diagnostics.checks import gauge as _gauge  # noqa: F401  (side-effect import)
 from swatplus_ai.diagnostics.checks import hru as _hru  # noqa: F401 — side-effect import
+from swatplus_ai.diagnostics.checks import instream as _instream  # noqa: F401  (side-effect import)
 from swatplus_ai.diagnostics.checks import ls as _ls  # noqa: F401  (side-effect import)
 from swatplus_ai.diagnostics.checks import lu as _lu  # noqa: F401  (side-effect import)
 from swatplus_ai.diagnostics.checks import mgt as _mgt  # noqa: F401  (side-effect import)
 from swatplus_ai.diagnostics.checks import nb as _nb  # noqa: F401  (side-effect import)
+from swatplus_ai.diagnostics.checks import psrc as _psrc  # noqa: F401  (side-effect import)
 from swatplus_ai.diagnostics.checks import pw as _pw  # noqa: F401  (side-effect import)
+from swatplus_ai.diagnostics.checks import res as _res  # noqa: F401  (side-effect import)
 from swatplus_ai.diagnostics.checks import setup as _setup  # noqa: F401 — side-effect import
 from swatplus_ai.diagnostics.checks import wb as _wb  # noqa: F401 — side-effect import
 from swatplus_ai.diagnostics.checks import wx as _wx  # noqa: F401 — side-effect import

@@ -40,7 +40,10 @@ def test_evaluate_runs_the_evaluation_rules(minimal_project_path: Path) -> None:
     # The fixture's outputs trip SWAT+ Editor checks (water balance, nutrient
     # cycles); without --observed the gauge rule is skipped.
     assert fired
-    assert all(rule.split(".")[0] in {"wb", "nb", "pw", "ls", "lu"} for rule in fired)
+    assert all(
+        rule.split(".")[0] in {"wb", "nb", "pw", "ls", "lu", "psrc", "instream", "res"}
+        for rule in fired
+    )
 
 
 def test_evaluate_with_observed_runs_the_gauge_rule(minimal_project_path: Path) -> None:
