@@ -6,9 +6,11 @@ the SWAT+ average annual outputs of the HRUs, weighted by their
 
 * water (mm): ``hru_wb_aa``;
 * nitrogen and phosphorus (kg/ha): ``hru_nb_aa`` and ``hru_ls_aa``;
-* carbon (kg C/ha): the HRU carbon files ``hru_plcarb_aa``,
-  ``hru_rescarb_aa``, ``hru_soilcarb_aa`` and ``hru_scf_aa``, read here
-  on demand (they are not part of the project read);
+* carbon (kg C/ha): the HRU carbon files, read here on demand (they are
+  not part of the project read): ``hru_carb_gl_aa`` and ``hru_scf_aa``
+  from SWAT+ 62 (``print.prt`` rows ``hru_cb_gl`` and ``hru_cb_trf``), or
+  ``hru_plcarb_aa``, ``hru_rescarb_aa``, ``hru_soilcarb_aa`` and
+  ``hru_scf_aa`` from 61.0.2.61 (``print.prt`` row ``hru_nb``);
 * the aquifer terms of a subbasin or the basin (mm over its land):
   ``aquifer_aa`` fluxes times the ``aquifer.con`` area of its aquifers.
   An HRU has no aquifer of its own.
@@ -18,13 +20,17 @@ lists each routing unit's elements (expanded as SWAT+ does) and the basin
 graph gives the routing unit's subbasin. A term whose column the run did
 not write is ``None``.
 
-Carbon file layouts (SWAT+ 61.0.2.61, ``hru_carbon_output.f90``): each
-row holds every member of the written Fortran type, in type order, while
-the ``plcarb`` and ``rescarb`` headers have fewer labels than members. A
-row whose values match its header labels is read by label; a row with as
-many values as the rev 61 type members is read by that order; any other
-width leaves the file out. With ``codes.bsn`` ``carbon`` other than 2
-(Century), the soil carbon fluxes are not simulated and read 0.
+Carbon file layouts (``hru_carbon_output.f90``): each row holds every
+member of the written Fortran type, in type order. At 62.0.1 the merged
+``hru_carb_gl`` header names all 21 members; at 61.0.2.61 the ``plcarb``
+and ``rescarb`` headers have fewer labels than members. A row whose values
+match its header labels is read by label; a row with as many values as the
+type members is read by that order; any other width leaves the file out.
+Each carbon term takes the first file that has its column, the 62 file
+first. SWAT+ 62 writes the dissolved carbon of surface runoff, lateral
+flow and percolation as totals; 61 also splits them into DOC and DIC.
+With ``codes.bsn`` ``carbon`` other than 2 (Century), the soil carbon
+fluxes are not simulated and read 0.
 """
 
 from __future__ import annotations
@@ -99,46 +105,60 @@ PHOSPHORUS: Mapping[str, tuple[str, tuple[str, ...]]] = {
     "leached": ("ls", ("lchlabp",)),
     "tile": ("ls", ("tilelabp",)),
 }
-CARBON: Mapping[str, tuple[str, tuple[str, ...]]] = {
-    "npp": ("plcarb", ("npp_c",)),
-    "harvest_above_ground": ("plcarb", ("harv_abgr_c",)),
-    "harvest_root": ("plcarb", ("harv_root_c",)),
-    "leaf_drop": ("plcarb", ("drop_c",)),
-    "grazing": ("plcarb", ("grazeat_c",)),
-    "plant_burn": ("plcarb", ("emit_c",)),
-    "residue_from_leaves": ("rescarb", ("plant_surf_c",)),
-    "residue_from_roots": ("rescarb", ("plant_root_c",)),
-    "surface_residue_decay": ("rescarb", ("rsd_surfdecay_c",)),
-    "root_residue_decay": ("rescarb", ("rsd_rootdecay_c",)),
-    "residue_harvest": ("rescarb", ("harv_stov_c",)),
-    "sediment": ("soilcarb", ("sed_c",)),
-    "surface_doc": ("soilcarb", ("surq_doc",)),
-    "surface_dic": ("soilcarb", ("surq_dic",)),
-    "lateral_doc": ("soilcarb", ("latq_doc",)),
-    "lateral_dic": ("soilcarb", ("latq_dic",)),
-    "percolation_doc": ("soilcarb", ("perc_doc",)),
-    "percolation_dic": ("soilcarb", ("perc_dic",)),
-    "residue_to_soil": ("soilcarb", ("rsd_decay_c",)),
-    "manure_applied": ("soilcarb", ("man_app_c",)),
-    "manure_grazing": ("soilcarb", ("man_graz_c",)),
-    "soil_respiration": ("soilcarb", ("rsp_c",)),
-    "metabolic_to_microbial": ("scf", ("meta_micr",)),
-    "structural_to_microbial": ("scf", ("str_micr",)),
-    "structural_to_slow": ("scf", ("str_hs",)),
-    "microbial_to_slow": ("scf", ("micr_hs",)),
-    "microbial_to_passive": ("scf", ("micr_hp",)),
-    "slow_to_microbial": ("scf", ("hs_micr",)),
-    "slow_to_passive": ("scf", ("hs_hp",)),
-    "passive_to_microbial": ("scf", ("hp_micr",)),
-    "co2_metabolic": ("scf", ("co2_meta",)),
-    "co2_structural": ("scf", ("co2_str",)),
-    "co2_microbial": ("scf", ("co2_micr",)),
-    "co2_slow": ("scf", ("co2_hs",)),
-    "co2_passive": ("scf", ("co2_hp",)),
+_GL, _PL, _RS, _SC = "gl", "plcarb", "rescarb", "soilcarb"  # 62 merged file; 61 files
+# Candidates per term, (file kind, columns summed); the first present wins.
+CARBON: Mapping[str, tuple[tuple[str, tuple[str, ...]], ...]] = {
+    "npp": ((_GL, ("npp_c",)), (_PL, ("npp_c",))),
+    "harvest_above_ground": ((_GL, ("harv_abgr_c",)), (_PL, ("harv_abgr_c",))),
+    "harvest_root": ((_GL, ("harv_root_c",)), (_PL, ("harv_root_c",))),
+    "leaf_drop": ((_GL, ("drop_c",)), (_PL, ("drop_c",))),
+    "grazing": ((_GL, ("grazeat_c",)), (_PL, ("grazeat_c",))),
+    "plant_burn": ((_GL, ("plant_emit_c",)), (_PL, ("emit_c",))),
+    "residue_from_leaves": ((_GL, ("plant_surf_c",)), (_RS, ("plant_surf_c",))),
+    "residue_from_roots": ((_GL, ("plant_root_c",)), (_RS, ("plant_root_c",))),
+    "surface_residue_decay": ((_GL, ("rsd_surfdecay_c",)), (_RS, ("rsd_surfdecay_c",))),
+    "root_residue_decay": ((_GL, ("rsd_rootdecay_c",)), (_RS, ("rsd_rootdecay_c",))),
+    "residue_harvest": ((_GL, ("harv_stov_c",)), (_RS, ("harv_stov_c",))),
+    "sediment": ((_GL, ("sed_c",)), (_SC, ("sed_c",))),
+    "surface_dissolved": ((_GL, ("surq_c",)), (_SC, ("surq_c",))),
+    "lateral_dissolved": ((_GL, ("latq_c",)), (_SC, ("latq_c",))),
+    "percolation_dissolved": ((_GL, ("perc_c",)), (_SC, ("perc_c",))),
+    "surface_doc": ((_SC, ("surq_doc",)),),
+    "surface_dic": ((_SC, ("surq_dic",)),),
+    "lateral_doc": ((_SC, ("latq_doc",)),),
+    "lateral_dic": ((_SC, ("latq_dic",)),),
+    "percolation_doc": ((_SC, ("perc_doc",)),),
+    "percolation_dic": ((_SC, ("perc_dic",)),),
+    "residue_to_soil": ((_GL, ("rsd_decay_c",)), (_SC, ("rsd_decay_c",))),
+    "manure_applied": ((_GL, ("man_app_c",)), (_SC, ("man_app_c",))),
+    "manure_grazing": ((_GL, ("man_graz_c",)), (_SC, ("man_graz_c",))),
+    "soil_respiration": ((_GL, ("rsp_c",)), (_SC, ("rsp_c",))),
+    "metabolic_to_microbial": (("scf", ("meta_micr",)),),
+    "structural_to_microbial": (("scf", ("str_micr",)),),
+    "structural_to_slow": (("scf", ("str_hs",)),),
+    "microbial_to_slow": (("scf", ("micr_hs",)),),
+    "microbial_to_passive": (("scf", ("micr_hp",)),),
+    "slow_to_microbial": (("scf", ("hs_micr",)),),
+    "slow_to_passive": (("scf", ("hs_hp",)),),
+    "passive_to_microbial": (("scf", ("hp_micr",)),),
+    "co2_metabolic": (("scf", ("co2_meta",)),),
+    "co2_structural": (("scf", ("co2_str",)),),
+    "co2_microbial": (("scf", ("co2_micr",)),),
+    "co2_slow": (("scf", ("co2_hs",)),),
+    "co2_passive": (("scf", ("co2_hp",)),),
 }
 
 # The carbon AA files: name, and the members of the written type in order (rev 61.0.2.61).
 _CARBON_FILES: Mapping[str, tuple[str, tuple[str, ...]]] = {
+    "gl": (  # SWAT+ 62: hru_soilcarb, hru_rescarb and hru_plcarb merged
+        "hru_carb_gl_aa.txt",
+        (
+            "sed_c", "surq_c", "latq_c", "perc_c", "rsd_decay_c", "man_app_c", "man_graz_c",
+            "rsp_c", "soil_emit_c", "plant_surf_c", "plant_root_c", "rsd_surfdecay_c",
+            "rsd_rootdecay_c", "harv_stov_c", "rsd_emit_c", "npp_c", "harv_abgr_c",
+            "harv_root_c", "drop_c", "grazeat_c", "plant_emit_c",
+        ),
+    ),
     "plcarb": (
         "hru_plcarb_aa.txt",
         ("npp_c", "harv_abgr_c", "harv_root_c", "drop_c", "grazeat_c", "emit_c"),
@@ -320,7 +340,7 @@ def balance(
         aquifer=None if aquifers is None else _aquifer(project, aquifers, area),
         nitrogen=_terms(NITROGEN, tables, units, weights),
         phosphorus=_terms(PHOSPHORUS, tables, units, weights),
-        carbon=_terms(CARBON, tables, units, weights),
+        carbon={k: _first(c, tables, units, weights) for k, c in CARBON.items()},
         carbon_model=model,
         notes=tuple(notes),
     )
@@ -333,6 +353,20 @@ def _terms(
     weights: pd.Series,
 ) -> Terms:
     return {k: _weighted(tables.get(t), cols, units, weights) for k, (t, cols) in spec.items()}
+
+
+def _first(
+    candidates: tuple[tuple[str, tuple[str, ...]], ...],
+    tables: Mapping[str, pd.DataFrame | None],
+    units: Sequence[int],
+    weights: pd.Series,
+) -> float | None:
+    """The term from the first file that has its columns."""
+    for table, columns in candidates:
+        frame = tables.get(table)
+        if frame is not None and all(c in frame.columns for c in columns):
+            return _weighted(frame, columns, units, weights)
+    return None
 
 
 def _weighted(

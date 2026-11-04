@@ -97,6 +97,7 @@ export interface CarbonBalanceVM {
   harvestAboveGround: number | null;
   harvestRoot: number | null;
   lateralDic: number | null;
+  lateralDissolved: number | null;
   lateralDoc: number | null;
   leafDrop: number | null;
   manureApplied: number | null;
@@ -107,6 +108,7 @@ export interface CarbonBalanceVM {
   npp: number | null;
   passiveToMicrobial: number | null;
   percolationDic: number | null;
+  percolationDissolved: number | null;
   percolationDoc: number | null;
   plantBurn: number | null;
   residueFromLeaves: number | null;
@@ -121,6 +123,7 @@ export interface CarbonBalanceVM {
   structuralToMicrobial: number | null;
   structuralToSlow: number | null;
   surfaceDic: number | null;
+  surfaceDissolved: number | null;
   surfaceDoc: number | null;
   surfaceResidueDecay: number | null;
 }

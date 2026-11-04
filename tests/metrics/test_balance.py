@@ -162,3 +162,25 @@ def test_carbon_rows_matching_their_labels_are_read_by_label(project_dir: Path) 
 def test_carbon_files_of_another_width_are_left_out(project_dir: Path) -> None:
     _carbon_file(project_dir, "hru_scf_aa.txt", "meta_micr str_micr", [[1, 2, 3], [4, 5, 6]])
     assert "scf" not in read_hru_carbon(project_dir)
+
+
+def test_swatplus_62_merged_carbon_file_is_read_by_label(project_dir: Path) -> None:
+    labels = (
+        "sed_c surq_c latq_c perc_c res_decay man_app_c man_graze_c rsp_c soil_emit_c "
+        "plant_surf_c plant_root_c rsd_surfdecay_c rsd_rootdecay_c harv_stov_c rsd_emit_c "
+        "npp_c harv_abgr_c harv_root_c drop_c grazeat_c plant_emit_c"
+    )
+    values = [[float(i) for i in range(21)], [float(i + 100) for i in range(21)]]
+    _carbon_file(project_dir, "hru_carb_gl_aa.txt", labels, values)
+    # A 61 file next to it loses to the 62 one for the terms both have.
+    _carbon_file(
+        project_dir, "hru_plcarb_aa.txt", "npp_c harv_c drop_c grazeat_c emit_c", [[9] * 6, [9] * 6]
+    )
+    hru = balance(TxtInOutProject.read(project_dir), "hru", "hru00002")
+    assert hru.carbon["sediment"] == 100
+    assert hru.carbon["surface_dissolved"] == 101
+    assert hru.carbon["residue_to_soil"] == 104  # res_decay
+    assert hru.carbon["manure_grazing"] == 106  # man_graze_c
+    assert hru.carbon["npp"] == 115
+    assert hru.carbon["plant_burn"] == 120  # plant_emit_c
+    assert hru.carbon["surface_doc"] is None  # 62 writes no DOC / DIC split

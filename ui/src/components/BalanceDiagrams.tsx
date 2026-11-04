@@ -23,6 +23,11 @@ function add(...values: (number | null)[]): number | null {
   return known.length ? known.reduce((a, b) => a + b, 0) : null;
 }
 
+/** "DOC x · DIC y" when this SWAT+ version splits the dissolved carbon (61), else nothing. */
+function docDic(doc: number | null, dic: number | null): string | undefined {
+  return doc === null && dic === null ? undefined : `DOC ${fmt(doc, "")} · DIC ${fmt(dic, "")}`;
+}
+
 function ValueBox({
   x,
   y,
@@ -461,32 +466,32 @@ export function CarbonCycleDiagram({ c, model }: { c: CarbonBalance; model: numb
 
       {/* plant */}
       <Arrow d={`M150,46 C250,62 330,100 400,140`} marker={m.arrow} />
-      <ValueBox x={250} y={100} label="Net primary production" value={c.npp} unit={kg} variable="npp_c (hru_plcarb_aa)" />
+      <ValueBox x={250} y={100} label="Net primary production" value={c.npp} unit={kg} variable="npp_c (hru_carb_gl_aa or hru_plcarb_aa)" />
       <Arrow d={`M400,178 C300,150 200,110 132,58`} marker={m.arrow} dashed />
-      <ValueBox x={300} y={206} label="Burning (plants)" value={c.plantBurn} unit={kg} variable="emit_c (hru_plcarb_aa)" />
+      <ValueBox x={300} y={206} label="Burning (plants)" value={c.plantBurn} unit={kg} variable="plant_emit_c (hru_carb_gl_aa) or emit_c (hru_plcarb_aa)" />
       <Arrow d={`M462,135 L640,94`} marker={m.arrow} />
-      <ValueBox x={720} y={82} label="Harvest (grain, biomass)" value={c.harvestAboveGround} unit={kg} variable="harv_abgr_c (hru_plcarb_aa); tuber harvest: harv_root_c" sub={`tuber harvest ${fmt(c.harvestRoot, kg)}`} />
+      <ValueBox x={720} y={82} label="Harvest (grain, biomass)" value={c.harvestAboveGround} unit={kg} variable="harv_abgr_c, tuber harvest harv_root_c (hru_carb_gl_aa or hru_plcarb_aa)" sub={`tuber harvest ${fmt(c.harvestRoot, kg)}`} />
       <Arrow d={`M462,168 L640,156`} marker={m.arrow} />
-      <ValueBox x={720} y={152} label="Grazing" value={c.grazing} unit={kg} variable="grazeat_c (hru_plcarb_aa)" />
+      <ValueBox x={720} y={152} label="Grazing" value={c.grazing} unit={kg} variable="grazeat_c (hru_carb_gl_aa or hru_plcarb_aa)" />
       <Arrow d={`M462,220 C530,230 585,252 605,268`} marker={m.arrow} />
-      <ValueBox x={610} y={214} label="Leaf drop and kill" value={c.leafDrop} unit={kg} variable="drop_c (hru_plcarb_aa)" />
+      <ValueBox x={610} y={214} label="Leaf drop and kill" value={c.leafDrop} unit={kg} variable="drop_c (hru_carb_gl_aa or hru_plcarb_aa)" />
       <Pool x={680} y={ground + 16} rx={92} ry={22} fill="#92400e">
         Surface residue
       </Pool>
       <Arrow d={`M762,${ground + 8} L835,236`} marker={m.arrow} />
-      <ValueBox x={872} y={218} label="Residue harvest" value={c.residueHarvest} unit={kg} variable="harv_stov_c (hru_rescarb_aa)" />
+      <ValueBox x={872} y={218} label="Residue harvest" value={c.residueHarvest} unit={kg} variable="harv_stov_c (hru_carb_gl_aa or hru_rescarb_aa)" />
 
       {/* residue to soil */}
       <Arrow d={`M430,${ground + 62} L430,${ground + 102}`} marker={m.arrow} />
-      <ValueBox x={300} y={ground + 80} label="Root kill to soil residue" value={c.residueFromRoots} unit={kg} variable="plant_root_c (hru_rescarb_aa)" />
+      <ValueBox x={300} y={ground + 80} label="Root kill to soil residue" value={c.residueFromRoots} unit={kg} variable="plant_root_c (hru_carb_gl_aa or hru_rescarb_aa)" />
       <Arrow d={`M650,${ground + 38} C610,${ground + 70} 550,${ground + 100} 512,${ground + 116}`} marker={m.arrow} />
-      <ValueBox x={690} y={ground + 80} label="Surface residue decay" value={c.surfaceResidueDecay} unit={kg} variable="rsd_surfdecay_c (hru_rescarb_aa)" />
+      <ValueBox x={690} y={ground + 80} label="Surface residue decay" value={c.surfaceResidueDecay} unit={kg} variable="rsd_surfdecay_c (hru_carb_gl_aa or hru_rescarb_aa)" />
       <Pool x={430} y={ground + 125} rx={92} ry={22} fill="#92400e">
         Soil and root residue
       </Pool>
       <Arrow d={`M372,${ground + 142} L300,${ground + 190}`} marker={m.arrow} />
       <Arrow d={`M488,${ground + 142} L560,${ground + 190}`} marker={m.arrow} />
-      <ValueBox x={430} y={ground + 176} label="Residue decay in soil" value={c.rootResidueDecay} unit={kg} variable="rsd_rootdecay_c (hru_rescarb_aa)" />
+      <ValueBox x={430} y={ground + 176} label="Residue decay in soil" value={c.rootResidueDecay} unit={kg} variable="rsd_rootdecay_c (hru_carb_gl_aa or hru_rescarb_aa)" />
 
       {/* soil organic matter pools */}
       <Pool x={255} y={ground + 210} rx={72} ry={22}>
@@ -521,21 +526,21 @@ export function CarbonCycleDiagram({ c, model }: { c: CarbonBalance; model: numb
 
       {/* respiration, manure, leaching */}
       <Arrow d={`M344,${ground + 290} L80,${ground + 290} L80,48`} marker={m.arrow} dotted />
-      <ValueBox x={152} y={ground + 150} label="Soil respiration (CO₂)" value={c.soilRespiration} unit={kg} variable="rsp_c (hru_soilcarb_aa); by pool: co2_meta, co2_str, co2_micr, co2_hs, co2_hp (hru_scf_aa)" sub={`litter ${fmt(add(c.co2Metabolic, c.co2Structural), "")} · S1 ${fmt(c.co2Microbial, "")} · S2 ${fmt(c.co2Slow, "")} · S3 ${fmt(c.co2Passive, "")}`} />
+      <ValueBox x={152} y={ground + 150} label="Soil respiration (CO₂)" value={c.soilRespiration} unit={kg} variable="rsp_c (hru_carb_gl_aa or hru_soilcarb_aa); by pool: co2_meta, co2_str, co2_micr, co2_hs, co2_hp (hru_scf_aa)" sub={`litter ${fmt(add(c.co2Metabolic, c.co2Structural), "")} · S1 ${fmt(c.co2Microbial, "")} · S2 ${fmt(c.co2Slow, "")} · S3 ${fmt(c.co2Passive, "")}`} />
       <Arrow d={`M150,${ground - 12} L222,${ground + 190}`} marker={m.arrow} />
-      <ValueBox x={110} y={ground - 34} label="Manure" value={add(c.manureApplied, c.manureGrazing)} unit={kg} variable="man_app_c + man_graz_c (hru_soilcarb_aa)" sub={`applied ${fmt(c.manureApplied, "")} · grazing ${fmt(c.manureGrazing, "")}`} />
+      <ValueBox x={110} y={ground - 34} label="Manure" value={add(c.manureApplied, c.manureGrazing)} unit={kg} variable="man_app_c + man_graz_c (hru_carb_gl_aa or hru_soilcarb_aa)" sub={`applied ${fmt(c.manureApplied, "")} · grazing ${fmt(c.manureGrazing, "")}`} />
       <Arrow d={`M250,${ground + 414} L250,${ground + 500}`} marker={m.arrow} />
-      <ValueBox x={250} y={ground + 466} label="Percolation DOC, DIC" value={add(c.percolationDoc, c.percolationDic)} unit={kg} variable="perc_doc + perc_dic (hru_soilcarb_aa)" sub={`DOC ${fmt(c.percolationDoc, "")} · DIC ${fmt(c.percolationDic, "")}`} />
+      <ValueBox x={250} y={ground + 466} label="Dissolved C in percolation" value={c.percolationDissolved} unit={kg} variable="perc_c (hru_carb_gl_aa, or hru_soilcarb_aa with perc_doc, perc_dic)" sub={docDic(c.percolationDoc, c.percolationDic)} />
 
       {/* losses to streams */}
       <text x={875} y={ground + 40} textAnchor="middle" fontSize={12} fontWeight={600} className="fill-current">
         To streams
       </text>
       <Arrow d={`M772,${ground + 70} L800,${ground + 70}`} marker={m.water} color="#1d4ed8" />
-      <ValueBox x={875} y={ground + 70} label="C with sediment" value={c.sediment} unit={kg} variable="sed_c (hru_soilcarb_aa)" />
-      <ValueBox x={875} y={ground + 130} label="Surface runoff DOC, DIC" value={add(c.surfaceDoc, c.surfaceDic)} unit={kg} variable="surq_doc + surq_dic (hru_soilcarb_aa)" sub={`DOC ${fmt(c.surfaceDoc, "")} · DIC ${fmt(c.surfaceDic, "")}`} />
+      <ValueBox x={875} y={ground + 70} label="C with sediment" value={c.sediment} unit={kg} variable="sed_c (hru_carb_gl_aa or hru_soilcarb_aa)" />
+      <ValueBox x={875} y={ground + 130} label="Dissolved C in surface runoff" value={c.surfaceDissolved} unit={kg} variable="surq_c (hru_carb_gl_aa, or hru_soilcarb_aa with surq_doc, surq_dic)" sub={docDic(c.surfaceDoc, c.surfaceDic)} />
       <Arrow d={`M700,${ground + 200} C740,${ground + 196} 770,${ground + 192} 800,${ground + 192}`} marker={m.water} color="#1d4ed8" />
-      <ValueBox x={875} y={ground + 196} label="Lateral flow DOC, DIC" value={add(c.lateralDoc, c.lateralDic)} unit={kg} variable="latq_doc + latq_dic (hru_soilcarb_aa)" sub={`DOC ${fmt(c.lateralDoc, "")} · DIC ${fmt(c.lateralDic, "")}`} />
+      <ValueBox x={875} y={ground + 196} label="Dissolved C in lateral flow" value={c.lateralDissolved} unit={kg} variable="latq_c (hru_carb_gl_aa, or hru_soilcarb_aa with latq_doc, latq_dic)" sub={docDic(c.lateralDoc, c.lateralDic)} />
       {model !== 2 ? (
         <text x={430} y={ground + 530} textAnchor="middle" fontSize={11.5} className="fill-current">
           codes.bsn carbon = {model ?? "?"}: the soil carbon pools are simulated with carbon = 2 (Century); their fluxes are 0 here.

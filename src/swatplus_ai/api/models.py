@@ -407,6 +407,9 @@ class CarbonBalanceVM(BaseModel):
     root_residue_decay: float | None
     residue_harvest: float | None
     sediment: float | None
+    surface_dissolved: float | None
+    lateral_dissolved: float | None
+    percolation_dissolved: float | None
     surface_doc: float | None
     surface_dic: float | None
     lateral_doc: float | None
