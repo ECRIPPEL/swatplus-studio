@@ -43,7 +43,16 @@ def test_gen_ts_emits_every_view_model() -> None:
     assert schema["$schema"].startswith("http://json-schema.org/")
     defs = schema["$defs"]
     assert set(defs.keys()) == {
+        "AquiferBalanceVM",
         "AssistantInfoVM",
+        "BalanceOptionVM",
+        "BalanceOptionsVM",
+        "BalanceViewVM",
+        "CarbonBalanceVM",
+        "LandUseShareVM",
+        "NitrogenBalanceVM",
+        "PhosphorusBalanceVM",
+        "WaterBalanceVM",
         "BlockParameterVM",
         "CalibrationBlockVM",
         "CalibrationGaugesVM",

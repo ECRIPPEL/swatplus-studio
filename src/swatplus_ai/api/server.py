@@ -14,7 +14,10 @@ output to the project's parquet cache, which can take seconds on a large
 basin. ``/api/calibration`` reads a calibration folder afresh on every
 request (``serve --calibration``, else the project's latest), so a
 reload shows how far a running calibration is; without one it answers
-501. Every other endpoint the UI ``api.ts`` calls returns
+501. ``/api/balance`` (with ``scope`` and ``id``) and
+``/api/balance/options`` give the average annual water, nutrient and
+carbon balance of the basin, a subbasin or an HRU from the run's HRU
+outputs; without ``hru_wb_aa`` they answer 501. Every other endpoint the UI ``api.ts`` calls returns
 HTTP 501 with a stable JSON body so the UI's ``EndpointNotImplementedError``
 renders a clean placeholder. The unimplemented list shrinks as the backend
 grows (hydrograph and iterations arrive with the calibration and
@@ -47,7 +50,7 @@ import ipaddress
 import threading
 from collections.abc import AsyncIterator, Sequence
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, Response, StreamingResponse
@@ -65,10 +68,12 @@ from swatplus_ai.api.adapters import (
     to_landuse_slices,
     to_project_meta,
 )
+from swatplus_ai.api.balance import to_balance_options_vm, to_balance_vm
 from swatplus_ai.api.calibration import calibration_view, find_calibration
-from swatplus_ai.api.models import AssistantInfoVM, GaugeFitVM
+from swatplus_ai.api.models import AssistantInfoVM, BalanceOptionsVM, BalanceViewVM, GaugeFitVM
 from swatplus_ai.diagnostics import DiagnosticEngine
 from swatplus_ai.llm.interface import LLMBackend, LLMError
+from swatplus_ai.metrics import balance as metrics_balance
 from swatplus_ai.modules.chat import ChatSession, ChatStore
 from swatplus_ai.observed import (
     GaugeIndex,
@@ -317,6 +322,45 @@ def create_app(
         config, root = found
         names = channel_names() if _same_project(Path(config.project), project_path) else None
         view = calibration_view(config, root, channel_names=names)
+        return JSONResponse(content=view.model_dump(by_alias=True))
+
+    def _no_hru_outputs(path: str) -> JSONResponse | None:
+        if project.outputs.hru_wb_aa is None:
+            detail = f"{path} needs the HRU average annual outputs of a run (hru_wb_aa.txt)."
+            return JSONResponse(status_code=501, content={"detail": detail})
+        return None
+
+    @functools.cache
+    def balance_options() -> BalanceOptionsVM:
+        return to_balance_options_vm(*metrics_balance.balance_options(project))
+
+    @functools.cache
+    def carbon_tables() -> dict[str, Any]:
+        return metrics_balance.read_hru_carbon(Path(project.outputs.folder))
+
+    @functools.lru_cache(maxsize=64)
+    def balance_view(scope: Literal["basin", "subbasin", "hru"], ident: str) -> BalanceViewVM:
+        result = metrics_balance.balance(project, scope, ident, carbon_tables=carbon_tables())
+        return to_balance_vm(result)
+
+    @app.get("/api/balance/options")
+    def _balance_options() -> JSONResponse:
+        missing = _no_hru_outputs("/api/balance/options")
+        if missing is not None:
+            return missing
+        return JSONResponse(content=balance_options().model_dump(by_alias=True))
+
+    @app.get("/api/balance")
+    def _balance(
+        scope: Literal["basin", "subbasin", "hru"] = "basin", id: str = "basin"
+    ) -> JSONResponse:
+        missing = _no_hru_outputs("/api/balance")
+        if missing is not None:
+            return missing
+        try:
+            view = balance_view(scope, id)
+        except (KeyError, ValueError) as exc:
+            return JSONResponse(status_code=404, content={"detail": str(exc).strip("'\"")})
         return JSONResponse(content=view.model_dump(by_alias=True))
 
     chat_lock = asyncio.Lock()

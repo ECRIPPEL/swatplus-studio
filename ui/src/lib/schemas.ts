@@ -10,6 +10,18 @@
  */
 export interface SwatplusAiApi {}
 /**
+ * Aquifer terms of a subbasin or the basin, in mm over its land area.
+ *
+ * This interface was referenced by `SwatplusAiApi`'s JSON-Schema
+ * via the `definition` "AquiferBalanceVM".
+ */
+export interface AquiferBalanceVM {
+  deepSeepage: number | null;
+  recharge: number | null;
+  returnFlow: number | null;
+  revap: number | null;
+}
+/**
  * Which LLM answers the UI's assistant bar (``GET /api/assistant``).
  *
  * This interface was referenced by `SwatplusAiApi`'s JSON-Schema
@@ -19,6 +31,173 @@ export interface AssistantInfoVM {
   connected: boolean;
   model: string | null;
   provider: string | null;
+}
+/**
+ * A subbasin (with its HRU count) or an HRU (with its land use and subbasin).
+ *
+ * This interface was referenced by `SwatplusAiApi`'s JSON-Schema
+ * via the `definition` "BalanceOptionVM".
+ */
+export interface BalanceOptionVM {
+  areaHa: number;
+  hrus?: number | null;
+  id: string;
+  label: string;
+  landUse?: string | null;
+  subbasin?: number | null;
+}
+/**
+ * What ``GET /api/balance`` can be asked for (``GET /api/balance/options``).
+ *
+ * This interface was referenced by `SwatplusAiApi`'s JSON-Schema
+ * via the `definition` "BalanceOptionsVM".
+ */
+export interface BalanceOptionsVM {
+  hrus: BalanceOptionVM[];
+  subbasins: BalanceOptionVM[];
+}
+/**
+ * The balance of the basin, a subbasin or an HRU (``GET /api/balance``).
+ *
+ * Built by :func:`swatplus_ai.metrics.balance.balance`: the HRU average
+ * annual outputs weighted by area, and for a subbasin or the basin its
+ * aquifers. ``carbon_model`` is ``codes.bsn`` ``carbon`` (0 static, 1
+ * C-FARM, 2 Century).
+ *
+ * This interface was referenced by `SwatplusAiApi`'s JSON-Schema
+ * via the `definition` "BalanceViewVM".
+ */
+export interface BalanceViewVM {
+  areaHa: number;
+  carbon: CarbonBalanceVM;
+  carbonModel: number | null;
+  hrus: number;
+  id: string;
+  label: string;
+  landUses: LandUseShareVM[];
+  nitrogen: NitrogenBalanceVM;
+  notes: string[];
+  phosphorus: PhosphorusBalanceVM;
+  scope: "basin" | "subbasin" | "hru";
+  water: WaterBalanceVM;
+}
+/**
+ * Carbon terms in kg C/ha per year, None when the run wrote no HRU carbon file.
+ *
+ * This interface was referenced by `SwatplusAiApi`'s JSON-Schema
+ * via the `definition` "CarbonBalanceVM".
+ */
+export interface CarbonBalanceVM {
+  co2Metabolic: number | null;
+  co2Microbial: number | null;
+  co2Passive: number | null;
+  co2Slow: number | null;
+  co2Structural: number | null;
+  grazing: number | null;
+  harvestAboveGround: number | null;
+  harvestRoot: number | null;
+  lateralDic: number | null;
+  lateralDoc: number | null;
+  leafDrop: number | null;
+  manureApplied: number | null;
+  manureGrazing: number | null;
+  metabolicToMicrobial: number | null;
+  microbialToPassive: number | null;
+  microbialToSlow: number | null;
+  npp: number | null;
+  passiveToMicrobial: number | null;
+  percolationDic: number | null;
+  percolationDoc: number | null;
+  plantBurn: number | null;
+  residueFromLeaves: number | null;
+  residueFromRoots: number | null;
+  residueHarvest: number | null;
+  residueToSoil: number | null;
+  rootResidueDecay: number | null;
+  sediment: number | null;
+  slowToMicrobial: number | null;
+  slowToPassive: number | null;
+  soilRespiration: number | null;
+  structuralToMicrobial: number | null;
+  structuralToSlow: number | null;
+  surfaceDic: number | null;
+  surfaceDoc: number | null;
+  surfaceResidueDecay: number | null;
+}
+/**
+ * This interface was referenced by `SwatplusAiApi`'s JSON-Schema
+ * via the `definition` "LandUseShareVM".
+ */
+export interface LandUseShareVM {
+  name: string;
+  sharePct: number;
+}
+/**
+ * Nitrogen terms in kg/ha per year.
+ *
+ * This interface was referenced by `SwatplusAiApi`'s JSON-Schema
+ * via the `definition` "NitrogenBalanceVM".
+ */
+export interface NitrogenBalanceVM {
+  activeToStable: number | null;
+  atmosphericNh4: number | null;
+  atmosphericNo3: number | null;
+  denitrification: number | null;
+  fertilizer: number | null;
+  fixation: number | null;
+  lateralNo3: number | null;
+  leachedNo3: number | null;
+  manure: number | null;
+  mineralization: number | null;
+  organicSediment: number | null;
+  residueMineralization: number | null;
+  surfaceNo3: number | null;
+  tileNo3: number | null;
+  uptake: number | null;
+}
+/**
+ * Phosphorus terms in kg/ha per year.
+ *
+ * This interface was referenced by `SwatplusAiApi`'s JSON-Schema
+ * via the `definition` "PhosphorusBalanceVM".
+ */
+export interface PhosphorusBalanceVM {
+  activeToStable: number | null;
+  fertilizer: number | null;
+  labileToActive: number | null;
+  leached: number | null;
+  manure: number | null;
+  mineralSediment: number | null;
+  mineralization: number | null;
+  organicSediment: number | null;
+  residueMineralization: number | null;
+  surfaceSoluble: number | null;
+  tile: number | null;
+  uptake: number | null;
+}
+/**
+ * Water terms in mm per year; ``aquifer`` is None for an HRU.
+ *
+ * This interface was referenced by `SwatplusAiApi`'s JSON-Schema
+ * via the `definition` "WaterBalanceVM".
+ */
+export interface WaterBalanceVM {
+  aquifer: AquiferBalanceVM | null;
+  ecanopy: number | null;
+  eplant: number | null;
+  esoil: number | null;
+  et: number | null;
+  irrigation: number | null;
+  lateralFlow: number | null;
+  percolation: number | null;
+  pet: number | null;
+  precip: number | null;
+  snowfall: number | null;
+  snowmelt: number | null;
+  soilWaterChange: number | null;
+  surfaceRunoff: number | null;
+  tileFlow: number | null;
+  waterYield: number | null;
 }
 /**
  * One parameter of a block: the range it tests and, once the block ran, what it found.

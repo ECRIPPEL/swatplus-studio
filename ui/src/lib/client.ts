@@ -26,6 +26,8 @@ export const {
   getLanduse,
   getCalParameters,
   getCalibration,
+  getBalance,
+  getBalanceOptions,
   getRecentActivity,
   streamAssistantReply,
   getAssistantInfo,

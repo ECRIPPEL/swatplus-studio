@@ -18,6 +18,9 @@ import type { ReplyMode, RouteContext } from "./mockApi";
 import type {
   ActivityEntry,
   AssistantInfo,
+  BalanceOptions,
+  BalanceScope,
+  BalanceView,
   CalParameter,
   CalibrationView,
   Finding,
@@ -84,9 +87,20 @@ export async function getCalParameters(): Promise<CalParameter[]> {
   return fetchJson<CalParameter[]>("/api/cal-parameters");
 }
 
-/** The latest calibration of the project (`swatplus-ai calibrate`); no backend route yet. */
+/** The calibration `serve` shows (`--calibration`, else the project's latest). */
 export async function getCalibration(): Promise<CalibrationView> {
   return fetchJson<CalibrationView>("/api/calibration");
+}
+
+/** The subbasins and HRUs a balance can be shown for; no backend route yet. */
+export async function getBalanceOptions(): Promise<BalanceOptions> {
+  return fetchJson<BalanceOptions>("/api/balance/options");
+}
+
+/** The average annual water and nutrient balance of the basin, a subbasin or an HRU. */
+export async function getBalance(scope: BalanceScope, id: string): Promise<BalanceView> {
+  const params = new URLSearchParams({ scope, id });
+  return fetchJson<BalanceView>(`/api/balance?${params.toString()}`);
 }
 
 export async function getRecentActivity(): Promise<ActivityEntry[]> {

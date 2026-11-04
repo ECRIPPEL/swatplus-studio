@@ -312,8 +312,186 @@ class CalibrationViewVM(BaseModel):
     validation: CalibrationValidationVM | None
 
 
+# ---- Balance (Module 3): average annual water, nutrient and carbon balance ----
+
+
+class AquiferBalanceVM(BaseModel):
+    """Aquifer terms of a subbasin or the basin, in mm over its land area."""
+
+    model_config = _vm_config()
+
+    recharge: float | None
+    return_flow: float | None
+    revap: float | None
+    deep_seepage: float | None
+
+
+class WaterBalanceVM(BaseModel):
+    """Water terms in mm per year; ``aquifer`` is None for an HRU."""
+
+    model_config = _vm_config()
+
+    precip: float | None
+    snowfall: float | None
+    snowmelt: float | None
+    irrigation: float | None
+    pet: float | None
+    et: float | None
+    ecanopy: float | None
+    eplant: float | None
+    esoil: float | None
+    surface_runoff: float | None
+    lateral_flow: float | None
+    percolation: float | None
+    tile_flow: float | None
+    soil_water_change: float | None
+    water_yield: float | None
+    aquifer: AquiferBalanceVM | None
+
+
+class NitrogenBalanceVM(BaseModel):
+    """Nitrogen terms in kg/ha per year."""
+
+    model_config = _vm_config()
+
+    fertilizer: float | None
+    manure: float | None
+    fixation: float | None
+    atmospheric_no3: float | None
+    atmospheric_nh4: float | None
+    active_to_stable: float | None
+    mineralization: float | None
+    residue_mineralization: float | None
+    uptake: float | None
+    denitrification: float | None
+    organic_sediment: float | None
+    surface_no3: float | None
+    lateral_no3: float | None
+    tile_no3: float | None
+    leached_no3: float | None
+
+
+class PhosphorusBalanceVM(BaseModel):
+    """Phosphorus terms in kg/ha per year."""
+
+    model_config = _vm_config()
+
+    fertilizer: float | None
+    manure: float | None
+    mineralization: float | None
+    residue_mineralization: float | None
+    labile_to_active: float | None
+    active_to_stable: float | None
+    uptake: float | None
+    organic_sediment: float | None
+    mineral_sediment: float | None
+    surface_soluble: float | None
+    leached: float | None
+    tile: float | None
+
+
+class CarbonBalanceVM(BaseModel):
+    """Carbon terms in kg C/ha per year, None when the run wrote no HRU carbon file."""
+
+    model_config = _vm_config()
+
+    npp: float | None
+    harvest_above_ground: float | None
+    harvest_root: float | None
+    leaf_drop: float | None
+    grazing: float | None
+    plant_burn: float | None
+    residue_from_leaves: float | None
+    residue_from_roots: float | None
+    surface_residue_decay: float | None
+    root_residue_decay: float | None
+    residue_harvest: float | None
+    sediment: float | None
+    surface_doc: float | None
+    surface_dic: float | None
+    lateral_doc: float | None
+    lateral_dic: float | None
+    percolation_doc: float | None
+    percolation_dic: float | None
+    residue_to_soil: float | None
+    manure_applied: float | None
+    manure_grazing: float | None
+    soil_respiration: float | None
+    metabolic_to_microbial: float | None
+    structural_to_microbial: float | None
+    structural_to_slow: float | None
+    microbial_to_slow: float | None
+    microbial_to_passive: float | None
+    slow_to_microbial: float | None
+    slow_to_passive: float | None
+    passive_to_microbial: float | None
+    co2_metabolic: float | None
+    co2_structural: float | None
+    co2_microbial: float | None
+    co2_slow: float | None
+    co2_passive: float | None
+
+
+class LandUseShareVM(BaseModel):
+    model_config = _vm_config()
+
+    name: str
+    share_pct: float
+
+
+class BalanceViewVM(BaseModel):
+    """The balance of the basin, a subbasin or an HRU (``GET /api/balance``).
+
+    Built by :func:`swatplus_ai.metrics.balance.balance`: the HRU average
+    annual outputs weighted by area, and for a subbasin or the basin its
+    aquifers. ``carbon_model`` is ``codes.bsn`` ``carbon`` (0 static, 1
+    C-FARM, 2 Century).
+    """
+
+    model_config = _vm_config()
+
+    scope: Literal["basin", "subbasin", "hru"]
+    id: str
+    label: str
+    area_ha: float
+    hrus: int
+    land_uses: tuple[LandUseShareVM, ...]
+    water: WaterBalanceVM
+    nitrogen: NitrogenBalanceVM
+    phosphorus: PhosphorusBalanceVM
+    carbon: CarbonBalanceVM
+    carbon_model: int | None
+    notes: tuple[str, ...]
+
+
+class BalanceOptionVM(BaseModel):
+    """A subbasin (with its HRU count) or an HRU (with its land use and subbasin)."""
+
+    model_config = _vm_config()
+
+    id: str
+    label: str
+    area_ha: float
+    hrus: int | None = None
+    land_use: str | None = None
+    subbasin: int | None = None
+
+
+class BalanceOptionsVM(BaseModel):
+    """What ``GET /api/balance`` can be asked for (``GET /api/balance/options``)."""
+
+    model_config = _vm_config()
+
+    subbasins: tuple[BalanceOptionVM, ...]
+    hrus: tuple[BalanceOptionVM, ...]
+
+
 __all__ = [
+    "AquiferBalanceVM",
     "AssistantInfoVM",
+    "BalanceOptionVM",
+    "BalanceOptionsVM",
+    "BalanceViewVM",
     "BlockParameterVM",
     "BlockStatus",
     "CalibrationBlockVM",
@@ -325,13 +503,18 @@ __all__ = [
     "CalibrationValidationVM",
     "CalibrationViewVM",
     "CalibrationWindowVM",
+    "CarbonBalanceVM",
     "Citation",
     "FindingVM",
     "GaugeFitVM",
+    "LandUseShareVM",
     "LanduseSlice",
     "MorrisGroup",
+    "NitrogenBalanceVM",
+    "PhosphorusBalanceVM",
     "ProjectMeta",
     "SensitivityBlockVM",
     "SensitivitySettingsVM",
     "Severity",
+    "WaterBalanceVM",
 ]

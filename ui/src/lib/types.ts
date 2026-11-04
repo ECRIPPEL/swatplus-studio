@@ -78,3 +78,24 @@ export type Block = SensitivityBlockVM | CalibrationBlockVM;
 export type MorrisGroup = NonNullable<BlockParameterVM["group"]>;
 export type CalibrationScale = Block["scale"];
 export type BlockStatus = Block["status"];
+
+// ---- Balance (Module 3): average annual water, nutrient and carbon balance ----
+//
+// Of the whole basin, one subbasin or one HRU, from the SWAT+ HRU average
+// annual outputs weighted by area (`GET /api/balance`). Water in mm per
+// year, nitrogen and phosphorus in kg/ha, carbon in kg C/ha; a term the run
+// did not write is null. An HRU has no aquifer of its own.
+import type { BalanceViewVM } from "./schemas";
+
+export type {
+  AquiferBalanceVM as AquiferBalance,
+  BalanceOptionVM as BalanceOption,
+  BalanceOptionsVM as BalanceOptions,
+  BalanceViewVM as BalanceView,
+  CarbonBalanceVM as CarbonBalance,
+  NitrogenBalanceVM as NitrogenBalance,
+  PhosphorusBalanceVM as PhosphorusBalance,
+  WaterBalanceVM as WaterBalance,
+} from "./schemas";
+
+export type BalanceScope = BalanceViewVM["scope"];

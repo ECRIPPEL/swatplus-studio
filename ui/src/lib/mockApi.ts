@@ -2,11 +2,15 @@ import projectData from "@/mock/project.json";
 import findingsData from "@/mock/findings.json";
 import hydrographData from "@/mock/hydrograph.json";
 import iterationsData from "@/mock/iterations.json";
+import balanceData from "@/mock/balance.json";
 import calibrationData from "@/mock/calibration.json";
 import landuseData from "@/mock/landuse.json";
 import type {
   ActivityEntry,
   AssistantInfo,
+  BalanceOptions,
+  BalanceScope,
+  BalanceView,
   CalParameter,
   CalibrationView,
   Finding,
@@ -69,6 +73,21 @@ export async function getIterations(): Promise<IterationResult[]> {
 export async function getCalibration(): Promise<CalibrationView> {
   await sleep(300);
   return calibrationData as CalibrationView;
+}
+
+// Mock balance: URU average annual outputs for the basin, its subbasins and a sample of HRUs.
+const balances = balanceData as unknown as BalanceOptions & { views: Record<string, BalanceView> };
+
+export async function getBalanceOptions(): Promise<BalanceOptions> {
+  await sleep(200);
+  return { subbasins: balances.subbasins, hrus: balances.hrus };
+}
+
+export async function getBalance(scope: BalanceScope, id: string): Promise<BalanceView> {
+  await sleep(250);
+  const view = balances.views[`${scope}:${id}`];
+  if (!view) throw new Error(`no ${scope} ${id} in the example data`);
+  return view;
 }
 
 export async function getLanduse(): Promise<LanduseClass[]> {

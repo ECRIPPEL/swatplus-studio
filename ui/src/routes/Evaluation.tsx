@@ -23,6 +23,7 @@ import {
 import PageHeader from "@/components/PageHeader";
 import ChartTooltip from "@/components/ChartTooltip";
 import EndpointPlaceholder from "@/components/EndpointPlaceholder";
+import BalancePanel from "@/components/BalancePanel";
 import {
   classify,
   classBadgeVariant,
@@ -394,6 +395,7 @@ export default function Evaluation() {
         </CardContent>
       </Card>
 
+      <BalancePanel />
     </div>
   );
 }
