@@ -6,7 +6,7 @@
 
 **Early alpha. Most of the planned functionality is not implemented yet.**
 
-Module 1 (setup check) is usable end-to-end. Modules 2 (calibration) and 3 (evaluation) are under development. Expect breaking changes throughout the `0.1.x` series.
+Modules 1 (setup check) and 3 (evaluation) are usable end-to-end. Module 2 (calibration) runs, but has not been tested on a full calibration yet. Expect breaking changes throughout the `0.x` series.
 
 ## What's being developed
 
@@ -22,13 +22,14 @@ Everything runs locally. Only the LLM call leaves your machine, and only when yo
 
 ## What's already built
 
-Module 1 (setup check) is functional end-to-end. Module 3 (evaluation) runs from the command line (`evaluate`): rules on a finished run plus an LLM explanation; its UI screen is not built yet. Concretely, the codebase currently ships:
+Module 1 (setup check) is functional end-to-end. Module 3 (evaluation) runs from the command line (`evaluate`: rules on a finished run plus an LLM explanation) and in the UI's Evaluation screen. Module 2 (calibration) runs from the command line (`calibrate`), and the UI's Calibration screen follows a calibration. Concretely, the codebase currently ships:
 
 - **64 input file parsers** (70 input files, located through `file.cio` as SWAT+ does) covering control / inventory, HRU core, weather stations, weather generator and observed-series index files, management schedules + operation databases, land-use lookup tables, spatial connectivity, routing bodies, HRU chemistry initial conditions, calibration parameter registry, parameter changes (`calibration.cal`) and soft-calibration files, single-object prints (`object.prt`), and decision tables.
 - **13 annual-average output parsers** with column-drift tolerance across SWAT+ simulator revisions (headers reconciled by name, not by position), plus lazy queries over the daily and monthly channel and aquifer outputs (converted once to a parquet cache in the project).
 - **Observed data loaders**: streamflow in per-gauge CSV files with a gauge index (the HMSCal multisite layout), matched to SWAT+ channels through `chandeg.con`, and long CSV tables of daily flow per channel and monthly ET per subbasin.
 - **11 setup-stage diagnostic rules** covering object-count consistency, simulation period and warmup sanity, PET-vs-climate availability, HRU cross-references (land use, soils, topography, hydrology), management date order, channel routing topology, weather-file references, `parameters.bsn` Editor-bug detection, and a single canopy storage (`can_max`) shared by every plant community.
 - **11 evaluation-stage rules**: the hydrology section of the SWAT+ Editor model check on the annual-average water balance, crops harvested with a zero yield, management problems in the operations log (harvests that removed nothing, plantings skipped because the previous crop was never killed), and observed vs simulated streamflow at each gauge (daily and monthly).
+- **Project chat** (`chat` command and the UI's assistant bar): questions answered from the project's setup and evaluation findings and the I/O docs, with the citations checked, and saved transcripts.
 - **3 LLM backends**: Anthropic, OpenAI, and a deterministic mock. Streaming on by default; secure API-key storage via the OS keyring.
 - **BM25 retrieval** over the official SWAT+ I/O documentation, with citation validation against the passages the model was shown.
 - **Goodness-of-fit metrics module**: NSE, KGE (2009 and 2012), PBIAS, R², P-factor, R-factor, plus Moriasi et al. (2015) performance classification for streamflow, and hydrological signatures (runoff coefficient, Eckhardt baseflow filter and baseflow index).
@@ -61,7 +62,7 @@ uv run swatplus-ai evaluate /path/to/project --observed /path/to/obs
 # subbasins, outlets and upstream areas as CSV tables (in <project>/.swatplus-ai/topology/)
 uv run swatplus-ai topology /path/to/project
 
-# hierarchical calibration from a YAML file (see swatplus_ai/calibration/config.py)
+# hierarchical calibration from a YAML file (see docs/calibration.md)
 uv run swatplus-ai calibrate calibration.yaml
 
 # questions about the project, grounded in its findings and the I/O docs

@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0a0] - 2026-11-04
+
 ### Added
 - **`chat` command.** `swatplus-ai chat <project> [--observed <folder>]` answers questions about a project, grounded in its setup and evaluation findings and in I/O-docs passages retrieved for each question; citations are checked as in `check`. Transcripts are saved in `<project>/.swatplus-ai/chats/` (`--no-save` to skip) and `--resume <id|last>` continues one.
 - **UI assistant bar.** `serve` answers the assistant bar through `/api/assistant` with the same grounded chat (`--provider` / `--model`; the mock backend without a key); the compact bar asks for short answers, the expanded panel for full ones. The sidebar shows the provider and model in use.
