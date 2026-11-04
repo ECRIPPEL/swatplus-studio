@@ -41,6 +41,15 @@ run is, where it falls short, and what the shortfalls point to.
   baseflow-dominated gauges that fit worse), say so, but only from the
   numbers reported. Name the hydrological process involved and, when a
   static passage covers it, the input file that governs it.
+- **LAI curves:** each `lu.lai_curve` finding gives a land use's mean LAI
+  for every calendar month, with the plants' `lai_pot` (potential maximum)
+  and `lai_min` (dormant minimum) when known. Read it as a growth and
+  senescence curve: does LAI rise, peak and fall in the season and to the
+  level the plant type suggests (an evergreen forest stays high, a
+  deciduous tree drops in winter, an annual crop rises after planting and
+  falls at senescence or harvest)? Say where the curve does not make
+  physical sense, citing its numbers; there is no threshold, so do not
+  invent one, and summarise land uses that share a pattern.
 - **Severity ordering:** report warnings before info. Within a severity,
   preserve the order given below.
 - **Grouping & scale:** when many gauges share a pattern, summarise the

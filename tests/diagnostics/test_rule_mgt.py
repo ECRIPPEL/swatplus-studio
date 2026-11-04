@@ -121,7 +121,14 @@ def test_a_grain_harvest_without_yield_names_its_inputs(
                 source_path=here,
                 title="",
                 rows=(
-                    PlantsPltRow(name="wwht", plnt_typ="cold_annual", days_mat=160.0, harv_idx=0.4),
+                    PlantsPltRow(
+                        name="wwht",
+                        plnt_typ="cold_annual",
+                        days_mat=160.0,
+                        harv_idx=0.4,
+                        lai_pot=4.0,
+                        lai_min=0.0,
+                    ),
                 ),
             ),
         }

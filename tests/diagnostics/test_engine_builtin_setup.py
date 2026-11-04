@@ -31,6 +31,7 @@ _EXPECTED_RULE_IDS = {
     "gauge.streamflow_fit",
     "hru.can_max_uniform",
     "hru.fk_consistency",
+    "lu.lai_curve",
     "mgt.harvest_zero_yield",
     "mgt.plant_already_growing",
     "ls.n_solubility",

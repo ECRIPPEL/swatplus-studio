@@ -11,9 +11,13 @@ read that parquet with pyarrow, filtered by object name, variable and
 date, and return a small long-format DataFrame.
 
 Files (:data:`SeriesName`): ``channel_sd_day`` / ``_mon``,
-``channel_sdmorph_day`` / ``_mon`` and ``aquifer_day`` / ``_mon``. Their
-writers use the ``_aa`` header types at every time step (V1), so the
-column tables of the ``_aa`` readers apply unchanged.
+``channel_sdmorph_day`` / ``_mon``, ``aquifer_day`` / ``_mon`` and
+``hru_pw_day`` / ``_mon``. Their writers use the ``_aa`` header types at
+every time step (V1), so the column tables of the ``_aa`` readers apply
+unchanged. ``hru_pw`` rows end with two text labels (``plant_cov``,
+``mgt_ops``) outside the column table, which are not stored; its daily
+file is written only when ``print.prt`` prints days at all
+(``hru_output.f90``: the ``day_print`` and ``interval`` gate).
 
 Upstream facts this module relies on (SWAT+ Fortran, tags 61.0.1,
 61.0.2.61 and main; details and line numbers in
@@ -88,6 +92,7 @@ from swatplus_ai.parser.outputs._base import (
 from swatplus_ai.parser.outputs.aquifer_aa import COLUMNS as AQUIFER_COLUMNS
 from swatplus_ai.parser.outputs.channel_sd_aa import COLUMNS as CHANNEL_SD_COLUMNS
 from swatplus_ai.parser.outputs.channel_sdmorph_aa import COLUMNS as CHANNEL_SDMORPH_COLUMNS
+from swatplus_ai.parser.outputs.hru_pw_aa import COLUMNS as HRU_PW_COLUMNS
 from swatplus_ai.project_state import editor_project_root, project_outputs_cache_dir
 
 SeriesName = Literal[
@@ -97,6 +102,8 @@ SeriesName = Literal[
     "channel_sdmorph_mon",
     "aquifer_day",
     "aquifer_mon",
+    "hru_pw_day",
+    "hru_pw_mon",
 ]
 
 SERIES_NAMES: Final[tuple[SeriesName, ...]] = get_args(SeriesName)
@@ -108,6 +115,8 @@ _COLUMNS: Final[dict[SeriesName, tuple[str, ...]]] = {
     "channel_sdmorph_mon": CHANNEL_SDMORPH_COLUMNS,
     "aquifer_day": AQUIFER_COLUMNS,
     "aquifer_mon": AQUIFER_COLUMNS,
+    "hru_pw_day": HRU_PW_COLUMNS,
+    "hru_pw_mon": HRU_PW_COLUMNS,
 }
 
 # Every query returns these first; ``date`` is built at conversion.

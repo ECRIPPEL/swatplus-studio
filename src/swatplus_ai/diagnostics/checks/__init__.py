@@ -20,6 +20,7 @@ from swatplus_ai.diagnostics.checks import crop as _crop  # noqa: F401  (side-ef
 from swatplus_ai.diagnostics.checks import gauge as _gauge  # noqa: F401  (side-effect import)
 from swatplus_ai.diagnostics.checks import hru as _hru  # noqa: F401 — side-effect import
 from swatplus_ai.diagnostics.checks import ls as _ls  # noqa: F401  (side-effect import)
+from swatplus_ai.diagnostics.checks import lu as _lu  # noqa: F401  (side-effect import)
 from swatplus_ai.diagnostics.checks import mgt as _mgt  # noqa: F401  (side-effect import)
 from swatplus_ai.diagnostics.checks import nb as _nb  # noqa: F401  (side-effect import)
 from swatplus_ai.diagnostics.checks import pw as _pw  # noqa: F401  (side-effect import)

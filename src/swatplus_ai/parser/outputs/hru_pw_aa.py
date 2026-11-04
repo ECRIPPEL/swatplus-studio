@@ -16,7 +16,7 @@ import pandas as pd
 
 from swatplus_ai.parser.outputs._base import read_aa_output
 
-_CORE_HEADER: tuple[str, ...] = (
+COLUMNS: tuple[str, ...] = (
     "jday", "mon", "day", "yr", "unit", "gis_id", "name",
     "lai", "bioms", "yield", "residue", "sol_tmp",
     "strsw", "strsa", "strstmp", "strsn", "strsp", "strss",
@@ -24,8 +24,16 @@ _CORE_HEADER: tuple[str, ...] = (
     "tmx", "tmn", "tmpav", "solarad", "wndspd", "rhum",
     "phubas0", "lai_max", "bm_max", "bm_grow", "c_gro",
 )  # fmt: skip
+"""The header ``hru_output.f90`` writes for HRU plant / weather outputs, without the trailing
+``plant_cov`` / ``mgt_ops`` labels.
+
+``hru_pw_day`` / ``hru_pw_mon`` use the same header and write format, so the series reader
+shares this table. At a monthly step ``lai`` and ``bioms`` are the means of the daily values
+over the month (``hruout_plantweather_ave`` in ``output_landscape_module.f90``); ``bm_max``
+is the largest daily biomass; ``lai_max`` is never assigned at rev 61.0.2.61, so it is 0.
+"""
 
 
 def parse_hru_pw_aa(path: Path) -> pd.DataFrame:
     """Parse ``hru_pw_aa.txt`` into a DataFrame."""
-    return read_aa_output(path, columns=_CORE_HEADER, optional_columns=("plant_cov", "mgt_ops"))
+    return read_aa_output(path, columns=COLUMNS, optional_columns=("plant_cov", "mgt_ops"))

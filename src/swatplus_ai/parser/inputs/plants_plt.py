@@ -7,8 +7,10 @@ The file carries 53 parameter columns plus a trailing ``description``
 standard file records no unknown-column drift, but only the fields the
 rules use are kept: ``name``, ``plnt_typ`` (``warm_annual``,
 ``cold_annual``, ``perennial``, tuber types...), ``days_mat`` (days to
-maturity; 0 means the year's heat units, ``plant_init.f90``) and
-``harv_idx`` (the potential harvest index).
+maturity; 0 means the year's heat units, ``plant_init.f90``),
+``harv_idx`` (the potential harvest index), ``lai_pot`` (the potential
+maximum leaf area index) and ``lai_min`` (the minimum leaf area index of
+a perennial during dormancy).
 """
 
 from __future__ import annotations
@@ -42,6 +44,8 @@ class PlantsPltRow(BaseModel):
     plnt_typ: str
     days_mat: float
     harv_idx: float
+    lai_pot: float
+    lai_min: float
 
 
 class PlantsPlt(ParsedFile, RowsByName):
@@ -69,6 +73,8 @@ def _parse_row(line: Line, *, idx_map: dict[str, int], path: Path) -> PlantsPltR
         plnt_typ=tokens[idx_map["plnt_typ"]],
         days_mat=parse_float(tokens[idx_map["days_mat"]], path=path, line_no=ln, field="days_mat"),
         harv_idx=parse_float(tokens[idx_map["harv_idx"]], path=path, line_no=ln, field="harv_idx"),
+        lai_pot=parse_float(tokens[idx_map["lai_pot"]], path=path, line_no=ln, field="lai_pot"),
+        lai_min=parse_float(tokens[idx_map["lai_min"]], path=path, line_no=ln, field="lai_min"),
     )
 
 
