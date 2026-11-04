@@ -84,7 +84,7 @@ def land_uses(project: TxtInOutProject) -> tuple[LandUse, ...]:
         names = members.get(community, ()) if community else ()
         result.append(
             LandUse(
-                name=lu_mgt.removesuffix("_lum") or "no land use",
+                name=lu_mgt.replace("_lum", "") or "No Land Use",  # as the Editor names them
                 lu_mgt=lu_mgt,
                 community=community,
                 plants=tuple(plants[n] for n in names if n in plants),

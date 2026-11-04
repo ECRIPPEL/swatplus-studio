@@ -1,0 +1,9 @@
+id: lu.area
+severity: warning
+stage: [evaluation]
+requires: [outputs.hru_wb_aa, outputs.hru_ls_aa, outputs.hru_pw_aa, hru_con, hru_data]
+check: lu_area
+message: "{reason}"
+references: [swatplus_editor_check]
+sources:
+  - https://github.com/swat-model/swatplus-editor/blob/c234440344e4bf2072bccb536a666d7cc111584b/src/api/actions/get_swatplus_check.py
