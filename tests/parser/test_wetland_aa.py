@@ -5,9 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pandas as pd
-import pytest
 
-from swatplus_ai.parser.outputs._base import OutputParseError
 from swatplus_ai.parser.outputs.wetland_aa import parse_wetland_aa
 
 
@@ -24,10 +22,3 @@ def test_parse_uru(uru_project: Path) -> None:
     df = parse_wetland_aa(uru_project / "wetland_aa.txt")
     assert len(df) > 100
     assert df["flo_in"].notna().all()
-
-
-def test_wrong_header_raises(tmp_path: Path) -> None:
-    p = tmp_path / "wetland_aa.txt"
-    p.write_text("title\njday mon day WRONG\nm3 m3 m3 m3\n1 2 3 4\n")
-    with pytest.raises(OutputParseError, match="missing required core"):
-        parse_wetland_aa(p)

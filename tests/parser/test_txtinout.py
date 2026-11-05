@@ -322,194 +322,103 @@ def test_broken_input_still_raises(tmp_path: Path, minimal_project: Path) -> Non
         TxtInOutProject.read(staging)
 
 
-def test_read_absent_optional_weather_cli_is_ok(tmp_path: Path, minimal_project: Path) -> None:
-    # Copy the minimal fixture and remove pcp.cli to simulate a WGN-only project.
-    staging = tmp_path / "staging"
-    shutil.copytree(minimal_project, staging)
-    (staging / "pcp.cli").unlink()
-    p = TxtInOutProject.read(staging)
-    assert p.pcp_cli is None
-    # Other required fields still load.
-    assert len(p.weather_wgn.stations) > 0
-
-
-def test_read_absent_object_cnt_is_ok(tmp_path: Path, minimal_project: Path) -> None:
-    # object.cnt is a sanity-check inventory file; absence should not fail.
-    staging = tmp_path / "staging"
-    shutil.copytree(minimal_project, staging)
-    (staging / "object.cnt").unlink()
-    p = TxtInOutProject.read(staging)
-    assert p.object_cnt is None
-    # Required fields still load.
-    assert p.time_sim.yrc_start > 0
-
-
-def test_read_absent_nutrients_sol_is_ok(tmp_path: Path, minimal_project: Path) -> None:
-    # nutrients.sol is a soil-nutrient reference database; absence should not fail.
-    staging = tmp_path / "staging"
-    shutil.copytree(minimal_project, staging)
-    (staging / "nutrients.sol").unlink()
-    p = TxtInOutProject.read(staging)
-    assert p.nutrients_sol is None
-    # Required fields still load.
-    assert len(p.soils_sol.soils) > 0
-
-
-def test_read_absent_slice5_topology_is_ok(tmp_path: Path, minimal_project: Path) -> None:
-    # Projects may ship without connectivity files (e.g. pre-editor state).
-    staging = tmp_path / "staging"
-    shutil.copytree(minimal_project, staging)
-    for name in (
-        "hru.con",
-        "aquifer.con",
-        "chandeg.con",
-        "reservoir.con",
-        "rout_unit.con",
-        "ls_unit.def",
-        "ls_unit.ele",
-        "rout_unit.def",
-        "rout_unit.ele",
-        "rout_unit.rtu",
-        "aqu_catunit.ele",
-    ):
-        (staging / name).unlink()
-    p = TxtInOutProject.read(staging)
-    assert p.hru_con is None
-    assert p.aquifer_con is None
-    assert p.chandeg_con is None
-    assert p.reservoir_con is None
-    assert p.rout_unit_con is None
-    assert p.ls_unit_def is None
-    assert p.ls_unit_ele is None
-    assert p.rout_unit_def is None
-    assert p.rout_unit_ele is None
-    assert p.rout_unit_rtu is None
-    assert p.aqu_catunit_ele is None
-    # Required fields still load.
-    assert len(p.hru_data.rows) > 0
-
-
-def test_read_absent_slice6_routing_bodies_is_ok(tmp_path: Path, minimal_project: Path) -> None:
-    # HRU-only sketches or channels-only projects may ship without routing bodies.
-    staging = tmp_path / "staging"
-    shutil.copytree(minimal_project, staging)
-    for name in (
-        "aquifer.aqu",
-        "initial.aqu",
-        "channel-lte.cha",
-        "hyd-sed-lte.cha",
-        "nutrients.cha",
-        "initial.cha",
-        "reservoir.res",
-        "hydrology.res",
-        "nutrients.res",
-        "sediment.res",
-        "initial.res",
-        "wetland.wet",
-        "hydrology.wet",
-    ):
-        (staging / name).unlink()
-    p = TxtInOutProject.read(staging)
-    assert p.aquifer_aqu is None
-    assert p.initial_aqu is None
-    assert p.channel_lte_cha is None
-    assert p.hyd_sed_lte_cha is None
-    assert p.nutrients_cha is None
-    assert p.initial_cha is None
-    assert p.reservoir_res is None
-    assert p.hydrology_res is None
-    assert p.nutrients_res is None
-    assert p.sediment_res is None
-    assert p.initial_res is None
-    assert p.wetland_wet is None
-    assert p.hydrology_wet is None
-    # Required fields still load.
-    assert len(p.hru_data.rows) > 0
-
-
-def test_read_absent_slice4_dbs_is_ok(tmp_path: Path, minimal_project: Path) -> None:
+# Optional inputs a project may ship without: each case lists the files to
+# remove. The project attribute of a file is its name with "." and "-"
+# turned into "_" (``channel-lte.cha`` -> ``channel_lte_cha``).
+_ABSENT_OPTIONAL_CASES = [
+    # A WGN-only project: no observed precipitation.
+    pytest.param(("pcp.cli",), id="pcp_cli"),
+    # object.cnt is a sanity-check inventory file.
+    pytest.param(("object.cnt",), id="object_cnt"),
+    # nutrients.sol is a soil-nutrient reference database.
+    pytest.param(("nutrients.sol",), id="nutrients_sol"),
     # Trimmed-down projects often omit unreferenced parameter / operation / lookup DBs.
-    staging = tmp_path / "staging"
-    shutil.copytree(minimal_project, staging)
-    for name in (
-        "fertilizer.frt",
-        "tillage.til",
-        "pesticide.pes",
-        "harv.ops",
-        "graze.ops",
-        "irr.ops",
-        "fire.ops",
-        "sweep.ops",
-        "chem_app.ops",
-        "cntable.lum",
-        "cons_practice.lum",
-        "ovn_table.lum",
-    ):
-        (staging / name).unlink()
-    p = TxtInOutProject.read(staging)
-    assert p.fertilizer_frt is None
-    assert p.tillage_til is None
-    assert p.pesticide_pes is None
-    assert p.harv_ops is None
-    assert p.graze_ops is None
-    assert p.irr_ops is None
-    assert p.fire_ops is None
-    assert p.sweep_ops is None
-    assert p.chem_app_ops is None
-    assert p.cntable_lum is None
-    assert p.cons_practice_lum is None
-    assert p.ovn_table_lum is None
-    # Required fields still load.
-    assert len(p.hru_data.rows) > 0
-
-
-def test_read_absent_slice7_hru_initial_is_ok(tmp_path: Path, minimal_project: Path) -> None:
+    pytest.param(
+        (
+            "fertilizer.frt",
+            "tillage.til",
+            "pesticide.pes",
+            "harv.ops",
+            "graze.ops",
+            "irr.ops",
+            "fire.ops",
+            "sweep.ops",
+            "chem_app.ops",
+            "cntable.lum",
+            "cons_practice.lum",
+            "ovn_table.lum",
+        ),
+        id="parameter_dbs",
+    ),
+    # Projects may ship without connectivity files (e.g. pre-editor state).
+    pytest.param(
+        (
+            "hru.con",
+            "aquifer.con",
+            "chandeg.con",
+            "reservoir.con",
+            "rout_unit.con",
+            "ls_unit.def",
+            "ls_unit.ele",
+            "rout_unit.def",
+            "rout_unit.ele",
+            "rout_unit.rtu",
+            "aqu_catunit.ele",
+        ),
+        id="connectivity",
+    ),
+    # HRU-only sketches or channels-only projects may ship without routing bodies.
+    pytest.param(
+        (
+            "aquifer.aqu",
+            "initial.aqu",
+            "channel-lte.cha",
+            "hyd-sed-lte.cha",
+            "nutrients.cha",
+            "initial.cha",
+            "reservoir.res",
+            "hydrology.res",
+            "nutrients.res",
+            "sediment.res",
+            "initial.res",
+            "wetland.wet",
+            "hydrology.wet",
+        ),
+        id="routing_bodies",
+    ),
     # Projects that don't use HRU soil/plant initial-condition sets or
     # organic-matter water states may ship without these files.
-    staging = tmp_path / "staging"
-    shutil.copytree(minimal_project, staging)
-    (staging / "soil_plant.ini").unlink()
-    (staging / "om_water.ini").unlink()
-    p = TxtInOutProject.read(staging)
-    assert p.soil_plant_ini is None
-    assert p.om_water_ini is None
-    # Required fields still load.
-    assert len(p.hru_data.rows) > 0
-
-
-def test_read_absent_slice8_calibration_is_ok(tmp_path: Path, minimal_project: Path) -> None:
+    pytest.param(("soil_plant.ini", "om_water.ini"), id="hru_initial"),
     # Forward-sim-only projects may ship without any calibration files.
-    staging = tmp_path / "staging"
-    shutil.copytree(minimal_project, staging)
-    for name in (
-        "cal_parms.cal",
-        "codes.sft",
-        "wb_parms.sft",
-        "water_balance.sft",
-        "plant_gro.sft",
-        "plant_parms.sft",
-    ):
-        (staging / name).unlink()
-    p = TxtInOutProject.read(staging)
-    assert p.cal_parms_cal is None
-    assert p.codes_sft is None
-    assert p.wb_parms_sft is None
-    assert p.water_balance_sft is None
-    assert p.plant_gro_sft is None
-    assert p.plant_parms_sft is None
-    # Required fields still load.
-    assert len(p.hru_data.rows) > 0
-
-
-def test_read_absent_slice9_dtls_is_ok(tmp_path: Path, minimal_project: Path) -> None:
+    pytest.param(
+        (
+            "cal_parms.cal",
+            "codes.sft",
+            "wb_parms.sft",
+            "water_balance.sft",
+            "plant_gro.sft",
+            "plant_parms.sft",
+        ),
+        id="calibration",
+    ),
     # Schedule-only projects and reservoir-free sketches may ship without
     # either decision-table file.
-    staging = tmp_path / "staging"
-    shutil.copytree(minimal_project, staging)
-    (staging / "lum.dtl").unlink()
-    (staging / "res_rel.dtl").unlink()
+    pytest.param(("lum.dtl", "res_rel.dtl"), id="decision_tables"),
+]
+
+
+@pytest.mark.parametrize("names", _ABSENT_OPTIONAL_CASES)
+def test_read_absent_optional_inputs_is_ok(
+    tmp_path: Path, minimal_project: Path, names: tuple[str, ...]
+) -> None:
+    staging = _stage(tmp_path, minimal_project)
+    for name in names:
+        (staging / name).unlink()
     p = TxtInOutProject.read(staging)
-    assert p.lum_dtl is None
-    assert p.res_rel_dtl is None
+    for name in names:
+        assert getattr(p, name.replace(".", "_").replace("-", "_")) is None, name
     # Required fields still load.
+    assert p.time_sim.yrc_start > 0
     assert len(p.hru_data.rows) > 0
+    assert len(p.soils_sol.soils) > 0
+    assert len(p.weather_wgn.stations) > 0

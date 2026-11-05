@@ -31,11 +31,10 @@ def test_parse_minimal(minimal_project: Path) -> None:
     assert dairy.description == "Dairy_FreshManure"
 
 
-def test_parse_uru(uru_project: Path) -> None:
-    path = uru_project / "fertilizer.frt"
-    if not path.is_file():
-        pytest.skip("URU fixture does not yet include fertilizer.frt")
-    f = parse_fertilizer_frt(path)
+def test_fractions_are_within_unit_range(minimal_project: Path) -> None:
+    # The private URU fixture has no fertilizer.frt, so this range check
+    # runs on the committed minimal fixture instead.
+    f = parse_fertilizer_frt(minimal_project / "fertilizer.frt")
     assert len(f.rows) > 0
     # N+P fractions should be non-negative and at most 1.
     for row in f.rows:

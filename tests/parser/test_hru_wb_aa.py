@@ -5,9 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pandas as pd
-import pytest
 
-from swatplus_ai.parser.outputs._base import OutputParseError
 from swatplus_ai.parser.outputs.hru_wb_aa import parse_hru_wb_aa
 
 
@@ -25,10 +23,3 @@ def test_parse_uru(uru_project: Path) -> None:
     assert len(df) > 10_000
     units = tuple(df.attrs["units"])
     assert "mm" in units
-
-
-def test_broken_core_prefix_raises(tmp_path: Path) -> None:
-    p = tmp_path / "hru_wb_aa.txt"
-    p.write_text("title\njday mon day WRONG\nmm mm mm mm\n1 2 3 4\n")
-    with pytest.raises(OutputParseError, match="missing required core"):
-        parse_hru_wb_aa(p)

@@ -24,18 +24,6 @@ def test_parse_minimal(minimal_project: Path) -> None:
     assert o.wro == 0
 
 
-def test_parse_uru(uru_project: Path) -> None:
-    path = uru_project / "object.cnt"
-    if not path.is_file():
-        pytest.skip("URU fixture does not yet include object.cnt")
-    o = parse_object_cnt(path)
-    # URU is a single-HRU test basin but still has at least one of each
-    # core object type; totals must be strictly positive.
-    assert o.obj > 0
-    assert o.hru > 0
-    assert o.tot_area > 0
-
-
 def test_wrong_header_raises(tmp_path: Path) -> None:
     p = tmp_path / "object.cnt"
     p.write_text(

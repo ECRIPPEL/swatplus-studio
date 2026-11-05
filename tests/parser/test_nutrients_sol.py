@@ -43,11 +43,10 @@ def test_parse_minimal(minimal_project: Path) -> None:
     assert n.by_name("nope") is None
 
 
-def test_parse_uru(uru_project: Path) -> None:
-    path = uru_project / "nutrients.sol"
-    if not path.is_file():
-        pytest.skip("URU fixture does not yet include nutrients.sol")
-    n = parse_nutrients_sol(path)
+def test_concentrations_are_non_negative(minimal_project: Path) -> None:
+    # The private URU fixture has no nutrients.sol, so this range check
+    # runs on the committed minimal fixture instead.
+    n = parse_nutrients_sol(minimal_project / "nutrients.sol")
     assert len(n.rows) > 0
     for row in n.rows:
         # Concentrations are non-negative for any real parameter set.
