@@ -88,6 +88,7 @@ _EXPECTED_RULE_IDS = {
     "wb.surq_ratio",
     "wb.surq_vs_cn",
     "wb.water_yield_ratio",
+    "wx.netcdf_weather",
     "wx.source_consistency",
 }
 

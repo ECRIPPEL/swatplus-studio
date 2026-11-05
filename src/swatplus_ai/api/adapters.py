@@ -93,7 +93,7 @@ def to_project_meta(
         subbasins=obj.rtu if obj is not None else 0,
         hrus=obj.hru if obj is not None else 0,
         channels=obj.cha if obj is not None else 0,
-        weather_stations=len(project.weather_sta.rows),
+        weather_stations=len(project.weather_sta.rows) if project.weather_sta else 0,
         model_version=_UNKNOWN,
         outfall_channel=outfall_name,
         climate=_UNKNOWN,

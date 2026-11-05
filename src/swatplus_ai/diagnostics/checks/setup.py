@@ -372,7 +372,7 @@ def setup_pet_method_vs_climate(project: TxtInOutProject) -> list[CheckResult]:
     """
     codes = project.codes_bsn
     sta = project.weather_sta
-    if not sta.rows:
+    if sta is None or not sta.rows:
         return []
     pet = codes.pet
     method = _PET_METHOD_NAME.get(pet, f"code={pet}")

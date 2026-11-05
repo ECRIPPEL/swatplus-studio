@@ -156,6 +156,9 @@ class _Input:
     slot: CioSlot
     parser: Callable[[Path], ParsedFile]
     required: bool = False
+    # File-name suffixes this parser does not read even when file.cio
+    # names them; the field is then None (a setup rule says why).
+    not_read: tuple[str, ...] = ()
 
 
 # Slot indices and default names come from the derived types in
@@ -241,11 +244,14 @@ _INPUTS: tuple[_Input, ...] = (
     _Input("plant_parms_sft", CioSlot("chg", 8, "plant_parms.sft"), parse_plant_parms_sft),
     _Input("lum_dtl", CioSlot("decision_table", 1, "lum.dtl"), parse_lum_dtl),
     _Input("res_rel_dtl", CioSlot("decision_table", 2, "res_rel.dtl"), parse_res_rel_dtl),
+    # SWAT+ Editor 3.2.0+ names its netCDF station table (``netcdf.ncw``)
+    # here; SWAT+ has no netCDF reader up to 62.0.1 (wx.netcdf_weather).
     _Input(
         "weather_sta",
         CioSlot("climate", 1, "weather-sta.cli"),
         parse_weather_sta_cli,
         required=True,
+        not_read=(".ncw",),
     ),
     _Input(
         "weather_wgn",
@@ -325,6 +331,8 @@ def _read_input(
         # SWAT+ opens only the name file.cio gives (``in_<section>%<slot>``),
         # so a default-named file next to a null or renamed slot is not read.
         ignored.append(slot.default)
+    if name is not None and name.lower().endswith(entry.not_read):
+        return None
     if name is None or not (folder / name).is_file():
         if entry.required:
             _missing_required(folder, file_cio, slot, name)
@@ -492,7 +500,7 @@ class TxtInOutProject(BaseModel):
     res_rel_dtl: ResRelDtl | None
 
     # Weather wiring
-    weather_sta: WeatherStaCli
+    weather_sta: WeatherStaCli | None  # None for a netCDF weather setup
     weather_wgn: WeatherWgnCli
 
     # Per-variable observed-weather indices (only present when the project

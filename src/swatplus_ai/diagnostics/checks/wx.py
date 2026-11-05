@@ -28,6 +28,7 @@ import re
 from typing import TYPE_CHECKING, Any, Final
 
 from swatplus_ai.diagnostics.registry import CheckResult, register_check
+from swatplus_ai.parser.inputs.file_cio import CioSlot
 
 if TYPE_CHECKING:
     from swatplus_ai.parser.txtinout import TxtInOutProject
@@ -40,6 +41,9 @@ _WX_VAR_FILES: tuple[tuple[str, str, str], ...] = (
     ("hmd", "hmd_cli", "hmd.cli"),
     ("wnd", "wnd_cli", "wnd.cli"),
 )
+
+# Climate slot 1: ``weather-sta.cli`` (``in_cli%weat_sta``).
+_STATION_SLOT: Final = CioSlot("climate", 1, "weather-sta.cli")
 
 # ``character(len=80)`` components of ``input_path_pcp`` .. ``input_path_wnd``
 # in input_file_module.f90 (tag 61.0.2.61).
@@ -148,6 +152,8 @@ def wx_source_consistency(project: TxtInOutProject) -> list[CheckResult]:
     ``.cli`` file is optional at the project level.
     """
     results: list[CheckResult] = []
+    if project.weather_sta is None:
+        return results
     for var, cli_attr, cli_name in _WX_VAR_FILES:
         cli = getattr(project, cli_attr)
         if cli is None:
@@ -181,3 +187,37 @@ def wx_source_consistency(project: TxtInOutProject) -> list[CheckResult]:
 
 
 __all__ = ["wx_source_consistency"]
+
+
+@register_check("wx_netcdf_weather")
+def wx_netcdf_weather(project: TxtInOutProject) -> CheckResult | None:
+    """Report a netCDF weather setup, which SWAT+ up to 62.0.1 does not read.
+
+    SWAT+ Editor 3.2.0 and newer (``File_cio.write`` in
+    ``src/api/fileio/config.py``) write, for netCDF weather, the station
+    table ``netcdf.ncw`` into climate slot 1 (where SWAT+ reads
+    ``weather-sta.cli``), null into the ``pcp.cli`` .. ``wnd.cli`` slots
+    and the ``.nc`` file name into the five ``<var>_path`` lines. The
+    SWAT+ source has no netCDF reader up to 62.0.1 (``cli_staread.f90``
+    reads climate slot 1 as ``weather-sta.cli``; the build links no
+    netCDF library), and the Editor changelog says netCDF weather needs
+    a later model version. The parser does not read ``netcdf.ncw`` as
+    ``weather-sta.cli``, so the weather rules are skipped.
+    """
+    stations = project.file_cio.file_for(_STATION_SLOT)
+    if stations is None or not stations.lower().endswith(".ncw"):
+        return None
+    nc_files = sorted(
+        {
+            path
+            for var, _, _ in _WX_VAR_FILES
+            if (path := _declared_path(project, var)) is not None and path.lower().endswith(".nc")
+        }
+    )
+    return CheckResult(
+        location="file.cio",
+        evidence={
+            "stations": stations,
+            "nc_files": ", ".join(nc_files) if nc_files else "none named",
+        },
+    )

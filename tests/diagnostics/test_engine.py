@@ -223,6 +223,7 @@ def test_from_builtin_rules_loads_module_1_set(clean_registry: None) -> None:
         "wb.surq_ratio",
         "wb.surq_vs_cn",
         "wb.water_yield_ratio",
+        "wx.netcdf_weather",
         "wx.source_consistency",
     }
 
