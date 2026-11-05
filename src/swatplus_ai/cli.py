@@ -626,7 +626,10 @@ def _run_session(
 ) -> None:
     """Session log, error reporting and exit code shared by the project commands."""
     session_id = telemetry.start_session(_session_sink_factory(project_logs_dir(path)))
-    telemetry.emit("session_start", command=command, project_path=str(path), **session_fields)
+    # The project folder's name only, however the path was typed.
+    telemetry.emit(
+        "session_start", command=command, project_path=path.resolve().name, **session_fields
+    )
     console = Console()
     exit_code = 0
     try:

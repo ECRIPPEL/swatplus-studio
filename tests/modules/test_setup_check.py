@@ -452,6 +452,22 @@ def test_check_cli_exit_zero_and_writes_session_log(
     # session_end must carry the non-failure exit code so read-side tools
     # can distinguish a clean run from a crash.
     assert lines[-1]["fields"]["exit_code"] == 0
+    assert lines[0]["fields"]["project_path"] == "txtinout_minimal"
+
+
+def test_session_start_logs_the_project_name_for_a_relative_path(
+    minimal_project_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    enable_telemetry: None,
+    isolated_home: Path,
+) -> None:
+    del enable_telemetry, isolated_home
+    monkeypatch.chdir(minimal_project_path)
+    result = CliRunner().invoke(root_app, ["check", ".", "--skip-llm"])
+    assert result.exit_code == 0, result.stdout
+    (session,) = (minimal_project_path / ".swatplus-ai" / "logs").glob("session-*.jsonl")
+    first = json.loads(session.read_text(encoding="utf-8").splitlines()[0])
+    assert first["fields"]["project_path"] == "txtinout_minimal"
 
 
 def test_check_cli_prints_session_id(
