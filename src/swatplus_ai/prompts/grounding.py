@@ -39,6 +39,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Protocol
 
+from swatplus_ai.diagnostics.engine import INTERNAL_ERROR_KEY
 from swatplus_ai.diagnostics.finding import Finding
 from swatplus_ai.llm.interface import Message
 from swatplus_ai.prompts.builder import (
@@ -287,8 +288,11 @@ def _default_retriever(cache_dir: Path | None) -> Retriever:
 def _group_by_rule(findings: Sequence[Finding]) -> dict[str, list[Finding]]:
     # dicts keep insertion order, so rules are queried in the order their
     # first finding appears.
+    # A rule that could not run has nothing in the docs to look up.
     groups: dict[str, list[Finding]] = {}
     for finding in findings:
+        if finding.evidence.get(INTERNAL_ERROR_KEY):
+            continue
         groups.setdefault(finding.rule_ref, []).append(finding)
     return groups
 

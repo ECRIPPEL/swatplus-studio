@@ -21,6 +21,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - The calibration folder is read in one place (`swatplus_ai.calibration.results`), for the Calibration screen and the `review` rules alike.
+- The `check` footer ("Parser notes") also lists what SWAT+ reads differently from how a file is written: values it ignores (lines after a declared count, extra tokens) and lines it reads by position (a `file.cio` label that disagrees with its line), with what SWAT+ reads instead; ten are listed and the rest counted.
+- A rule whose check raised reaches the LLM (in `check`, `evaluate`, `review` and `chat`) only as a rule swatplus-ai could not evaluate, without the exception text, and it no longer feeds the I/O-docs retrieval; the CLI table and the log keep the error message.
+- A header that does not match what a parser expects is reported by position (`expected header of 12 columns, got 13; column 4: expected 'lat', got 'elev'`), at most three differences and the rest counted, instead of both full headers.
 
 ### Fixed
 - **Projects whose `cal_parms.cal` has a row with two limits written without a blank can be read.** The parser stopped the whole project read on that row ("expected 5 tokens, got 4"). It now splits the pair by its decimals (both limits share one fixed format) and records the row as drift for the new setup rule.

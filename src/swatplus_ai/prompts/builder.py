@@ -19,6 +19,7 @@ from importlib.resources import files
 
 from pydantic import BaseModel, ConfigDict
 
+from swatplus_ai.diagnostics.engine import INTERNAL_ERROR_KEY
 from swatplus_ai.diagnostics.finding import Finding, Severity
 from swatplus_ai.llm.interface import Message
 from swatplus_ai.parser.txtinout import TxtInOutProject
@@ -134,6 +135,14 @@ def _render_project_summary(summary: ProjectSummary) -> str:
     return "\n".join(lines)
 
 
+# What the LLM reads for a rule whose check raised: the exception text
+# stays in the CLI and the log.
+_INTERNAL_ERROR_MESSAGE = (
+    "swatplus-ai could not evaluate this rule (an internal error of the tool); "
+    "its result is unknown and says nothing about the project."
+)
+
+
 def _render_findings(findings: Sequence[Finding]) -> str:
     if not findings:
         return "No findings emitted by the rule engine."
@@ -148,10 +157,11 @@ def _render_findings(findings: Sequence[Finding]) -> str:
         for f in sorted(groups[sev], key=lambda finding: finding.rule_ref):
             refs = ", ".join(f.references) if f.references else "—"
             loc = f.location if f.location is not None else "—"
+            message = _INTERNAL_ERROR_MESSAGE if f.evidence.get(INTERNAL_ERROR_KEY) else f.message
             block = (
                 f"### {sev}: {f.rule_ref}\n"
                 f"- location: {loc}\n"
-                f"- message: {f.message}\n"
+                f"- message: {message}\n"
                 f"- references: {refs}"
             )
             if f.sources:

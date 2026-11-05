@@ -220,6 +220,37 @@ def test_render_parser_notes_cap_long_column_lists() -> None:
     assert "col6" not in out
 
 
+def _read_differently(file: str, column: str, observed: str) -> DriftRecord:
+    return DriftRecord(
+        file=file,
+        column=column,
+        observed=observed,
+        expected_by_fortran="exactly 2 rows; SWAT+ ignores what follows",
+        category="user_invalid",
+        source_ref="https://example.org/ref",
+    )
+
+
+def test_render_parser_notes_list_what_swat_reads_differently() -> None:
+    drifts = (
+        _read_differently("ls_unit.def", "<declared count>", "1 line(s) after the 2 declared rows"),
+        _unknown_column("hru-data.hru", "new_a"),
+    )
+    out = _render(replace(_result(), drifts=drifts))
+    assert "Read differently by SWAT+" in out
+    assert "ls_unit.def, <declared count>: 1 line(s) after the 2 declared rows" in out
+    assert "SWAT+: exactly 2 rows; SWAT+ ignores what follows" in out
+    assert "Unknown columns" in out
+
+
+def test_render_parser_notes_cap_what_swat_reads_differently() -> None:
+    drifts = tuple(_read_differently("object.prt", "obj_typ", f"row {i}") for i in range(13))
+    out = _render(replace(_result(), drifts=drifts))
+    assert "object.prt, obj_typ: row 9" in out
+    assert "row 10" not in out
+    assert "(+3 more)" in out
+
+
 def test_render_parser_notes_list_ignored_files_and_output_errors() -> None:
     result = replace(
         _result(),

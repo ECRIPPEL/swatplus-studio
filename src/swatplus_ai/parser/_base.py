@@ -156,8 +156,29 @@ def expect_tokens(line: Line, expected: tuple[str, ...], *, path: Path) -> None:
         raise ParseError(
             path,
             line.line_no,
-            f"expected header {list(expected)}, got {list(line.tokens)}",
+            f"expected header of {len(expected)} columns, got {len(line.tokens)}; "
+            + _header_differences(line.tokens, expected),
         )
+
+
+# Header differences named in an ``expect_tokens`` error; the rest are counted.
+_MAX_HEADER_DIFFERENCES = 3
+
+
+def _header_differences(got: tuple[str, ...], expected: tuple[str, ...]) -> str:
+    """``column N: expected 'x', got 'y'`` for the first positions that differ."""
+    differences = []
+    for i in range(max(len(got), len(expected))):
+        want = expected[i] if i < len(expected) else None
+        have = got[i] if i < len(got) else None
+        if (want or "").lower() != (have or "").lower():
+            differences.append(
+                f"column {i + 1}: expected {'nothing' if want is None else repr(want)}, "
+                f"got {'nothing' if have is None else repr(have)}"
+            )
+    text = "; ".join(differences[:_MAX_HEADER_DIFFERENCES])
+    hidden = len(differences) - _MAX_HEADER_DIFFERENCES
+    return text + (f" (+{hidden} more)" if hidden > 0 else "")
 
 
 TRAILING_TEXT = "description"

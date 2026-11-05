@@ -62,6 +62,9 @@ _SEVERITY_STYLE = {
 # Unknown columns listed per file in the parser-notes footer; the rest
 # are counted, so a file with dozens of new columns stays one line.
 _MAX_COLUMNS_SHOWN = 6
+# Values SWAT+ ignores or reads by position (``user_invalid`` drift), at
+# most this many listed; the rest are counted.
+_MAX_READ_DIFFERENTLY_SHOWN = 10
 
 
 @dataclass(frozen=True)
@@ -78,7 +81,8 @@ class SetupCheckResult:
     llm_error: str | None = None
     # Parser notes, informational only (never findings). ``drifts`` is
     # every drift record of the parse; the footer shows the
-    # ``unknown_column`` ones. ``ignored_files`` are default-named inputs
+    # ``unknown_column`` and ``user_invalid`` ones (``tool_bug`` drift
+    # feeds setup rules). ``ignored_files`` are default-named inputs
     # on disk that file.cio does not enable; ``output_errors`` are
     # ``(file, error)`` pairs for output files that failed to parse
     # (their ``project.outputs`` field is None).
@@ -330,6 +334,10 @@ def _unknown_columns_by_file(drifts: tuple[DriftRecord, ...]) -> dict[str, list[
     return by_file
 
 
+def _read_differently(drifts: tuple[DriftRecord, ...]) -> list[DriftRecord]:
+    return [d for d in drifts if d.category == "user_invalid"]
+
+
 def _short_output_error(name: str, error: str) -> str:
     """``error`` from the file name on, without the folder a parse error starts with.
 
@@ -353,12 +361,20 @@ def stale_output_files(project: TxtInOutProject) -> tuple[str, ...]:
 def _render_parser_notes(result: SetupCheckResult) -> Panel | None:
     """Footer listing what the parser saw but no rule reports, or None if nothing.
 
-    Informational: unknown header columns (grouped by file), default-named
-    input files that ``file.cio`` leaves unread, output files that failed
-    to parse, and output files the last run did not write.
+    Informational: unknown header columns (grouped by file), values
+    SWAT+ ignores or reads by position, default-named input files that
+    ``file.cio`` leaves unread, output files that failed to parse, and
+    output files the last run did not write.
     """
     unknown = _unknown_columns_by_file(result.drifts)
-    if not (unknown or result.ignored_files or result.output_errors or result.stale_outputs):
+    differently = _read_differently(result.drifts)
+    if not (
+        unknown
+        or differently
+        or result.ignored_files
+        or result.output_errors
+        or result.stale_outputs
+    ):
         return None
     # Text (not markup): file names and parser messages may hold brackets.
     sections: list[Text] = []
@@ -370,6 +386,17 @@ def _render_parser_notes(result: SetupCheckResult) -> Panel | None:
             hidden = len(columns) - _MAX_COLUMNS_SHOWN
             more = f" (+{hidden} more)" if hidden > 0 else ""
             text.append(f"\n  {file}: {', '.join(columns[:_MAX_COLUMNS_SHOWN])}{more}")
+        sections.append(text)
+    if differently:
+        text = Text()
+        text.append("Read differently by SWAT+", style="bold")
+        text.append(" (values SWAT+ ignores, or lines it reads by position):")
+        for drift in differently[:_MAX_READ_DIFFERENTLY_SHOWN]:
+            text.append(f"\n  {drift.file}, {drift.column}: {drift.observed}")
+            text.append(f"\n      SWAT+: {drift.expected_by_fortran}", style="dim")
+        hidden = len(differently) - _MAX_READ_DIFFERENTLY_SHOWN
+        if hidden > 0:
+            text.append(f"\n  (+{hidden} more)")
         sections.append(text)
     if result.ignored_files:
         text = Text()

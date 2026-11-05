@@ -13,6 +13,7 @@ from pathlib import Path
 
 import pytest
 
+from swatplus_ai.diagnostics.engine import INTERNAL_ERROR_KEY
 from swatplus_ai.diagnostics.finding import Finding
 from swatplus_ai.prompts.builder import ProjectSummary, StaticPassage
 from swatplus_ai.prompts.formatter import collect_handles, format_module1_response
@@ -388,3 +389,11 @@ def test_cache_dir_is_forwarded_to_default_retriever(
     assert [p.id for p in grounded] == ["io:time.sim:day-start"]
     assert [entry[2] for entry in seen] == [cache, cache]
     assert all(entry[1] == 3 for entry in seen)
+
+
+def test_internal_error_findings_are_not_queried(error_a: Finding, error_b: Finding) -> None:
+    retriever, seen = _recording_retriever({})
+    internal = error_b.model_copy(update={"evidence": {INTERNAL_ERROR_KEY: True}})
+    retrieve_passages_for_findings([error_a, internal], retriever=retriever)
+    assert len(seen) == 1
+    assert seen[0].startswith(error_a.rule_ref)

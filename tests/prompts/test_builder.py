@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from swatplus_ai.diagnostics.engine import INTERNAL_ERROR_KEY
 from swatplus_ai.diagnostics.finding import Finding
 from swatplus_ai.llm.interface import Message
 from swatplus_ai.parser.txtinout import TxtInOutProject
@@ -209,3 +210,23 @@ def test_finding_sources_render_as_plain_links(
     assert f"- references: \u2014\n- sources: {changelog}" in body
     # Without sources the line is omitted rather than rendered empty.
     assert "- sources:" not in build_module1_prompt([error_b], summary)[0].content
+
+
+def test_internal_error_reaches_the_llm_without_the_exception_text(
+    summary: ProjectSummary,
+    error_b: Finding,
+) -> None:
+    internal = error_b.model_copy(
+        update={
+            "evidence": {
+                INTERNAL_ERROR_KEY: True,
+                "exception": "KeyError",
+                "detail": "KeyError: 'C:/x'",
+            },
+            "message": "Internal error in swatplus-ai: rule x could not be evaluated (KeyError: 'C:/x').",
+        }
+    )
+    body = build_module1_prompt([internal], summary)[0].content
+    assert "could not evaluate this rule (an internal error of the tool)" in body
+    assert "KeyError" not in body
+    assert "C:/x" not in body
