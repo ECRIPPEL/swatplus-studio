@@ -1,4 +1,4 @@
-"""Parser for ``soils.sol`` — SWAT+ soil profile definitions.
+"""Parser for ``soils.sol``: SWAT+ soil profile definitions.
 
 Like ``plant.ini``, this file has a **nested** grammar: each entry is one
 soil-header line followed by ``nly`` layer lines. The file-level header
@@ -14,6 +14,15 @@ Grammar::
     ...
 
 Each soil is referenced by ``hru-data.hru.soil``.
+
+SWAT+ Editor before v3.0.6 could write the literal ``null`` for a
+missing soil value ("Fix printing 0 value instead of null for missing
+soils values", Editor changelog 3.0.6). ``soil_db_read.f90`` reads each
+soil row and each layer row list-directed and tests only for the end of
+the file, so ``null`` in a number ends that read without a message:
+that value and the ones after it on the line keep the defaults of
+``soil_data_module.f90``. The parser does the same and records each
+``null`` as drift for the ``setup.sol.null_values`` rule.
 """
 
 from __future__ import annotations
@@ -22,6 +31,7 @@ from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from swatplus_ai.diagnostics.drift import DriftRecord, record_drift
 from swatplus_ai.parser._base import (
     LineReader,
     ParseError,
@@ -58,6 +68,28 @@ _HEADER: tuple[str, ...] = (
 
 _SOIL_COL_COUNT = 7
 _LAYER_COL_COUNT = 14
+_FILE = "soils.sol"
+_READ_SOURCE_REF = "https://github.com/swat-model/swatplus/blob/61.0.2.61/src/soil_db_read.f90"
+# Declared defaults of soil_profile_db (zmx, anion_excl, crk, texture) and
+# soilayer_db (z .. ph), soil_data_module.f90 at 61.0.2.61 and 62.0.1.
+_SOIL_DEFAULTS: dict[str, float] = {"dp_tot": 1500.0, "anion_excl": 0.5, "perc_crk": 0.01}
+_TEXTURE_DEFAULT = ""
+_LAYER_DEFAULTS: dict[str, float] = {
+    "dp": 1500.0,
+    "bd": 1.3,
+    "awc": 0.2,
+    "soil_k": 10.0,
+    "carbon": 2.0,
+    "clay": 10.0,
+    "silt": 60.0,
+    "sand": 30.0,
+    "rock": 0.0,
+    "alb": 0.1,
+    "usle_k": 0.2,
+    "ec": 0.0,
+    "caco3": 0.0,
+    "ph": 0.0,
+}
 
 
 class SoilLayer(BaseModel):
@@ -125,9 +157,14 @@ def parse_soils_sol(path: Path) -> SoilsSol:
                 f"(name nly hyd_grp dp_tot anion_excl perc_crk texture), "
                 f"got {len(soil_line.tokens)}",
             )
-        name, nly_s, hyd_grp, dp_tot_s, anion_excl_s, perc_crk_s, texture = soil_line.tokens
+        name, nly_s, hyd_grp, *numbers, texture = soil_line.tokens
         ln = soil_line.line_no
         nly = parse_int(nly_s, path=path, line_no=ln, field="nly")
+        profile, null_seen = _read_like_swat(
+            tuple(numbers), _SOIL_DEFAULTS, soil=name, line_no=ln, path=path
+        )
+        if null_seen:
+            texture = _TEXTURE_DEFAULT  # read after the failed value, so never assigned
 
         layers: list[SoilLayer] = []
         for i in range(nly):
@@ -146,28 +183,10 @@ def parse_soils_sol(path: Path) -> SoilsSol:
                     f"expected {_LAYER_COL_COUNT} tokens in soil layer row for "
                     f"{name!r}, got {len(layer_line.tokens)}",
                 )
-            dp, bd, awc, soil_k, carbon, clay, silt, sand, rock, alb, usle_k, ec, caco3, ph = (
-                layer_line.tokens
+            values, _ = _read_like_swat(
+                layer_line.tokens, _LAYER_DEFAULTS, soil=name, line_no=layer_line.line_no, path=path
             )
-            lln = layer_line.line_no
-            layers.append(
-                SoilLayer(
-                    dp=parse_float(dp, path=path, line_no=lln, field="dp"),
-                    bd=parse_float(bd, path=path, line_no=lln, field="bd"),
-                    awc=parse_float(awc, path=path, line_no=lln, field="awc"),
-                    soil_k=parse_float(soil_k, path=path, line_no=lln, field="soil_k"),
-                    carbon=parse_float(carbon, path=path, line_no=lln, field="carbon"),
-                    clay=parse_float(clay, path=path, line_no=lln, field="clay"),
-                    silt=parse_float(silt, path=path, line_no=lln, field="silt"),
-                    sand=parse_float(sand, path=path, line_no=lln, field="sand"),
-                    rock=parse_float(rock, path=path, line_no=lln, field="rock"),
-                    alb=parse_float(alb, path=path, line_no=lln, field="alb"),
-                    usle_k=parse_float(usle_k, path=path, line_no=lln, field="usle_k"),
-                    ec=parse_float(ec, path=path, line_no=lln, field="ec"),
-                    caco3=parse_float(caco3, path=path, line_no=lln, field="caco3"),
-                    ph=parse_float(ph, path=path, line_no=lln, field="ph"),
-                )
-            )
+            layers.append(SoilLayer(**values))
 
         soils.append(
             validate_or_raise(
@@ -176,11 +195,7 @@ def parse_soils_sol(path: Path) -> SoilsSol:
                     "name": name,
                     "nly": nly,
                     "hyd_grp": hyd_grp,
-                    "dp_tot": parse_float(dp_tot_s, path=path, line_no=ln, field="dp_tot"),
-                    "anion_excl": parse_float(
-                        anion_excl_s, path=path, line_no=ln, field="anion_excl"
-                    ),
-                    "perc_crk": parse_float(perc_crk_s, path=path, line_no=ln, field="perc_crk"),
+                    **profile,
                     "texture": texture,
                     "layers": tuple(layers),
                 },
@@ -190,3 +205,41 @@ def parse_soils_sol(path: Path) -> SoilsSol:
         )
 
     return SoilsSol(source_path=path, title=title, soils=tuple(soils))
+
+
+def _read_like_swat(
+    tokens: tuple[str, ...],
+    defaults: dict[str, float],
+    *,
+    soil: str,
+    line_no: int,
+    path: Path,
+) -> tuple[dict[str, float], bool]:
+    """The values SWAT+ reads from ``tokens``, and whether a ``null`` stopped the read.
+
+    From the first ``null`` on, every field takes its Fortran default, as
+    after a failed list-directed read; the ``null`` is recorded as drift.
+    Any other value that is not a number still raises.
+    """
+    values: dict[str, float] = {}
+    fields = list(defaults)
+    for i, (field, token) in enumerate(zip(fields, tokens, strict=True)):
+        if token.lower() == "null":
+            record_drift(
+                DriftRecord(
+                    file=_FILE,
+                    column=field,
+                    observed=f"{soil} (line {line_no}): null",
+                    expected_by_fortran=(
+                        "a number; SWAT+ cannot read null as one, so this value and the "
+                        "ones after it on the line keep its defaults"
+                    ),
+                    category="tool_bug",
+                    source_ref=_READ_SOURCE_REF,
+                    fixed_in_version="3.0.6",
+                )
+            )
+            values.update({f: defaults[f] for f in fields[i:]})
+            return values, True
+        values[field] = parse_float(token, path=path, line_no=line_no, field=field)
+    return values, False

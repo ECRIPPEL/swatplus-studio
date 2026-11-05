@@ -1,6 +1,6 @@
 """Pre-run ``setup.*`` diagnostic checks.
 
-These nine checks look only at parsed input files (they never require
+These twelve checks look only at parsed input files (they never require
 simulation output) and together cover the structural problems that
 cause SWAT+ to either refuse to start or to start and silently produce
 nonsense. The SWAT+ Fortran core performs no pre-run validation (per a
@@ -428,3 +428,104 @@ __all__ = [
     "setup_sim_period_sanity",
     "setup_warmup_ratio",
 ]
+
+
+# Rows named in the older-Editor checks below; the rest are counted.
+_MAX_ROWS_NAMED = 10
+
+
+def _named(items: list[str]) -> str:
+    hidden = len(items) - _MAX_ROWS_NAMED
+    return ", ".join(items[:_MAX_ROWS_NAMED]) + (f" (+{hidden} more)" if hidden > 0 else "")
+
+
+@register_check("setup_sol_null_values")
+def setup_sol_null_values(project: TxtInOutProject) -> CheckResult | None:
+    """Warn about the literal ``null`` in numeric ``soils.sol`` values.
+
+    SWAT+ Editor before v3.0.6 wrote ``null`` for missing soil values.
+    ``soil_db_read.f90`` reads each row list-directed and tests only for
+    the end of the file, so the failed read is silent and that value and
+    the ones after it on the line keep the ``soil_data_module.f90``
+    defaults. The parser applies those defaults and records each
+    ``null`` as drift; this check reports the records.
+    """
+    nulls = [
+        f"{d.observed.removesuffix(': null')} {d.column}"
+        for d in project.drifts
+        if d.file == "soils.sol" and d.category == "tool_bug"
+    ]
+    if not nulls:
+        return None
+    return CheckResult(
+        location="soils.sol",
+        evidence={"count": len(nulls), "values": _named(nulls)},
+    )
+
+
+@register_check("setup_hru_data_ids")
+def setup_hru_data_ids(project: TxtInOutProject) -> CheckResult | None:
+    """Warn when ``hru-data.hru`` ids make SWAT+ skip, overwrite or leave out records.
+
+    ``hru_read.f90`` takes the largest id as the record count
+    (``imax = Max(imax,i)``), allocates ``hru_db(0:imax)``, reads ``imax``
+    records and stores each at the index of its id. So with ids from 0
+    the last record is not read, a repeated id overwrites the earlier
+    record, and ids above the record count leave indices unfilled. SWAT+
+    Editor v3.2.1 and newer write sequential ids from 1.
+    """
+    rows = project.hru_data.rows
+    ids = [r.id for r in rows]
+    if ids == list(range(1, len(ids) + 1)):
+        return None
+    imax = max(ids, default=0)
+    read = rows[: max(imax, 0)]
+    unread = [r.name for r in rows[len(read) :]]
+    seen: dict[int, str] = {}
+    overwritten: list[str] = []
+    for r in read:
+        if r.id in seen:
+            overwritten.append(f"{seen[r.id]} by {r.name} (id {r.id})")
+        seen[r.id] = r.name
+    unfilled = [i for i in range(1, imax + 1) if i not in seen]
+    effects = []
+    if unread:
+        effects.append(f"not read: {_named(unread)}")
+    if overwritten:
+        effects.append(f"overwritten: {_named(overwritten)}")
+    if unfilled:
+        effects.append(f"ids with no record: {_named([str(i) for i in unfilled])}")
+    if not effects:
+        return None  # 1 to n in another order: every record lands at its id
+    return CheckResult(
+        location="hru-data.hru",
+        evidence={
+            "count": len(rows),
+            "first": ids[0] if ids else 0,
+            "largest": imax,
+            "effects": "; ".join(effects),
+        },
+    )
+
+
+@register_check("setup_cha_min_width_depth")
+def setup_cha_min_width_depth(project: TxtInOutProject) -> CheckResult | None:
+    """Warn about ``hyd-sed-lte.cha`` widths or depths below 0.001 m.
+
+    SWAT+ Editor v3.1.2 sets 0.001 as the minimum ``wd`` and ``dp`` "due
+    to error in values less that 0.001 introduced in 61.0.2" (Editor
+    changelog); ``sd_hydsed_read.f90`` applies no minimum, and the
+    rating curve and Muskingum set-up divide by terms built from them.
+    """
+    table = project.hyd_sed_lte_cha
+    if table is None:
+        return None
+    small = [
+        f"{r.name} (wd {r.wd:g}, dp {r.dp:g})" for r in table.rows if r.wd < 0.001 or r.dp < 0.001
+    ]
+    if not small:
+        return None
+    return CheckResult(
+        location="hyd-sed-lte.cha",
+        evidence={"count": len(small), "channels": _named(small)},
+    )

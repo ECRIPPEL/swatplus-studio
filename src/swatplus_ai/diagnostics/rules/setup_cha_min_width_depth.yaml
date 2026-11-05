@@ -1,0 +1,14 @@
+id: setup.cha.min_width_depth
+severity: warning
+stage: [setup]
+requires: [hyd_sed_lte_cha]
+check: setup_cha_min_width_depth
+message: >-
+  {count} channel(s) of hyd-sed-lte.cha have a width (wd) or depth (dp) below
+  0.001 m: {channels}. SWAT+ Editor v3.1.2 and newer set 0.001 as the minimum
+  of both, because SWAT+ 61.0.2 gives errors with smaller values; SWAT+ itself
+  applies no minimum. Set wd and dp to at least 0.001.
+references: []
+sources:
+  - https://github.com/swat-model/swatplus/blob/61.0.2.61/src/sd_hydsed_read.f90
+  - https://github.com/swat-model/swatplus-editor/blob/main/changelog.md
