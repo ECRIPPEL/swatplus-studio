@@ -17,7 +17,8 @@ reload shows how far a running calibration is; without one it answers
 501. ``/api/balance`` (with ``scope`` and ``id``) and
 ``/api/balance/options`` give the average annual water, nutrient and
 carbon balance of the basin, a subbasin or an HRU from the run's HRU
-outputs; without ``hru_wb_aa`` they answer 501. Every other endpoint the UI ``api.ts`` calls returns
+outputs; without ``hru_wb_aa`` they answer 501. ``/api/lai`` gives the
+LAI curve of every land use from ``hru_pw_mon`` (501 without it). Every other endpoint the UI ``api.ts`` calls returns
 HTTP 501 with a stable JSON body so the UI's ``EndpointNotImplementedError``
 renders a clean placeholder. The unimplemented list shrinks as the backend
 grows (hydrograph and iterations arrive with the calibration and
@@ -70,10 +71,23 @@ from swatplus_ai.api.adapters import (
 )
 from swatplus_ai.api.balance import to_balance_options_vm, to_balance_vm
 from swatplus_ai.api.calibration import calibration_view, find_calibration
-from swatplus_ai.api.models import AssistantInfoVM, BalanceOptionsVM, BalanceViewVM, GaugeFitVM
+from swatplus_ai.api.calibration_runs import (
+    BlockNotReady,
+    calibration_hydrograph,
+    calibration_runs,
+)
+from swatplus_ai.api.lai import to_lai_curves_vm
+from swatplus_ai.api.models import (
+    AssistantInfoVM,
+    BalanceOptionsVM,
+    BalanceViewVM,
+    GaugeFitVM,
+    LaiCurvesVM,
+)
 from swatplus_ai.diagnostics import DiagnosticEngine
 from swatplus_ai.llm.interface import LLMBackend, LLMError
 from swatplus_ai.metrics import balance as metrics_balance
+from swatplus_ai.metrics.vegetation import lai_curves
 from swatplus_ai.modules.chat import ChatSession, ChatStore
 from swatplus_ai.observed import (
     GaugeIndex,
@@ -324,6 +338,34 @@ def create_app(
         view = calibration_view(config, root, channel_names=names)
         return JSONResponse(content=view.model_dump(by_alias=True))
 
+    def _calibration_block(path: str, build: Any) -> JSONResponse:
+        found = find_calibration(project_path, calibration)
+        if found is None:
+            detail = (
+                f"{path} found no calibration; start serve with --calibration <folder or YAML>."
+            )
+            return JSONResponse(status_code=501, content={"detail": detail})
+        config, root = found
+        try:
+            view = build(config, root)
+        except (BlockNotReady, KeyError, ValueError, FileNotFoundError) as exc:
+            return JSONResponse(status_code=404, content={"detail": str(exc).strip("'\"")})
+        return JSONResponse(content=view.model_dump(by_alias=True))
+
+    @app.get("/api/calibration/runs")
+    def _calibration_runs(block: str) -> JSONResponse:
+        return _calibration_block(
+            "/api/calibration/runs", lambda config, root: calibration_runs(config, root, block)
+        )
+
+    @app.get("/api/calibration/hydrograph")
+    def _calibration_hydrograph(block: str, gauge: int | None = None) -> JSONResponse:
+        def build(config: Any, root: Path) -> Any:
+            names = channel_names() if _same_project(Path(config.project), project_path) else None
+            return calibration_hydrograph(config, root, block, gauge, channel_names=names)
+
+        return _calibration_block("/api/calibration/hydrograph", build)
+
     def _no_hru_outputs(path: str) -> JSONResponse | None:
         if project.outputs.hru_wb_aa is None:
             detail = f"{path} needs the HRU average annual outputs of a run (hru_wb_aa.txt)."
@@ -361,6 +403,23 @@ def create_app(
             view = balance_view(scope, id)
         except (KeyError, ValueError) as exc:
             return JSONResponse(status_code=404, content={"detail": str(exc).strip("'\"")})
+        return JSONResponse(content=view.model_dump(by_alias=True))
+
+    @functools.cache
+    def lai_view() -> LaiCurvesVM | None:
+        curves = lai_curves(project)
+        return None if curves is None else to_lai_curves_vm(curves)
+
+    @app.get("/api/lai")
+    def _lai() -> JSONResponse:
+        with series_lock:  # the first request converts hru_pw_mon to parquet
+            view = lai_view()
+        if view is None:
+            detail = (
+                "/api/lai needs the HRU plant outputs by month (hru_pw_mon.txt) or by day: "
+                "set the print.prt hru_pw monthly flag and run SWAT+ again."
+            )
+            return JSONResponse(status_code=501, content={"detail": detail})
         return JSONResponse(content=view.model_dump(by_alias=True))
 
     chat_lock = asyncio.Lock()

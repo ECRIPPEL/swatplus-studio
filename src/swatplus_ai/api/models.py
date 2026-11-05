@@ -286,6 +286,69 @@ class CalibrationGaugesVM(BaseModel):
     bfi: tuple[str, ...]
 
 
+class CalibrationRangeVM(BaseModel):
+    model_config = _vm_config()
+
+    key: str
+    min: float
+    max: float
+
+
+class CalibrationRunVM(BaseModel):
+    """One run of a finished step: its parameter values and criteria (relative errors as fractions)."""
+
+    model_config = _vm_config()
+
+    run_id: int
+    status: str
+    accepted: bool
+    values: dict[str, float]
+    e_rc: float | None
+    e_bfi: float | None
+    e_et: float | None
+    nse: float | None
+    kge: float | None
+    e_agg: float | None
+
+
+class CalibrationRunsVM(BaseModel):
+    """Every run of a finished block, for dotty plots (``GET /api/calibration/runs``)."""
+
+    model_config = _vm_config()
+
+    block: str
+    parameters: tuple[CalibrationRangeVM, ...]
+    runs: tuple[CalibrationRunVM, ...]
+
+
+class CalibrationHydroPointVM(BaseModel):
+    model_config = _vm_config()
+
+    date: str
+    observed: float | None
+    low: float | None
+    high: float | None
+    best: float | None
+
+
+class CalibrationHydrographVM(BaseModel):
+    """The accepted runs' flow at a gauge as a band, with the best run and the observed flow.
+
+    ``GET /api/calibration/hydrograph``: daily means for a daily block,
+    monthly means otherwise; m3/s.
+    """
+
+    model_config = _vm_config()
+
+    block: str
+    gauge: int
+    gauge_name: str
+    step: Literal["daily", "monthly"]
+    accepted: int
+    best_run: int | None
+    points: tuple[CalibrationHydroPointVM, ...]
+
+
 class CalibrationViewVM(BaseModel):
     """A calibration as the Calibration screen shows it (``GET /api/calibration``).
 
@@ -489,6 +552,53 @@ class BalanceOptionsVM(BaseModel):
     hrus: tuple[BalanceOptionVM, ...]
 
 
+# ---- LAI curves (Module 3): the growth and senescence curve of each land use ----
+
+
+class LaiPlantVM(BaseModel):
+    """A plant of a land use's community, with its plants.plt LAI parameters."""
+
+    model_config = _vm_config()
+
+    name: str
+    plant_type: str
+    lai_pot: float
+    lai_min: float
+
+
+class LaiPointVM(BaseModel):
+    model_config = _vm_config()
+
+    date: str
+    lai: float
+
+
+class LaiLandUseVM(BaseModel):
+    """One land use: its mean LAI by calendar month (``seasonal``, Jan to Dec) and month by month."""
+
+    model_config = _vm_config()
+
+    name: str
+    area_ha: float
+    hrus: int
+    community: str | None
+    plants: tuple[LaiPlantVM, ...]
+    seasonal: tuple[float | None, ...]
+    monthly: tuple[LaiPointVM, ...]
+
+
+class LaiCurvesVM(BaseModel):
+    """The LAI curves of every land use (``GET /api/lai``), largest land use first."""
+
+    model_config = _vm_config()
+
+    source: Literal["hru_pw_mon", "hru_pw_day"]
+    listed_in_files_out: bool | None
+    first_year: int
+    last_year: int
+    land_uses: tuple[LaiLandUseVM, ...]
+
+
 __all__ = [
     "AquiferBalanceVM",
     "AssistantInfoVM",
@@ -499,6 +609,11 @@ __all__ = [
     "BlockStatus",
     "CalibrationBlockVM",
     "CalibrationGaugesVM",
+    "CalibrationHydroPointVM",
+    "CalibrationHydrographVM",
+    "CalibrationRangeVM",
+    "CalibrationRunVM",
+    "CalibrationRunsVM",
     "CalibrationScale",
     "CalibrationScoresVM",
     "CalibrationSettingsVM",
@@ -510,6 +625,10 @@ __all__ = [
     "Citation",
     "FindingVM",
     "GaugeFitVM",
+    "LaiCurvesVM",
+    "LaiLandUseVM",
+    "LaiPlantVM",
+    "LaiPointVM",
     "LandUseShareVM",
     "LanduseSlice",
     "MorrisGroup",

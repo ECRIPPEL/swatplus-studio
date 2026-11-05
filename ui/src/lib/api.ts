@@ -22,10 +22,13 @@ import type {
   BalanceScope,
   BalanceView,
   CalParameter,
+  CalibrationHydrograph,
+  CalibrationRuns,
   CalibrationView,
   Finding,
   GaugeFit,
   HydrographPoint,
+  LaiCurves,
   IterationResult,
   Timestep,
   LanduseClass,
@@ -92,7 +95,22 @@ export async function getCalibration(): Promise<CalibrationView> {
   return fetchJson<CalibrationView>("/api/calibration");
 }
 
-/** The subbasins and HRUs a balance can be shown for; no backend route yet. */
+/** Every run of a finished calibration block, for the dotty plots. */
+export async function getCalibrationRuns(block: string): Promise<CalibrationRuns> {
+  return fetchJson<CalibrationRuns>(`/api/calibration/runs?${new URLSearchParams({ block }).toString()}`);
+}
+
+/** The accepted runs of a finished block as a flow band at the first fit gauge. */
+export async function getCalibrationHydrograph(block: string): Promise<CalibrationHydrograph> {
+  return fetchJson<CalibrationHydrograph>(`/api/calibration/hydrograph?${new URLSearchParams({ block }).toString()}`);
+}
+
+/** The LAI curve of every land use (needs the run's hru_pw monthly output). */
+export async function getLaiCurves(): Promise<LaiCurves> {
+  return fetchJson<LaiCurves>("/api/lai");
+}
+
+/** The subbasins and HRUs a balance can be shown for. */
 export async function getBalanceOptions(): Promise<BalanceOptions> {
   return fetchJson<BalanceOptions>("/api/balance/options");
 }

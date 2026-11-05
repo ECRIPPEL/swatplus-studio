@@ -4,7 +4,10 @@ import hydrographData from "@/mock/hydrograph.json";
 import iterationsData from "@/mock/iterations.json";
 import balanceData from "@/mock/balance.json";
 import calibrationData from "@/mock/calibration.json";
+import calibrationHydrographData from "@/mock/calibration_hydrograph.json";
+import calibrationRunsData from "@/mock/calibration_runs.json";
 import landuseData from "@/mock/landuse.json";
+import laiData from "@/mock/lai.json";
 import type {
   ActivityEntry,
   AssistantInfo,
@@ -12,9 +15,12 @@ import type {
   BalanceScope,
   BalanceView,
   CalParameter,
+  CalibrationHydrograph,
+  CalibrationRuns,
   CalibrationView,
   Finding,
   GaugeFit,
+  LaiCurves,
   HydrographPoint,
   IterationResult,
   Timestep,
@@ -73,6 +79,21 @@ export async function getIterations(): Promise<IterationResult[]> {
 export async function getCalibration(): Promise<CalibrationView> {
   await sleep(300);
   return calibrationData as CalibrationView;
+}
+
+// Mock runs and hydrograph of a finished block: the thesis CAL1 runs (block "cal-annual").
+export async function getCalibrationRuns(block: string): Promise<CalibrationRuns> {
+  await sleep(250);
+  const runs = (calibrationRunsData as unknown as Record<string, CalibrationRuns>)[block];
+  if (!runs) throw new Error(`the example data has the runs of the annual calibration only, not of ${block}`);
+  return runs;
+}
+
+export async function getCalibrationHydrograph(block: string): Promise<CalibrationHydrograph> {
+  await sleep(250);
+  const hydro = (calibrationHydrographData as unknown as Record<string, CalibrationHydrograph>)[block];
+  if (!hydro) throw new Error(`the example data has the hydrograph of the annual calibration only, not of ${block}`);
+  return hydro;
 }
 
 // Mock balance: URU average annual outputs for the basin, its subbasins and a sample of HRUs.
@@ -337,4 +358,10 @@ export function ctxForRoute(pathname: string): RouteContext {
       "Is the warmup long enough for this biome?",
     ],
   };
+}
+
+// Mock LAI curves: a 1978-1981 URU run with the hru_pw monthly flag on.
+export async function getLaiCurves(): Promise<LaiCurves> {
+  await sleep(250);
+  return laiData as unknown as LaiCurves;
 }

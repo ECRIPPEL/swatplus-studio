@@ -29,6 +29,8 @@ SCHEMAS_TS = REPO_ROOT / "ui" / "src" / "lib" / "schemas.ts"
 
 _INTERFACE = re.compile(r"^export interface (\w+) \{\n(.*?)^\}", re.MULTILINE | re.DOTALL)
 _PROPERTY = re.compile(r"^  (\w+)(\??): (.+);$", re.MULTILINE)
+# A mapping field opens a block: ``  values: {`` ... ``  };`` (json2ts wraps it).
+_BLOCK_PROPERTY = re.compile(r"^  (\w+)(\??): \{$", re.MULTILINE)
 
 
 def test_gen_ts_emits_every_view_model() -> None:
@@ -49,6 +51,10 @@ def test_gen_ts_emits_every_view_model() -> None:
         "BalanceOptionsVM",
         "BalanceViewVM",
         "CarbonBalanceVM",
+        "LaiCurvesVM",
+        "LaiLandUseVM",
+        "LaiPlantVM",
+        "LaiPointVM",
         "LandUseShareVM",
         "NitrogenBalanceVM",
         "PhosphorusBalanceVM",
@@ -56,6 +62,11 @@ def test_gen_ts_emits_every_view_model() -> None:
         "BlockParameterVM",
         "CalibrationBlockVM",
         "CalibrationGaugesVM",
+        "CalibrationHydroPointVM",
+        "CalibrationHydrographVM",
+        "CalibrationRangeVM",
+        "CalibrationRunVM",
+        "CalibrationRunsVM",
         "CalibrationScoresVM",
         "CalibrationSettingsVM",
         "CalibrationStepVM",
@@ -135,7 +146,12 @@ def _ts_type(prop: dict[str, Any]) -> str | None:
 def _committed_interfaces() -> dict[str, dict[str, tuple[bool, str]]]:
     text = SCHEMAS_TS.read_text(encoding="utf-8").replace("\r\n", "\n")
     return {
-        name: {prop: (optional == "?", ts) for prop, optional, ts in _PROPERTY.findall(body)}
+        name: {
+            **{prop: (optional == "?", ts) for prop, optional, ts in _PROPERTY.findall(body)},
+            **{
+                prop: (optional == "?", "{...}") for prop, optional in _BLOCK_PROPERTY.findall(body)
+            },
+        }
         for name, body in _INTERFACE.findall(text)
     }
 

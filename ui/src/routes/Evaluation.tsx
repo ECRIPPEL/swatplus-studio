@@ -24,6 +24,7 @@ import PageHeader from "@/components/PageHeader";
 import ChartTooltip from "@/components/ChartTooltip";
 import EndpointPlaceholder from "@/components/EndpointPlaceholder";
 import BalancePanel from "@/components/BalancePanel";
+import LaiCurvesCard from "@/components/LaiCurvesCard";
 import {
   classify,
   classBadgeVariant,
@@ -396,6 +397,7 @@ export default function Evaluation() {
       </Card>
 
       <BalancePanel />
+      <LaiCurvesCard />
     </div>
   );
 }

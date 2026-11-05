@@ -43,10 +43,13 @@ from swatplus_ai.api.models import (  # noqa: E402
     AssistantInfoVM,
     BalanceOptionsVM,
     BalanceViewVM,
+    CalibrationHydrographVM,
+    CalibrationRunsVM,
     CalibrationViewVM,
     Citation,
     FindingVM,
     GaugeFitVM,
+    LaiCurvesVM,
     LanduseSlice,
     ProjectMeta,
 )
@@ -55,10 +58,13 @@ _MODELS = [
     (AssistantInfoVM, "validation"),
     (BalanceOptionsVM, "validation"),
     (BalanceViewVM, "validation"),  # brings the water, nutrient and carbon terms
+    (CalibrationHydrographVM, "validation"),
+    (CalibrationRunsVM, "validation"),
     (CalibrationViewVM, "validation"),  # brings its blocks, parameters, steps, ...
     (Citation, "validation"),
     (FindingVM, "validation"),
     (GaugeFitVM, "validation"),
+    (LaiCurvesVM, "validation"),
     (LanduseSlice, "validation"),
     (ProjectMeta, "validation"),
 ]

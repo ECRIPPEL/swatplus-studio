@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Lock, RotateCcw } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -16,6 +16,7 @@ import PageHeader from "@/components/PageHeader";
 import KpiCard from "@/components/KpiCard";
 import { ProgressRing } from "@/components/ProgressRing";
 import EndpointPlaceholder from "@/components/EndpointPlaceholder";
+import CalibrationRunsPanel from "@/components/CalibrationRunsPanel";
 import { getCalibration } from "@/lib/client";
 import type {
   Block,
@@ -79,9 +80,34 @@ function plannedRuns(block: Block): number {
 
 const pct = (value: number | null) => (value === null ? "–" : `${formatNumber(value * 100, 1)}%`);
 
+/** Seconds between refreshes while a block runs; nothing is asked while none does or the tab is hidden. */
+const REFRESH_SECONDS = 30;
+
+/** A counter that ticks every REFRESH_SECONDS while `active` and the page is visible. */
+function useRefresh(active: boolean): [number, Date | null] {
+  const [tick, setTick] = useState(0);
+  const [at, setAt] = useState<Date | null>(null);
+  useEffect(() => {
+    if (!active) return;
+    const id = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        setTick((t) => t + 1);
+        setAt(new Date());
+      }
+    }, REFRESH_SECONDS * 1000);
+    return () => window.clearInterval(id);
+  }, [active]);
+  return [tick, at];
+}
+
 export default function Calibration() {
-  const state = useEndpoint(getCalibration);
+  const [running, setRunning] = useState(false);
+  const [tick, refreshedAt] = useRefresh(running);
+  const state = useEndpoint(getCalibration, String(tick));
   const view = dataOf(state);
+  useEffect(() => {
+    setRunning(Boolean(view?.blocks.some((b) => b.status === "running")));
+  }, [view]);
 
   return (
     <div className="mx-auto max-w-[1280px] space-y-6">
@@ -89,7 +115,19 @@ export default function Calibration() {
         overline="Module 2 · Calibration"
         title="Calibration"
         desc="Blocks in sequence: a sensitivity analysis and a calibration at each scale. Blocks that have not run yet can be edited: switch parameters on or off and set the ranges to test."
-        status={view ? <RunBadge blocks={view.blocks} /> : null}
+        status={
+          view ? (
+            <div className="flex items-center gap-2">
+              <RunBadge blocks={view.blocks} />
+              {running ? (
+                <span className="text-[11.5px] text-muted-foreground">
+                  live · every {REFRESH_SECONDS} s
+                  {refreshedAt ? ` · updated ${refreshedAt.toLocaleTimeString()}` : ""}
+                </span>
+              ) : null}
+            </div>
+          ) : null
+        }
       />
       {view ? (
         <CalibrationBody view={view} />
@@ -132,9 +170,22 @@ function RunBadge({ blocks }: { blocks: Block[] }) {
 
 function CalibrationBody({ view }: { view: CalibrationView }) {
   const [blocks, setBlocks] = useState<Block[]>(view.blocks);
+  // A refresh brings new progress and results; a block still waiting keeps the edits made on the page.
+  useEffect(() => {
+    setBlocks((current) =>
+      view.blocks.map((b) => {
+        const old = current.find((c) => c.id === b.id);
+        return b.status === "waiting" && old?.status === "waiting" ? old : b;
+      })
+    );
+  }, [view]);
   const running = blocks.findIndex((b) => b.status === "running");
   const stopped = blocks.findIndex((b) => b.status === "stopped");
-  const [selected, setSelected] = useState(running >= 0 ? running : stopped >= 0 ? stopped : 0);
+  // ?block=N opens block N (1-based); otherwise the running, then the stopped, then the first block.
+  const linked = Number(new URLSearchParams(window.location.search).get("block")) - 1;
+  const [selected, setSelected] = useState(
+    linked >= 0 && linked < blocks.length ? linked : running >= 0 ? running : stopped >= 0 ? stopped : 0
+  );
   const block = blocks[selected];
 
   const finished = blocks.filter((b) => b.status === "finished").length;
@@ -437,6 +488,7 @@ function BlockCard({
             ))}
           </TableBody>
         </Table>
+        {block.status === "finished" ? <CalibrationRunsPanel block={block} /> : null}
       </CardContent>
     </Card>
   );

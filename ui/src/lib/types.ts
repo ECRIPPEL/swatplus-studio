@@ -69,6 +69,9 @@ export type {
   CalibrationSettingsVM as CalibrationSettings,
   CalibrationStepVM as CalibrationStep,
   CalibrationValidationVM as CalibrationValidation,
+  CalibrationHydrographVM as CalibrationHydrograph,
+  CalibrationRunsVM as CalibrationRuns,
+  CalibrationRunVM as CalibrationRun,
   CalibrationViewVM as CalibrationView,
   SensitivityBlockVM as SensitivityBlock,
   SensitivitySettingsVM as SensitivitySettings,
@@ -99,3 +102,11 @@ export type {
 } from "./schemas";
 
 export type BalanceScope = BalanceViewVM["scope"];
+
+// ---- LAI curves (Module 3): the growth and senescence curve of each land use ----
+// From the HRU plant outputs by month (`GET /api/lai`), area-weighted per land use.
+export type {
+  LaiCurvesVM as LaiCurves,
+  LaiLandUseVM as LaiLandUse,
+  LaiPlantVM as LaiPlant,
+} from "./schemas";

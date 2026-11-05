@@ -301,6 +301,75 @@ export interface CalibrationGaugesVM {
   rc: string[];
 }
 /**
+ * This interface was referenced by `SwatplusAiApi`'s JSON-Schema
+ * via the `definition` "CalibrationHydroPointVM".
+ */
+export interface CalibrationHydroPointVM {
+  best: number | null;
+  date: string;
+  high: number | null;
+  low: number | null;
+  observed: number | null;
+}
+/**
+ * The accepted runs' flow at a gauge as a band, with the best run and the observed flow.
+ *
+ * ``GET /api/calibration/hydrograph``: daily means for a daily block,
+ * monthly means otherwise; m3/s.
+ *
+ * This interface was referenced by `SwatplusAiApi`'s JSON-Schema
+ * via the `definition` "CalibrationHydrographVM".
+ */
+export interface CalibrationHydrographVM {
+  accepted: number;
+  bestRun: number | null;
+  block: string;
+  gauge: number;
+  gaugeName: string;
+  points: CalibrationHydroPointVM[];
+  step: "daily" | "monthly";
+}
+/**
+ * This interface was referenced by `SwatplusAiApi`'s JSON-Schema
+ * via the `definition` "CalibrationRangeVM".
+ */
+export interface CalibrationRangeVM {
+  key: string;
+  max: number;
+  min: number;
+}
+/**
+ * One run of a finished step: its parameter values and criteria (relative errors as fractions).
+ *
+ * This interface was referenced by `SwatplusAiApi`'s JSON-Schema
+ * via the `definition` "CalibrationRunVM".
+ */
+export interface CalibrationRunVM {
+  accepted: boolean;
+  eAgg: number | null;
+  eBfi: number | null;
+  eEt: number | null;
+  eRc: number | null;
+  kge: number | null;
+  nse: number | null;
+  runId: number;
+  status: string;
+  values: {
+    [k: string]: number;
+  };
+}
+/**
+ * Every run of a finished block, for dotty plots (``GET /api/calibration/runs``).
+ *
+ * This interface was referenced by `SwatplusAiApi`'s JSON-Schema
+ * via the `definition` "CalibrationRunsVM".
+ */
+export interface CalibrationRunsVM {
+  block: string;
+  parameters: CalibrationRangeVM[];
+  runs: CalibrationRunVM[];
+}
+/**
  * The split-sample validation of the last block's accepted sets.
  *
  * This interface was referenced by `SwatplusAiApi`'s JSON-Schema
@@ -428,6 +497,54 @@ export interface GaugeFitVM {
   timestep: "daily" | "monthly";
   windowEnd: string | null;
   windowStart: string | null;
+}
+/**
+ * The LAI curves of every land use (``GET /api/lai``), largest land use first.
+ *
+ * This interface was referenced by `SwatplusAiApi`'s JSON-Schema
+ * via the `definition` "LaiCurvesVM".
+ */
+export interface LaiCurvesVM {
+  firstYear: number;
+  landUses: LaiLandUseVM[];
+  lastYear: number;
+  listedInFilesOut: boolean | null;
+  source: "hru_pw_mon" | "hru_pw_day";
+}
+/**
+ * One land use: its mean LAI by calendar month (``seasonal``, Jan to Dec) and month by month.
+ *
+ * This interface was referenced by `SwatplusAiApi`'s JSON-Schema
+ * via the `definition` "LaiLandUseVM".
+ */
+export interface LaiLandUseVM {
+  areaHa: number;
+  community: string | null;
+  hrus: number;
+  monthly: LaiPointVM[];
+  name: string;
+  plants: LaiPlantVM[];
+  seasonal: (number | null)[];
+}
+/**
+ * This interface was referenced by `SwatplusAiApi`'s JSON-Schema
+ * via the `definition` "LaiPointVM".
+ */
+export interface LaiPointVM {
+  date: string;
+  lai: number;
+}
+/**
+ * A plant of a land use's community, with its plants.plt LAI parameters.
+ *
+ * This interface was referenced by `SwatplusAiApi`'s JSON-Schema
+ * via the `definition` "LaiPlantVM".
+ */
+export interface LaiPlantVM {
+  laiMin: number;
+  laiPot: number;
+  name: string;
+  plantType: string;
 }
 /**
  * One class row in the Home landuse donut chart.
