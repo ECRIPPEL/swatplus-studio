@@ -47,11 +47,10 @@ _PERIOD_HEADER = ("nyskip", "day_start", "yrc_start", "day_end", "yrc_end", "int
 _AA_HEADER = ("aa_int_cnt",)
 _CSVOUT_SLOT_2 = ("dbout", "use_obj_lbls")
 _CSVOUT_HEADER = ("csvout", *_CSVOUT_SLOT_2, "cdfout")
-_SOILOUT_HEADER = ("soilout", "mgtout", "hydcon", "fdcout")
-# SWAT+ Editor v3.0+ (rev.61.0.1 / rev.61.0.2) writes ``crop_yld`` in column 1
-# where SWAT+ Toolbox writes ``soilout``. Same section, different writer.
-# Canonical field name stays ``soilout`` — we only widen the header check.
-_SOILOUT_ALIASES: dict[str, tuple[str, ...]] = {"soilout": ("crop_yld",)}
+_CROP_YLD_HEADER = ("crop_yld", "mgtout", "hydcon", "fdcout")
+# Column 1 is ``crop_yld`` in the Fortran (``basin_module.f90``), the I/O
+# docs and SWAT+ Editor v3.0+ files; SWAT+ Toolbox writes ``soilout``.
+_CROP_YLD_ALIASES: dict[str, tuple[str, ...]] = {"crop_yld": ("soilout",)}
 # Fortran ``basin_module.f90`` declares column 1 as a single character with
 # valid values ``a|y|b|n`` (a=average annual, y=yearly, b=both, n=none). The
 # Toolbox docs' y/n-only claim was wrong — confirmed via source, so all four
@@ -96,7 +95,7 @@ class PrintPrt(ParsedFile):
     use_obj_lbls: bool | None = None  # Fortran ``use_obj_labels``; 61.0.2.61 on
     cdfout: bool
 
-    soilout: bool
+    crop_yld: bool  # ``soilout`` in SWAT+ Toolbox files
     mgtout: bool
     hydcon: bool
     fdcout: bool
@@ -132,10 +131,10 @@ def parse_print_prt(path: Path) -> PrintPrt:
         for name, tok in csv_toks.items()
     }
 
-    soil_toks, soil_line = read_record(
-        reader, _SOILOUT_HEADER, path=path, file=_FILE, aliases=_SOILOUT_ALIASES
+    crop_toks, crop_line = read_record(
+        reader, _CROP_YLD_HEADER, path=path, file=_FILE, aliases=_CROP_YLD_ALIASES
     )
-    soil_flags = _parse_soilout_row(soil_toks, line=soil_line, path=path)
+    crop_flags = _parse_crop_yld_row(crop_toks, line=crop_line, path=path)
 
     header_line = reader.next()
     idx_map, unknowns = expect_header_permissive(
@@ -161,7 +160,7 @@ def parse_print_prt(path: Path) -> PrintPrt:
             "aa_int_cnt": aa_int_cnt,
             "aa_yrs": aa_yrs,
             **csv_flags,
-            **soil_flags,
+            **crop_flags,
             "objects": tuple(objects),
         },
         path=path,
@@ -216,24 +215,24 @@ def _read_aa_block(reader: LineReader, *, path: Path) -> tuple[int, tuple[int, .
     return count, years
 
 
-def _parse_soilout_row(tokens: dict[str, str], *, line: Line, path: Path) -> dict[str, bool]:
-    """Parse the soilout/crop_yld value row.
+def _parse_crop_yld_row(tokens: dict[str, str], *, line: Line, path: Path) -> dict[str, bool]:
+    """Parse the crop_yld (Toolbox: soilout) value row.
 
     Fortran canonical (``basin_module.f90``) accepts ``a|y|b|n`` in column 1
     (average annual / yearly / both / none). Anything truthy maps to ``True``;
     ``n`` is the only falsey value. The other three columns are strict y/n —
     anything else there still raises.
     """
-    raw_tok = tokens["soilout"]
+    raw_tok = tokens["crop_yld"]
     raw = raw_tok.strip().lower()
     if raw not in _CROP_YLD_VALID:
         raise ParseError(
             path,
             line.line_no,
-            f"expected one of 'a', 'y', 'b', 'n' for 'soilout', got {raw_tok!r}",
+            f"expected one of 'a', 'y', 'b', 'n' for 'crop_yld', got {raw_tok!r}",
         )
-    flags: dict[str, bool] = {"soilout": raw != "n"}
-    for name in _SOILOUT_HEADER[1:]:
+    flags: dict[str, bool] = {"crop_yld": raw != "n"}
+    for name in _CROP_YLD_HEADER[1:]:
         flags[name] = parse_yn(tokens[name], path=path, line_no=line.line_no, field=name)
     return flags
 

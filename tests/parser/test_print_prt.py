@@ -24,8 +24,8 @@ objects           daily     monthly        yearly          avann
 basin_wb              n           n             n              y
 """
 
-_BOGUS_SOILOUT_PRT = """\
-print.prt: synthetic sample with bogus soilout-row header
+_BOGUS_CROP_YLD_PRT = """\
+print.prt: synthetic sample with bogus crop_yld-row header
 nyskip   day_start    yrc_start   day_end   yrc_end   interval
 1        0            0           0         0         0
 aa_int_cnt
@@ -105,7 +105,7 @@ def test_parse_minimal(minimal_project: Path) -> None:
     assert p.csvout is False
     assert p.dbout is False
     assert p.cdfout is False
-    assert p.soilout is False
+    assert p.crop_yld is False  # under the SWAT+ Toolbox label ``soilout``
     assert p.mgtout is True
     assert p.hydcon is False
     assert p.fdcout is False
@@ -135,17 +135,17 @@ def test_crop_yld_header_accepted(tmp_path: Path) -> None:
     prt = tmp_path / "print.prt"
     prt.write_text(_CROP_YLD_PRT, encoding="utf-8")
     p = parse_print_prt(prt)
-    assert p.soilout is False
+    assert p.crop_yld is False
     assert p.mgtout is True
     assert p.hydcon is False
     assert p.fdcout is False
     assert [o.name for o in p.objects] == ["basin_wb"]
 
 
-def test_bogus_soilout_header_rejected(tmp_path: Path) -> None:
-    """Unknown column name in the soilout section must still fail loud."""
+def test_bogus_crop_yld_header_rejected(tmp_path: Path) -> None:
+    """Unknown column name in the crop_yld section must still fail loud."""
     prt = tmp_path / "print.prt"
-    prt.write_text(_BOGUS_SOILOUT_PRT, encoding="utf-8")
+    prt.write_text(_BOGUS_CROP_YLD_PRT, encoding="utf-8")
     with pytest.raises(ParseError) as excinfo:
         parse_print_prt(prt)
     assert excinfo.value.line_no == 8
@@ -157,7 +157,7 @@ def test_crop_yld_value_b_accepted(tmp_path: Path) -> None:
     prt = tmp_path / "print.prt"
     prt.write_text(_CROP_YLD_B_PRT, encoding="utf-8")
     p = parse_print_prt(prt)
-    assert p.soilout is True  # 'b' is truthy
+    assert p.crop_yld is True  # 'b' is truthy
     assert p.mgtout is False
     assert p.hydcon is False
     assert p.fdcout is False
@@ -168,7 +168,7 @@ def test_crop_yld_value_a_accepted(tmp_path: Path) -> None:
     prt = tmp_path / "print.prt"
     prt.write_text(_CROP_YLD_A_PRT, encoding="utf-8")
     p = parse_print_prt(prt)
-    assert p.soilout is True  # 'a' is truthy
+    assert p.crop_yld is True  # 'a' is truthy
 
 
 def test_b_in_non_crop_yld_column_rejected(tmp_path: Path) -> None:
@@ -218,7 +218,7 @@ def test_rev62_use_obj_lbls_header(tmp_path: Path) -> None:
     assert p.use_obj_lbls is True
     assert p.dbout is None
     assert p.cdfout is False
-    assert p.soilout is True
+    assert p.crop_yld is True
     assert [o.name for o in p.objects] == ["basin_wb"]
 
 
