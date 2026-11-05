@@ -93,6 +93,10 @@ class LineReader:
         self._pos += 1
         return line
 
+    def peek(self) -> Line | None:
+        """The next line without consuming it, or None at the end of the file."""
+        return self._lines[self._pos] if self._pos < len(self._lines) else None
+
     def remaining(self) -> tuple[Line, ...]:
         """The lines not read yet, without consuming them."""
         return tuple(self._lines[self._pos :])

@@ -1,6 +1,6 @@
 """Pre-run ``setup.*`` diagnostic checks.
 
-These eight checks look only at parsed input files (they never require
+These nine checks look only at parsed input files (they never require
 simulation output) and together cover the structural problems that
 cause SWAT+ to either refuse to start or to start and silently produce
 nonsense. The SWAT+ Fortran core performs no pre-run validation (per a
@@ -169,6 +169,31 @@ def setup_cal_parms_fused_limits(project: TxtInOutProject) -> CheckResult | None
     return CheckResult(
         location="cal_parms.cal",
         evidence={"count": len(rows), "rows": "; ".join(rows)},
+    )
+
+
+@register_check("setup_sft_plant_layout")
+def setup_sft_plant_layout(project: TxtInOutProject) -> CheckResult | None:
+    """Warn about plant soft-calibration group layouts SWAT+ reads differently.
+
+    ``pl_read_parms_cal.f90`` and ``pl_read_regions_cal.f90`` read a
+    group line (``name plants parms nspu`` and ``name lum_num nspu``)
+    and a sub-header only for a group with rows. The parsers read the
+    files as written and record as drift a ``plant_gro.sft`` group line
+    with targets but only two values, and a sub-header after an empty
+    group that another group follows; this check reports those records.
+    """
+    issues = [
+        f"{d.file}, {d.observed} (SWAT+ expects {d.expected_by_fortran})"
+        for d in project.drifts
+        if d.file in ("plant_parms.sft", "plant_gro.sft") and d.column == "<group layout>"
+    ]
+    if not issues:
+        return None
+    files = sorted({i.split(",", 1)[0] for i in issues})
+    return CheckResult(
+        location=", ".join(files),
+        evidence={"count": len(issues), "issues": "; ".join(issues)},
     )
 
 

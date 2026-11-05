@@ -210,3 +210,90 @@ def test_parse_plant_parms_sft(minimal_project: Path) -> None:
 def test_parse_plant_parms_sft_uru(uru_project: Path) -> None:
     p = parse_plant_parms_sft(uru_project / "plant_parms.sft")
     assert len(p.groups) >= 1
+
+
+# --- plant soft-calibration group layouts (pl_read_*_cal.f90) -------------
+
+_PARMS_SUB = "  var  name  init  chg_typ  neg  pos  lo  up\n"
+_GRO_SUB = "  name  yld  npp  lai_mx  wstress  astress  tstress\n"
+
+
+def _write(tmp_path: Path, name: str, header: str, body: str, groups: int) -> Path:
+    p = tmp_path / name
+    p.write_text(f"{name}: synthetic\n{groups}\n{header}\n{body}", encoding="utf-8")
+    return p
+
+
+def test_plant_parms_sft_reads_plants_times_parms_rows(tmp_path: Path) -> None:
+    rows = "".join(
+        f"  {var}  {plant}  1.0  pctchg  -10  10  0  2\n"
+        for plant in ("corn", "soyb")
+        for var in ("lai_pot", "harv_idx")
+    )
+    p = _write(
+        tmp_path,
+        "plant_parms.sft",
+        "name plants parms nspu",
+        f"basin 0 0 0\n{_PARMS_SUB}crops 2 2 3 5 6 -9\n{_PARMS_SUB}{rows}",
+        groups=2,
+    )
+    with DriftRegistry() as registry:
+        f = parse_plant_parms_sft(p)
+    empty, crops = f.groups
+    assert empty.rows == ()
+    assert (crops.plants, crops.parms, crops.nspu, crops.elements) == (2, 2, 3, (5, 6, -9))
+    assert [(r.var, r.name) for r in crops.rows] == [
+        ("lai_pot", "corn"),
+        ("harv_idx", "corn"),
+        ("lai_pot", "soyb"),
+        ("harv_idx", "soyb"),
+    ]
+    # SWAT+ reads the sub-header after the empty basin group as the next group's line.
+    (drift,) = registry.all()
+    assert (drift.file, drift.column, drift.category) == (
+        "plant_parms.sft",
+        "<group layout>",
+        "tool_bug",
+    )
+    assert drift.observed.startswith("group basin (line 4) has no plants")
+
+
+def test_plant_parms_sft_short_of_plants_times_parms_rows_raises(tmp_path: Path) -> None:
+    p = _write(
+        tmp_path,
+        "plant_parms.sft",
+        "name plants parms nspu",
+        f"crops 2 2 0\n{_PARMS_SUB}  lai_pot  corn  1.0  pctchg  -10  10  0  2\nbasin 0 0 0\n",
+        groups=2,
+    )
+    with pytest.raises(
+        ParseError, match=r"plants \* parms = 4 rows .* line 7 is not a row after 1"
+    ):
+        parse_plant_parms_sft(p)
+
+
+def test_plant_gro_sft_reads_both_group_line_layouts(tmp_path: Path) -> None:
+    target = "  corn  8.0  12.0  4.5  0.1  0.0  0.2\n"
+    p = _write(
+        tmp_path,
+        "plant_gro.sft",
+        "name num",
+        f"two 1\n{_GRO_SUB}{target}three 1 0\n{_GRO_SUB}{target}empty 0\n{_GRO_SUB}",
+        groups=3,
+    )
+    with DriftRegistry() as registry:
+        f = parse_plant_gro_sft(p)
+    two, three, empty = f.groups
+    assert (two.nspu, len(two.targets)) == (None, 1)
+    assert (three.nspu, three.targets[0].lai_mx) == (0, 4.5)
+    assert (empty.nspu, empty.targets) == (None, ())
+    # Only the two-value line with targets is read differently by SWAT+.
+    (drift,) = registry.all()
+    assert drift.observed == "group two (line 4) gives name and num only, with 1 targets"
+
+
+def test_plant_sft_editor_defaults_record_no_drift(minimal_project: Path) -> None:
+    with DriftRegistry() as registry:
+        parse_plant_parms_sft(minimal_project / "plant_parms.sft")
+        parse_plant_gro_sft(minimal_project / "plant_gro.sft")
+    assert registry.all() == ()

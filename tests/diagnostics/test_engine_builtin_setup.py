@@ -78,6 +78,7 @@ _EXPECTED_RULE_IDS = {
     "setup.mgt_date_order",
     "setup.object_count_consistency",
     "setup.pet_method_vs_climate",
+    "setup.sft.plant_layout",
     "setup.sim_period_sanity",
     "setup.warmup_ratio",
     "wb.et_precip_ratio",
