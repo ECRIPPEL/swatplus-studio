@@ -28,7 +28,6 @@ import re
 from typing import TYPE_CHECKING, Any, Final
 
 from swatplus_ai.diagnostics.registry import CheckResult, register_check
-from swatplus_ai.parser.inputs.file_cio import CioSlot
 
 if TYPE_CHECKING:
     from swatplus_ai.parser.txtinout import TxtInOutProject
@@ -41,9 +40,6 @@ _WX_VAR_FILES: tuple[tuple[str, str, str], ...] = (
     ("hmd", "hmd_cli", "hmd.cli"),
     ("wnd", "wnd_cli", "wnd.cli"),
 )
-
-# Climate slot 1: ``weather-sta.cli`` (``in_cli%weat_sta``).
-_STATION_SLOT: Final = CioSlot("climate", 1, "weather-sta.cli")
 
 # ``character(len=80)`` components of ``input_path_pcp`` .. ``input_path_wnd``
 # in input_file_module.f90 (tag 61.0.2.61).
@@ -204,7 +200,10 @@ def wx_netcdf_weather(project: TxtInOutProject) -> CheckResult | None:
     a later model version. The parser does not read ``netcdf.ncw`` as
     ``weather-sta.cli``, so the weather rules are skipped.
     """
-    stations = project.file_cio.file_for(_STATION_SLOT)
+    # Climate slot 1, ``in_cli%weat_sta``. No runtime import of the parser
+    # here: the parser imports the diagnostics package (drift records).
+    climate = project.file_cio.section("climate")
+    stations = climate.files[0] if climate is not None and climate.files else None
     if stations is None or not stations.lower().endswith(".ncw"):
         return None
     nc_files = sorted(
