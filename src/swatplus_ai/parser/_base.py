@@ -224,7 +224,8 @@ def expect_header_permissive(
     permissive parser tolerates superset headers and records the
     divergence rather than failing the whole parse. Use this for files
     where the SWAT+ Editor has evolved its column set faster than our
-    baseline (e.g. ``pesticide.pes`` gaining ``pl_uptake``).
+    baseline (e.g. ``pesticide.pes`` gaining ``pl_uptake``, then
+    ``harvest_sink`` and ``resistance_n`` in SWAT+ 62).
     """
     canonical_for: dict[str, str] = {name.lower(): name for name in expected}
     for name, labels in (aliases or {}).items():
@@ -334,6 +335,7 @@ def read_table(
     file: str,
     trailing: str | None = TRAILING_TEXT,
     strict: bool = False,
+    optional: Collection[str] = (),
 ) -> tuple[str, tuple[_ResultT, ...]]:
     """Read a title + header + one-row-per-record table.
 
@@ -344,7 +346,9 @@ def read_table(
 
     ``strict=True`` keeps the exact-header check of :func:`expect_tokens`
     for tables not yet moved to the permissive rule; ``idx_map`` is then
-    simply each expected name's position.
+    simply each expected name's position. ``optional`` columns may be
+    absent (then they are absent from ``idx_map``), as in
+    :func:`expect_header_permissive`.
     """
     reader = LineReader(path)
     title = reader.next().text
@@ -355,7 +359,7 @@ def read_table(
         unknowns: tuple[tuple[str, int], ...] = ()
     else:
         idx_map, unknowns = expect_header_permissive(
-            header_line, expected, path=path, trailing=trailing
+            header_line, expected, path=path, optional=optional, trailing=trailing
         )
     rows: list[_ResultT] = []
     first_row: Line | None = None

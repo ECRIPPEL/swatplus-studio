@@ -56,42 +56,46 @@ def test_baseline_header_records_no_drift(tmp_path: Path) -> None:
     assert reg.all() == ()
 
 
-def test_pl_uptake_extra_column_parsed_and_drift_recorded(tmp_path: Path) -> None:
-    """Editor v3.x writes ``pl_uptake`` between ``ben_hlife`` and ``description``.
+_ROW_13 = "245-tp 2600 0.4 5 20 2.5 0.007 0.00001 0.1 0.002 0.5 0.3 0.002 0.05"
 
-    Permissive header mode tolerates the extra column and records a
-    ``DriftRecord(category="unknown_column")`` rather than crashing the
-    parse. Known-column values (soil_ads, ben_hlife, description) still
-    map correctly because row reads use the name-based index map.
-    """
+
+def test_pl_uptake_is_a_known_column(tmp_path: Path) -> None:
+    """``pl_uptake`` (field 15 of ``pesticide_db`` from 61.0.1) between ``ben_hlife`` and ``description``."""
     p = tmp_path / "pesticide.pes"
-    extended_header = (
-        "name soil_ads frac_wash hl_foliage hl_soil solub aq_hlife aq_volat mol_wt "
-        "aq_resus aq_settle ben_act_dep ben_bury ben_hlife pl_uptake description"
-    )
-    # 16 tokens — same order as extended header, pl_uptake=0.01 between ben_hlife and desc
-    extended_row = (
-        "245-tp 2600 0.4 5 20 2.5 0.007 0.00001 0.1 0.002 0.5 0.3 0.002 0.05 0.01 Silvex_Amine"
-    )
-    p.write_text(f"pesticide.pes: synthetic\n{extended_header}\n{extended_row}\n")
+    header = _BASELINE_HEADER.replace("ben_hlife description", "ben_hlife pl_uptake description")
+    p.write_text(f"pesticide.pes: synthetic\n{header}\n{_ROW_13} 0.01 Silvex_Amine\n")
 
     with DriftRegistry() as reg:
         parsed = parse_pesticide_pes(p)
 
     row = parsed.by_name("245-tp")
     assert row is not None
-    # Known-column values still map correctly despite the inserted extra column.
-    assert row.soil_ads == pytest.approx(2600.0)
     assert row.ben_hlife == pytest.approx(0.05)
+    assert row.pl_uptake == pytest.approx(0.01)
+    assert (row.harvest_sink, row.resistance_n) == (None, None)
     assert row.description == "Silvex_Amine"
+    assert reg.all() == ()
 
-    drifts = reg.by_file("pesticide.pes")
-    assert len(drifts) == 1
-    drift = drifts[0]
-    assert drift.category == "unknown_column"
-    assert drift.column == "pl_uptake"
-    assert drift.observed == "0.01"
-    assert drift.source_ref == "<pending>"
+
+def test_rev62_columns_are_known(tmp_path: Path) -> None:
+    """62.0.1 adds ``harvest_sink`` and ``resistance_n`` before ``descrip``."""
+    p = tmp_path / "pesticide.pes"
+    header = _BASELINE_HEADER.replace(
+        "ben_hlife description", "ben_hlife pl_uptake harvest_sink resistance_n description"
+    )
+    p.write_text(f"pesticide.pes: synthetic\n{header}\n{_ROW_13} 0.01 1.0 0.5 Silvex_Amine\n")
+
+    with DriftRegistry() as reg:
+        row = parse_pesticide_pes(p).rows[0]
+
+    assert (row.pl_uptake, row.harvest_sink, row.resistance_n) == (0.01, 1.0, 0.5)
+    assert row.description == "Silvex_Amine"
+    assert reg.all() == ()
+
+
+def test_the_minimal_fixture_has_no_plant_uptake(minimal_project: Path) -> None:
+    row = parse_pesticide_pes(minimal_project / "pesticide.pes").rows[0]
+    assert row.pl_uptake is None
 
 
 def test_malformed_float_in_known_column_raises(tmp_path: Path) -> None:

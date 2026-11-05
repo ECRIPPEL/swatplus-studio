@@ -1,18 +1,22 @@
-"""Parser for ``pesticide.pes`` — SWAT+ pesticide-property database.
+"""Parser for ``pesticide.pes``: SWAT+ pesticide-property database.
 
 One row per pesticide (e.g. ``245-tp``, ``2plus2``), referenced from
 ``pest_apply`` scheduled-ops. Thirteen float columns describe soil
 adsorption, wash-off fractions, foliage/soil half-lives, solubility,
 aquatic fate (half-life, volatilisation, resuspension, settling,
-benthic deposition/burial/half-life), and molecular weight. Trailing
-``description`` is a free-text label.
+benthic deposition/burial/half-life), and molecular weight; then the
+fraction taken up by plants (``pl_uptake``), and from SWAT+ 62.0.1 the
+``harvest_sink`` and ``resistance_n`` switches of the root-uptake
+routine. Trailing ``description`` is a free-text label.
 
-Header reading is permissive: SWAT+ Editor has historically grown the
-column set (rev.61.x projects observed in real-world testing carry an extra
-``pl_uptake`` column between ``ben_hlife`` and ``description`` that
-our baseline doesn't know about). Extra columns are recorded as
-``unknown_column`` drifts and skipped at row-read time so known
-columns still map to the right fields.
+SWAT+ reads each row list-directed into ``pesticide_db``
+(``pest_parm_read.f90``), so the values count by position, not by
+header name: ``pl_uptake`` is field 15 from 61.0.1 on, and 62.0.1
+inserts ``harvest_sink`` and ``resistance_n`` before ``descrip``. The
+column names here are the ones the SWAT+ Editor writes. Header reading
+is permissive: ``pl_uptake``, ``harvest_sink`` and ``resistance_n`` may
+be absent, and other extra columns are recorded as ``unknown_column``
+drift and skipped, so known columns still map to the right fields.
 """
 
 from __future__ import annotations
@@ -44,7 +48,10 @@ _FLOAT_FIELDS: tuple[str, ...] = (
     "ben_bury",
     "ben_hlife",
 )
-_HEADER: tuple[str, ...] = ("name", *_FLOAT_FIELDS, "description")
+# pesticide_data_module.f90: pl_uptake from 61.0.1 (fraction taken up by
+# plant, pest_pl_up.f90); harvest_sink and resistance_n from 62.0.1.
+_OPTIONAL_FLOAT_FIELDS: tuple[str, ...] = ("pl_uptake", "harvest_sink", "resistance_n")
+_HEADER: tuple[str, ...] = ("name", *_FLOAT_FIELDS, *_OPTIONAL_FLOAT_FIELDS, "description")
 _FILE = "pesticide.pes"
 
 
@@ -67,6 +74,9 @@ class PesticidePesRow(BaseModel):
     ben_act_dep: float
     ben_bury: float
     ben_hlife: float
+    pl_uptake: float | None = None
+    harvest_sink: float | None = None
+    resistance_n: float | None = None
     description: str | None
 
 
@@ -83,6 +93,7 @@ def parse_pesticide_pes(path: Path) -> PesticidePes:
         _HEADER,
         lambda line, idx_map: _parse_row(line, idx_map=idx_map, path=path),
         file=_FILE,
+        optional=_OPTIONAL_FLOAT_FIELDS,
     )
     return PesticidePes(source_path=path, title=title, rows=rows)
 
@@ -94,6 +105,7 @@ def _parse_row(line: Line, *, idx_map: dict[str, int], path: Path) -> PesticideP
     name = tokens[idx_map["name"]]
     values = {
         field: parse_float(tokens[idx_map[field]], path=path, line_no=ln, field=field)
-        for field in _FLOAT_FIELDS
+        for field in (*_FLOAT_FIELDS, *_OPTIONAL_FLOAT_FIELDS)
+        if field in idx_map
     }
     return PesticidePesRow(name=name, description=description, **values)
