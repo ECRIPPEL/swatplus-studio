@@ -1,6 +1,6 @@
 """Pre-run ``setup.*`` diagnostic checks.
 
-These seven checks look only at parsed input files (they never require
+These eight checks look only at parsed input files (they never require
 simulation output) and together cover the structural problems that
 cause SWAT+ to either refuse to start or to start and silently produce
 nonsense. The SWAT+ Fortran core performs no pre-run validation (per a
@@ -145,6 +145,31 @@ def setup_bsn_day_lag_max_as_float(
                 },
             )
     return None
+
+
+@register_check("setup_cal_parms_fused_limits")
+def setup_cal_parms_fused_limits(project: TxtInOutProject) -> CheckResult | None:
+    """Warn about ``cal_parms.cal`` rows whose two limits have no blank between them.
+
+    SWAT+ reads each row list-directed (``read (107,*,iostat=eof)
+    cal_parms(i)`` in cal_parm_read.f90), so ``0.0000011000000.00000``
+    is one token it cannot read as ``abs_min``; the row's ``abs_min``,
+    ``abs_max`` and ``units`` are not taken from the file, and the read
+    error is not reported (only ``eof < 0`` is tested). The parser
+    splits the pair and records the row as drift; this check reports
+    those records.
+    """
+    rows = [
+        d.observed
+        for d in project.drifts
+        if d.file == "cal_parms.cal" and d.column == "abs_min abs_max"
+    ]
+    if not rows:
+        return None
+    return CheckResult(
+        location="cal_parms.cal",
+        evidence={"count": len(rows), "rows": "; ".join(rows)},
+    )
 
 
 @register_check("setup_warmup_ratio")

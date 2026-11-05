@@ -73,6 +73,7 @@ _EXPECTED_RULE_IDS = {
     "pw.water_stress",
     "pw.yield",
     "setup.bsn.day_lag_max_as_float",
+    "setup.cal_parms.fused_limits",
     "setup.files_present",
     "setup.mgt_date_order",
     "setup.object_count_consistency",

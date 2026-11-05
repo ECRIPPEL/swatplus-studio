@@ -208,6 +208,7 @@ def test_from_builtin_rules_loads_module_1_set(clean_registry: None) -> None:
         "pw.water_stress",
         "pw.yield",
         "setup.bsn.day_lag_max_as_float",
+        "setup.cal_parms.fused_limits",
         "setup.files_present",
         "setup.mgt_date_order",
         "setup.object_count_consistency",

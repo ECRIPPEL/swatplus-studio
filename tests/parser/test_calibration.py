@@ -12,6 +12,7 @@ from pathlib import Path
 
 import pytest
 
+from swatplus_ai.diagnostics.drift import DriftRegistry
 from swatplus_ai.parser._base import ParseError
 from swatplus_ai.parser.inputs.cal_parms_cal import parse_cal_parms_cal
 from swatplus_ai.parser.inputs.codes_sft import parse_codes_sft
@@ -57,6 +58,39 @@ def test_cal_parms_cal_count_mismatch_raises(tmp_path: Path) -> None:
 def test_cal_parms_cal_token_count_mismatch_raises(tmp_path: Path) -> None:
     p = tmp_path / "cal_parms.cal"
     p.write_text("cal_parms.cal: synthetic\n1\nname obj_typ abs_min abs_max units\ncn2 hru 35.0\n")
+    with pytest.raises(ParseError, match="expected 5 tokens"):
+        parse_cal_parms_cal(p)
+
+
+def test_cal_parms_cal_splits_limits_written_without_a_blank(tmp_path: Path) -> None:
+    # abs_max fills its whole field, so no blank is left before it.
+    p = tmp_path / "cal_parms.cal"
+    p.write_text(
+        "cal_parms.cal: synthetic\n2\nname obj_typ abs_min abs_max units\n"
+        "pst_solub   pst       0.0000011000000.00000   mg/L\n"
+        "shift       hru    -10.00000-5.00000          null\n"
+    )
+    with DriftRegistry() as registry:
+        c = parse_cal_parms_cal(p)
+    solub, shift = c.rows
+    assert (solub.abs_min, solub.abs_max, solub.units) == (0.0, 11000000.0, "mg/L")
+    assert (shift.abs_min, shift.abs_max, shift.units) == (-10.0, -5.0, None)
+    drifts = registry.all()
+    assert [d.observed for d in drifts] == [
+        "pst_solub (line 4): 0.0000011000000.00000",
+        "shift (line 5): -10.00000-5.00000",
+    ]
+    assert {(d.file, d.column, d.category) for d in drifts} == {
+        ("cal_parms.cal", "abs_min abs_max", "tool_bug")
+    }
+
+
+@pytest.mark.parametrize("token", ["35.0", "0.0000011000000", "1.2.3.4", "1.00000x.00000"])
+def test_cal_parms_cal_a_short_row_that_is_no_pair_still_raises(tmp_path: Path, token: str) -> None:
+    p = tmp_path / "cal_parms.cal"
+    p.write_text(
+        f"cal_parms.cal: synthetic\n1\nname obj_typ abs_min abs_max units\ncn2 hru {token} null\n"
+    )
     with pytest.raises(ParseError, match="expected 5 tokens"):
         parse_cal_parms_cal(p)
 
