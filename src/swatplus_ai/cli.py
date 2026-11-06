@@ -803,13 +803,16 @@ async def _chat_loop(
 
 @app.command()
 def serve(
-    path: Path = typer.Argument(  # noqa: B008
-        ...,
+    path: Path | None = typer.Argument(  # noqa: B008
+        None,
         exists=True,
         file_okay=False,
         dir_okay=True,
         readable=True,
-        help="SWAT+ Editor project folder, or a TxtInOut/ folder.",
+        help=(
+            "SWAT+ Editor project folder, or a TxtInOut/ folder. Without it the UI "
+            "starts with no project open and opens one from the sidebar."
+        ),
     ),
     host: str = typer.Option(
         "127.0.0.1",
@@ -899,8 +902,11 @@ def serve(
         )
         raise typer.Exit(code=1) from exc
 
+    if path is None and (observed is not None or calibration is not None):
+        typer.echo("serve: --observed and --calibration need a project folder", err=True)
+        raise typer.Exit(code=1)
     try:
-        txtinout = resolve_txtinout_dir(path)
+        txtinout = None if path is None else resolve_txtinout_dir(path)
     except ValueError as exc:
         typer.echo(f"serve: {exc}", err=True)
         raise typer.Exit(code=1) from exc

@@ -1,15 +1,17 @@
 """Launcher of the portable SWAT+ai app for Windows (``SWATplus-ai.exe``).
 
-A desktop window, with no browser and no console. Unless a folder is
-given on the command line, a Windows folder dialog asks for the project
-(a SWAT+ Editor project folder or its TxtInOut folder). The API then
-runs on a free local port in a background thread, and the UI opens in
-the app's own window: pywebview on the Microsoft Edge WebView2 runtime
-that ships with Windows 10 and 11. Closing the window stops SWAT+ai.
+A desktop window, with no browser and no console. The app opens with the
+project used last (or the folder given on the command line), or with
+none; the project box in the sidebar opens another one through the
+Windows folder dialog, which this window provides to the UI
+(``window.pywebview.api.pick_folder``). The API runs on a free local
+port in a background thread, and the UI shows in the app's own window:
+pywebview on the Microsoft Edge WebView2 runtime that ships with Windows
+10 and 11. Closing the window stops SWAT+ai.
 
 What a console would show goes to
-``%LOCALAPPDATA%\\SWATplus-ai\\SWATplus-ai.log``; errors are shown in a
-message box.
+``%LOCALAPPDATA%\\SWATplus-ai\\SWATplus-ai.log``, and the last project
+to ``last_project.txt`` next to it; errors are shown in a message box.
 """
 
 from __future__ import annotations
@@ -22,7 +24,7 @@ import sys
 import threading
 import time
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     import uvicorn
@@ -31,11 +33,8 @@ if TYPE_CHECKING:
 _TITLE = "SWAT+ai"
 _PREFERRED_PORT = 8765
 _START_TIMEOUT_S = 60.0
-# MessageBoxW flags and answer.
-_MB_YESNO = 0x4
+# MessageBoxW flags.
 _MB_ICONERROR = 0x10
-_MB_ICONINFORMATION = 0x40
-_IDYES = 6
 
 
 def _bundle_dir() -> Path:
@@ -43,10 +42,18 @@ def _bundle_dir() -> Path:
     return Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
 
 
-def _log_path() -> Path:
+def _app_dir() -> Path:
     folder = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "SWATplus-ai"
     folder.mkdir(parents=True, exist_ok=True)
-    return folder / "SWATplus-ai.log"
+    return folder
+
+
+def _log_path() -> Path:
+    return _app_dir() / "SWATplus-ai.log"
+
+
+def _last_project_file() -> Path:
+    return _app_dir() / "last_project.txt"
 
 
 def _redirect_output() -> None:
@@ -56,25 +63,17 @@ def _redirect_output() -> None:
     print(f"\n--- SWAT+ai started {time.strftime('%Y-%m-%d %H:%M:%S')}")
 
 
-def _message(text: str, *, error: bool = False, ask: bool = False) -> bool:
-    """Show a message box; True when the user answers Yes."""
-    flags = (_MB_ICONERROR if error else _MB_ICONINFORMATION) | (_MB_YESNO if ask else 0)
-    return bool(ctypes.windll.user32.MessageBoxW(None, text, _TITLE, flags) == _IDYES)
+def _error(text: str) -> None:
+    ctypes.windll.user32.MessageBoxW(None, text, _TITLE, _MB_ICONERROR)
 
 
-def _pick_folder() -> Path | None:
-    import tkinter
-    from tkinter import filedialog
-
-    root = tkinter.Tk()
-    root.withdraw()
-    root.attributes("-topmost", True)
-    chosen = filedialog.askdirectory(
-        title="SWAT+ai: choose the SWAT+ project folder or its TxtInOut folder",
-        mustexist=True,
-    )
-    root.destroy()
-    return Path(chosen) if chosen else None
+def _last_project() -> Path | None:
+    try:
+        text = _last_project_file().read_text(encoding="utf-8").strip()
+    except OSError:
+        return None
+    folder = Path(text) if text else None
+    return folder if folder is not None and folder.is_dir() else None
 
 
 def _free_port() -> int:
@@ -88,19 +87,42 @@ def _free_port() -> int:
     raise RuntimeError("no free local port")
 
 
-def _load_app(folder: Path) -> FastAPI:
-    """The API app for ``folder``, built as ``swatplus-ai serve`` builds it."""
+class _WindowApi:
+    """What the UI can call through ``window.pywebview.api``.
+
+    pywebview exposes every public attribute to the page, so the window
+    is kept in ``_window``: exposing it would walk its .NET objects.
+    """
+
+    def __init__(self) -> None:
+        self._window: Any = None
+
+    def pick_folder(self) -> str | None:
+        import webview
+
+        chosen = self._window.create_file_dialog(webview.FileDialog.FOLDER)
+        return str(chosen[0]) if chosen else None
+
+
+def _build_app(folder: Path | None, window_api: _WindowApi) -> FastAPI:
+    """The API app, built as ``swatplus-ai serve`` builds it, with ``folder`` open."""
     from rich.console import Console
 
     from swatplus_ai.api.server import allowed_hosts_for, create_app
     from swatplus_ai.cli import _select_backend
     from swatplus_ai.project_state import resolve_txtinout_dir
 
+    def opened(path: Path) -> None:
+        _last_project_file().write_text(str(path), encoding="utf-8")
+        if window_api._window is not None:
+            window_api._window.title = f"{_TITLE}: {path.name}"
+
     return create_app(
-        resolve_txtinout_dir(folder),
+        None if folder is None else resolve_txtinout_dir(folder),
         static_dir=_bundle_dir() / "ui",
         allowed_hosts=allowed_hosts_for("127.0.0.1"),
         backend=_select_backend(None, skip_llm=False, console=Console(file=sys.stdout)),
+        on_project_open=opened,
     )
 
 
@@ -122,34 +144,33 @@ def main(argv: list[str]) -> int:
         _redirect_output()
     from swatplus_ai.api.server import ProjectLoadError
 
-    folder = Path(argv[0]) if argv else _pick_folder()
-    while True:
-        if folder is None:
-            return 0
-        try:
-            app = _load_app(folder)
-            break
-        except (ValueError, ProjectLoadError) as exc:
-            print(f"cannot open {folder}: {exc}")
-            if not _message(
-                f"SWAT+ai cannot open\n{folder}\n\n{exc}\n\nChoose another folder?",
-                error=True,
-                ask=True,
-            ):
-                return 1
-            folder = _pick_folder()
+    given = Path(argv[0]) if argv else None
+    folder = given or _last_project()
+    window_api = _WindowApi()
+    try:
+        app = _build_app(folder, window_api)
+    except (ValueError, ProjectLoadError) as exc:
+        print(f"cannot open {folder}: {exc}")
+        if given is not None:
+            _error(f"SWAT+ai cannot open\n{folder}\n\n{exc}")
+        folder = None  # start with no project; the sidebar opens another one
+        app = _build_app(None, window_api)
+    else:
+        if folder is not None:
+            _last_project_file().write_text(str(folder), encoding="utf-8")
 
     port = _free_port()
     server, thread = _start_server(app, port)
     if not server.started:
-        _message(f"The SWAT+ai server did not start. See the log:\n{_log_path()}", error=True)
+        _error(f"The SWAT+ai server did not start. See the log:\n{_log_path()}")
         return 1
 
     import webview
 
-    webview.create_window(
-        f"{_TITLE}: {folder.name}",
+    window_api._window = webview.create_window(
+        _TITLE if folder is None else f"{_TITLE}: {folder.name}",
         f"http://127.0.0.1:{port}/",
+        js_api=window_api,
         width=1440,
         height=900,
         min_size=(1024, 680),
@@ -158,10 +179,9 @@ def main(argv: list[str]) -> int:
         webview.start(gui="edgechromium")
     except Exception as exc:  # no WebView2 runtime, or it failed to start
         print(f"window failed: {exc!r}")
-        _message(
+        _error(
             "SWAT+ai needs the Microsoft Edge WebView2 Runtime, which ships with "
-            f"Windows 10 and 11.\n\n{exc}",
-            error=True,
+            f"Windows 10 and 11.\n\n{exc}"
         )
         return 1
     finally:

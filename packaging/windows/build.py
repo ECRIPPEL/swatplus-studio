@@ -32,10 +32,11 @@ _NAME = "SWATplus-ai"
 _README = """\
 SWAT+ai {version} (portable, Windows 64-bit)
 
-Run SWATplus-ai.exe. A window asks for the project folder: a SWAT+ Editor
-project folder or its TxtInOut folder. SWAT+ai then opens in its own window;
-closing the window stops it. It needs the Microsoft Edge WebView2 Runtime,
-which ships with Windows 10 and 11.
+Run SWATplus-ai.exe. SWAT+ai opens in its own window with the project you
+used last, or with none. To open a project, click the project box at the top
+of the sidebar and choose the folder: a SWAT+ Editor project folder or its
+TxtInOut folder. Closing the window stops SWAT+ai. It needs the Microsoft
+Edge WebView2 Runtime, which ships with Windows 10 and 11.
 
 You can also give the folder on the command line:
     SWATplus-ai.exe C:\\SWAT\\MyProject

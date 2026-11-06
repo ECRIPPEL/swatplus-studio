@@ -25,15 +25,18 @@ grows (hydrograph and iterations arrive with the calibration and
 evaluation modules).
 
 Loading note: parsing a TxtInOut project touches ~60 input files, and
-three endpoints each need the parsed tree. :func:`create_app` parses the
-project and runs the setup rules once, up front, and every endpoint
-serves from that snapshot. A project that cannot be loaded (e.g. the
-rev.61 version floor) raises :class:`ProjectLoadError` from
+three endpoints each need the parsed tree. Each project is parsed and
+checked with the setup rules once, up front, into an app of its own
+whose endpoints serve from that snapshot; ``POST /api/project/open``
+builds the app of another project and replaces the open one, caches
+included. The server can start with no project (the routes then answer
+409 until one is opened). A first project that cannot be loaded (e.g.
+the rev.61 version floor) raises :class:`ProjectLoadError` from
 :func:`create_app`, so ``swatplus-ai serve`` exits with the reason
-instead of starting a server that answers HTTP 500 to every request
-(and re-parses each time, since a failed parse is never cached). Tests
-that want a fresh snapshot just build a fresh app; there is no global
-state to clear.
+instead of starting a server that answers HTTP 500 to every request;
+a project opened later that cannot be loaded answers 422 and leaves
+the open one in place. Tests that want a fresh snapshot just build a
+fresh app; there is no global state to clear.
 
 Host check: bound to a loopback address, the server must not answer a
 page from another origin that reached it through DNS rebinding. Pass
@@ -49,7 +52,7 @@ import contextlib
 import functools
 import ipaddress
 import threading
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncIterator, Callable, Sequence
 from pathlib import Path
 from typing import Any, Literal
 
@@ -59,7 +62,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.trustedhost import TrustedHostMiddleware
-from starlette.types import Scope
+from starlette.types import ASGIApp, Receive, Scope, Send
 
 from swatplus_ai import __version__
 from swatplus_ai.api.adapters import (
@@ -96,7 +99,7 @@ from swatplus_ai.observed import (
     read_gauge_index,
 )
 from swatplus_ai.parser.txtinout import TxtInOutProject
-from swatplus_ai.project_state import project_chats_dir
+from swatplus_ai.project_state import project_chats_dir, resolve_txtinout_dir
 from swatplus_ai.prompts import ProjectSummary
 
 _TIMESTEPS: tuple[Literal["daily", "monthly"], ...] = ("daily", "monthly")
@@ -178,7 +181,7 @@ def allowed_hosts_for(bind_host: str) -> list[str] | None:
 
 
 def create_app(
-    project_path: Path,
+    project_path: Path | None,
     *,
     static_dir: Path | None = None,
     allowed_hosts: Sequence[str] | None = None,
@@ -186,14 +189,22 @@ def create_app(
     backend: LLMBackend | None = None,
     model: str | None = None,
     calibration: Path | None = None,
+    on_project_open: Callable[[Path], None] | None = None,
 ) -> FastAPI:
-    """Build the FastAPI instance that backs ``swatplus-ai serve``.
+    """Build the FastAPI instance that backs ``swatplus-ai serve`` and the desktop app.
 
     Parameters
     ----------
     project_path:
-        TxtInOut folder to serve. Parsed, and checked with the setup
-        rules, once here; every endpoint serves from that snapshot.
+        TxtInOut folder to open first, parsed and checked with the setup
+        rules here; or ``None`` to start with no project open. Every
+        project route serves from that snapshot until another project is
+        opened with ``POST /api/project/open`` (``{"path": ...}``), which
+        parses the new folder and answers its project summary, or a 422
+        with the reason. While no project is open, the project routes
+        answer 409. ``POST /api/project/pick`` opens the folder dialog on
+        this machine and answers ``{"path": ...}`` (``null`` when
+        cancelled).
     static_dir:
         Optional path to a built UI bundle (``ui/dist/``), mounted at
         ``/`` so the same process delivers both the UI assets and the
@@ -206,8 +217,9 @@ def create_app(
         ``None`` disables the check.
     observed:
         Optional observed streamflow (the folder holding ``obs_index.csv``,
-        or that file), attached with :meth:`TxtInOutProject.with_observed`.
-        It enables ``/api/gauges`` and ``/api/hydrograph``.
+        or that file) of the first project, attached with
+        :meth:`TxtInOutProject.with_observed`. It enables ``/api/gauges``
+        and ``/api/hydrograph``. A project opened later has none.
     backend, model:
         The LLM that answers ``POST /api/assistant`` (the UI's assistant
         bar), as a :class:`~swatplus_ai.modules.chat.ChatSession` grounded
@@ -215,20 +227,181 @@ def create_app(
         to the project's ``.swatplus-ai/chats/``. ``None`` answers 501.
         The backend's HTTP client is closed when the server shuts down.
     calibration:
-        The calibration ``/api/calibration`` shows: a calibration folder
-        or a calibration YAML (see
-        :func:`~swatplus_ai.api.calibration.find_calibration`). ``None``
-        shows the project's calibration started or resumed last.
+        The calibration ``/api/calibration`` shows for the first project:
+        a calibration folder or a calibration YAML (see
+        :func:`~swatplus_ai.api.calibration.find_calibration`). ``None``,
+        and every project opened later, shows the project's calibration
+        started or resumed last.
+    on_project_open:
+        Called with the folder of each project opened through
+        ``POST /api/project/open`` (the desktop app remembers it).
 
     Raises
     ------
     ProjectLoadError
-        The project could not be parsed or the setup rules failed on it.
+        The first project could not be parsed or the setup rules failed on it.
     NotADirectoryError
         ``static_dir`` was given but is not a directory.
     """
     if static_dir is not None and not static_dir.is_dir():
         raise NotADirectoryError(f"static_dir is not a directory: {static_dir}")
+    current = _OpenProject()
+    if project_path is not None:
+        current.app = _project_app(
+            project_path, observed=observed, backend=backend, model=model, calibration=calibration
+        )
+
+    @contextlib.asynccontextmanager
+    async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+        yield
+        # Release the LLM client inside the server's own event loop.
+        aclose = getattr(backend, "aclose", None)
+        if aclose is not None:
+            await aclose()
+
+    app = FastAPI(
+        title="swatplus-ai",
+        description="Local API for the SWAT+ai UI.",
+        version=__version__,
+        lifespan=lifespan,
+    )
+    app.add_middleware(_ProjectRoutes, current=current)
+    if allowed_hosts is not None:  # added last, so it runs first
+        app.add_middleware(TrustedHostMiddleware, allowed_hosts=list(allowed_hosts))
+
+    @app.post("/api/project/open")
+    async def _open_project(request: Request) -> JSONResponse:
+        refused = _json_only(request)
+        if refused is not None:
+            return refused
+        try:
+            ask = _OpenProjectRequest.model_validate(await request.json())
+            txtinout = resolve_txtinout_dir(Path(ask.path))
+            opened = await asyncio.to_thread(
+                _project_app,
+                txtinout,
+                observed=None,
+                backend=backend,
+                model=model,
+                calibration=None,
+            )
+        except (ValueError, ProjectLoadError) as exc:
+            return JSONResponse(status_code=422, content={"detail": str(exc)})
+        current.app = opened
+        if on_project_open is not None:
+            on_project_open(Path(ask.path))
+        return JSONResponse(content=opened.state.project_meta.model_dump(by_alias=True))
+
+    @app.post("/api/project/pick")
+    async def _pick_project(request: Request) -> JSONResponse:
+        refused = _json_only(request)
+        if refused is not None:
+            return refused
+        chosen = await asyncio.to_thread(_ask_folder)
+        return JSONResponse(content={"path": chosen})
+
+    @app.get("/api/assistant")
+    def _assistant_info() -> JSONResponse:
+        return _assistant_info_response(backend, model)
+
+    @app.api_route("/api/{rest:path}", methods=["GET", "POST"], include_in_schema=False)
+    async def _no_project(rest: str) -> JSONResponse:
+        detail = f"/api/{rest} needs an open project: open one with POST /api/project/open."
+        return JSONResponse(status_code=409, content={"detail": detail})
+
+    if static_dir is not None:
+        app.mount("/", _SpaStaticFiles(directory=static_dir, html=True), name="ui")
+
+    return app
+
+
+class _OpenProject:
+    """The app of the open project, or None; replaced when another project opens."""
+
+    def __init__(self) -> None:
+        self.app: FastAPI | None = None
+
+
+# Routes of the server itself, served whether or not a project is open.
+_SERVER_PATHS = frozenset({"/api/project/open", "/api/project/pick"})
+
+
+class _ProjectRoutes:
+    """Pure ASGI middleware: ``/api/*`` requests go to the open project's app."""
+
+    def __init__(self, app: ASGIApp, current: _OpenProject) -> None:
+        self.app = app
+        self.current = current
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        project_app = self.current.app
+        if (
+            project_app is not None
+            and scope["type"] == "http"
+            and scope["path"].startswith("/api/")
+            and scope["path"] not in _SERVER_PATHS
+        ):
+            await project_app(scope, receive, send)
+            return
+        await self.app(scope, receive, send)
+
+
+class _OpenProjectRequest(BaseModel):
+    """Body of ``POST /api/project/open``."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    path: str = Field(min_length=1, max_length=1000)
+
+
+def _json_only(request: Request) -> JSONResponse | None:
+    # A JSON body forces a CORS preflight, which this server never grants,
+    # so a page from another origin cannot open projects or dialogs here.
+    if request.headers.get("content-type", "").startswith("application/json"):
+        return None
+    return JSONResponse(status_code=415, content={"detail": "send application/json"})
+
+
+def _ask_folder() -> str | None:
+    """The folder chosen in this machine's folder dialog, or None when cancelled."""
+    import tkinter
+    from tkinter import filedialog
+
+    root = tkinter.Tk()
+    root.withdraw()
+    root.attributes("-topmost", True)
+    try:
+        chosen = filedialog.askdirectory(
+            title="SWAT+ai: choose the SWAT+ project folder or its TxtInOut folder",
+            mustexist=True,
+        )
+    finally:
+        root.destroy()
+    return chosen or None
+
+
+def _assistant_info_response(backend: LLMBackend | None, model: str | None) -> JSONResponse:
+    info = AssistantInfoVM(
+        connected=backend is not None,
+        provider=None if backend is None else _provider_name(backend),
+        model=model,
+    )
+    return JSONResponse(content=info.model_dump(by_alias=True))
+
+
+def _project_app(
+    project_path: Path,
+    *,
+    observed: Path | None,
+    backend: LLMBackend | None,
+    model: str | None,
+    calibration: Path | None,
+) -> FastAPI:
+    """The ``/api/*`` routes of one project, parsed and checked here.
+
+    Every route serves from this snapshot; the caches below live as long
+    as the project stays open. Raises :class:`ProjectLoadError`.
+    """
     try:
         project = TxtInOutProject.read(project_path)
         if observed is not None:
@@ -246,27 +419,12 @@ def create_app(
         except Exception as exc:
             raise ProjectLoadError(f"cannot read the calibration {calibration}: {exc}") from exc
 
-    @contextlib.asynccontextmanager
-    async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
-        yield
-        # Release the LLM client inside the server's own event loop.
-        aclose = getattr(backend, "aclose", None)
-        if aclose is not None:
-            await aclose()
-
-    app = FastAPI(
-        title="swatplus-ai",
-        description="Local API for the SWAT+ai UI.",
-        version=__version__,
-        lifespan=lifespan,
-    )
-    if allowed_hosts is not None:
-        app.add_middleware(TrustedHostMiddleware, allowed_hosts=list(allowed_hosts))
+    app = FastAPI(title="swatplus-ai project", version=__version__)
+    app.state.project_meta = to_project_meta(project, ready_to_run=ready)
 
     @app.get("/api/project")
     def _project() -> JSONResponse:
-        meta = to_project_meta(project, ready_to_run=ready)
-        return JSONResponse(content=meta.model_dump(by_alias=True))
+        return JSONResponse(content=app.state.project_meta.model_dump(by_alias=True))
 
     @app.get("/api/findings")
     def _findings() -> JSONResponse:
@@ -446,12 +604,7 @@ def create_app(
 
     @app.get("/api/assistant")
     def _assistant_info() -> JSONResponse:
-        info = AssistantInfoVM(
-            connected=backend is not None,
-            provider=None if backend is None else _provider_name(backend),
-            model=model,
-        )
-        return JSONResponse(content=info.model_dump(by_alias=True))
+        return _assistant_info_response(backend, model)
 
     @app.post("/api/assistant")
     async def _assistant(request: Request) -> Response:
@@ -494,9 +647,6 @@ def create_app(
 
     for path in _UNIMPLEMENTED_PATHS:
         _register_not_implemented(app, path)
-
-    if static_dir is not None:
-        app.mount("/", _SpaStaticFiles(directory=static_dir, html=True), name="ui")
 
     return app
 
