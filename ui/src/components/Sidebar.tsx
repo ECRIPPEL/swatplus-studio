@@ -9,8 +9,9 @@ import {
   Terminal,
 } from "lucide-react";
 import { getAssistantInfo } from "@/lib/client";
+import { useProject } from "@/lib/project";
 import { dataOf, useEndpoint } from "@/lib/useEndpoint";
-import { cn } from "@/lib/utils";
+import { cn, formatNumber } from "@/lib/utils";
 
 type NavItem = {
   to: string;
@@ -19,18 +20,29 @@ type NavItem = {
   badge?: string | number | null;
 };
 
+// No badge until a count comes from the open project.
 const NAV: NavItem[] = [
-  { to: "/setup", label: "Setup Check", icon: Droplets, badge: 15 },
-  { to: "/calibration", label: "Calibration", icon: Sliders, badge: "iter 30" },
+  { to: "/setup", label: "Setup Check", icon: Droplets, badge: null },
+  { to: "/calibration", label: "Calibration", icon: Sliders, badge: null },
   { to: "/evaluation", label: "Evaluation", icon: BarChart3, badge: null },
 ];
 
 const RESOURCES = [
-  { label: "Rule catalog", icon: Terminal, hint: "52" },
+  { label: "Rule catalog", icon: Terminal, hint: undefined },
   { label: "Settings", icon: Settings, hint: undefined },
 ];
 
 export default function Sidebar() {
+  const { state, project, openStep, requestOpen } = useProject();
+  const opening = openStep.step === "picking" || openStep.step === "opening";
+  const boxTitle = opening
+    ? "Opening a project"
+    : (project?.name ?? (state.status === "loading" ? "…" : "No project open"));
+  const boxDetail = opening
+    ? "choose the folder"
+    : project
+      ? `TxtInOut · ${formatNumber(project.hrus, 0)} HRUs`
+      : "click to open a project";
   const assistant = dataOf(useEndpoint(getAssistantInfo));
   const connected = assistant?.connected ?? false;
   const providerLabel = !connected
@@ -63,21 +75,22 @@ export default function Sidebar() {
       </Link>
 
       <div className="px-3 py-3">
-        <Link
-          to="/"
-          className="group flex w-full items-center gap-2 rounded-lg border border-border/70 bg-card px-2.5 py-2 text-left transition-colors hover:bg-accent/60"
+        <button
+          type="button"
+          onClick={requestOpen}
+          disabled={opening}
+          title={project ? `${project.path}\nClick to open another project` : "Open a project"}
+          className="group flex w-full items-center gap-2 rounded-lg border border-border/70 bg-card px-2.5 py-2 text-left transition-colors hover:bg-accent/60 disabled:cursor-wait"
         >
           <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[6px] bg-gradient-to-br from-primary/80 to-primary/50 text-primary-foreground">
             <Folder className="h-3.5 w-3.5" strokeWidth={2} />
           </div>
           <div className="min-w-0 flex-1">
-            <div className="truncate text-[12.5px] font-medium">URU Basin</div>
-            <div className="truncate font-mono text-[10px] text-muted-foreground">
-              TxtInOut · 312 HRUs
-            </div>
+            <div className="truncate text-[12.5px] font-medium">{boxTitle}</div>
+            <div className="truncate font-mono text-[10px] text-muted-foreground">{boxDetail}</div>
           </div>
           <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" />
-        </Link>
+        </button>
       </div>
 
       <nav className="flex-1 space-y-0.5 px-2">

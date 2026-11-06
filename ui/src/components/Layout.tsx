@@ -1,22 +1,56 @@
 import { Outlet } from "react-router-dom";
+import { FolderOpen } from "lucide-react";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import Sidebar from "@/components/Sidebar";
 import TopBar from "@/components/TopBar";
 import AskBar from "@/components/AskBar";
+import { ProjectProvider, useProject } from "@/lib/project";
 
 export default function Layout() {
   return (
     <TooltipProvider delayDuration={200}>
-      <div className="flex h-screen w-screen overflow-hidden bg-background text-foreground">
-        <Sidebar />
-        <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-          <TopBar />
-          <main className="min-w-0 flex-1 overflow-auto px-8 pb-24 pt-7">
-            <Outlet />
-          </main>
+      <ProjectProvider>
+        <div className="flex h-screen w-screen overflow-hidden bg-background text-foreground">
+          <Sidebar />
+          <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+            <TopBar />
+            <main className="min-w-0 flex-1 overflow-auto px-8 pb-24 pt-7">
+              <Workspace />
+            </main>
+          </div>
         </div>
-      </div>
-      <AskBar />
+        <AskBar />
+      </ProjectProvider>
     </TooltipProvider>
+  );
+}
+
+// The routed screens once a project is open, mounted again for each project
+// opened; otherwise what to do first.
+function Workspace() {
+  const { state, version, requestOpen } = useProject();
+  if (state.status === "loading") {
+    return <Skeleton className="mx-auto h-[220px] w-full max-w-[1280px] rounded-xl" />;
+  }
+  if (state.status === "open") return <Outlet key={version} />;
+  return (
+    <div className="mx-auto mt-16 max-w-[460px] rounded-xl border border-border/70 bg-card p-8 text-center shadow-card">
+      <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-lg bg-gradient-to-br from-primary/80 to-primary/50 text-primary-foreground">
+        <FolderOpen className="h-5 w-5" />
+      </div>
+      <h1 className="mt-4 text-[17px] font-semibold tracking-tight">
+        {state.status === "none" ? "No project open" : "The project cannot be shown"}
+      </h1>
+      <p className="mt-2 text-[13px] text-muted-foreground">
+        {state.status === "none"
+          ? "Open a SWAT+ project to check its setup, calibrate it and evaluate its outputs. A SWAT+ Editor project folder or its TxtInOut folder both work."
+          : state.message}
+      </p>
+      <Button className="mt-5" size="sm" onClick={requestOpen}>
+        Open a project
+      </Button>
+    </div>
   );
 }

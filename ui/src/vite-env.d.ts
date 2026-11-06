@@ -9,3 +9,12 @@ interface ImportMetaEnv {
 interface ImportMeta {
   readonly env: ImportMetaEnv;
 }
+
+// The desktop app's window (pywebview) exposes the launcher's API here.
+interface Window {
+  pywebview?: {
+    api?: {
+      pick_folder?: () => Promise<string | null>;
+    };
+  };
+}

@@ -2,9 +2,9 @@ import { useLocation } from "react-router-dom";
 import { Bell, ChevronDown, Search, Settings } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { useProject } from "@/lib/project";
 
 const TITLES: Record<string, string> = {
-  "/": "URU Basin",
   "/setup": "Setup Check",
   "/calibration": "Calibration",
   "/evaluation": "Evaluation",
@@ -19,7 +19,8 @@ const CRUMBS: Record<string, string> = {
 
 export default function TopBar() {
   const { pathname } = useLocation();
-  const title = TITLES[pathname] ?? "SWAT+ai";
+  const { project } = useProject();
+  const title = pathname === "/" ? (project?.name ?? "SWAT+ai") : (TITLES[pathname] ?? "SWAT+ai");
   const crumb = CRUMBS[pathname] ?? "";
 
   return (

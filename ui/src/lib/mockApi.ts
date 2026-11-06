@@ -30,9 +30,38 @@ import type {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-export async function getProject(): Promise<ProjectMeta> {
+// The mock keeps the "open" project in localStorage, so a reload reopens it
+// the way the app reopens the last project; a fresh browser starts with none.
+const MOCK_PROJECT_KEY = "swatplus-ai.mock.project";
+
+function storedProjectPath(): string | null {
+  try {
+    return localStorage.getItem(MOCK_PROJECT_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export async function getProject(): Promise<ProjectMeta | null> {
   await sleep(200);
-  return projectData as ProjectMeta;
+  const path = storedProjectPath();
+  return path ? ({ ...projectData, path } as ProjectMeta) : null;
+}
+
+export async function pickProjectFolder(): Promise<string | null> {
+  // Stands in for the Windows folder dialog.
+  await sleep(400);
+  return "C:\\SWAT\\URU";
+}
+
+export async function openProject(path: string): Promise<ProjectMeta> {
+  await sleep(1500);
+  try {
+    localStorage.setItem(MOCK_PROJECT_KEY, path);
+  } catch {
+    // Private window: the project stays open until the next reload.
+  }
+  return { ...projectData, path } as ProjectMeta;
 }
 
 export async function getFindings(): Promise<Finding[]> {

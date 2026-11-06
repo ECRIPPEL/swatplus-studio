@@ -1,0 +1,139 @@
+"""Build the portable SWAT+ai folder and zip for Windows.
+
+Run from the repository root, with PyInstaller pinned:
+
+    uv run --with pyinstaller==6.22.3 --with pywebview==6.2.1 python packaging/windows/build.py --out C:/SWAT
+
+pywebview (with pythonnet) gives the app its own window and is needed
+only here, not by the ``swatplus-ai`` package. The script builds the UI
+(``pnpm -C ui build``, skipped with ``--skip-ui``), freezes
+``launcher.py`` with PyInstaller as a windowed app into
+``<out>/SWATplus-ai/``
+(``SWATplus-ai.exe`` plus its ``_internal`` folder) and zips that folder
+as ``<out>/SWATplus-ai-<version>-win64.zip``. PyInstaller's work files
+go to the system temporary folder (``--work`` for another). Keep
+``--out`` outside a synced folder (Dropbox): the folder holds a few
+hundred MB.
+"""
+
+from __future__ import annotations
+
+import argparse
+import shutil
+import subprocess
+import sys
+import tempfile
+import tomllib
+from pathlib import Path
+
+_REPO = Path(__file__).resolve().parents[2]
+_NAME = "SWATplus-ai"
+
+_README = """\
+SWAT+ai {version} (portable, Windows 64-bit)
+
+Run SWATplus-ai.exe. A window asks for the project folder: a SWAT+ Editor
+project folder or its TxtInOut folder. SWAT+ai then opens in its own window;
+closing the window stops it. It needs the Microsoft Edge WebView2 Runtime,
+which ships with Windows 10 and 11.
+
+You can also give the folder on the command line:
+    SWATplus-ai.exe C:\\SWAT\\MyProject
+
+If Windows shows "Windows protected your PC", click "More info" and "Run
+anyway". To avoid the message, right-click the downloaded zip before
+extracting it, choose Properties, tick "Unblock" and click OK.
+
+SWAT+ai writes its logs and caches into the project, in .swatplus-ai/.
+The app's own log is %LOCALAPPDATA%\\SWATplus-ai\\SWATplus-ai.log.
+https://github.com/ECRIPPEL/swatplus-ai
+"""
+
+
+def _version() -> str:
+    with (_REPO / "pyproject.toml").open("rb") as fh:
+        return str(tomllib.load(fh)["project"]["version"])
+
+
+def _build_ui() -> None:
+    pnpm = shutil.which("pnpm")
+    if pnpm is None:
+        sys.exit("pnpm not found; install it or pass --skip-ui with a built ui/dist/")
+    subprocess.run([pnpm, "-C", str(_REPO / "ui"), "build"], check=True)
+
+
+def _freeze(out: Path, work: Path) -> Path:
+    import PyInstaller.__main__
+
+    ui_dist = _REPO / "ui" / "dist"
+    if not (ui_dist / "index.html").is_file():
+        sys.exit(f"no UI build in {ui_dist}; run without --skip-ui")
+    PyInstaller.__main__.run(
+        [
+            str(_REPO / "packaging" / "windows" / "launcher.py"),
+            "--name",
+            _NAME,
+            "--onedir",
+            "--windowed",
+            "--noconfirm",
+            "--clean",
+            "--distpath",
+            str(out),
+            "--workpath",
+            str(work),
+            "--specpath",
+            str(work),
+            "--paths",
+            str(_REPO / "src"),
+            # Rule YAMLs, prompt templates and every check module (the
+            # engine finds checks by import side effect).
+            "--collect-data",
+            "swatplus_ai",
+            "--collect-submodules",
+            "swatplus_ai",
+            # uvicorn picks its loop, protocol and lifespan modules at run time.
+            "--collect-submodules",
+            "uvicorn",
+            # The window: pywebview, its WebView2 DLLs, and pythonnet.
+            "--collect-all",
+            "webview",
+            "--collect-all",
+            "pythonnet",
+            "--collect-all",
+            "clr_loader",
+            "--add-data",
+            f"{ui_dist}{';' if sys.platform == 'win32' else ':'}ui",
+        ]
+    )
+    return out / _NAME
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--out", type=Path, required=True, help="output folder (not synced)")
+    parser.add_argument("--skip-ui", action="store_true", help="use the existing ui/dist/")
+    parser.add_argument(
+        "--work",
+        type=Path,
+        default=Path(tempfile.gettempdir()) / "swatplus-ai-pyinstaller",
+        help="PyInstaller work folder",
+    )
+    args = parser.parse_args()
+    out: Path = args.out.resolve()
+    out.mkdir(parents=True, exist_ok=True)
+    version = _version()
+
+    if not args.skip_ui:
+        _build_ui()
+    folder = _freeze(out, args.work.resolve())
+    (folder / "README.txt").write_text(_README.format(version=version), encoding="utf-8")
+    archive = shutil.make_archive(
+        str(out / f"{_NAME}-{version}-win64"), "zip", root_dir=out, base_dir=_NAME
+    )
+    size_mb = sum(f.stat().st_size for f in folder.rglob("*") if f.is_file()) / 1e6
+    print(f"folder: {folder} ({size_mb:.0f} MB)")
+    print(f"zip:    {archive}")
+
+
+if __name__ == "__main__":
+    main()

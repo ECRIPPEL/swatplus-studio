@@ -56,8 +56,47 @@ async function fetchJson<T>(path: string): Promise<T> {
   return (await res.json()) as T;
 }
 
-export async function getProject(): Promise<ProjectMeta> {
-  return fetchJson<ProjectMeta>("/api/project");
+/** The open project, or null while the app has none open (HTTP 409). */
+export async function getProject(): Promise<ProjectMeta | null> {
+  const res = await fetch("/api/project", { headers: { accept: "application/json" } });
+  if (res.status === 409) return null;
+  if (res.status === 501) throw new EndpointNotImplementedError("/api/project");
+  if (!res.ok) throw new Error(`/api/project failed: ${res.status} ${res.statusText}`);
+  return (await res.json()) as ProjectMeta;
+}
+
+async function postJson<T>(path: string, body: unknown): Promise<T> {
+  const res = await fetch(path, {
+    method: "POST",
+    headers: { "content-type": "application/json", accept: "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (res.status === 501) throw new EndpointNotImplementedError(path);
+  if (!res.ok) {
+    // FastAPI puts the reason in ``detail``.
+    const detail = await res
+      .json()
+      .then((b: { detail?: unknown }) => (typeof b.detail === "string" ? b.detail : null))
+      .catch(() => null);
+    throw new Error(detail ?? `${path} failed: ${res.status} ${res.statusText}`);
+  }
+  return (await res.json()) as T;
+}
+
+/**
+ * Ask for a project folder in the Windows folder dialog; null when cancelled.
+ * The desktop app opens it through its window (pywebview); in a browser the
+ * local server opens it.
+ */
+export async function pickProjectFolder(): Promise<string | null> {
+  const bridge = window.pywebview?.api;
+  if (bridge?.pick_folder) return (await bridge.pick_folder()) ?? null;
+  return (await postJson<{ path: string | null }>("/api/project/pick", {})).path;
+}
+
+/** Read the project in `path` and make it the open one. */
+export async function openProject(path: string): Promise<ProjectMeta> {
+  return postJson<ProjectMeta>("/api/project/open", { path });
 }
 
 export async function getFindings(): Promise<Finding[]> {

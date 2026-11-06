@@ -19,6 +19,8 @@ const impl = import.meta.env.VITE_USE_MOCK === "1" ? mockApi : realApi;
 
 export const {
   getProject,
+  pickProjectFolder,
+  openProject,
   getFindings,
   getGauges,
   getHydrograph,
