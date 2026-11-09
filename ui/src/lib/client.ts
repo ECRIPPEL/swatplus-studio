@@ -33,6 +33,7 @@ export const {
   startRun,
   getRunStatus,
   stopRun,
+  pickExecutable,
   findObservedData,
   importObservedDownloads,
   revealObservedFolder,

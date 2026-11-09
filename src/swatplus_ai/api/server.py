@@ -132,6 +132,17 @@ from swatplus_ai.project_state import (
     resolve_txtinout_dir,
 )
 from swatplus_ai.prompts import ProjectSummary, build_grounded_finding_detail_prompt
+from swatplus_ai.runner.project_run import (
+    ProjectRun,
+    RunSetup,
+    RunStatus,
+    SwatExecutable,
+    find_executables,
+    read_run_setup,
+    remember_executable,
+    setup_from_choice,
+    write_run_setup,
+)
 
 _LOG = logging.getLogger(__name__)
 
@@ -310,6 +321,9 @@ def create_app(
         refused = _json_only(request)
         if refused is not None:
             return refused
+        if current.run.running():
+            detail = "SWAT+ is running in the open project: stop the run before opening another"
+            return JSONResponse(status_code=409, content={"detail": detail})
         try:
             ask = _OpenProjectRequest.model_validate(await request.json())
             txtinout = resolve_txtinout_dir(Path(ask.path))
@@ -521,6 +535,88 @@ def create_app(
             current.app = attached
         return JSONResponse(content=_stations_view(source.path))
 
+    @app.get("/api/run")
+    def _run_setup() -> JSONResponse:
+        if current.app is None:
+            return _no_project_open("/api/run")
+        txtinout: Path = current.app.state.source.path
+        try:
+            setup = read_run_setup(txtinout)
+        except (OSError, ValueError) as exc:
+            detail = f"cannot read time.sim and print.prt: {exc}"
+            return JSONResponse(status_code=422, content={"detail": detail})
+        project: TxtInOutProject = current.app.state.base_project
+        revision = project.file_cio.swatplus_version if project.file_cio else None
+        executables = find_executables(txtinout)
+        return JSONResponse(content=_run_setup_view(setup, executables, revision))
+
+    @app.post("/api/run")
+    async def _start_run(request: Request) -> JSONResponse:
+        refused = _json_only(request)
+        if refused is not None:
+            return refused
+        started = current.app
+        if started is None:
+            return _no_project_open("/api/run")
+        if current.run.running():
+            return JSONResponse(status_code=409, content={"detail": "SWAT+ is running already"})
+        try:
+            ask = _RunRequest.model_validate(await request.json())
+        except ValueError as exc:
+            return JSONResponse(status_code=422, content={"detail": str(exc)})
+        source: _ProjectSource = started.state.source
+        executable = Path(ask.executable)
+        if not executable.is_file():
+            detail = f"no SWAT+ executable at {executable}"
+            return JSONResponse(status_code=422, content={"detail": detail})
+        try:
+            setup = setup_from_choice(
+                read_run_setup(source.path),
+                start=ask.start,
+                end=ask.end,
+                warmup_years=ask.warmup_years,
+                outputs=[o.model_dump() for o in ask.outputs],
+                options=ask.options.model_dump(),
+            )
+            write_run_setup(source.path, setup)
+            remember_executable(source.path, executable)
+        except (OSError, ValueError) as exc:
+            return JSONResponse(status_code=422, content={"detail": str(exc)})
+
+        def read_outputs() -> None:
+            # The new outputs: the open project is read again, as after a setup check.
+            fresh = _project_app(
+                source.path,
+                observed=source.observed,
+                backend=llm.backend,
+                model=llm.model,
+                calibration=source.calibration,
+            )
+            if current.app is started:
+                current.app = fresh
+
+        current.run.start([str(executable)], source.path, after=read_outputs)
+        return JSONResponse(status_code=202, content=_run_status_view(current.run.status()))
+
+    @app.get("/api/run/status")
+    def _run_status() -> JSONResponse:
+        return JSONResponse(content=_run_status_view(current.run.status()))
+
+    @app.post("/api/run/stop")
+    async def _stop_run(request: Request) -> JSONResponse:
+        refused = _json_only(request)
+        if refused is not None:
+            return refused
+        return JSONResponse(content=_run_status_view(current.run.stop()))
+
+    @app.post("/api/run/pick")
+    async def _pick_executable(request: Request) -> JSONResponse:
+        refused = _json_only(request)
+        if refused is not None:
+            return refused
+        chosen = await asyncio.to_thread(_ask_executable)
+        return JSONResponse(content={"path": chosen})
+
     @app.get("/api/assistant")
     def _assistant_info() -> JSONResponse:
         return _assistant_info_response(llm.backend, llm.model)
@@ -590,6 +686,7 @@ class _OpenProject:
     def __init__(self) -> None:
         self.app: FastAPI | None = None
         self.check = _SetupCheck()
+        self.run = ProjectRun()  # one SWAT+ run at a time, in the open project
 
 
 @dataclasses.dataclass(frozen=True)
@@ -722,6 +819,10 @@ _SERVER_PATHS = frozenset(
         "/api/observed/find",
         "/api/observed/reveal",
         "/api/assistant/key",
+        "/api/run",
+        "/api/run/status",
+        "/api/run/stop",
+        "/api/run/pick",
     }
 )
 
@@ -770,6 +871,95 @@ def _download_view(download: Download) -> dict[str, Any]:
             for d in download.datasets
         ],
     }
+
+
+class _PrintObjectBody(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    name: str = Field(min_length=1, max_length=64)
+    daily: bool
+    monthly: bool
+    yearly: bool
+    avann: bool
+
+
+class _PrintOptionsBody(BaseModel):
+    model_config = ConfigDict(extra="ignore", alias_generator=to_camel, populate_by_name=True)
+
+    csvout: bool
+    crop_yld: bool
+    mgtout: bool
+    hydcon: bool
+    fdcout: bool
+
+
+class _RunRequest(BaseModel):
+    """Body of ``POST /api/run``: the executable, the period and what SWAT+ prints."""
+
+    model_config = ConfigDict(extra="ignore", alias_generator=to_camel, populate_by_name=True)
+
+    executable: str = Field(min_length=1, max_length=1000)
+    start: datetime.date
+    end: datetime.date
+    warmup_years: int = Field(ge=0, le=100)
+    outputs: list[_PrintObjectBody] = Field(max_length=500)
+    options: _PrintOptionsBody
+
+
+def _run_setup_view(
+    setup: RunSetup, executables: Sequence[SwatExecutable], revision: str | None
+) -> dict[str, Any]:
+    """The Run tab's starting point: executables, period, warm-up and prints."""
+    return {
+        "executables": [
+            {"path": str(e.path), "label": e.label, "revision": e.revision} for e in executables
+        ],
+        "executable": str(executables[0].path) if executables else None,
+        "projectRevision": revision,
+        "start": setup.start.isoformat(),
+        "end": setup.end.isoformat(),
+        "warmupYears": setup.warmup_years,
+        "outputs": [o.model_dump() for o in setup.outputs],
+        "options": {
+            "csvout": setup.options.csvout,
+            "cropYld": setup.options.crop_yld,
+            "mgtout": setup.options.mgtout,
+            "hydcon": setup.options.hydcon,
+            "fdcout": setup.options.fdcout,
+        },
+    }
+
+
+def _run_status_view(status: RunStatus) -> dict[str, Any]:
+    return {
+        "state": status.state,
+        "year": status.year,
+        "yearIndex": status.year_index,
+        "years": status.years,
+        "fraction": status.fraction,
+        "startedAt": status.started_at,
+        "finishedAt": status.finished_at,
+        "log": list(status.log),
+        "error": status.error,
+    }
+
+
+def _ask_executable() -> str | None:
+    """The SWAT+ executable chosen in this machine's file dialog, or None when cancelled."""
+    import tkinter
+    from tkinter import filedialog
+
+    root = tkinter.Tk()
+    root.withdraw()
+    root.attributes("-topmost", True)
+    try:
+        chosen = filedialog.askopenfilename(
+            title="SWAT+ai: choose the SWAT+ executable",
+            filetypes=[("Programs", "*.exe"), ("All files", "*.*")],
+        )
+    finally:
+        root.destroy()
+    return chosen or None
 
 
 def _reveal(folder: Path) -> None:

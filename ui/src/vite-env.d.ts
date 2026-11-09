@@ -16,6 +16,7 @@ interface Window {
     api?: {
       pick_folder?: () => Promise<string | null>;
       pick_csv?: () => Promise<string | null>;
+      pick_exe?: () => Promise<string | null>;
     };
   };
 }

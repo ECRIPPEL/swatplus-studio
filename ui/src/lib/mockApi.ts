@@ -299,6 +299,11 @@ export async function startRun(_choice: RunChoice): Promise<RunStatus> {
   return getRunStatus();
 }
 
+export async function pickExecutable(): Promise<string | null> {
+  await sleep(300);
+  return "C:\\SWAT\\URU\\swatplus-61.0.2.61-ifx-win_amd64-Rel.exe";
+}
+
 export async function stopRun(): Promise<RunStatus> {
   if (mockRun && mockRun.stoppedAt === null) mockRun.stoppedAt = Date.now();
   return getRunStatus();
@@ -308,7 +313,7 @@ export async function getRunStatus(): Promise<RunStatus> {
   await sleep(80);
   if (!mockRun) {
     return {
-      state: "idle", year: null, yearIndex: null, years: null,
+      state: "idle", year: null, yearIndex: null, years: null, fraction: null,
       startedAt: null, finishedAt: null, log: [], error: null,
     };
   }
@@ -332,6 +337,7 @@ export async function getRunStatus(): Promise<RunStatus> {
     year: 2019 + yearIndex,
     yearIndex,
     years,
+    fraction,
     startedAt: new Date(mockRun.startedAt).toISOString(),
     finishedAt: finished || mockRun.stoppedAt !== null ? new Date(end).toISOString() : null,
     log,

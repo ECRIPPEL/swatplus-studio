@@ -13,8 +13,14 @@ import {
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import PageHeader from "@/components/PageHeader";
-import { getRunSetup, getRunStatus, startRun, stopRun } from "@/lib/client";
-import type { PrintObject, PrintOptions, RunSetup, RunStatus } from "@/lib/types";
+import { getRunSetup, getRunStatus, pickExecutable, startRun, stopRun } from "@/lib/client";
+import type {
+  PrintObject,
+  PrintOptions,
+  RunSetup,
+  RunStatus,
+  SwatExecutable,
+} from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 // The Run tab: the outputs SWAT+ prints (the print.prt choices, as the
@@ -108,6 +114,10 @@ export default function Run() {
   const [outputs, setOutputs] = useState<PrintObject[]>([]);
   const [options, setOptions] = useState<PrintOptions | null>(null);
   const [executable, setExecutable] = useState<string>("");
+  const [extra, setExtra] = useState<SwatExecutable[]>([]);
+  const [start, setStart] = useState("");
+  const [end, setEnd] = useState("");
+  const [warmup, setWarmup] = useState(0);
   const [status, setStatus] = useState<RunStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [unfolded, setUnfolded] = useState<Record<string, boolean>>({});
@@ -120,13 +130,16 @@ export default function Run() {
         setOutputs(s.outputs);
         setOptions(s.options);
         setExecutable(s.executable ?? s.executables[0]?.path ?? "");
+        setStart(s.start);
+        setEnd(s.end);
+        setWarmup(s.warmupYears);
       },
       (err: unknown) => setError(err instanceof Error ? err.message : String(err))
     );
     getRunStatus().then(setStatus, () => undefined);
   }, []);
 
-  const running = status?.state === "running";
+  const running = status?.state === "running" || status?.state === "reading";
   useEffect(() => {
     if (!running) return;
     poll.current = window.setInterval(() => {
@@ -154,11 +167,35 @@ export default function Run() {
     setOptions((o) => (o ? { ...o, cropYld: true, mgtout: true } : o));
   };
 
+  const chooseExecutable = async () => {
+    try {
+      const path = await pickExecutable();
+      if (!path) return;
+      const name = path.split(/[\\/]/).pop() ?? path;
+      if (!executables.some((e) => e.path === path)) {
+        const revision = /(?:rev|swatplus[-_]?)(\d+(?:\.\d+)+)/i.exec(name)?.[1] ?? null;
+        setExtra((now) => [...now, { path, label: `Chosen · ${name}`, revision }]);
+      }
+      setExecutable(path);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const years = start && end ? Number(end.slice(0, 4)) - Number(start.slice(0, 4)) + 1 : 0;
+  const periodProblem = !start || !end
+    ? "Give the first and the last day of the run."
+    : end < start
+      ? "The run ends before it starts."
+      : warmup >= years
+        ? `${warmup} warm-up year${warmup === 1 ? "" : "s"} leave no year to print.`
+        : null;
+
   const run = async () => {
-    if (!options || !executable) return;
+    if (!options || !executable || periodProblem) return;
     setError(null);
     try {
-      setStatus(await startRun({ executable, outputs, options }));
+      setStatus(await startRun({ executable, start, end, warmupYears: warmup, outputs, options }));
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     }
@@ -184,7 +221,8 @@ export default function Run() {
     return groups.filter((g) => g.rows.length);
   }, [outputs]);
 
-  const chosen = setup?.executables.find((e) => e.path === executable) ?? null;
+  const executables = [...(setup?.executables ?? []), ...extra];
+  const chosen = executables.find((e) => e.path === executable) ?? null;
   const revisionMismatch =
     chosen?.revision && setup?.projectRevision && !chosen.revision.startsWith(setup.projectRevision);
 
@@ -201,7 +239,11 @@ export default function Run() {
               Stop
             </Button>
           ) : (
-            <Button className="gap-1.5" onClick={() => void run()} disabled={!setup || !executable}>
+            <Button
+              className="gap-1.5"
+              onClick={() => void run()}
+              disabled={!setup || !executable || periodProblem !== null}
+            >
               <Play className="h-3.5 w-3.5" />
               Run SWAT+
             </Button>
@@ -218,25 +260,36 @@ export default function Run() {
             <CardTitle className="text-[14px] font-semibold">SWAT+ executable</CardTitle>
           </CardHeader>
           <CardContent className="space-y-2">
-            {setup?.executables.length ? (
-              <select
-                value={executable}
-                onChange={(e) => setExecutable(e.target.value)}
+            <div className="flex gap-2">
+              {executables.length ? (
+                <select
+                  value={executable}
+                  onChange={(e) => setExecutable(e.target.value)}
+                  disabled={running}
+                  className="h-9 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-[12.5px]"
+                  aria-label="SWAT+ executable"
+                >
+                  {executables.map((e) => (
+                    <option key={e.path} value={e.path}>
+                      {e.label}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <p className="flex-1 self-center text-[12.5px] text-muted-foreground">
+                  {setup ? "No SWAT+ executable was found on this computer." : "Looking for SWAT+…"}
+                </p>
+              )}
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-9 shrink-0"
+                onClick={() => void chooseExecutable()}
                 disabled={running}
-                className="h-9 w-full rounded-md border border-input bg-background px-2 text-[12.5px]"
-                aria-label="SWAT+ executable"
               >
-                {setup.executables.map((e) => (
-                  <option key={e.path} value={e.path}>
-                    {e.label}
-                  </option>
-                ))}
-              </select>
-            ) : (
-              <p className="text-[12.5px] text-muted-foreground">
-                {setup ? "No SWAT+ executable was found on this computer." : "Looking for SWAT+…"}
-              </p>
-            )}
+                Choose another .exe
+              </Button>
+            </div>
             {chosen ? (
               <div className="truncate font-mono text-[11px] text-muted-foreground" title={chosen.path}>
                 {chosen.path}
@@ -255,17 +308,54 @@ export default function Run() {
           <CardHeader className="pb-2">
             <CardTitle className="text-[14px] font-semibold">Simulation</CardTitle>
           </CardHeader>
-          <CardContent className="space-y-1 text-[12.5px]">
+          <CardContent className="space-y-2 text-[12.5px]">
             {setup ? (
               <>
-                <div className="font-mono">
-                  {setup.start} → {setup.end}
+                <div className="grid grid-cols-[1fr_1fr_90px] gap-2">
+                  <label className="space-y-1">
+                    <span className="text-[11px] text-muted-foreground">First day</span>
+                    <input
+                      type="date"
+                      value={start}
+                      onChange={(e) => setStart(e.target.value)}
+                      disabled={running}
+                      className="h-9 w-full rounded-md border border-input bg-background px-2 font-mono text-[12px]"
+                    />
+                  </label>
+                  <label className="space-y-1">
+                    <span className="text-[11px] text-muted-foreground">Last day</span>
+                    <input
+                      type="date"
+                      value={end}
+                      onChange={(e) => setEnd(e.target.value)}
+                      disabled={running}
+                      className="h-9 w-full rounded-md border border-input bg-background px-2 font-mono text-[12px]"
+                    />
+                  </label>
+                  <label className="space-y-1">
+                    <span className="text-[11px] text-muted-foreground">Warm-up years</span>
+                    <input
+                      type="number"
+                      min={0}
+                      max={Math.max(0, years - 1)}
+                      value={warmup}
+                      onChange={(e) => setWarmup(Math.max(0, Math.floor(Number(e.target.value) || 0)))}
+                      disabled={running}
+                      className="h-9 w-full rounded-md border border-input bg-background px-2 font-mono text-[12px]"
+                    />
+                  </label>
                 </div>
-                <div className="text-muted-foreground">
-                  {setup.warmupYears} warm-up year{setup.warmupYears === 1 ? "" : "s"}, outputs
-                  printed from {Number(setup.start.slice(0, 4)) + setup.warmupYears}
+                {periodProblem ? (
+                  <div className="text-[12px] text-destructive">{periodProblem}</div>
+                ) : (
+                  <div className="text-muted-foreground">
+                    {years} year{years === 1 ? "" : "s"} simulated; outputs printed from{" "}
+                    {Number(start.slice(0, 4)) + warmup}.
+                  </div>
+                )}
+                <div className="text-[11px] text-muted-foreground">
+                  Written to time.sim and to print.prt (nyskip) before the run.
                 </div>
-                <div className="text-[11px] text-muted-foreground">time.sim and print.prt</div>
               </>
             ) : (
               <div className="text-muted-foreground">…</div>
@@ -406,11 +496,7 @@ function elapsed(status: RunStatus): string {
 function RunProgress({ status }: { status: RunStatus }) {
   const [showLog, setShowLog] = useState(false);
   const fraction =
-    status.state === "done"
-      ? 1
-      : status.yearIndex && status.years
-        ? (status.yearIndex - 0.5) / status.years
-        : 0;
+    status.state === "done" || status.state === "reading" ? 1 : (status.fraction ?? 0);
   return (
     <Card className="shadow-card">
       <CardContent className="space-y-2 p-4">
@@ -421,6 +507,11 @@ function RunProgress({ status }: { status: RunStatus }) {
                 <Loader2 className="h-4 w-4 animate-spin text-primary" />
                 Running SWAT+ · year {status.yearIndex} of {status.years}
                 {status.year ? ` (${status.year})` : ""}
+              </>
+            ) : status.state === "reading" ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin text-primary" />
+                SWAT+ finished · reading the new outputs
               </>
             ) : status.state === "done" ? (
               <>

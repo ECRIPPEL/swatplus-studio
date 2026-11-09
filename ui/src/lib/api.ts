@@ -170,6 +170,13 @@ export async function getRunStatus(): Promise<RunStatus> {
   return fetchJson<RunStatus>("/api/run/status");
 }
 
+/** Ask for another SWAT+ executable; null when cancelled. */
+export async function pickExecutable(): Promise<string | null> {
+  const bridge = window.pywebview?.api;
+  if (bridge?.pick_exe) return (await bridge.pick_exe()) ?? null;
+  return (await postJson<{ path: string | null }>("/api/run/pick", {})).path;
+}
+
 /** Stop the running SWAT+. */
 export async function stopRun(): Promise<RunStatus> {
   return postJson<RunStatus>("/api/run/stop", {});

@@ -103,6 +103,14 @@ class _WindowApi:
         chosen = self._window.create_file_dialog(webview.FileDialog.FOLDER)
         return str(chosen[0]) if chosen else None
 
+    def pick_exe(self) -> str | None:
+        import webview
+
+        chosen = self._window.create_file_dialog(
+            webview.FileDialog.OPEN, file_types=("Programs (*.exe)", "All files (*.*)")
+        )
+        return str(chosen[0]) if chosen else None
+
     def pick_csv(self) -> str | None:
         import webview
 

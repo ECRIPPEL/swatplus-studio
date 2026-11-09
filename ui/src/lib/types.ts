@@ -229,11 +229,15 @@ export interface RunSetup {
 
 export interface RunChoice {
   executable: string;
+  start: string;
+  end: string;
+  warmupYears: number;
   outputs: PrintObject[];
   options: PrintOptions;
 }
 
-export type RunState = "idle" | "running" | "done" | "failed" | "stopped";
+// "reading": SWAT+ finished and the new outputs are being read.
+export type RunState = "idle" | "running" | "reading" | "done" | "failed" | "stopped";
 
 export interface RunStatus {
   state: RunState;
@@ -241,6 +245,8 @@ export interface RunStatus {
   year: number | null;
   yearIndex: number | null;
   years: number | null;
+  // Share of the simulated days done, 0 to 1.
+  fraction: number | null;
   startedAt: string | null;
   finishedAt: string | null;
   // Last lines SWAT+ wrote to its console.
