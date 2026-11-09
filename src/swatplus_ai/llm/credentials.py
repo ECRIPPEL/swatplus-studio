@@ -13,6 +13,8 @@ naming scheme and the default store live in exactly one place.
   reference, so tests swap the store with a single monkeypatch of
   ``swatplus_ai.llm.credentials.default_store``.
 * :func:`build_backend`: the real backend for a provider and its key.
+* :func:`stored_backend`: the backend of the first provider with a stored
+  key, or None (the desktop app, which has no mock fallback).
 * :data:`DEFAULT_MODELS`: each backend's built-in model, for help texts.
 """
 
@@ -59,6 +61,25 @@ def build_backend(provider: str, api_key: str) -> LLMBackend:
     raise LLMError(f"unknown provider {provider!r}; expected one of {', '.join(PROVIDERS)}")
 
 
+def stored_backend() -> LLMBackend | None:
+    """The backend of the first provider (in :data:`PROVIDERS` order) with a stored key.
+
+    None when no key is stored or the keychain cannot be used.
+    """
+    try:
+        store = default_store()
+    except LLMError:
+        return None
+    for provider in PROVIDERS:
+        try:
+            key = store.get(key_name(provider))
+        except LLMError:
+            continue
+        if key:
+            return build_backend(provider, key)
+    return None
+
+
 __all__ = [
     "DEFAULT_MODELS",
     "MOCK_PROVIDER",
@@ -67,4 +88,5 @@ __all__ = [
     "build_backend",
     "default_store",
     "key_name",
+    "stored_backend",
 ]

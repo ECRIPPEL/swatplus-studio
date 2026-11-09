@@ -142,6 +142,27 @@ class AssistantInfoVM(BaseModel):
     model: str | None
 
 
+class SetupCheckStatusVM(BaseModel):
+    """The setup check of the open project (``GET`` / ``POST /api/setup-check``).
+
+    ``idle`` until the UI runs it; ``running`` while the project is read
+    (``stage`` ``reading``, one step per file) and the setup rules run
+    (``rules``, one step per rule); ``done`` with the findings, or
+    ``failed`` with the reason.
+    """
+
+    model_config = _vm_config()
+
+    state: Literal["idle", "running", "done", "failed"]
+    stage: Literal["reading", "rules"] | None = None
+    done: int = 0
+    total: int = 0
+    item: str | None = None
+    findings: list[FindingVM] | None = None
+    checked_at: str | None = None
+    error: str | None = None
+
+
 # ---- Calibration (Module 2): one calibration folder, as ``swatplus-ai calibrate`` writes it ----
 
 MorrisGroup = Literal[

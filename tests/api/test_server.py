@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import shutil
 from pathlib import Path
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
@@ -161,9 +162,9 @@ def test_per_app_cache_parses_once(monkeypatch: pytest.MonkeyPatch) -> None:
     call_count = {"n": 0}
     original = TxtInOutProject.read
 
-    def _counting_read(path: Path) -> TxtInOutProject:
+    def _counting_read(path: Path, **kwargs: Any) -> TxtInOutProject:
         call_count["n"] += 1
-        return original(path)
+        return original(path, **kwargs)
 
     monkeypatch.setattr(server_module.TxtInOutProject, "read", staticmethod(_counting_read))
 
@@ -208,9 +209,9 @@ def test_project_load_error_parses_only_once(
     calls = {"n": 0}
     original = TxtInOutProject.read
 
-    def _counting_read(path: Path) -> TxtInOutProject:
+    def _counting_read(path: Path, **kwargs: Any) -> TxtInOutProject:
         calls["n"] += 1
-        return original(path)
+        return original(path, **kwargs)
 
     monkeypatch.setattr(server_module.TxtInOutProject, "read", staticmethod(_counting_read))
     with pytest.raises(ProjectLoadError):

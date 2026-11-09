@@ -5,10 +5,10 @@ packages that never thought about isolation:
 
 * ``_isolated_cwd``: each test runs with its ``tmp_path`` as the working
   directory. Code that defaults to cwd-relative locations (the
-  ``.swatplus-ai/`` state dir with session logs and the retrieval cache)
+  ``swatplusai/`` state dir with session logs and the retrieval cache)
   writes into the per-test sandbox instead of the repo or wherever
   pytest was launched from. Commands that analyse a project write into
-  that project's own ``.swatplus-ai/``, so ``_fixtures_stay_clean``
+  that project's own ``swatplusai/``, so ``_fixtures_stay_clean``
   fails a test that leaves one behind in a committed fixture: copy the
   fixture to ``tmp_path`` first.
 * ``_block_real_network``: the real httpx transports are replaced with a
@@ -70,7 +70,7 @@ _IO_DOCS_EXCERPT = Path(__file__).parent / "retrieval" / "fixtures" / "io_docs_e
 
 
 def _fixture_state_dirs() -> set[Path]:
-    return {p for p in _FIXTURES_DIR.glob("*/.swatplus-ai") if p.is_dir()}
+    return {p for p in _FIXTURES_DIR.glob("*/swatplusai") if p.is_dir()}
 
 
 @pytest.fixture(autouse=True)
@@ -85,7 +85,7 @@ def _fixtures_stay_clean() -> Iterator[None]:
     created = sorted(_fixture_state_dirs() - before)
     if created:
         pytest.fail(
-            "test wrote a .swatplus-ai state dir into committed fixtures: "
+            "test wrote a swatplusai state dir into committed fixtures: "
             f"{', '.join(str(p) for p in created)}; copy the fixture to tmp_path first"
         )
 

@@ -10,7 +10,7 @@ Conventions:
 
 * Logs live inside the analysed project, under
   ``<state>/logs/session-<uuid>.jsonl`` where ``<state>`` is the
-  project's ``.swatplus-ai/`` directory (see
+  project's ``swatplusai/`` folder (see
   :func:`swatplus_ai.project_state.project_state_dir`): per-project,
   not per-user. The session file is the JSONL written by
   :class:`~swatplus_ai.telemetry.sinks.JsonlFileSink`.
@@ -61,10 +61,9 @@ class SessionSummary:
 def default_logs_dir() -> Path:
     """Return the session-log directory of the project in the current directory.
 
-    Same rule as ``check``: ``<root>/.swatplus-ai/logs`` when the current
-    directory is a SWAT+ Editor project root or one of its
-    ``Scenarios/<name>/TxtInOut`` folders, ``<cwd>/.swatplus-ai/logs``
-    otherwise.
+    Same rule as ``check``: ``<TxtInOut>/swatplusai/logs`` when the current
+    directory is a TxtInOut, or a SWAT+ Editor project root (its
+    ``Default`` scenario); ``<cwd>/swatplusai/logs`` otherwise.
     """
     return project_logs_dir(Path.cwd())
 

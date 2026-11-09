@@ -144,7 +144,7 @@ async def run_setup_check(
     retrieval_cache_dir:
         Where the I/O docs corpus and BM25 index are cached. ``None``
         (default) keeps them inside the analysed project, under
-        ``.swatplus-ai/cache/retrieval`` (see
+        ``swatplusai/cache/retrieval`` (see
         :func:`swatplus_ai.project_state.project_state_dir`). Unused
         when ``skip_llm`` is ``True``.
 
@@ -181,7 +181,7 @@ async def run_setup_check(
         found = find_calibration(path, calibration)
         if found is None:
             raise ValueError(
-                f"no calibration in the .swatplus-ai/runs folder of {path}; "
+                f"no calibration in the swatplusai/runs folder of {path}; "
                 "name a calibration folder or YAML"
             )
         record = read_calibration(*found)

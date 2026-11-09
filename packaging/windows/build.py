@@ -45,7 +45,9 @@ If Windows shows "Windows protected your PC", click "More info" and "Run
 anyway". To avoid the message, right-click the downloaded zip before
 extracting it, choose Properties, tick "Unblock" and click OK.
 
-SWAT+ai writes its logs and caches into the project, in .swatplus-ai/.
+SWAT+ai keeps everything it writes for a project (project.json, the last
+setup check, logs, caches, calibrations) in a swatplusai folder inside the
+project's TxtInOut.
 The app's own log is %LOCALAPPDATA%\\SWATplus-ai\\SWATplus-ai.log.
 https://github.com/ECRIPPEL/swatplus-ai
 """
@@ -102,6 +104,12 @@ def _freeze(out: Path, work: Path) -> Path:
             "pythonnet",
             "--collect-all",
             "clr_loader",
+            # The API key store: keyring finds its Windows backend through its
+            # package metadata (entry points).
+            "--copy-metadata",
+            "keyring",
+            "--collect-submodules",
+            "keyring",
             "--add-data",
             f"{ui_dist}{';' if sys.platform == 'win32' else ':'}ui",
         ]

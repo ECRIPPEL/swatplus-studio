@@ -73,7 +73,7 @@ def test_runs_every_set_and_keeps_the_gauge_flows(project: Path, tmp_path: Path)
     assert by_run.loc[3, "cha002"] == pytest.approx(15.0)  # m3/day turned into m3/s
     workers = sorted(p.name for p in (tmp_path / "batch" / WORKERS_DIR).iterdir())
     assert workers == ["w01", "w02"]
-    assert not (project / ".swatplus-ai").exists()
+    assert not (project / "swatplusai").exists()
 
 
 def test_the_worker_copies_skip_outputs_and_the_source_is_untouched(

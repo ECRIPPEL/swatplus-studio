@@ -49,7 +49,7 @@ function Workspace() {
           : state.message}
       </p>
       <Button className="mt-5" size="sm" onClick={requestOpen}>
-        Open a project
+        Open a new project
       </Button>
     </div>
   );

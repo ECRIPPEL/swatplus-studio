@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
@@ -52,8 +53,8 @@ def test_an_unknown_hru_is_a_404() -> None:
 def test_without_hru_outputs_the_routes_say_what_they_need(monkeypatch: pytest.MonkeyPatch) -> None:
     real = server.TxtInOutProject.read
 
-    def read_without_outputs(path: Path) -> object:
-        project = real(path)
+    def read_without_outputs(path: Path, **kwargs: Any) -> object:
+        project = real(path, **kwargs)
         return project.model_copy(update={"outputs": OutputsNamespace(folder=project.folder)})
 
     monkeypatch.setattr(server.TxtInOutProject, "read", staticmethod(read_without_outputs))

@@ -57,11 +57,13 @@ if TYPE_CHECKING:
 __all__ = [
     "BfiTarget",
     "ChannelCheck",
+    "ChannelPosition",
     "ChannelProblem",
     "Gauge",
     "GaugeIndex",
     "channel_name",
     "check_channels",
+    "normalize_position",
     "read_bfi_targets",
     "read_gauge_index",
 ]
@@ -103,6 +105,27 @@ _BFI_COLUMNS: tuple[str, ...] = (
     "a",
     "bfimax_q9050",
 )
+
+
+# Where a gauge sits along its channel (``channel_position``), which sets
+# the simulated flow it is compared with: the channel's inflow at its
+# start, the mean of inflow and outflow in its middle, its outflow at its
+# end. HMSCal's index writes ``inlet``, ``meio`` and ``outlet``.
+ChannelPosition = Literal["inlet", "middle", "outlet"]
+_POSITIONS: dict[str, ChannelPosition] = {
+    "inlet": "inlet",
+    "start": "inlet",
+    "middle": "middle",
+    "mid": "middle",
+    "meio": "middle",
+    "outlet": "outlet",
+    "end": "outlet",
+}
+
+
+def normalize_position(value: str | None) -> ChannelPosition:
+    """``inlet``, ``middle`` or ``outlet`` for a ``channel_position`` value; ``outlet`` otherwise."""
+    return _POSITIONS.get((value or "").strip().lower(), "outlet")
 
 
 def channel_name(channel_id: int) -> str:
@@ -170,6 +193,11 @@ class Gauge(BaseModel):
     def channel_name(self) -> str:
         """Conventional SWAT+ name of the gauge channel (``cha033``); see :func:`channel_name`."""
         return channel_name(self.channel_id)
+
+    @property
+    def position(self) -> ChannelPosition:
+        """Where the gauge sits along its channel; ``outlet`` when the index does not say."""
+        return normalize_position(self.channel_position)
 
     def file_for(self, timestep: Timestep) -> Path | None:
         """The gauge's file at ``timestep``, or ``None`` when the index names none."""

@@ -107,7 +107,7 @@ def test_unresolved_and_unsimulated_channels_get_notes(
     )
     sim = pd.DataFrame({"cha999": [1.0]}, index=pd.DatetimeIndex(["2020-01-01"], name="date"))
     first, second = gauge_fits(index, partial, sim, timestep="daily").gauges
-    assert first.note == "cha002 has no simulated flo_out"
+    assert first.note == "cha002 has no simulated flo_in"  # an inlet gauge
     assert second.channel is None
     assert second.note is not None
     assert "does not resolve" in second.note
@@ -173,6 +173,7 @@ def _daily_output(index: GaugeIndex) -> _StubSeries:
     )
     long["unit"] = long["name"].str[3:].astype(int)
     long["gis_id"] = long["unit"] + 100
+    long["flo_in"] = long["flo_out"]
     return _StubSeries("channel_sdmorph_day.txt", long.dropna(subset=["flo_out"]))
 
 
@@ -206,8 +207,8 @@ def test_project_fits_without_outputs(index: GaugeIndex, chandeg: ChandegCon) ->
     report = project_gauge_fits(chandeg, index, timestep="daily", series=_StubAccessor({}))  # type: ignore[arg-type]
     assert report.simulated_source is None
     assert [fit.note for fit in report.gauges] == [
-        "cha002 has no simulated flo_out",
-        "cha003 has no simulated flo_out",
+        "cha002 has no simulated flo_in",  # inlet
+        "cha003 has no simulated flo_out",  # outlet
     ]
 
 
@@ -224,3 +225,21 @@ def test_project_gauge_pairs_for_one_gauge(index: GaugeIndex, chandeg: ChandegCo
     # No monthly observed file, then no simulated output at all.
     assert project_gauge_pairs(chandeg, other, timestep="monthly", series=accessor) is None  # type: ignore[arg-type]
     assert project_gauge_pairs(chandeg, gauge, timestep="daily", series=_StubAccessor({})) is None  # type: ignore[arg-type]
+
+
+def test_the_gauge_position_sets_the_simulated_flow(index: GaugeIndex, chandeg: ChandegCon) -> None:
+    """flo_in at the start of the channel, the mean in its middle, flo_out at its end."""
+    from swatplus_ai.observed import project_gauge_pairs
+
+    output = _daily_output(index)
+    output._long["flo_in"] = output._long["flo_out"] * 3
+    accessor = _StubAccessor({"channel_sdmorph_day": output})
+    inlet = index.by_code("11110000")
+    assert inlet.position == "inlet"
+    sims = {}
+    for value in ("inlet", "meio", "outlet", None):
+        gauge = inlet.model_copy(update={"channel_position": value})
+        pairs = project_gauge_pairs(chandeg, gauge, timestep="daily", series=accessor)  # type: ignore[arg-type]
+        assert pairs is not None
+        sims[value] = (pairs.pairs["sim"] / pairs.pairs["obs"]).round(6).unique().tolist()
+    assert sims == {"inlet": [3.0], "meio": [2.0], "outlet": [1.0], None: [1.0]}

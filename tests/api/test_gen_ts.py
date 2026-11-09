@@ -80,6 +80,7 @@ def test_gen_ts_emits_every_view_model() -> None:
         "ProjectMeta",
         "SensitivityBlockVM",
         "SensitivitySettingsVM",
+        "SetupCheckStatusVM",
     }
 
 

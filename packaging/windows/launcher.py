@@ -103,13 +103,19 @@ class _WindowApi:
         chosen = self._window.create_file_dialog(webview.FileDialog.FOLDER)
         return str(chosen[0]) if chosen else None
 
+    def pick_csv(self) -> str | None:
+        import webview
+
+        chosen = self._window.create_file_dialog(
+            webview.FileDialog.OPEN, file_types=("CSV files (*.csv)", "All files (*.*)")
+        )
+        return str(chosen[0]) if chosen else None
+
 
 def _build_app(folder: Path | None, window_api: _WindowApi) -> FastAPI:
     """The API app, built as ``swatplus-ai serve`` builds it, with ``folder`` open."""
-    from rich.console import Console
-
     from swatplus_ai.api.server import allowed_hosts_for, create_app
-    from swatplus_ai.cli import _select_backend
+    from swatplus_ai.llm.credentials import stored_backend
     from swatplus_ai.project_state import resolve_txtinout_dir
 
     def opened(path: Path) -> None:
@@ -121,7 +127,9 @@ def _build_app(folder: Path | None, window_api: _WindowApi) -> FastAPI:
         None if folder is None else resolve_txtinout_dir(folder),
         static_dir=_bundle_dir() / "ui",
         allowed_hosts=allowed_hosts_for("127.0.0.1"),
-        backend=_select_backend(None, skip_llm=False, console=Console(file=sys.stdout)),
+        # The key stored in the Windows credential store, if any; without
+        # one the AI buttons stay off until a key is given in the app.
+        backend=stored_backend(),
         on_project_open=opened,
     )
 

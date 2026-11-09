@@ -5,7 +5,7 @@ and the diagnostic engine call :func:`emit` at boundary points (file
 parsed, rule fired, LLM call made, CLI command invoked) and the current
 :class:`~swatplus_ai.telemetry.sinks.Sink` persists the resulting
 :class:`~swatplus_ai.telemetry.events.Event` — by default into a
-``.swatplus-ai/logs/session-<uuid>.jsonl`` file inside the user's
+``swatplusai/logs/session-<uuid>.jsonl`` file inside the user's
 project.
 
 Four design rules govern this surface, all load-bearing:

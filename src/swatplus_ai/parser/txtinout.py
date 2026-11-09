@@ -576,7 +576,7 @@ class TxtInOutProject(BaseModel):
         writes the instance ``__dict__`` directly, so the frozen model
         allows it). Nothing is read until a series is asked for; rows
         are cached as parquet under the project's
-        ``.swatplus-ai/cache/outputs/<scenario>/``.
+        ``swatplusai/cache/outputs/<scenario>/``.
         """
         return SeriesAccessor(
             self.outputs.folder,
@@ -585,9 +585,14 @@ class TxtInOutProject(BaseModel):
         )
 
     @classmethod
-    def read(cls, folder: Path) -> TxtInOutProject:
-        """Parse every input file ``file.cio`` enables in ``folder``, plus the outputs."""
+    def read(cls, folder: Path, *, progress: Progress | None = None) -> TxtInOutProject:
+        """Parse every input file ``file.cio`` enables in ``folder``, plus the outputs.
+
+        ``progress(done, total, item)`` is called before each step
+        (``file.cio``, each input slot, the outputs) with the file it reads.
+        """
         folder = Path(folder)
+        report = progress or _no_progress
         if not folder.is_dir():
             raise NotADirectoryError(f"TxtInOut folder not found: {folder}")
 
@@ -602,9 +607,10 @@ class TxtInOutProject(BaseModel):
             # projects would otherwise crash later in ``object.cnt`` /
             # ``codes.bsn`` / ``hydrology.hyd`` with header drift errors that
             # don't tell the user to upgrade).
+            report(0, _READ_STEPS, "file.cio")
             file_cio = _read_file_cio(folder)
             check_swatplus_version(file_cio)
-            return cls._read_inner(folder, file_cio, drift_reg)
+            return cls._read_inner(folder, file_cio, drift_reg, report)
 
     @classmethod
     def _read_inner(
@@ -612,11 +618,14 @@ class TxtInOutProject(BaseModel):
         folder: Path,
         file_cio: FileCio,
         drift_reg: DriftRegistry,
+        report: Progress,
     ) -> TxtInOutProject:
         ignored: list[str] = []
-        inputs: dict[str, Any] = {
-            entry.field: _read_input(folder, file_cio, entry, ignored) for entry in _INPUTS
-        }
+        inputs: dict[str, Any] = {}
+        for i, entry in enumerate(_INPUTS, start=1):
+            report(i, _READ_STEPS, file_cio.file_for(entry.slot) or entry.slot.default)
+            inputs[entry.field] = _read_input(folder, file_cio, entry, ignored)
+        report(_READ_STEPS - 1, _READ_STEPS, "output files")
         out_folder, out_error = _output_folder(folder, file_cio)
         outputs = (
             OutputsNamespace.read(out_folder)
@@ -633,4 +642,15 @@ class TxtInOutProject(BaseModel):
         )
 
 
-__all__ = ["ParseError", "TxtInOutProject"]
+Progress = Callable[[int, int, str], None]
+"""``progress(done, total, item)``: a step of a long read or check is starting."""
+
+# file.cio, every input slot, then the outputs.
+_READ_STEPS = len(_INPUTS) + 2
+
+
+def _no_progress(done: int, total: int, item: str) -> None:
+    del done, total, item
+
+
+__all__ = ["ParseError", "Progress", "TxtInOutProject"]

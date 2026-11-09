@@ -590,3 +590,24 @@ export interface ProjectMeta {
   warmupYears: number;
   weatherStations: number;
 }
+/**
+ * The setup check of the open project (``GET`` / ``POST /api/setup-check``).
+ *
+ * ``idle`` until the UI runs it; ``running`` while the project is read
+ * (``stage`` ``reading``, one step per file) and the setup rules run
+ * (``rules``, one step per rule); ``done`` with the findings, or
+ * ``failed`` with the reason.
+ *
+ * This interface was referenced by `SwatplusAiApi`'s JSON-Schema
+ * via the `definition` "SetupCheckStatusVM".
+ */
+export interface SetupCheckStatusVM {
+  checkedAt?: string | null;
+  done?: number;
+  error?: string | null;
+  findings?: FindingVM[] | null;
+  item?: string | null;
+  stage?: ("reading" | "rules") | null;
+  state: "idle" | "running" | "done" | "failed";
+  total?: number;
+}

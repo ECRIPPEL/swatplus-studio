@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 from collections.abc import Callable
 from pathlib import Path
 
@@ -22,7 +23,11 @@ from swatplus_ai.llm.interface import LLMBackend, LLMError
 from swatplus_ai.llm.tokens import TokenStore
 from swatplus_ai.modules import SetupCheckResult, render_setup_check_result, run_setup_check
 from swatplus_ai.modules.chat import open_chat
-from swatplus_ai.project_state import project_logs_dir, resolve_txtinout_dir
+from swatplus_ai.project_state import (
+    open_project_state,
+    project_logs_dir,
+    resolve_txtinout_dir,
+)
 from swatplus_ai.telemetry.cli import app as telemetry_app
 from swatplus_ai.telemetry.logs_cli import app as logs_app
 from swatplus_ai.telemetry.sinks import JsonlFileSink, NullSink, Sink
@@ -53,7 +58,7 @@ def version() -> None:
 def _session_sink_factory(logs_dir: Path) -> Callable[[str], Sink]:
     """Return a factory building the production ``JsonlFileSink`` for a session id.
 
-    ``logs_dir`` is the analysed project's ``.swatplus-ai/logs``
+    ``logs_dir`` is the analysed project's ``swatplusai/logs``
     (:func:`swatplus_ai.project_state.project_logs_dir`), so session logs
     land inside the project rather than in the launch directory.
 
@@ -193,7 +198,7 @@ def check(
     ``path`` may be a SWAT+ Editor project root (its
     ``Scenarios/Default/TxtInOut`` is analysed) or a TxtInOut folder.
     The session log and the retrieval cache go to the project's
-    ``.swatplus-ai/`` directory (:mod:`swatplus_ai.project_state`).
+    ``swatplusai/`` folder (:mod:`swatplus_ai.project_state`).
     """
 
     def produce(txtinout: Path, console: Console) -> SetupCheckResult:
@@ -272,7 +277,7 @@ def evaluate(
     annual-average outputs and, with ``--observed``, NSE, KGE, PBIAS and
     R2 at every gauge, daily and monthly, rated by Moriasi et al. (2015).
     Daily and monthly outputs are cached as parquet in the project's
-    ``.swatplus-ai/`` directory. Unless ``--skip-llm`` is given, the LLM
+    ``swatplusai/`` folder. Unless ``--skip-llm`` is given, the LLM
     explains the findings with the Module 3 (evaluation) prompt.
     """
 
@@ -399,7 +404,7 @@ def topology(
         None,
         "--out",
         file_okay=False,
-        help="Folder for the tables. Default: the project's .swatplus-ai/topology/.",
+        help="Folder for the tables. Default: the project's swatplusai/topology/.",
     ),
 ) -> None:
     """Build the basin graph and write its tables (channels, subbasins, aquifers, routing units).
@@ -462,7 +467,7 @@ def calibrate(
         None,
         "--root",
         file_okay=False,
-        help="Calibration folder. Default: the latest matching <name>_v<N> in .swatplus-ai/runs, or a new one.",
+        help="Calibration folder. Default: the latest matching <name>_v<N> in swatplusai/runs, or a new one.",
     ),
 ) -> None:
     """Run the hierarchical calibration (Module 2): Morris, sampling, runs, acceptance, narrowing.
@@ -625,6 +630,8 @@ def _run_session(
     **session_fields: object,
 ) -> None:
     """Session log, error reporting and exit code shared by the project commands."""
+    with contextlib.suppress(OSError):  # a read-only project is still checked
+        open_project_state(path, version=__version__)
     session_id = telemetry.start_session(_session_sink_factory(project_logs_dir(path)))
     # The project folder's name only, however the path was typed.
     telemetry.emit(
@@ -684,7 +691,7 @@ def chat(
     save: bool = typer.Option(
         True,
         "--save/--no-save",
-        help="Keep the transcript in the project's .swatplus-ai/chats/ (default on).",
+        help="Keep the transcript in the project's swatplusai/chats/ (default on).",
     ),
     provider: str | None = typer.Option(
         None,

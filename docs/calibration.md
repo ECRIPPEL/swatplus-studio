@@ -20,7 +20,7 @@ Gauges are channel ids of `chandeg.con` (the number in `cha073`). Subbasins are 
 uv run swatplus-ai topology /path/to/project
 ```
 
-It prints the subbasins with their outlet channels and writes `channels.csv`, `subbasins.csv`, `aquifers.csv` and `routing_units.csv` (plus `notes.txt` when something did not fit together) to `.swatplus-ai/topology/` in the project folder: the Editor project root, or the `TxtInOut` folder itself when it is not inside an Editor project. `--out <folder>` writes them elsewhere. The calibration results and the session logs go to the same `.swatplus-ai/` folder.
+It prints the subbasins with their outlet channels and writes `channels.csv`, `subbasins.csv`, `aquifers.csv` and `routing_units.csv` (plus `notes.txt` when something did not fit together) to `swatplusai/topology/` inside the project's `TxtInOut` folder (for an Editor project root, the `TxtInOut` of its `Default` scenario). `--out <folder>` writes them elsewhere. The calibration results and the session logs go to the same `swatplusai/` folder.
 
 What to read from the tables:
 
@@ -127,7 +127,7 @@ Every block rejects keys it does not know, so a typo stops the command with a me
 | `sampling` | `lhs` or `random` | `lhs` | Latin Hypercube, or plain uniform sampling, for the runs of each iteration. |
 | `workers` | integer, at least 1 | logical cores minus one | Parallel runs (never more than the runs left in a step). |
 | `timeout_s` | number above 0 | no limit | Seconds a run may take; a run past it is stopped and counted as `timeout`. |
-| `runs_dir` | path | `.swatplus-ai/runs` in the project folder | Where the `<name>_v<N>` folders go (see [Where results go](#where-results-go)). |
+| `runs_dir` | path | `swatplusai/runs` in the project's `TxtInOut` | Where the `<name>_v<N>` folders go (see [Where results go](#where-results-go)). |
 | `window` | mapping | no limits | The evaluation window (below). |
 | `observed` | mapping | required | The observed files (below). |
 | `gauges` | mapping | required | The RC, fit and BFI gauges (below). |
@@ -337,7 +337,7 @@ The `validation` block is part of the configuration, so adding it to a calibrati
 
 ## Where results go
 
-Each calibration has one folder, `.swatplus-ai/runs/<name>_v<N>` in the project folder (or under `runs_dir`, or the `--root` folder). The project folder is the Editor project root for an Editor project, or the `TxtInOut` folder itself when it is not inside one: the same `.swatplus-ai/` that holds `topology/` and the session logs.
+Each calibration has one folder, `swatplusai/runs/<name>_v<N>` inside the project's `TxtInOut` (or under `runs_dir`, or the `--root` folder): the same `swatplusai/` folder that holds `project.json`, `topology/` and the session logs. SWAT+ reads only the files of its `TxtInOut`, and the runner copies only files into its workers, so the folder never takes part in a run.
 
 ```text
 <name>_v<N>/
@@ -390,8 +390,8 @@ The three ways below only read the calibration folder, so they can be used while
 **From the command line**, `runs` counts the runs of every step (ok, failed, timed out, pending), with the mean run time and a rough time left:
 
 ```bash
-uv run swatplus-ai runs C:/SWAT/URU/.swatplus-ai/runs/uru_v1
-uv run swatplus-ai runs C:/SWAT/URU/.swatplus-ai/runs/uru_v1/iteration1/runs --failures
+uv run swatplus-ai runs C:/SWAT/URU/swatplusai/runs/uru_v1
+uv run swatplus-ai runs C:/SWAT/URU/swatplusai/runs/uru_v1/iteration1/runs --failures
 ```
 
 `--workers` sets the parallel runs of the time-left estimate, `--failures` lists the failed and timed-out runs with their messages, and `--export <folder>` writes one batch's runs and kept outputs as CSV.
@@ -403,12 +403,12 @@ uv run swatplus-ai serve C:/SWAT/URU --static-dir ui/dist                       
 uv run swatplus-ai serve C:/SWAT/URU --static-dir ui/dist --calibration calibration.yaml   # this YAML's calibration
 ```
 
-Without `--calibration`, the screen shows the project's calibration started or resumed last (in `.swatplus-ai/runs`). `--calibration` takes a calibration folder or the YAML; a YAML whose calibration has not started shows the plan, every block not run yet, with the configured ranges. The folder is read again on every page load, so reloading the page shows the latest progress. A step that started but saved no run for a while (three mean run times or twice `timeout_s`, whichever is longer, and at least 15 minutes; two hours while no run of the calibration has finished) shows as stopped: the calibration was interrupted, and running `calibrate` again resumes it. Until an iteration finishes, the blocks after it show the ranges it will narrow.
+Without `--calibration`, the screen shows the project's calibration started or resumed last (in `swatplusai/runs`). `--calibration` takes a calibration folder or the YAML; a YAML whose calibration has not started shows the plan, every block not run yet, with the configured ranges. The folder is read again on every page load, so reloading the page shows the latest progress. A step that started but saved no run for a while (three mean run times or twice `timeout_s`, whichever is longer, and at least 15 minutes; two hours while no run of the calibration has finished) shows as stopped: the calibration was interrupted, and running `calibrate` again resumes it. Until an iteration finishes, the blocks after it show the ranges it will narrow.
 
 **A review with an explanation**, `review`, reports what the folder holds as findings, like `check` and `evaluate` do for a project, and the LLM explains them:
 
 ```bash
-uv run swatplus-ai review C:/SWAT/URU/.swatplus-ai/runs/uru_v1
+uv run swatplus-ai review C:/SWAT/URU/swatplusai/runs/uru_v1
 uv run swatplus-ai review calibration.yaml --skip-llm   # the findings only, no LLM call
 ```
 

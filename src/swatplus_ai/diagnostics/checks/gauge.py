@@ -4,7 +4,9 @@ They run only when observed data is attached to the project
 (:meth:`TxtInOutProject.with_observed`; rules ``require`` ``observed``).
 For each gauge and time step (daily, monthly) with a common window,
 :func:`swatplus_ai.observed.project_gauge_fits` pairs the simulated
-``flo_out`` of the gauge's channel with the observed flow and scores
+flow of the gauge's channel (``flo_out``, or ``flo_in`` or their mean
+for a gauge at the start or in the middle of its channel) with the
+observed flow and scores
 NSE, KGE, PBIAS and R2, rated by Moriasi et al. (2015) Table 9.
 """
 

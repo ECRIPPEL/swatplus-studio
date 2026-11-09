@@ -25,20 +25,19 @@ import ChartTooltip from "@/components/ChartTooltip";
 import EndpointPlaceholder from "@/components/EndpointPlaceholder";
 import BalancePanel from "@/components/BalancePanel";
 import LaiCurvesCard from "@/components/LaiCurvesCard";
+import ObservedStationsCard from "@/components/ObservedStationsCard";
 import {
   classify,
   classBadgeVariant,
   classLabel,
-  isRated,
   MoriasiBadge,
   moriasiThresholdsLabel,
   overallClass,
-  thresholdsFor,
   type MetricKind,
   type MoriasiClass,
 } from "@/lib/moriasi";
-import { getGauges, getHydrograph } from "@/lib/client";
-import type { GaugeFit, Timestep } from "@/lib/types";
+import { getGauges, getHydrograph, getObservedStations } from "@/lib/client";
+import type { GaugeFit, ObservedStations, Timestep } from "@/lib/types";
 import { dataOf, useEndpoint } from "@/lib/useEndpoint";
 import { cn, formatNumber } from "@/lib/utils";
 
@@ -69,7 +68,18 @@ function rowClass(g: GaugeFit): MoriasiClass | null {
 const STEP_LABEL: Record<Timestep, string> = { daily: "Daily", monthly: "Monthly" };
 
 export default function Evaluation() {
-  const gaugesState = useEndpoint(getGauges);
+  // Bumped after an import or a channel edit: the gauges and the
+  // hydrograph are read again with the new pairing.
+  const [observedVersion, setObservedVersion] = useState(0);
+  const stationsState = useEndpoint(getObservedStations);
+  const [stations, setStations] = useState<ObservedStations | null>(null);
+  const shownStations = stations ?? dataOf(stationsState);
+  const onStations = (next: ObservedStations) => {
+    setStations(next);
+    setObservedVersion((v) => v + 1);
+  };
+
+  const gaugesState = useEndpoint(getGauges, String(observedVersion));
   const gauges = dataOf(gaugesState);
 
   const [timestep, setTimestep] = useState<Timestep>("monthly");
@@ -87,7 +97,7 @@ export default function Evaluation() {
 
   const hydroState = useEndpoint(
     () => getHydrograph(selected?.code, timestep),
-    `${selected?.code ?? ""}|${timestep}`
+    `${selected?.code ?? ""}|${timestep}|${observedVersion}`
   );
   const hydro = dataOf(hydroState);
 
@@ -135,6 +145,8 @@ export default function Evaluation() {
           </div>
         }
       />
+
+      <ObservedStationsCard observed={shownStations} onChange={onStations} />
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         {metrics ? (
@@ -361,41 +373,6 @@ export default function Evaluation() {
         </CardContent>
       </Card>
 
-      <Card className="shadow-card">
-        <CardHeader className="pb-2">
-          <CardTitle className="text-[14px] font-semibold">
-            Moriasi classification
-          </CardTitle>
-          <div className="text-[11.5px] text-muted-foreground">
-            The selected gauge's metrics inside the Moriasi et al. (2015)
-            streamflow bands. KGE has no Moriasi rating.
-          </div>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          {metrics ? (
-            metrics.map((m) => (
-              <ClassificationBar
-                key={m.label}
-                label={m.label}
-                value={m.value}
-                kind={m.kind}
-                display={m.fmt(m.value)}
-              />
-            ))
-          ) : noneScored ? (
-            <div className="text-[12.5px] text-muted-foreground">{noneScoredText}</div>
-          ) : (
-            <EndpointPlaceholder
-              state={gaugesState}
-              label="Moriasi classification"
-              skeleton={Array.from({ length: 4 }).map((_, i) => (
-                <Skeleton key={i} className="h-8 w-full" />
-              ))}
-            />
-          )}
-        </CardContent>
-      </Card>
-
       <BalancePanel />
       <LaiCurvesCard />
     </div>
@@ -430,89 +407,6 @@ function MoriasiMetricCard({
         </div>
       </CardContent>
     </Card>
-  );
-}
-
-function ClassificationBar({
-  label,
-  value,
-  kind,
-  display,
-}: {
-  label: string;
-  value: number;
-  kind: MetricKind;
-  display: string;
-}) {
-  const cls = classify(value, kind);
-  // Band widths in %, left to right: unsatisfactory, satisfactory, good,
-  // very good. Null for metrics Moriasi 2015 does not rate (KGE).
-  let bands: [number, number, number, number] | null = null;
-  let markerPct: number;
-
-  if (kind === "pbias") {
-    // |PBIAS| axis runs right to left: 0 at the right edge, PBIAS_MAX at the left.
-    const PBIAS_MAX = 30;
-    const [vg, good, sat] = thresholdsFor("pbias");
-    const pct = (n: number) => (n / PBIAS_MAX) * 100;
-    bands = [pct(PBIAS_MAX - sat), pct(sat - good), pct(good - vg), pct(vg)];
-    const abs = Math.min(PBIAS_MAX, Math.abs(value));
-    markerPct = 100 - pct(abs);
-  } else {
-    if (isRated(kind)) {
-      const [vg, good, sat] = thresholdsFor(kind);
-      bands = [sat * 100, (good - sat) * 100, (vg - good) * 100, (1 - vg) * 100];
-    }
-    const clamped = Math.max(0, Math.min(1, value));
-    markerPct = clamped * 100;
-  }
-  const bandColors = [
-    "bg-red-500/22",
-    "bg-amber-500/22",
-    "bg-emerald-500/22",
-    "bg-emerald-500/40",
-  ];
-
-  return (
-    <div>
-      <div className="mb-1.5 flex items-baseline justify-between">
-        <div className="flex items-baseline gap-2">
-          <span className="text-[12.5px] font-medium">{label}</span>
-          <span className="font-mono text-[12px] tabular-nums text-muted-foreground">
-            {display}
-          </span>
-        </div>
-        <span className="text-[10.5px] uppercase tracking-[0.12em] text-muted-foreground">
-          {classLabel(cls)}
-        </span>
-      </div>
-      <div className="relative h-2.5 w-full overflow-hidden rounded-full border">
-        {bands ? (
-          bands.map((width, i) => {
-            const left = bands.slice(0, i).reduce((sum, w) => sum + w, 0);
-            return (
-              <div
-                key={i}
-                className={cn("absolute inset-y-0", bandColors[i])}
-                style={{ left: `${left}%`, width: `${width}%` }}
-              />
-            );
-          })
-        ) : (
-          <div className="absolute inset-0 bg-muted" />
-        )}
-        <span
-          className={cn(
-            "absolute top-[-3px] bottom-[-3px] w-[2px] rounded-sm",
-            (cls === "very_good" || cls === "good") && "bg-emerald-600",
-            cls === "satisfactory" && "bg-amber-600",
-            cls === "unsatisfactory" && "bg-red-600",
-            cls === null && "bg-muted-foreground"
-          )}
-          style={{ left: `calc(${markerPct}% - 1px)` }}
-        />
-      </div>
-    </div>
   );
 }
 

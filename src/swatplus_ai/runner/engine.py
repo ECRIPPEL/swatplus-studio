@@ -93,8 +93,10 @@ def default_workers() -> int:
 
 
 def default_runs_root(txtinout: Path) -> Path:
-    """``<TxtInOut>/.swatplus-ai/runs``, next to the project's other SWAT+ai files."""
-    return Path(txtinout) / ".swatplus-ai" / "runs"
+    """``<TxtInOut>/swatplusai/runs``, next to the project's other SWAT+ai files."""
+    from swatplus_ai.project_state import project_state_dir
+
+    return project_state_dir(txtinout) / "runs"
 
 
 def next_batch_dir(root: Path, tag: str) -> Path:

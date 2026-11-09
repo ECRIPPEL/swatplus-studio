@@ -174,5 +174,5 @@ def test_retrieve_rebuilds_when_pickle_sha_is_stale(primed_cache: Path, fresh_me
 
 def test_default_cache_dir_is_inside_the_project_state_dir(tmp_path: Path) -> None:
     # The conftest makes tmp_path the cwd: a bare folder, so the state dir
-    # is <cwd>/.swatplus-ai.
-    assert api._default_cache_dir() == tmp_path / ".swatplus-ai" / "cache" / "retrieval"
+    # is <cwd>/swatplusai.
+    assert api._default_cache_dir() == tmp_path / "swatplusai" / "cache" / "retrieval"

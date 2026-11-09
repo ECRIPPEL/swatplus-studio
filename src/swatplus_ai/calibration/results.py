@@ -93,7 +93,7 @@ def find_calibration(
     ``calibration`` is a calibration folder (holding ``calibration.json``)
     or a calibration YAML, whose folder is the newest one started with that
     configuration (or the one it would start). Without it, the project's
-    calibration started or resumed last, in ``<project>/.swatplus-ai/runs``.
+    calibration started or resumed last, in ``<TxtInOut>/swatplusai/runs``.
     """
     if calibration is not None:
         path = Path(calibration)

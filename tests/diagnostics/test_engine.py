@@ -212,6 +212,8 @@ def test_from_builtin_rules_loads_module_1_set(clean_registry: None) -> None:
         "setup.cha.min_width_depth",
         "setup.files_present",
         "setup.hru.data_ids",
+        "setup.hru.few_per_subbasin",
+        "setup.hru.subbasins_with_few_hrus",
         "setup.mgt_date_order",
         "setup.object_count_consistency",
         "setup.pet_method_vs_climate",

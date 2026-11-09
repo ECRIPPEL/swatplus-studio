@@ -28,6 +28,7 @@ _TEMPLATE_RESOURCE = "module1_system.md"
 _MODULE2_TEMPLATE_RESOURCE = "module2_system.md"
 _MODULE3_TEMPLATE_RESOURCE = "module3_system.md"
 _CHAT_TEMPLATE_RESOURCE = "chat_system.md"
+_FINDING_DETAIL_RESOURCE = "setup_finding_detail.md"
 
 _SEVERITY_ORDER: tuple[Severity, ...] = ("error", "warning", "info")
 
@@ -196,6 +197,20 @@ def build_module1_prompt(
     return _build(_TEMPLATE_RESOURCE, _USER_OPENING, findings, project_summary, static_passages)
 
 
+def build_finding_detail_prompt(
+    finding: Finding,
+    project_summary: ProjectSummary,
+    static_passages: Sequence[StaticPassage] | None = None,
+) -> list[Message]:
+    """The Setup Check's "detail this error / warning" question for one finding.
+
+    A fixed question: the UI sends only the finding, never free text.
+    """
+    kind = "error" if finding.severity == "error" else "warning"
+    opening = f"Detail this {kind} of the setup check for my project."
+    return _build(_FINDING_DETAIL_RESOURCE, opening, [finding], project_summary, static_passages)
+
+
 def build_module2_prompt(
     findings: Sequence[Finding],
     project_summary: ProjectSummary,
@@ -279,6 +294,7 @@ __all__ = [
     "ProjectSummary",
     "StaticPassage",
     "build_chat_messages",
+    "build_finding_detail_prompt",
     "build_module1_prompt",
     "build_module2_prompt",
     "build_module3_prompt",

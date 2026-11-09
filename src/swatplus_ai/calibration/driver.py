@@ -21,8 +21,8 @@ name (``<iteration>/morris``, ``<iteration>/sample``). Each step is a
 batch in ``<root>/<iteration>/morris``, ``<root>/<iteration>/runs`` or
 ``<root>/validation/runs``; the worker folders are shared in
 ``<root>/workers``, and each step writes its tables as CSV next to its
-``runs.sqlite``. ``<root>`` is ``<project>/.swatplus-ai/runs/<name>_v<N>``
-(``runs_dir`` replaces ``<project>/.swatplus-ai/runs``): a calibration
+``runs.sqlite``. ``<root>`` is ``<TxtInOut>/swatplusai/runs/<name>_v<N>``
+(``runs_dir`` replaces ``<TxtInOut>/swatplusai/runs``): a calibration
 resumes in the newest version whose ``calibration.json`` matches the
 configuration. A step that finished keeps its failed runs as they are,
 so resuming never changes what it found.

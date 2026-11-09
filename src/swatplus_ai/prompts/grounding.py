@@ -15,7 +15,7 @@ Design notes:
   ``(query, k)`` is a subset of the real
   :func:`swatplus_ai.retrieval.retrieve` signature. When no retriever
   is injected, the real one is used with ``cache_dir`` (the analysed
-  project's ``.swatplus-ai/cache/retrieval`` in a ``check`` run).
+  project's ``swatplusai/cache/retrieval`` in a ``check`` run).
 * Query strategy V1 is intentionally coarse: one retrieval call per
   distinct rule id (findings of the same rule share the topic, so a
   rule that fires on 300 HRUs costs one query, not 300), ``k=3`` per
@@ -45,6 +45,7 @@ from swatplus_ai.llm.interface import Message
 from swatplus_ai.prompts.builder import (
     ProjectSummary,
     StaticPassage,
+    build_finding_detail_prompt,
     build_module1_prompt,
     build_module2_prompt,
     build_module3_prompt,
@@ -162,6 +163,18 @@ def build_grounded_module1_prompt(
     )
     messages = build_module1_prompt(list(findings), project_summary, list(passages))
     return messages, passages
+
+
+def build_grounded_finding_detail_prompt(
+    finding: Finding,
+    project_summary: ProjectSummary,
+    *,
+    retriever: Retriever | None = None,
+    cache_dir: Path | None = None,
+) -> tuple[list[Message], tuple[StaticPassage, ...]]:
+    """The "detail this finding" prompt, with the I/O docs passages for its rule."""
+    passages = retrieve_passages_for_findings([finding], retriever=retriever, cache_dir=cache_dir)
+    return build_finding_detail_prompt(finding, project_summary, list(passages)), passages
 
 
 def build_grounded_module3_prompt(

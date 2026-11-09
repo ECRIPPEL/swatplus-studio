@@ -92,7 +92,7 @@ def test_two_iterations_narrow_the_ranges_and_resume(setup: Path) -> None:
     root = first.folder.parent
     assert root == outcome.root
     assert root.name == "test_v1"
-    assert root.parent == setup.parent / "TxtInOut" / ".swatplus-ai" / "runs"
+    assert root.parent == setup.parent / "TxtInOut" / "swatplusai" / "runs"
     assert (root / CONFIG_NAME).is_file()
     scores = pd.read_csv(first.folder / "runs" / "scores.csv")
     assert {"e_rc", "e_bfi", "e_et", "e_agg", "accepted"} <= set(scores.columns)

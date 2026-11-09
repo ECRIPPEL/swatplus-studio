@@ -1,0 +1,14 @@
+id: setup.hru.subbasins_with_few_hrus
+severity: warning
+stage: [setup]
+requires: [hru_data, rout_unit_def, rout_unit_ele]
+check: setup_hru_subbasins_with_few_hrus
+message: >-
+  {count} of the {subbasins_total} subbasins have {threshold} HRUs or fewer:
+  {subbasins}. Each of them represents its whole land use, soil and slope mix
+  with one or two combinations. Check the HRU thresholds used for them, or
+  whether the subbasin is too small and could be merged with a neighbour
+  (QSWAT+ can merge small subbasins at delineation).
+references: []
+sources:
+  - https://swat.tamu.edu/media/nhynvgpm/qswat-manual_v20.pdf

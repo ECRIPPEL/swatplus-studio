@@ -7,6 +7,7 @@ import calibrationData from "@/mock/calibration.json";
 import calibrationHydrographData from "@/mock/calibration_hydrograph.json";
 import calibrationRunsData from "@/mock/calibration_runs.json";
 import landuseData from "@/mock/landuse.json";
+import soilsData from "@/mock/soils.json";
 import laiData from "@/mock/lai.json";
 import type {
   ActivityEntry,
@@ -26,6 +27,17 @@ import type {
   Timestep,
   LanduseClass,
   ProjectMeta,
+  SetupCheckStatus,
+  ObservedStation,
+  ObservedStations,
+  StationMatch,
+  ObservedSearch,
+  DownloadChoice,
+  LlmProvider,
+  StationChange,
+  RunSetup,
+  RunChoice,
+  RunStatus,
 } from "./types";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -52,6 +64,317 @@ export async function pickProjectFolder(): Promise<string | null> {
   // Stands in for the Windows folder dialog.
   await sleep(400);
   return "C:\\SWAT\\URU";
+}
+
+// The mock setup check walks through made-up file and rule names, so the
+// progress box can be seen; it ends with the example findings.
+const MOCK_FILES = ["file.cio", "time.sim", "print.prt", "codes.bsn", "hru-data.hru", "soils.sol", "plants.plt", "weather-sta.cli", "output files"];
+const MOCK_RULES = ["setup.files_present", "setup.sim_period_sanity", "hru.can_max_uniform", "wx.source_consistency", "setup.warmup_ratio"];
+// The finished check is kept like the server keeps it in the project, so
+// coming back shows the last analysis.
+const MOCK_CHECK_KEY = "swatplus-ai.mock.setup-check";
+let mockCheck: SetupCheckStatus = (() => {
+  try {
+    const saved = localStorage.getItem(MOCK_CHECK_KEY);
+    return saved ? (JSON.parse(saved) as SetupCheckStatus) : { state: "idle" };
+  } catch {
+    return { state: "idle" };
+  }
+})();
+
+export async function getSetupCheck(): Promise<SetupCheckStatus> {
+  await sleep(60);
+  return mockCheck;
+}
+
+export async function runSetupCheck(): Promise<SetupCheckStatus> {
+  mockCheck = { state: "running", stage: "reading", done: 0, total: MOCK_FILES.length, item: MOCK_FILES[0] };
+  const steps: SetupCheckStatus[] = [
+    ...MOCK_FILES.map((item, i): SetupCheckStatus => ({ state: "running", stage: "reading", done: i, total: MOCK_FILES.length, item })),
+    ...MOCK_RULES.map((item, i): SetupCheckStatus => ({ state: "running", stage: "rules", done: i, total: MOCK_RULES.length, item })),
+  ];
+  steps.forEach((step, i) => setTimeout(() => (mockCheck = step), 280 * i));
+  setTimeout(() => {
+    const now = new Date();
+    const local = new Date(now.getTime() - now.getTimezoneOffset() * 60000);
+    mockCheck = {
+      state: "done",
+      findings: findingsData as Finding[],
+      checkedAt: local.toISOString().slice(0, 19),
+    };
+    try {
+      localStorage.setItem(MOCK_CHECK_KEY, JSON.stringify(mockCheck));
+    } catch {
+      // private window: the result lasts until the next reload
+    }
+  }, 280 * steps.length);
+  return mockCheck;
+}
+
+// A made-up detail, streamed word by word, to show the layout of the answer.
+export async function streamFindingDetail(
+  findingId: string,
+  onChunk: (chunk: string) => void,
+  signal?: AbortSignal
+): Promise<void> {
+  const finding = (findingsData as Finding[]).find((f) => f.id === findingId);
+  const text = [
+    "**What was checked**: " + (finding?.title ?? "this finding") + ".",
+    "",
+    "**What the evidence shows**: the values in the evidence above, read for this project.",
+    "",
+    "**Why it matters for the run**: what SWAT+ does with these inputs and what the results would show.",
+    "",
+    "**What to check or change**: the file and field to edit, then run the setup check again.",
+    "",
+    "_Example text of the mock: with an API key, the AI answers from the finding and the SWAT+ I/O docs._",
+  ].join("\n");
+  for (const word of text.split(/(\s+)/)) {
+    if (signal?.aborted) return;
+    await sleep(18);
+    onChunk(word);
+  }
+}
+
+// Stations of a long flow.csv (USGS daily flows), paired as the server does.
+const MOCK_STATIONS: ObservedStation[] = [
+  ["USGS-02378300", "MAGNOLIA RIVER AT US 98 NEAR FOLEY, ALABAMA", 42.99, null, null, null, "unmatched"],
+  ["USGS-02378500", "FISH RIVER NEAR SILVER HILL AL", 143.23, 1108, 0.21, 1.008, "area"],
+  ["USGS-02429000", "LIMESTONE CREEK NEAR MONROEVILLE AL", 313.39, 423, 0.15, 1.001, "area"],
+  ["USGS-02469800", "SATILPA CREEK NEAR COFFEEVILLE AL", 424.76, 95, 0.56, 0.994, "area"],
+  ["USGS-02471001", "CHICKASAW CREEK NEAR KUSHLA AL", 323.75, 1011, 1.12, 1.0, "area"],
+  ["USGS-02471078", "FOWL RIVER AT HALF-MILE RD NEAR LAURENDINE, AL.", 42.73, 1112, 0.98, 1.073, "area"],
+].map(([code, name, area, channel, dist, ratio, match]) => ({
+  code: code as string,
+  name: name as string,
+  lat: null,
+  lon: null,
+  areaKm2: area as number,
+  firstDate: "2010-01-01",
+  lastDate: "2025-12-31",
+  nDays: 5840,
+  channelId: channel as number | null,
+  channelName: channel === null ? null : `cha${String(channel).padStart(4, "0")}`,
+  distanceKm: dist as number | null,
+  areaRatio: ratio as number | null,
+  match: match as StationMatch,
+  position: "outlet" as const,
+  series: null,
+}));
+let mockObserved: ObservedStations = { source: null, stations: [] };
+
+const MOCK_SEARCH: ObservedSearch = {
+  folder: "C:\\SWAT\\Mobile_Bay\\model\\Mobile18\\TxtInOut\\swatplusai\\observed",
+  downloads: [
+    {
+      path: "C:\\SWAT\\Mobile_Bay\\model\\Mobile18\\TxtInOut\\swatplusai\\observed\\usgs_water_data",
+      name: "usgs_water_data",
+      accessed: "2026-11-06",
+      period: "2015-01-01 through 2025-12-31",
+      datasets: [
+        { key: "streamflow:daily:00003", label: "Streamflow (00060), daily mean", stations: 17, comparable: true },
+        { key: "streamflow_tidal:daily:00003", label: "Streamflow, tide-filtered (72137), daily mean", stations: 1, comparable: true },
+        { key: "streamflow_tidal:continuous:00011", label: "Streamflow, tide-filtered (72137), continuous, averaged by day", stations: 3, comparable: true },
+        { key: "streamflow:continuous:00011", label: "Streamflow (00060), continuous, averaged by day", stations: 21, comparable: true },
+        { key: "streamflow:daily:00001", label: "Streamflow (00060), daily maximum", stations: 1, comparable: false },
+      ],
+    },
+  ],
+};
+
+export async function findObservedData(): Promise<ObservedSearch> {
+  await sleep(500);
+  return MOCK_SEARCH;
+}
+
+export async function importObservedDownloads(
+  downloads: DownloadChoice[]
+): Promise<ObservedStations> {
+  await sleep(1200);
+  mockObserved = {
+    source: downloads[0]?.path ?? null,
+    stations: MOCK_STATIONS.map((s) => ({ ...s, series: "Streamflow (00060), daily mean" })),
+  };
+  return mockObserved;
+}
+
+export async function revealObservedFolder(): Promise<void> {
+  await sleep(100);
+}
+
+let mockAssistant: AssistantInfo = {
+  connected: true,
+  provider: "mock",
+  model: "canned replies (VITE_USE_MOCK=1)",
+};
+
+export async function setAssistantKey(
+  provider: LlmProvider,
+  key: string | null
+): Promise<AssistantInfo> {
+  await sleep(400);
+  mockAssistant =
+    key === null
+      ? { connected: false, provider: null, model: null }
+      : { connected: true, provider, model: null };
+  return mockAssistant;
+}
+
+export async function getObservedStations(): Promise<ObservedStations> {
+  await sleep(150);
+  return mockObserved;
+}
+
+export async function pickObservedFile(): Promise<string | null> {
+  await sleep(300);
+  return "C:\\SWAT\\Mobile_Bay\\dataset\\flow\\flow.csv";
+}
+
+export async function importObserved(path: string): Promise<ObservedStations> {
+  await sleep(900);
+  mockObserved = { source: path, stations: MOCK_STATIONS };
+  return mockObserved;
+}
+
+// The Run tab: the Mobile18 print.prt (SWAT+ Editor v4.0.1, rev. 62) and
+// the executable the SWAT+ Editor installed on this machine.
+const MOCK_PRINT_ROWS: [string, string][] = [
+  ["basin_wb", "nyyy"], ["basin_nb", "nnyy"], ["basin_ls", "nnyy"], ["basin_pw", "nnyy"],
+  ["basin_aqu", "nnyy"], ["basin_res", "nnyy"], ["basin_cha", "nnyy"], ["basin_sd_cha", "nnyy"],
+  ["basin_psc", "nnyy"], ["region_wb", "nnyy"], ["region_nb", "nnyy"], ["region_ls", "nnyy"],
+  ["region_pw", "nnyy"], ["region_aqu", "nnyy"], ["region_res", "nnyy"], ["region_sd_cha", "nnyy"],
+  ["region_psc", "nnyy"], ["water_allo", "nnyy"], ["lsunit_wb", "nyyy"], ["lsunit_nb", "nyyy"],
+  ["lsunit_ls", "nnyy"], ["lsunit_pw", "nnyy"], ["hru_wb", "nnyy"], ["hru_nb", "nnyy"],
+  ["hru_ls", "nnyy"], ["hru_pw", "nnyy"], ["hru-lte_wb", "nnyy"], ["hru-lte_nb", "nnyy"],
+  ["hru-lte_ls", "nnyy"], ["hru-lte_pw", "nnyy"], ["channel", "nnyy"], ["channel_sd", "nyyy"],
+  ["aquifer", "nyyy"], ["reservoir", "nnyy"], ["recall", "nnyy"], ["hyd", "nnyy"], ["ru", "nnyy"],
+  ["pest", "nnyy"], ["basin_salt", "nnny"], ["hru_salt", "nnny"], ["ru_salt", "nnny"],
+  ["aqu_salt", "nnny"], ["channel_salt", "nnny"], ["res_salt", "nnny"], ["wetland_salt", "nnny"],
+  ["basin_cs", "nnny"], ["hru_cs", "nnny"], ["ru_cs", "nnny"], ["aqu_cs", "nnny"],
+  ["channel_cs", "nnny"], ["res_cs", "nnny"], ["wetland_cs", "nnny"], ["gwflow_wb", "nnny"],
+  ["gwflow_flux", "nnny"], ["gwflow_heat", "nnny"], ["gwflow_solute", "nnny"],
+  ["gwflow_obs", "nnny"], ["gwflow_pump", "nnny"],
+];
+
+const MOCK_RUN_SETUP: RunSetup = {
+  executables: [
+    {
+      path: "C:\\SWAT\\SWATPlus\\SWATPlusEditor\\resources\\app.asar.unpacked\\static\\swat_exe\\rev61.0.1_64rel.exe",
+      label: "SWAT+ Editor · rev61.0.1_64rel.exe",
+      revision: "61.0.1",
+    },
+    {
+      path: "C:\\SWAT\\SWATPlus\\SWATPlusEditor\\resources\\app.asar.unpacked\\static\\swat_exe\\rev61.0.1_64debug.exe",
+      label: "SWAT+ Editor · rev61.0.1_64debug.exe",
+      revision: "61.0.1",
+    },
+  ],
+  executable:
+    "C:\\SWAT\\SWATPlus\\SWATPlusEditor\\resources\\app.asar.unpacked\\static\\swat_exe\\rev61.0.1_64rel.exe",
+  projectRevision: "62",
+  start: "2020-01-01",
+  end: "2021-12-31",
+  warmupYears: 1,
+  outputs: MOCK_PRINT_ROWS.map(([name, flags]) => ({
+    name,
+    daily: flags[0] === "y",
+    monthly: flags[1] === "y",
+    yearly: flags[2] === "y",
+    avann: flags[3] === "y",
+  })),
+  options: { csvout: true, cropYld: true, mgtout: true, hydcon: false, fdcout: false },
+};
+
+const MOCK_RUN_SECONDS = 24;
+let mockRun: { startedAt: number; stoppedAt: number | null } | null = null;
+
+export async function getRunSetup(): Promise<RunSetup> {
+  await sleep(300);
+  return MOCK_RUN_SETUP;
+}
+
+export async function startRun(_choice: RunChoice): Promise<RunStatus> {
+  await sleep(300);
+  mockRun = { startedAt: Date.now(), stoppedAt: null };
+  return getRunStatus();
+}
+
+export async function stopRun(): Promise<RunStatus> {
+  if (mockRun && mockRun.stoppedAt === null) mockRun.stoppedAt = Date.now();
+  return getRunStatus();
+}
+
+export async function getRunStatus(): Promise<RunStatus> {
+  await sleep(80);
+  if (!mockRun) {
+    return {
+      state: "idle", year: null, yearIndex: null, years: null,
+      startedAt: null, finishedAt: null, log: [], error: null,
+    };
+  }
+  const end = mockRun.stoppedAt ?? Date.now();
+  const seconds = (end - mockRun.startedAt) / 1000;
+  const years = 2;
+  const fraction = Math.min(1, seconds / MOCK_RUN_SECONDS);
+  const yearIndex = Math.min(years, Math.floor(fraction * years) + 1);
+  const finished = fraction >= 1;
+  const day = Math.max(1, Math.round((fraction * years - (yearIndex - 1)) * 365));
+  const date = new Date(Date.UTC(2019 + yearIndex, 0, day));
+  const shown = date.toISOString().slice(0, 10);
+  const log = [
+    "                  SWAT+               ",
+    "             Revision 61.0.1         ",
+    " Reading input files . . .",
+    ...(finished ? [" Execution successfully completed "] : [` Original Simulation  ${shown}  Yr ${yearIndex} of ${years}`]),
+  ];
+  return {
+    state: mockRun.stoppedAt !== null ? "stopped" : finished ? "done" : "running",
+    year: 2019 + yearIndex,
+    yearIndex,
+    years,
+    startedAt: new Date(mockRun.startedAt).toISOString(),
+    finishedAt: finished || mockRun.stoppedAt !== null ? new Date(end).toISOString() : null,
+    log,
+    error: null,
+  };
+}
+
+export async function updateStation(
+  station: string,
+  change: StationChange
+): Promise<ObservedStations> {
+  await sleep(300);
+  if (change.channelId !== undefined) return setStationChannel(station, change.channelId);
+  mockObserved = {
+    ...mockObserved,
+    stations: mockObserved.stations.map((s) => {
+      if (s.code !== station) return s;
+      if (change.position) return { ...s, position: change.position };
+      if (change.included === false)
+        return { ...s, match: "excluded" as const, channelId: null, channelName: null };
+      if (change.included === true) return MOCK_STATIONS.find((m) => m.code === station) ?? s;
+      return s;
+    }),
+  };
+  return mockObserved;
+}
+
+export async function setStationChannel(
+  station: string,
+  channelId: number | null
+): Promise<ObservedStations> {
+  await sleep(400);
+  mockObserved = {
+    ...mockObserved,
+    stations: mockObserved.stations.map((s) =>
+      s.code !== station
+        ? s
+        : channelId === null
+          ? (MOCK_STATIONS.find((m) => m.code === station) ?? s)
+          : { ...s, channelId, channelName: `cha${String(channelId).padStart(4, "0")}`, match: "manual" }
+    ),
+  };
+  return mockObserved;
 }
 
 export async function openProject(path: string): Promise<ProjectMeta> {
@@ -143,6 +466,11 @@ export async function getBalance(scope: BalanceScope, id: string): Promise<Balan
 export async function getLanduse(): Promise<LanduseClass[]> {
   await sleep(200);
   return landuseData as LanduseClass[];
+}
+
+export async function getSoils(): Promise<LanduseClass[]> {
+  await sleep(250);
+  return soilsData as LanduseClass[];
 }
 
 export async function getCalParameters(): Promise<CalParameter[]> {
@@ -265,7 +593,7 @@ export type ReplyMode = "concise" | "free";
 export const assistantConnected = true;
 
 export async function getAssistantInfo(): Promise<AssistantInfo> {
-  return { connected: true, provider: "mock", model: "canned replies (VITE_USE_MOCK=1)" };
+  return mockAssistant;
 }
 
 const MOCK_CONCISE: string[] = [

@@ -93,7 +93,7 @@ from swatplus_ai.parser.outputs.aquifer_aa import COLUMNS as AQUIFER_COLUMNS
 from swatplus_ai.parser.outputs.channel_sd_aa import COLUMNS as CHANNEL_SD_COLUMNS
 from swatplus_ai.parser.outputs.channel_sdmorph_aa import COLUMNS as CHANNEL_SDMORPH_COLUMNS
 from swatplus_ai.parser.outputs.hru_pw_aa import COLUMNS as HRU_PW_COLUMNS
-from swatplus_ai.project_state import editor_project_root, project_outputs_cache_dir
+from swatplus_ai.project_state import project_outputs_cache_dir
 
 SeriesName = Literal[
     "channel_sd_day",
@@ -136,17 +136,11 @@ _HEADER_ONLY = "header only"
 def series_cache_dir(txtinout: Path) -> Path:
     """Default parquet cache directory for the series of one TxtInOut folder.
 
-    The scenarios of an Editor project share one state directory, so
-    each TxtInOut gets its own level: ``cache/outputs/<scenario>/`` for
-    ``<root>/Scenarios/<scenario>/TxtInOut``, ``cache/outputs/TxtInOut/``
-    for a bare TxtInOut (whose state directory is inside it).
+    ``<TxtInOut>/swatplusai/cache/outputs/TxtInOut/``: every TxtInOut,
+    in an Editor project or not, keeps its own state folder (the
+    ``TxtInOut`` level is the layout caches already had).
     """
-    absolute = Path(os.path.abspath(txtinout))
-    base = project_outputs_cache_dir(absolute)
-    root = editor_project_root(absolute)
-    if root is not None and root != absolute:
-        return base / absolute.parent.name
-    return base / "TxtInOut"
+    return project_outputs_cache_dir(Path(os.path.abspath(txtinout))) / "TxtInOut"
 
 
 @dataclass(frozen=True)

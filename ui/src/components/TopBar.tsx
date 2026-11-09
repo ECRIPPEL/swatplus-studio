@@ -6,6 +6,7 @@ import { useProject } from "@/lib/project";
 
 const TITLES: Record<string, string> = {
   "/setup": "Setup Check",
+  "/run": "Run",
   "/calibration": "Calibration",
   "/evaluation": "Evaluation",
 };
@@ -13,6 +14,7 @@ const TITLES: Record<string, string> = {
 const CRUMBS: Record<string, string> = {
   "/": "Project overview",
   "/setup": "Module 1 · Diagnostics",
+  "/run": "Run · SWAT+",
   "/calibration": "Module 2 · Calibration",
   "/evaluation": "Module 3 · Evaluation",
 };

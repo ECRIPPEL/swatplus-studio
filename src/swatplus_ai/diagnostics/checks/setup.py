@@ -1,6 +1,6 @@
 """Pre-run ``setup.*`` diagnostic checks.
 
-These twelve checks look only at parsed input files (they never require
+These fourteen checks look only at parsed input files (they never require
 simulation output) and together cover the structural problems that
 cause SWAT+ to either refuse to start or to start and silently produce
 nonsense. The SWAT+ Fortran core performs no pre-run validation (per a
@@ -528,4 +528,81 @@ def setup_cha_min_width_depth(project: TxtInOutProject) -> CheckResult | None:
     return CheckResult(
         location="hyd-sed-lte.cha",
         evidence={"count": len(small), "channels": _named(small)},
+    )
+
+
+# HRUs per subbasin below which the basin is flagged (mean over the
+# subbasins), and the count at or below which a subbasin is named. The
+# SWAT and QSWAT+ documentation gives no figure: QSWAT+'s dominant
+# options make one HRU per subbasin and its multiple-HRU thresholds more;
+# these are the modeller's rule of thumb (about 20 per subbasin is good,
+# 2 is too few).
+_FEW_HRUS_PER_SUBBASIN = 10
+_SUBBASIN_FEW_HRUS = 2
+
+
+def _hrus_per_subbasin(project: TxtInOutProject) -> dict[int, int]:
+    from collections import Counter
+
+    from swatplus_ai.metrics.balance import hru_subbasins
+
+    try:
+        return dict(Counter(hru_subbasins(project).values()))
+    except Exception:  # no basin graph for this layout: nothing to count by subbasin
+        return {}
+
+
+def _basin_area_km2(project: TxtInOutProject) -> float:
+    if project.hru_con is None:
+        return 0.0
+    return sum(row.area for row in project.hru_con.rows) / 100.0
+
+
+@register_check("setup_hru_few_per_subbasin")
+def setup_hru_few_per_subbasin(project: TxtInOutProject) -> CheckResult | None:
+    """Warn when the subbasins have few HRUs on average.
+
+    Each HRU is one combination of land use, soil and slope band; few of
+    them per subbasin means each subbasin's landscape is represented by
+    few combinations (QSWAT+'s dominant land use / soil / slope and
+    dominant HRU options give one HRU per subbasin). HRUs join the
+    subbasin of their routing unit (``rout_unit.def`` / ``.ele`` and the
+    basin graph).
+    """
+    counts = _hrus_per_subbasin(project)
+    if not counts:
+        return None
+    hrus = sum(counts.values())
+    mean = hrus / len(counts)
+    if mean >= _FEW_HRUS_PER_SUBBASIN:
+        return None
+    area = _basin_area_km2(project)
+    return CheckResult(
+        location="hru-data.hru",
+        evidence={
+            "hrus": hrus,
+            "subbasins": len(counts),
+            "mean": round(mean, 1),
+            "threshold": _FEW_HRUS_PER_SUBBASIN,
+            "area_km2": round(area, 1),
+            "subbasin_km2": round(area / len(counts), 1),
+        },
+    )
+
+
+@register_check("setup_hru_subbasins_with_few_hrus")
+def setup_hru_subbasins_with_few_hrus(project: TxtInOutProject) -> CheckResult | None:
+    """Warn about subbasins with one or two HRUs (named, with their HRU count)."""
+    counts = _hrus_per_subbasin(project)
+    few = sorted((n, sub) for sub, n in counts.items() if n <= _SUBBASIN_FEW_HRUS)
+    if not few:
+        return None
+    return CheckResult(
+        location="hru-data.hru",
+        evidence={
+            "count": len(few),
+            "subbasins_total": len(counts),
+            "threshold": _SUBBASIN_FEW_HRUS,
+            "subbasins": _named([f"{sub} ({n} HRU{'s' if n > 1 else ''})" for n, sub in few]),
+        },
     )

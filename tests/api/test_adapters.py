@@ -20,6 +20,7 @@ from swatplus_ai.api import (
     to_finding_vm,
     to_landuse_slices,
     to_project_meta,
+    to_soil_slices,
 )
 from swatplus_ai.diagnostics import DiagnosticEngine
 from swatplus_ai.diagnostics.finding import Finding
@@ -46,7 +47,12 @@ def test_to_project_meta_populates_core_fields() -> None:
     # Fields the parser cannot populate yet default to empty / zero.
     assert meta.climate == ""
     assert meta.biome == ""
-    assert meta.model_version == ""
+    assert meta.model_version == f"SWAT+ {project.file_cio.swatplus_version}"
+    obj = project.object_cnt
+    assert obj is not None
+    # Channels count both channel kinds; subbasins come from the basin graph.
+    assert meta.channels == obj.cha + obj.lcha
+    assert meta.subbasins == (len(project.topology.graph().subbasins) or obj.rtu)
 
 
 def test_to_project_meta_honours_ready_to_run_flag() -> None:
@@ -165,3 +171,51 @@ def test_view_models_serialise_with_camel_case_aliases() -> None:
     # No snake_case leakage on the wire.
     assert "warmup_years" not in payload
     assert "ready_to_run" not in payload
+
+
+def _with_hrus(
+    project: TxtInOutProject, soils_and_areas: list[tuple[str, float]]
+) -> TxtInOutProject:
+    """The project with one HRU per (soil, area ha), built from its first HRU rows."""
+    assert project.hru_con is not None
+    data_row, con_row = project.hru_data.rows[0], project.hru_con.rows[0]
+    names = [f"hru{i:05d}" for i in range(len(soils_and_areas))]
+    hru_data = project.hru_data.model_copy(
+        update={
+            "rows": tuple(
+                data_row.model_copy(update={"name": n, "soil": soil, "lu_mgt": soil})
+                for n, (soil, _) in zip(names, soils_and_areas, strict=True)
+            )
+        }
+    )
+    hru_con = project.hru_con.model_copy(
+        update={
+            "rows": tuple(
+                con_row.model_copy(update={"name": n, "area": area})
+                for n, (_, area) in zip(names, soils_and_areas, strict=True)
+            )
+        }
+    )
+    return project.model_copy(update={"hru_data": hru_data, "hru_con": hru_con})
+
+
+def test_to_soil_slices_sums_hru_area_by_soil() -> None:
+    project = _with_hrus(
+        TxtInOutProject.read(MINIMAL), [("loam", 300.0), ("clay", 100.0), ("loam", 100.0)]
+    )
+    slices = to_soil_slices(project)
+    assert [(s.class_name, s.pct, s.area_km2) for s in slices] == [
+        ("loam", 80.0, 4.0),
+        ("clay", 20.0, 1.0),
+    ]
+
+
+def test_slices_past_the_tenth_class_are_one_other_slice() -> None:
+    soils = [(f"s{i:02d}", float(100 - i)) for i in range(14)]
+    slices = to_soil_slices(_with_hrus(TxtInOutProject.read(MINIMAL), soils))
+    assert [s.class_name for s in slices] == [f"s{i:02d}" for i in range(10)] + ["other"]
+    assert slices[-1].name == "4 other soils"
+    assert round(sum(s.pct for s in slices), 1) == 100.0
+    # One class left over is shown as itself, not as "1 other".
+    eleven = to_soil_slices(_with_hrus(TxtInOutProject.read(MINIMAL), soils[:11]))
+    assert [s.class_name for s in eleven] == [f"s{i:02d}" for i in range(11)]

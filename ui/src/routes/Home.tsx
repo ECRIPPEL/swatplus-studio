@@ -1,8 +1,12 @@
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import {
   Activity,
   ArrowRight,
+  ChevronLeft,
+  ChevronRight,
   Droplets,
+  FolderOpen,
   Info,
   TrendingUp,
 } from "lucide-react";
@@ -17,17 +21,21 @@ import {
   getLanduse,
   getProject,
   getRecentActivity,
+  getSoils,
 } from "@/lib/client";
-import type { ActivityEntry } from "@/lib/types";
+import type { ActivityEntry, LanduseClass } from "@/lib/types";
+import { useProject } from "@/lib/project";
 import { dataOf, useEndpoint } from "@/lib/useEndpoint";
+import type { EndpointState } from "@/lib/useEndpoint";
 import { formatNumber } from "@/lib/utils";
 
 export default function Home() {
+  const { requestOpen } = useProject();
   const projectState = useEndpoint(getProject);
   const landuseState = useEndpoint(getLanduse);
+  const soilsState = useEndpoint(getSoils);
   const activityState = useEndpoint(getRecentActivity);
   const project = dataOf(projectState);
-  const landuse = dataOf(landuseState);
   const activity = dataOf(activityState);
   const projectLoading = projectState.status === "loading";
 
@@ -42,11 +50,20 @@ export default function Home() {
         desc={
           project ? (
             <>
-              {project.climate} · {formatNumber(project.areaKm2, 1)} km² ·{" "}
-              {project.hrus} HRUs · outfall{" "}
-              <span className="font-mono text-[12px]">
-                {project.outfallChannel}
-              </span>
+              {[
+                project.climate,
+                `${formatNumber(project.areaKm2, 1)} km²`,
+                `${formatNumber(project.hrus, 0)} HRUs`,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+              {project.outfallChannel ? (
+                <>
+                  {" "}
+                  · outfall{" "}
+                  <span className="font-mono text-[12px]">{project.outfallChannel}</span>
+                </>
+              ) : null}
             </>
           ) : projectLoading ? (
             <Skeleton className="h-4 w-80" />
@@ -55,12 +72,18 @@ export default function Home() {
           )
         }
         actions={
-          <Button asChild size="sm" className="gap-1.5">
-            <Link to="/setup">
-              Start analysis
-              <ArrowRight className="h-3.5 w-3.5" />
-            </Link>
-          </Button>
+          <div className="flex gap-2">
+            <Button variant="outline" size="sm" className="gap-1.5" onClick={requestOpen}>
+              <FolderOpen className="h-3.5 w-3.5" />
+              Open new project
+            </Button>
+            <Button asChild size="sm" className="gap-1.5">
+              <Link to="/setup">
+                Start analysis
+                <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
+            </Button>
+          </div>
         }
       />
 
@@ -89,23 +112,7 @@ export default function Home() {
           </CardContent>
         </Card>
 
-        <Card className="shadow-card">
-          <CardContent className="p-5">
-            <div className="mb-3 text-[10.5px] font-medium uppercase tracking-[0.14em] text-muted-foreground">
-              Land use composition
-            </div>
-            {landuse ? (
-              <LanduseDonut data={landuse} />
-            ) : (
-              <EndpointPlaceholder
-                state={landuseState}
-                label="Land use"
-                className="h-[200px]"
-                skeleton={<Skeleton className="h-[200px] w-full" />}
-              />
-            )}
-          </CardContent>
-        </Card>
+        <CompositionCard landuseState={landuseState} soilsState={soilsState} />
       </div>
 
       <Card className="shadow-card">
@@ -157,6 +164,71 @@ export default function Home() {
         </Card>
       </div>
     </div>
+  );
+}
+
+// The basin's area by land use or by soil; the arrows flip between them.
+const COMPOSITIONS = [
+  { title: "Land use composition", label: "Land use" },
+  { title: "Soil composition", label: "Soil" },
+] as const;
+
+function CompositionCard({
+  landuseState,
+  soilsState,
+}: {
+  landuseState: EndpointState<LanduseClass[]>;
+  soilsState: EndpointState<LanduseClass[]>;
+}) {
+  const [shown, setShown] = useState(0);
+  const state = shown === 0 ? landuseState : soilsState;
+  const data = dataOf(state);
+  const { title, label } = COMPOSITIONS[shown];
+  const flip = (step: number) =>
+    setShown((i) => (i + step + COMPOSITIONS.length) % COMPOSITIONS.length);
+  return (
+    <Card className="shadow-card">
+      <CardContent className="p-5">
+        <div className="mb-3 flex items-center justify-between gap-2">
+          <div className="text-[10.5px] font-medium uppercase tracking-[0.14em] text-muted-foreground">
+            {title}
+          </div>
+          <div className="flex items-center gap-0.5">
+            <span className="mr-1 font-mono text-[10px] text-muted-foreground">
+              {shown + 1}/{COMPOSITIONS.length}
+            </span>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-6 w-6"
+              title={`Show ${COMPOSITIONS[(shown + 1) % COMPOSITIONS.length].label.toLowerCase()}`}
+              onClick={() => flip(-1)}
+            >
+              <ChevronLeft className="h-3.5 w-3.5" />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-6 w-6"
+              title={`Show ${COMPOSITIONS[(shown + 1) % COMPOSITIONS.length].label.toLowerCase()}`}
+              onClick={() => flip(1)}
+            >
+              <ChevronRight className="h-3.5 w-3.5" />
+            </Button>
+          </div>
+        </div>
+        {data ? (
+          <LanduseDonut data={data} />
+        ) : (
+          <EndpointPlaceholder
+            state={state}
+            label={label}
+            className="h-[200px]"
+            skeleton={<Skeleton className="h-[200px] w-full" />}
+          />
+        )}
+      </CardContent>
+    </Card>
   );
 }
 

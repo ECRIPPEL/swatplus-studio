@@ -13,6 +13,7 @@ export type {
   GaugeFitVM as GaugeFit,
   LanduseSlice as LanduseClass,
   ProjectMeta,
+  SetupCheckStatusVM as SetupCheckStatus,
 } from "./schemas";
 
 export type Severity = FindingVM["severity"];
@@ -110,3 +111,139 @@ export type {
   LaiLandUseVM as LaiLandUse,
   LaiPlantVM as LaiPlant,
 } from "./schemas";
+
+// The observed stations imported for the open project and the channel each
+// is compared with (GET /api/observed and the import / channel routes).
+export type StationMatch =
+  | "area"
+  | "distance"
+  | "unmatched"
+  | "manual"
+  | "duplicate"
+  | "excluded";
+
+// Where a station sits along its channel: its simulated flow is the
+// channel's flo_in (inlet), the mean of flo_in and flo_out (middle) or
+// flo_out (outlet).
+export type ChannelPosition = "inlet" | "middle" | "outlet";
+
+// What changes for one station (POST /api/observed/station); fields left
+// out stay as they are. channelId null goes back to the automatic pairing.
+export interface StationChange {
+  channelId?: number | null;
+  position?: ChannelPosition;
+  included?: boolean;
+}
+
+export interface ObservedStation {
+  code: string;
+  name: string | null;
+  lat: number | null;
+  lon: number | null;
+  areaKm2: number | null;
+  firstDate: string;
+  lastDate: string;
+  nDays: number;
+  channelId: number | null;
+  channelName: string | null;
+  distanceKm: number | null;
+  areaRatio: number | null;
+  match: StationMatch;
+  position: ChannelPosition;
+  // The dataset of a Weather Extractor download the series came from.
+  series: string | null;
+}
+
+export interface ObservedStations {
+  source: string | null;
+  stations: ObservedStation[];
+}
+
+// Weather Extractor downloads found in the project's swatplusai/observed/
+// (GET /api/observed/find) and the flow datasets each holds.
+export interface ObservedDataset {
+  key: string;
+  label: string;
+  stations: number;
+  // A daily mean, or continuous readings averaged by day.
+  comparable: boolean;
+}
+
+export interface ObservedDownload {
+  path: string;
+  name: string;
+  accessed: string | null;
+  period: string | null;
+  datasets: ObservedDataset[];
+}
+
+export interface ObservedSearch {
+  folder: string;
+  downloads: ObservedDownload[];
+}
+
+export interface DownloadChoice {
+  path: string;
+  datasets: string[];
+}
+
+export type LlmProvider = "anthropic" | "openai";
+
+// The Run tab: which SWAT+ executable runs the project, the simulation
+// period, and the print.prt choices of what SWAT+ writes (GET /api/run).
+export interface SwatExecutable {
+  path: string;
+  // e.g. "SWAT+ Editor · rev61.0.1_64rel.exe"
+  label: string;
+  revision: string | null;
+}
+
+// One row of the print.prt objects table.
+export interface PrintObject {
+  name: string;
+  daily: boolean;
+  monthly: boolean;
+  yearly: boolean;
+  avann: boolean;
+}
+
+export interface PrintOptions {
+  csvout: boolean;
+  cropYld: boolean;
+  mgtout: boolean;
+  hydcon: boolean;
+  fdcout: boolean;
+}
+
+export interface RunSetup {
+  executables: SwatExecutable[];
+  executable: string | null;
+  // The SWAT+ revision the project's files were written for.
+  projectRevision: string | null;
+  start: string;
+  end: string;
+  warmupYears: number;
+  outputs: PrintObject[];
+  options: PrintOptions;
+}
+
+export interface RunChoice {
+  executable: string;
+  outputs: PrintObject[];
+  options: PrintOptions;
+}
+
+export type RunState = "idle" | "running" | "done" | "failed" | "stopped";
+
+export interface RunStatus {
+  state: RunState;
+  // Simulated year being run, its position and the number of years.
+  year: number | null;
+  yearIndex: number | null;
+  years: number | null;
+  startedAt: string | null;
+  finishedAt: string | null;
+  // Last lines SWAT+ wrote to its console.
+  log: string[];
+  error: string | null;
+}

@@ -71,6 +71,7 @@ tests/fixtures/txtinout_uru_min/
 
 # --- Per-project state: session logs and caches (never committed) ---
 .swatplus-ai/
+swatplusai/
 
 # --- Dogfood workspace (local only: real user projects + run notes) ---
 dogfood/

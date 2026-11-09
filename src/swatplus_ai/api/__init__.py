@@ -16,7 +16,12 @@ belongs to. Adapters live in :mod:`.adapters` as pure functions
 
 from __future__ import annotations
 
-from swatplus_ai.api.adapters import to_finding_vm, to_landuse_slices, to_project_meta
+from swatplus_ai.api.adapters import (
+    to_finding_vm,
+    to_landuse_slices,
+    to_project_meta,
+    to_soil_slices,
+)
 from swatplus_ai.api.models import Citation, FindingVM, LanduseSlice, ProjectMeta
 
 __all__ = [
@@ -27,4 +32,5 @@ __all__ = [
     "to_finding_vm",
     "to_landuse_slices",
     "to_project_meta",
+    "to_soil_slices",
 ]

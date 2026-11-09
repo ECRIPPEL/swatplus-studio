@@ -87,3 +87,11 @@ def test_the_ui_is_served_with_no_project_open(tmp_path: Path) -> None:
     client = TestClient(server.create_app(None, static_dir=dist))
     assert client.get("/").text == "<html>ui</html>"
     assert client.get("/evaluation").text == "<html>ui</html>"
+
+
+def test_the_soils_route_answers_slices(tmp_path: Path) -> None:
+    client = TestClient(server.create_app(_copy(tmp_path, "soils")))
+    res = client.get("/api/soils")
+    assert res.status_code == 200
+    rows = res.json()
+    assert rows and {"className", "name", "pct", "areaKm2"} <= set(rows[0])

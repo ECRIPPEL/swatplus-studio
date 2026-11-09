@@ -60,7 +60,7 @@ from swatplus_ai.diagnostics.registry import CheckResult, get_check
 from swatplus_ai.diagnostics.rule import Rule, Stage
 
 if TYPE_CHECKING:
-    from swatplus_ai.parser.txtinout import TxtInOutProject
+    from swatplus_ai.parser.txtinout import Progress, TxtInOutProject
 
 _LOG = logging.getLogger(__name__)
 
@@ -314,17 +314,26 @@ class DiagnosticEngine:
         loaded = [Rule.load(p) for p in sorted(rules_dir.glob("*.yaml"))]
         return cls(tuple(loaded))
 
-    def run(self, project: TxtInOutProject, *, stage: Stage = "setup") -> list[Finding]:
+    def run(
+        self,
+        project: TxtInOutProject,
+        *,
+        stage: Stage = "setup",
+        progress: Progress | None = None,
+    ) -> list[Finding]:
         """Run every rule matching ``stage`` and collect their findings.
 
         A rule whose check raises, or whose message template cannot be
         filled, yields one internal-error finding instead of its results
         (see :func:`_internal_error_finding`); the other rules still run.
+        ``progress(done, total, rule_id)`` is called before each rule of
+        the stage.
         """
         findings: list[Finding] = []
-        for rule in self._rules:
-            if stage not in rule.stage:
-                continue
+        staged = [rule for rule in self._rules if stage in rule.stage]
+        for i, rule in enumerate(staged):
+            if progress is not None:
+                progress(i, len(staged), rule.id)
             if any(_unsatisfied(project, attr) for attr in rule.requires):
                 telemetry.emit(
                     "rule_evaluated",

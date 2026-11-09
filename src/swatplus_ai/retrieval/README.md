@@ -29,7 +29,7 @@ reuse the cache, and calls in the same process reuse the loaded index.
 The cache lives inside the analysed project, next to the session logs:
 
 ```
-<project>/.swatplus-ai/cache/retrieval/   # llms-full.txt, manifest.json, bm25_index.pkl
+<TxtInOut>/swatplusai/cache/retrieval/    # llms-full.txt, manifest.json, bm25_index.pkl
 ```
 
 where `<project>` is the SWAT+ Editor project root when the path given

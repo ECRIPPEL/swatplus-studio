@@ -10,7 +10,7 @@ Three sibling commands, each taking an optional ``--project PATH``
 current directory) resolved with the same rule as ``check``:
 
 * ``logs list``: index of sessions under the project's
-  ``.swatplus-ai/logs/`` dir, newest first.
+  ``swatplusai/logs/`` dir, newest first.
 * ``logs show``: pretty-print one session; defaults to the newest,
   ``--last N`` trims to the tail, ``--session UUID_PREFIX`` picks a
   specific one.
@@ -156,7 +156,7 @@ def list_sessions(
         None, "--project", file_okay=False, help=_PROJECT_HELP
     ),
 ) -> None:
-    """List every session log in the project's ``.swatplus-ai/logs/``, newest first."""
+    """List every session log in the project's ``swatplusai/logs/``, newest first."""
     logs_dir = _logs_dir(project)
     sessions = find_sessions(logs_dir)
     if not sessions:

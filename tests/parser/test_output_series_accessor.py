@@ -196,8 +196,7 @@ def test_project_series_is_cached_and_wired(tmp_path: Path, minimal_project: Pat
     accessor = project.series
     assert accessor.folder == project.outputs.folder == staging
     assert accessor.csvout is project.print_prt.csvout
-    root = tmp_path / "MyBasin"
-    assert accessor.cache_dir == root / ".swatplus-ai" / "cache" / "outputs" / "Default"
+    assert accessor.cache_dir == staging / "swatplusai" / "cache" / "outputs" / "TxtInOut"
     series = accessor.get("channel_sdmorph_day")
     assert series is not None
     series.query(variables=["flo_out"], objects=["cha003"])
@@ -225,7 +224,7 @@ async def test_check_never_opens_the_series(
     result = await run_setup_check(staging, backend=MockBackend(), skip_llm=True)
     assert result.findings is not None
     assert built == []
-    assert not (staging / ".swatplus-ai" / "cache" / "outputs").exists()
+    assert not (staging / "swatplusai" / "cache" / "outputs").exists()
 
 
 # --- out_path (D3) ------------------------------------------------------------

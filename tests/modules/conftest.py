@@ -33,7 +33,7 @@ def minimal_project_path(tmp_path: Path) -> Path:
     """Per-test copy of the committed synthetic SWAT+ project (a bare TxtInOut).
 
     A copy, not the committed folder: ``check`` writes its session log
-    and retrieval cache into the analysed project's ``.swatplus-ai/``.
+    and retrieval cache into the analysed project's ``swatplusai/``.
     """
     project = tmp_path / "txtinout_minimal"
     shutil.copytree(FIXTURES_DIR / "txtinout_minimal", project)

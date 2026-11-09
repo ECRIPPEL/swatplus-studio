@@ -30,6 +30,7 @@ from swatplus_ai.prompts.builder import (
     ProjectSummary,
     StaticPassage,
     build_chat_messages,
+    build_finding_detail_prompt,
     build_module1_prompt,
     build_module2_prompt,
     build_module3_prompt,
@@ -41,6 +42,7 @@ from swatplus_ai.prompts.formatter import (
     format_module1_response,
 )
 from swatplus_ai.prompts.grounding import (
+    build_grounded_finding_detail_prompt,
     build_grounded_module1_prompt,
     build_grounded_module2_prompt,
     build_grounded_module3_prompt,
@@ -55,6 +57,8 @@ __all__ = [
     "ProjectSummary",
     "StaticPassage",
     "build_chat_messages",
+    "build_finding_detail_prompt",
+    "build_grounded_finding_detail_prompt",
     "build_grounded_module1_prompt",
     "build_grounded_module2_prompt",
     "build_grounded_module3_prompt",

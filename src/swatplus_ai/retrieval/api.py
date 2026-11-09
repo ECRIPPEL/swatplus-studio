@@ -65,7 +65,7 @@ def retrieve(
         key is ``{"file": "<swatplus_file>"}``, which restricts results to
         chunks from a single SWAT+ file (e.g. ``"print.prt"``).
     :param cache_dir: Directory for the corpus + index cache. ``check``
-        passes ``<project>/.swatplus-ai/cache/retrieval``; the default
+        passes ``<TxtInOut>/swatplusai/cache/retrieval``; the default
         applies the same rule to the current directory
         (:func:`swatplus_ai.project_state.project_retrieval_cache_dir`).
         Tests pass a ``tmp_path``.

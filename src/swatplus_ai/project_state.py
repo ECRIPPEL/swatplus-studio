@@ -1,39 +1,50 @@
-"""Where SWAT+ai keeps per-project state: session logs and caches.
+"""Where SWAT+ai keeps per-project state: the ``swatplusai/`` folder.
 
-Everything SWAT+ai writes while analysing a project lives inside that
-project, under one ``.swatplus-ai/`` directory, never relative to
-whatever directory the command happened to be launched from:
+Everything SWAT+ai keeps for a project lives inside that project, in one
+``swatplusai/`` folder inside its TxtInOut, never relative to whatever
+directory the command happened to be launched from:
 
+* ``<state>/project.json``: what SWAT+ai knows about the project (name,
+  folder, version that wrote it, first and last opening);
+* ``<state>/setup_check.json``: the last setup check the UI ran;
 * ``<state>/logs/session-<uuid>.jsonl``: telemetry session logs;
+* ``<state>/chats/``: saved assistant transcripts;
+* ``<state>/runs/``: calibration and batch-run folders;
+* ``<state>/topology/``: the basin graph tables of ``swatplus-ai topology``;
 * ``<state>/cache/retrieval/``: the I/O docs corpus, its manifest and
   the BM25 index;
 * ``<state>/cache/outputs/``: parquet copies of the daily / monthly
-  output files, one subfolder per TxtInOut (regenerable, always safe
-  to delete).
+  output files (regenerable, always safe to delete).
+
+SWAT+ reads only the files of its TxtInOut, and the batch runner copies
+only files into its workers, so the folder is never part of a run.
 
 The user-level telemetry on/off flag is a preference, not project
 data, and stays in ``~/.swatplus-ai/config.toml``
 (:mod:`swatplus_ai.telemetry.config`).
 
-Two project shapes are recognised:
+A path may name a TxtInOut folder or a **SWAT+ Editor project** root
+(``Scenarios/<name>/TxtInOut/`` underneath); a root's state goes into
+the TxtInOut :func:`resolve_txtinout_dir` picks (``Default``, or the only
+scenario). Each scenario therefore keeps its own state.
 
-* a **SWAT+ Editor project**: a root folder with
-  ``Scenarios/<name>/TxtInOut/`` underneath. Passing the root, or any
-  ``<root>/Scenarios/<name>/TxtInOut`` folder, puts the state in
-  ``<root>/.swatplus-ai/`` so every scenario of one project shares it;
-* a **bare TxtInOut** folder (a copy or dump outside an Editor
-  project): the state goes in ``<TxtInOut>/.swatplus-ai/``.
-
-The helpers only compute paths; none of them creates a directory.
+The path helpers only compute paths; :func:`open_project_state`
+creates the folder (moving an older ``.swatplus-ai/`` in) and writes
+``project.json``.
 """
 
 from __future__ import annotations
 
+import datetime
+import json
 import os
 from pathlib import Path
 from typing import Final
 
-STATE_DIR_NAME: Final = ".swatplus-ai"
+STATE_DIR_NAME: Final = "swatplusai"
+# Where versions up to 0.3 kept the state (the Editor root, or the TxtInOut).
+LEGACY_STATE_DIR_NAME: Final = ".swatplus-ai"
+PROJECT_FILE_NAME: Final = "project.json"
 _SCENARIOS_DIR: Final = "Scenarios"
 _TXTINOUT_DIR: Final = "TxtInOut"
 _DEFAULT_SCENARIO: Final = "Default"
@@ -104,15 +115,18 @@ def resolve_txtinout_dir(path: Path) -> Path:
 
 
 def project_state_dir(path: Path) -> Path:
-    """Return the ``.swatplus-ai/`` state directory for the project at ``path``.
+    """Return the ``swatplusai/`` state folder of the project at ``path``.
 
-    ``<root>/.swatplus-ai`` for an Editor project root or a TxtInOut
-    folder inside one; ``<path>/.swatplus-ai`` for anything else (a bare
-    TxtInOut dump, or an arbitrary working directory).
+    ``<TxtInOut>/swatplusai`` for a TxtInOut folder or the TxtInOut an
+    Editor project root resolves to; ``<path>/swatplusai`` for anything
+    else (an Editor root whose scenario cannot be picked, or an arbitrary
+    working directory).
     """
-    root = editor_project_root(path)
-    base = root if root is not None else _absolute(path)
-    return base / STATE_DIR_NAME
+    try:
+        txtinout = resolve_txtinout_dir(path)
+    except ValueError:
+        txtinout = Path(path)
+    return _absolute(txtinout) / STATE_DIR_NAME
 
 
 def project_logs_dir(path: Path) -> Path:
@@ -130,23 +144,71 @@ def project_retrieval_cache_dir(path: Path) -> Path:
     return project_state_dir(path) / "cache" / "retrieval"
 
 
+def project_setup_check_file(path: Path) -> Path:
+    """The last setup check of the project at ``path``, as the UI's Setup Check screen ran it."""
+    return project_state_dir(path) / "setup_check.json"
+
+
+def open_project_state(path: Path, *, version: str) -> Path:
+    """Create the project's ``swatplusai/`` folder if needed and record this opening.
+
+    An older ``.swatplus-ai/`` inside the TxtInOut is moved in (renamed)
+    when the new folder does not exist yet. ``project.json`` keeps the
+    first opening and is updated with this one (``version`` is the
+    SWAT+ai version opening it). Returns the folder.
+    """
+    state = project_state_dir(path)
+    legacy = state.parent / LEGACY_STATE_DIR_NAME
+    if not state.exists() and legacy.is_dir():
+        legacy.rename(state)
+    state.mkdir(parents=True, exist_ok=True)
+    # Where the user puts the observed data (a Weather Extractor download).
+    (state / "observed").mkdir(exist_ok=True)
+    manifest = state / PROJECT_FILE_NAME
+    try:
+        known = json.loads(manifest.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        known = {}
+    if not isinstance(known, dict):
+        known = {}
+    now = datetime.datetime.now().isoformat(timespec="seconds")
+    record = {
+        "name": state.parent.name,
+        "txtinout": str(state.parent),
+        "first_opened": known.get("first_opened", now),
+        "last_opened": now,
+        "swatplus_ai_version": version,
+    }
+    manifest.write_text(json.dumps(known | record, indent=2) + "\n", encoding="utf-8")
+    return state
+
+
+def project_observed_dir(path: Path) -> Path:
+    """The observed stations imported for the project, in the multisite layout."""
+    return project_state_dir(path) / "observed"
+
+
 def project_outputs_cache_dir(path: Path) -> Path:
     """Parquet cache directory for the output series of the project at ``path``.
 
-    Every scenario of an Editor project shares this directory; the
-    series reader adds one level per TxtInOut below it.
+    The series reader adds one level per TxtInOut below it.
     """
     return project_state_dir(path) / "cache" / "outputs"
 
 
 __all__ = [
+    "LEGACY_STATE_DIR_NAME",
+    "PROJECT_FILE_NAME",
     "STATE_DIR_NAME",
     "editor_project_root",
     "is_editor_project_root",
+    "open_project_state",
     "project_chats_dir",
     "project_logs_dir",
+    "project_observed_dir",
     "project_outputs_cache_dir",
     "project_retrieval_cache_dir",
+    "project_setup_check_file",
     "project_state_dir",
     "resolve_txtinout_dir",
 ]

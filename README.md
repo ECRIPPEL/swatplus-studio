@@ -60,7 +60,7 @@ uv run swatplus-ai check /path/to/project
 # after a run: water-balance checks and, with --observed, the fit at each gauge
 uv run swatplus-ai evaluate /path/to/project --observed /path/to/obs
 
-# subbasins, outlets and upstream areas as CSV tables (in <project>/.swatplus-ai/topology/)
+# subbasins, outlets and upstream areas as CSV tables (in <TxtInOut>/swatplusai/topology/)
 uv run swatplus-ai topology /path/to/project
 
 # hierarchical calibration from a YAML file (see docs/calibration.md)

@@ -55,7 +55,7 @@ def test_list_empty_directory_prints_hint(project_cwd: Path) -> None:
 
 
 def test_list_renders_multiple_sessions_newest_first(project_cwd: Path) -> None:
-    logs_dir = project_cwd / ".swatplus-ai" / "logs"
+    logs_dir = project_cwd / "swatplusai" / "logs"
     a = logs_dir / "session-aaaaaaaa1111.jsonl"
     b = logs_dir / "session-bbbbbbbb2222.jsonl"
     _write_session(a, [_mk_event(1)])
@@ -72,7 +72,7 @@ def test_list_renders_multiple_sessions_newest_first(project_cwd: Path) -> None:
 
 
 def test_show_default_picks_newest(project_cwd: Path) -> None:
-    logs_dir = project_cwd / ".swatplus-ai" / "logs"
+    logs_dir = project_cwd / "swatplusai" / "logs"
     older = logs_dir / "session-oooooooo1111.jsonl"
     newer = logs_dir / "session-nnnnnnnn2222.jsonl"
     _write_session(older, [_mk_event(1, event_type="file_parsed", filename="old.sim")])
@@ -91,7 +91,7 @@ def test_show_default_picks_newest(project_cwd: Path) -> None:
 
 
 def test_show_last_trims_tail(project_cwd: Path) -> None:
-    logs_dir = project_cwd / ".swatplus-ai" / "logs"
+    logs_dir = project_cwd / "swatplusai" / "logs"
     path = logs_dir / "session-aaaaaaaa1111.jsonl"
     _write_session(
         path,
@@ -110,7 +110,7 @@ def test_show_last_trims_tail(project_cwd: Path) -> None:
 
 
 def test_show_session_prefix_selects_specific(project_cwd: Path) -> None:
-    logs_dir = project_cwd / ".swatplus-ai" / "logs"
+    logs_dir = project_cwd / "swatplusai" / "logs"
     a = logs_dir / "session-aaaaaaaa1111.jsonl"
     b = logs_dir / "session-bbbbbbbb2222.jsonl"
     _write_session(a, [_mk_event(1, event_type="file_parsed", filename="alpha.sim")])
@@ -126,7 +126,7 @@ def test_show_session_prefix_selects_specific(project_cwd: Path) -> None:
 
 
 def test_show_errors_on_ambiguous_session(project_cwd: Path) -> None:
-    logs_dir = project_cwd / ".swatplus-ai" / "logs"
+    logs_dir = project_cwd / "swatplusai" / "logs"
     _write_session(logs_dir / "session-abcd1111.jsonl", [_mk_event(1)])
     _write_session(logs_dir / "session-abcd2222.jsonl", [_mk_event(2)])
     result = _run(["show", "--session", "abcd"])
@@ -141,7 +141,7 @@ def test_show_errors_on_missing_logs_dir(project_cwd: Path) -> None:
 
 
 def test_export_copies_bytes_and_reports_count(project_cwd: Path) -> None:
-    logs_dir = project_cwd / ".swatplus-ai" / "logs"
+    logs_dir = project_cwd / "swatplusai" / "logs"
     src = logs_dir / "session-aaaaaaaa1111.jsonl"
     events = [_mk_event(1), _mk_event(2)]
     _write_session(src, events)
@@ -157,7 +157,7 @@ def test_export_copies_bytes_and_reports_count(project_cwd: Path) -> None:
 
 
 def test_export_refuses_to_overwrite(project_cwd: Path) -> None:
-    logs_dir = project_cwd / ".swatplus-ai" / "logs"
+    logs_dir = project_cwd / "swatplusai" / "logs"
     _write_session(logs_dir / "session-aaaaaaaa1111.jsonl", [_mk_event(1)])
     output = project_cwd / "existing.jsonl"
     output.write_text("pre-existing content", encoding="utf-8")
@@ -170,7 +170,7 @@ def test_export_refuses_to_overwrite(project_cwd: Path) -> None:
 
 
 def test_export_with_session_prefix(project_cwd: Path) -> None:
-    logs_dir = project_cwd / ".swatplus-ai" / "logs"
+    logs_dir = project_cwd / "swatplusai" / "logs"
     a = logs_dir / "session-aaaaaaaa1111.jsonl"
     b = logs_dir / "session-bbbbbbbb2222.jsonl"
     _write_session(a, [_mk_event(1)])
@@ -193,11 +193,11 @@ def test_no_args_shows_help(project_cwd: Path) -> None:
 
 
 def _editor_logs_dir(base: Path) -> tuple[Path, Path]:
-    """Create an Editor-shaped project; return ``(TxtInOut, <root>/.swatplus-ai/logs)``."""
+    """Create an Editor-shaped project; return ``(TxtInOut, <TxtInOut>/swatplusai/logs)``."""
     root = base / "MyBasin"
     txtinout = root / "Scenarios" / "Default" / "TxtInOut"
     txtinout.mkdir(parents=True)
-    return txtinout, root / ".swatplus-ai" / "logs"
+    return txtinout, txtinout / "swatplusai" / "logs"
 
 
 def test_project_option_reads_logs_of_another_project(project_cwd: Path) -> None:
@@ -207,7 +207,7 @@ def test_project_option_reads_logs_of_another_project(project_cwd: Path) -> None
     root = txtinout.parent.parent.parent
 
     # The cwd has no logs; --project points at the project, by its root
-    # or by its TxtInOut, and both resolve to <root>/.swatplus-ai/logs.
+    # or by its TxtInOut, and both resolve to the Default scenario's logs.
     assert "No session logs" in _run(["list"]).stdout
     for target in (root, txtinout):
         listed = _run(["list", "--project", str(target)])
@@ -228,7 +228,7 @@ def test_default_project_is_resolved_from_cwd(
     project_cwd: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     # Running from inside an Editor scenario's TxtInOut finds the logs
-    # that ``check`` wrote at the project root.
+    # that ``check`` wrote in its swatplusai folder.
     txtinout, logs_dir = _editor_logs_dir(project_cwd / "projects")
     _write_session(logs_dir / "session-cccccccc1111.jsonl", [_mk_event(1)])
     monkeypatch.chdir(txtinout)
@@ -284,7 +284,7 @@ def test_llm_call_summary_shows_the_exception_of_a_failed_call() -> None:
 
 
 def test_show_renders_llm_call_fields(project_cwd: Path) -> None:
-    path = project_cwd / ".swatplus-ai" / "logs" / "session-aaaaaaaa1111.jsonl"
+    path = project_cwd / "swatplusai" / "logs" / "session-aaaaaaaa1111.jsonl"
     _write_session(path, [_llm_call_event()])
     result = CliRunner().invoke(app, ["show"], env={"COLUMNS": "250"})
     assert result.exit_code == 0, result.output
@@ -328,7 +328,7 @@ def test_rule_evaluated_summary_without_error_is_unchanged() -> None:
 
 
 def test_show_renders_rule_error(project_cwd: Path) -> None:
-    path = project_cwd / ".swatplus-ai" / "logs" / "session-aaaaaaaa1111.jsonl"
+    path = project_cwd / "swatplusai" / "logs" / "session-aaaaaaaa1111.jsonl"
     _write_session(
         path,
         [_rule_event(rule_id="hru.fk", finding_count=1, duration_ms=4, error="KeyError")],

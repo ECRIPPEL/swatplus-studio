@@ -1,0 +1,255 @@
+"""Tests for observed streamflow from a Weather Extractor download folder."""
+
+from __future__ import annotations
+
+import shutil
+import sqlite3
+import struct
+from pathlib import Path
+
+import pandas as pd
+import pytest
+from fastapi.testclient import TestClient
+
+import swatplus_ai.api.server as server
+from swatplus_ai.observed.weather_extractor import (
+    _projection,
+    find_downloads,
+    read_downloads,
+)
+
+FIXTURE = Path(__file__).parents[1] / "fixtures" / "txtinout_minimal"
+
+# EPSG:26916 as Weather Extractor writes it in the geopackage.
+_UTM16N = (
+    'PROJCS["NAD83 / UTM zone 16N",GEOGCS["NAD83",DATUM["North_American_Datum_1983",'
+    'SPHEROID["GRS 1980",6378137,298.257222101,AUTHORITY["EPSG","7019"]],'
+    'AUTHORITY["EPSG","6269"]],PRIMEM["Greenwich",0,AUTHORITY["EPSG","8901"]],'
+    'UNIT["degree",0.0174532925199433,AUTHORITY["EPSG","9122"]],AUTHORITY["EPSG","4269"]],'
+    'PROJECTION["Transverse_Mercator"],PARAMETER["latitude_of_origin",0],'
+    'PARAMETER["central_meridian",-87],PARAMETER["scale_factor",0.9996],'
+    'PARAMETER["false_easting",500000],PARAMETER["false_northing",0],'
+    'UNIT["metre",1,AUTHORITY["EPSG","9001"]],AXIS["Easting",EAST],AXIS["Northing",NORTH],'
+    'AUTHORITY["EPSG","26916"]]'
+)
+_WGS84 = 'GEOGCS["WGS 84",DATUM["WGS_1984",SPHEROID["WGS 84",6378137,298.257223563]]]'
+
+_AVAILABLE = (
+    "site_id,site_name,layer,variable,format,parameter_code,statistic,"
+    "first_date,last_date,source,selected\n"
+)
+
+
+def _gpkg(
+    path: Path,
+    srs_id: int,
+    definition: str,
+    rows: list[tuple[str, str, float | None, float, float]],
+) -> None:
+    con = sqlite3.connect(path)
+    con.executescript(
+        """
+        create table gpkg_spatial_ref_sys (srs_name text, srs_id integer primary key,
+            organization text, organization_coordsys_id integer, definition text,
+            description text);
+        create table gpkg_geometry_columns (table_name text, column_name text,
+            geometry_type_name text, srs_id integer, z integer, m integer);
+        create table quantity_stations (fid integer primary key, geom blob, site_id text,
+            name text, drain_km2 real);
+        """
+    )
+    con.execute(
+        "insert into gpkg_spatial_ref_sys values (?, ?, 'EPSG', ?, ?, '')",
+        ("srs", srs_id, srs_id, definition),
+    )
+    con.execute(
+        "insert into gpkg_geometry_columns values ('quantity_stations', 'geom', 'POINT', ?, 0, 0)",
+        (srs_id,),
+    )
+    for site, name, area, x, y in rows:
+        # GeoPackage header (magic, version, flags: little endian, no envelope, srs), then WKB.
+        blob = b"GP" + bytes([0, 1]) + struct.pack("<i", srs_id) + struct.pack("<BIdd", 1, 1, x, y)
+        con.execute(
+            "insert into quantity_stations (geom, site_id, name, drain_km2) values (?, ?, ?, ?)",
+            (blob, site, name, area),
+        )
+    con.commit()
+    con.close()
+
+
+def _download(root: Path) -> Path:
+    """A download with three stations near the fixture's cha001 (-26.62453, -51.93257)."""
+    folder = root / "usgs_water_data"
+    (folder / "quantity" / "daily").mkdir(parents=True)
+    (folder / "quantity" / "continuous").mkdir(parents=True)
+    (folder / "README.txt").write_text(
+        "Data accessed: 2026-11-06\nPeriod: 2001-01-01 through 2001-12-31\n", encoding="utf-8"
+    )
+    (folder / "available_data.csv").write_text(
+        _AVAILABLE
+        + "USGS-1,DAILY ONE,quantity,streamflow,daily,00060,00003,1990-01-01,2026-01-01,usgs,True\n"
+        + "USGS-1,DAILY ONE,quantity,streamflow,continuous,00060,00011,1990-01-01,2026-01-01,usgs,True\n"
+        + "USGS-2,CONT TWO,quantity,streamflow,continuous,00060,00011,1990-01-01,2026-01-01,usgs,True\n"
+        + "USGS-3,MAX THREE,quantity,streamflow,daily,00060,00001,1990-01-01,2026-01-01,usgs,True\n"
+        + "USGS-4,NOT KEPT,quantity,streamflow,daily,00060,00003,1990-01-01,2026-01-01,usgs,False\n"
+        + "USGS-1,DAILY ONE,quality,ph,samples,,,1990-01-01,2026-01-01,usgs,True\n",
+        encoding="utf-8",
+    )
+    (folder / "quantity" / "daily" / "usgs_1_daily.csv").write_text(
+        "date,streamflow_cfs,streamflow_m3s,streamflow_status,streamflow_qualifier,site_id\n"
+        "2001-01-01,353.1,10.0,Approved,,USGS-1\n"
+        "2001-01-02,,,,,USGS-1\n"
+        "2001-01-03,423.8,12.0,Provisional,,USGS-1\n",
+        encoding="utf-8",
+    )
+    (folder / "quantity" / "daily" / "usgs_3_daily.csv").write_text(
+        "date,streamflow_max_cfs,streamflow_max_m3s,streamflow_max_status,"
+        "streamflow_max_qualifier,site_id\n2001-01-01,35.3,1.0,Approved,,USGS-3\n",
+        encoding="utf-8",
+    )
+    header = "site_id,datetime_utc,value,unit,value_metric,unit_metric,status,qualifier\n"
+    (folder / "quantity" / "continuous" / "usgs_1_streamflow.csv").write_text(
+        header + "USGS-1,2001-01-01T12:00:00Z,35.3,cfs,99.0,m3s,Approved,\n", encoding="utf-8"
+    )
+    # Longitude -51.9: local standard time is UTC-3, so 02:00Z on Jan 2 is Jan 1.
+    (folder / "quantity" / "continuous" / "usgs_2_streamflow.csv").write_text(
+        header
+        + "USGS-2,2001-01-01T12:00:00Z,0,cfs,4.0,m3s,Approved,\n"
+        + "USGS-2,2001-01-02T02:00:00Z,0,cfs,6.0,m3s,Approved,\n"
+        + "USGS-2,2001-01-02T02:00:00Z,0,cfs,6.0,m3s,Approved,\n"
+        + "USGS-2,2001-01-02T12:00:00Z,0,cfs,8.0,m3s,Provisional,\n",
+        encoding="utf-8",
+    )
+    _gpkg(
+        folder / "usgs_flow.gpkg",
+        4326,
+        _WGS84,
+        [
+            ("USGS-1", "DAILY ONE", 1600.0, -51.93, -26.62),
+            ("USGS-2", "CONT TWO", None, -51.931, -26.621),
+            ("USGS-3", "MAX THREE", 10.0, -51.0, -26.0),
+        ],
+    )
+    return folder
+
+
+def test_utm_coordinates_become_longitude_and_latitude() -> None:
+    to_lonlat = _projection(_UTM16N, 26916)
+    assert to_lonlat is not None
+    lon, lat = to_lonlat(429215.14454, 3364070.25431)  # USGS-02378300, Magnolia River
+    assert lat == pytest.approx(30.4065866871175, abs=1e-6)
+    assert lon == pytest.approx(-87.7369323301925, abs=1e-6)
+    assert _projection('PROJCS["x",PROJECTION["Lambert_Conformal_Conic_2SP"]]', 1) is None
+
+
+def test_the_download_lists_its_flow_datasets(tmp_path: Path) -> None:
+    _download(tmp_path)
+    (download,) = find_downloads(tmp_path)
+    assert (download.accessed, download.period) == ("2026-11-06", "2001-01-01 through 2001-12-31")
+    rows = [(d.key, len(d.stations), d.comparable) for d in download.datasets]
+    assert rows == [
+        ("streamflow:daily:00003", 1, True),  # the unselected USGS-4 is not counted
+        ("streamflow:continuous:00011", 2, True),
+        ("streamflow:daily:00001", 1, False),
+    ]
+    assert download.datasets[1].label == "Streamflow (00060), continuous, averaged by day"
+    assert find_downloads(tmp_path / "missing") == ()
+
+
+def test_the_kept_datasets_give_one_daily_series_per_station(tmp_path: Path) -> None:
+    folder = _download(tmp_path)
+    flow = read_downloads([(folder, ["streamflow:daily:00003", "streamflow:continuous:00011"])])
+    one, two = flow.stations
+    # USGS-1 has a daily mean and readings: the daily mean wins.
+    assert (one.code, one.series, one.n_days, one.area_km2) == (
+        "USGS-1",
+        "Streamflow (00060), daily mean",
+        2,
+        1600.0,
+    )
+    assert (one.lat, one.lon) == (-26.62, -51.93)
+    # USGS-2: readings averaged by local day (UTC-3), the repeated reading once.
+    assert two.series == "Streamflow (00060), continuous, averaged by day"
+    values = flow.daily[flow.daily["station"] == "USGS-2"].set_index("date")["flow"]
+    assert values.to_dict() == {
+        pd.Timestamp("2001-01-01"): 5.0,
+        pd.Timestamp("2001-01-02"): 8.0,
+    }
+    only_max = read_downloads([(folder, ["streamflow:daily:00001"])])
+    assert [s.code for s in only_max.stations] == ["USGS-3"]
+    with pytest.raises(ValueError, match="no dataset"):
+        read_downloads([(folder, ["streamflow:daily:00002"])])
+
+
+def test_find_import_and_edit_through_the_api(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    project = Path(shutil.copytree(FIXTURE, tmp_path / "TxtInOut"))
+    client = TestClient(server.create_app(project))
+    observed = project / "swatplusai" / "observed"
+    assert observed.is_dir()  # made on opening, for the user to put the download in
+    found = client.get("/api/observed/find").json()
+    assert found == {"folder": str(observed), "downloads": []}
+
+    folder = _download(observed)
+    (download,) = client.get("/api/observed/find").json()["downloads"]
+    assert download["name"] == "usgs_water_data"
+    assert [d["stations"] for d in download["datasets"]] == [1, 2, 1]
+
+    keep = ["streamflow:daily:00003", "streamflow:continuous:00011"]
+    res = client.post(
+        "/api/observed/import", json={"downloads": [{"path": str(folder), "datasets": keep}]}
+    )
+    assert res.status_code == 200, res.text
+    rows = {r["code"]: r for r in res.json()["stations"]}
+    assert rows["USGS-1"]["match"] == "area" and rows["USGS-1"]["channelName"] == "cha001"
+    assert rows["USGS-2"]["match"] == "duplicate"  # cha001 went to USGS-1
+    assert rows["USGS-2"]["series"] == "Streamflow (00060), continuous, averaged by day"
+    assert client.get("/api/gauges").status_code != 501
+
+    # A hand pairing is written again from the kept flows, without the download.
+    shutil.rmtree(folder)
+    edited = client.post("/api/observed/channel", json={"station": "USGS-2", "channelId": 1})
+    assert edited.status_code == 200, edited.text
+    rows = {r["code"]: r for r in edited.json()["stations"]}
+    assert rows["USGS-2"]["match"] == "manual" and rows["USGS-1"]["match"] == "duplicate"
+
+    bad = client.post(
+        "/api/observed/import", json={"downloads": [{"path": str(folder), "datasets": keep}]}
+    )
+    assert bad.status_code == 422
+
+    opened: list[Path] = []
+    monkeypatch.setattr(server, "_reveal", opened.append)
+    assert client.post("/api/observed/reveal", json={}).json() == {"folder": str(observed)}
+    assert opened == [observed]
+
+
+def test_an_api_key_given_in_the_app_is_kept_and_used(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from swatplus_ai.llm import credentials
+    from swatplus_ai.llm.tokens import MemoryTokenStore
+
+    store = MemoryTokenStore()
+    monkeypatch.setattr(credentials, "default_store", lambda: store)
+    project = Path(shutil.copytree(FIXTURE, tmp_path / "TxtInOut"))
+    client = TestClient(server.create_app(project))
+    assert client.get("/api/assistant").json()["connected"] is False
+
+    res = client.post(
+        "/api/assistant/key", json={"provider": "anthropic", "key": "sk-ant-test-key"}
+    )
+    assert res.status_code == 200, res.text
+    assert res.json()["provider"] == "anthropic"
+    assert store.get("anthropic_api_key") == "sk-ant-test-key"
+    # The open project's routes use it too.
+    assert client.get("/api/assistant").json() == res.json()
+
+    removed = client.post("/api/assistant/key", json={"provider": "anthropic", "key": None})
+    assert removed.json()["connected"] is False
+    assert store.get("anthropic_api_key") is None
+    assert (
+        client.post("/api/assistant/key", json={"provider": "other", "key": "x" * 20}).status_code
+        == 422
+    )

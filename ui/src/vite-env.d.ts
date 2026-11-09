@@ -15,6 +15,7 @@ interface Window {
   pywebview?: {
     api?: {
       pick_folder?: () => Promise<string | null>;
+      pick_csv?: () => Promise<string | null>;
     };
   };
 }

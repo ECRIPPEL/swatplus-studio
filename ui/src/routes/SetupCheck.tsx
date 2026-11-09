@@ -1,10 +1,13 @@
 import * as React from "react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 import {
   AlertTriangle,
   CheckCircle2,
   Info,
-  ListFilter,
+  Loader2,
+  Play,
   Sparkles,
   X,
   XCircle,
@@ -12,15 +15,15 @@ import {
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Skeleton } from "@/components/ui/skeleton";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import PageHeader from "@/components/PageHeader";
 import CitePop from "@/components/CitePop";
-import { getFindings } from "@/lib/client";
-import type { Finding, Severity } from "@/lib/types";
+import { aiAvailable, useAssistantInfo } from "@/lib/assistant";
+import { getSetupCheck, runSetupCheck, streamFindingDetail } from "@/lib/client";
+import type { Finding, SetupCheckStatus, Severity } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-type FilterKey = "all" | Severity;
+type FilterKey = "error" | "warning";
 
 const SEVERITY_META: Record<
   Severity,
@@ -60,16 +63,19 @@ const SEVERITY_META: Record<
 };
 
 export default function SetupCheck() {
-  const [findings, setFindings] = useState<Finding[] | null>(null);
+  const { status, run } = useSetupCheck();
+  const aiAvailable = useAiAvailable();
+  const findings = status?.state === "done" ? (status.findings ?? []) : null;
   const [selected, setSelected] = useState<Finding | null>(null);
-  const [filter, setFilter] = useState<FilterKey>("all");
+  const [filter, setFilter] = useState<FilterKey>("error");
+  const running = status?.state === "running";
 
   useEffect(() => {
-    getFindings().then((f) => {
-      setFindings(f);
-      setSelected(f[0] ?? null);
-    });
-  }, []);
+    // A new check opens on its errors (its warnings when it has none).
+    const box: FilterKey = findings?.some((f) => f.severity === "error") ? "error" : "warning";
+    setFilter(box);
+    setSelected(findings?.find((f) => f.severity === box) ?? null);
+  }, [status?.checkedAt]);
 
   const counts = useMemo(() => {
     if (!findings) return { error: 0, warning: 0, info: 0 };
@@ -79,14 +85,17 @@ export default function SetupCheck() {
     );
   }, [findings]);
 
-  const filtered = useMemo(() => {
-    if (!findings) return null;
-    return filter === "all"
-      ? findings
-      : findings.filter((f) => f.severity === filter);
-  }, [findings, filter]);
+  const filtered = useMemo(
+    () => (findings ? findings.filter((f) => f.severity === filter) : null),
+    [findings, filter]
+  );
+  const pick = (box: FilterKey) => {
+    setFilter(box);
+    setSelected(findings?.find((f) => f.severity === box) ?? null);
+  };
 
   const ready = findings !== null && counts.error === 0;
+  const shown = (n: number) => (findings ? n : null);
 
   return (
     <div className="mx-auto max-w-[1280px] space-y-6">
@@ -96,113 +105,203 @@ export default function SetupCheck() {
         desc="Deterministic rule engine over the TxtInOut project. Every finding is grounded against the SWAT+ I/O spec."
         status={
           findings ? (
-            ready ? (
-              <Badge variant="success" className="gap-1">
-                <CheckCircle2 className="h-3 w-3" />
-                Ready
-              </Badge>
-            ) : (
-              <Badge variant="destructive" className="gap-1">
-                <XCircle className="h-3 w-3" />
-                Blocked · {counts.error} {counts.error === 1 ? "error" : "errors"}
-              </Badge>
-            )
+            <div className="flex items-center gap-2">
+              {ready ? (
+                <Badge variant="success" className="gap-1">
+                  <CheckCircle2 className="h-3 w-3" />
+                  Ready
+                </Badge>
+              ) : (
+                <Badge variant="destructive" className="gap-1">
+                  <XCircle className="h-3 w-3" />
+                  Blocked · {counts.error} {counts.error === 1 ? "error" : "errors"}
+                </Badge>
+              )}
+            </div>
           ) : null
         }
         actions={
-          <Button size="sm" className="gap-1.5">
-            <Sparkles className="h-3.5 w-3.5" />
-            Re-run check
-          </Button>
+          <div className="flex flex-col items-end gap-1">
+            <Button size="sm" className="gap-1.5" onClick={() => void run()} disabled={running}>
+              {running ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Play className="h-3.5 w-3.5" />
+              )}
+              {running ? "Running…" : "Run Setup check"}
+            </Button>
+            {status?.checkedAt ? (
+              <span className="text-[11px] text-muted-foreground">
+                Last analysis {formatAnalysisTime(status.checkedAt)}
+              </span>
+            ) : null}
+          </div>
         }
       />
 
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <FilterKpi
-          label="All"
-          count={findings?.length ?? 0}
-          icon={ListFilter}
-          accent="primary"
-          active={filter === "all"}
-          loading={!findings}
-          onClick={() => setFilter("all")}
-        />
-        <FilterKpi
-          label="Errors"
-          count={counts.error}
-          icon={XCircle}
-          accent="destructive"
-          active={filter === "error"}
-          loading={!findings}
-          onClick={() => setFilter("error")}
-        />
-        <FilterKpi
-          label="Warnings"
-          count={counts.warning}
-          icon={AlertTriangle}
-          accent="warning"
-          active={filter === "warning"}
-          loading={!findings}
-          onClick={() => setFilter("warning")}
-        />
-        <FilterKpi
-          label="Info"
-          count={counts.info}
-          icon={Info}
-          accent="info"
-          active={filter === "info"}
-          loading={!findings}
-          onClick={() => setFilter("info")}
-        />
-      </div>
+      {/* Until a check has run, the results lie under a veil; while it runs,
+          a progress box sits over the four counts. */}
+      <div className="relative space-y-6">
+        <div className="grid grid-cols-2 gap-3">
+          <FilterKpi
+            label="Errors"
+            count={shown(counts.error)}
+            icon={XCircle}
+            accent="destructive"
+            active={filter === "error"}
+            onClick={() => pick("error")}
+          />
+          <FilterKpi
+            label="Warnings"
+            count={shown(counts.warning)}
+            icon={AlertTriangle}
+            accent="warning"
+            active={filter === "warning"}
+            onClick={() => pick("warning")}
+          />
+        </div>
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-        <Card className="shadow-card lg:col-span-5">
-          <CardContent className="p-0">
-            <ScrollArea className="h-[620px]">
-              {filtered ? (
-                filtered.length === 0 ? (
-                  <div className="flex h-40 items-center justify-center text-[12.5px] text-muted-foreground">
-                    No findings match this filter.
-                  </div>
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+          <Card className="shadow-card lg:col-span-5">
+            <CardContent className="p-0">
+              <ScrollArea className="h-[620px]">
+                {filtered ? (
+                  filtered.length === 0 ? (
+                    <div className="flex h-40 items-center justify-center text-[12.5px] text-muted-foreground">
+                      {filter === "error" ? "No errors." : "No warnings."}
+                    </div>
+                  ) : (
+                    <ul>
+                      {filtered.map((f) => (
+                        <FindingRow
+                          key={f.id}
+                          f={f}
+                          selected={selected?.id === f.id}
+                          onClick={() => setSelected(f)}
+                        />
+                      ))}
+                    </ul>
+                  )
                 ) : (
-                  <ul>
-                    {filtered.map((f) => (
-                      <FindingRow
-                        key={f.id}
-                        f={f}
-                        selected={selected?.id === f.id}
-                        onClick={() => setSelected(f)}
-                      />
-                    ))}
-                  </ul>
-                )
+                  <div className="h-40" />
+                )}
+              </ScrollArea>
+            </CardContent>
+          </Card>
+
+          <Card className="shadow-card lg:col-span-7">
+            <CardContent className="p-0">
+              {selected && findings ? (
+                <FindingDetail
+                  finding={selected}
+                  aiAvailable={aiAvailable}
+                  onClose={() => setSelected(null)}
+                />
               ) : (
-                <div className="space-y-3 p-4">
-                  {Array.from({ length: 6 }).map((_, i) => (
-                    <Skeleton key={i} className="h-16 w-full" />
-                  ))}
+                <div className="flex h-[620px] items-center justify-center p-8 text-center text-[12.5px] text-muted-foreground">
+                  {findings && filtered?.length ? "Select a finding to see its details." : null}
                 </div>
               )}
-            </ScrollArea>
-          </CardContent>
-        </Card>
+            </CardContent>
+          </Card>
+        </div>
 
-        <Card className="shadow-card lg:col-span-7">
-          <CardContent className="p-0">
-            {selected ? (
-              <FindingDetail
-                finding={selected}
-                onClose={() => setSelected(null)}
-              />
-            ) : (
-              <div className="flex h-[620px] items-center justify-center p-8 text-center text-[12.5px] text-muted-foreground">
-                Select a finding to see the explanation.
-              </div>
-            )}
-          </CardContent>
-        </Card>
+        {status?.state !== "done" ? (
+          <div className="absolute inset-0 z-10 rounded-xl bg-background/60 backdrop-blur-[1.5px]">
+            {status?.state === "running" || status?.state === "failed" ? (
+              <CheckProgress status={status} />
+            ) : null}
+          </div>
+        ) : null}
       </div>
+    </div>
+  );
+}
+
+// The setup check of the open project: what the server reports, polled while
+// it runs. The result stays on the server until the next run, so it is still
+// there when the user comes back to this screen.
+function useSetupCheck() {
+  const [status, setStatus] = useState<SetupCheckStatus | null>(null);
+
+  useEffect(() => {
+    getSetupCheck().then(setStatus, (err: unknown) =>
+      setStatus({ state: "failed", error: err instanceof Error ? err.message : String(err) })
+    );
+  }, []);
+
+  useEffect(() => {
+    if (status?.state !== "running") return;
+    const timer = window.setTimeout(() => {
+      getSetupCheck().then(setStatus, () => undefined);
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [status]);
+
+  const run = async () => {
+    try {
+      setStatus(await runSetupCheck());
+    } catch (err) {
+      setStatus({ state: "failed", error: err instanceof Error ? err.message : String(err) });
+    }
+  };
+  return { status, run };
+}
+
+// "05-Nov-2026 11:53 AM" from the server's local ISO time of the check.
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+function formatAnalysisTime(iso: string): string {
+  const [date, time = ""] = iso.split("T");
+  const [year, month, day] = date.split("-");
+  const [hh = "0", mm = "00"] = time.split(":");
+  const hour = Number(hh);
+  const h12 = hour % 12 === 0 ? 12 : hour % 12;
+  return `${day}-${MONTHS[Number(month) - 1] ?? month}-${year} ${h12}:${mm} ${hour < 12 ? "AM" : "PM"}`;
+}
+
+// Reading the files takes most of the time, the rules the rest.
+const READ_SHARE = 0.8;
+
+function CheckProgress({ status }: { status: SetupCheckStatus }) {
+  const done = status.done ?? 0;
+  const total = status.total ?? 0;
+  const part = total > 0 ? done / total : 0;
+  const fraction = status.stage === "rules" ? READ_SHARE + (1 - READ_SHARE) * part : READ_SHARE * part;
+  const step =
+    status.stage === "rules"
+      ? `Running the rules · ${done + 1} of ${total}`
+      : `Reading the project files · ${done + 1} of ${total}`;
+  return (
+    <div
+      role="status"
+      className="absolute left-1/2 top-3 w-[440px] max-w-[calc(100%-32px)] -translate-x-1/2 rounded-xl border border-border/70 bg-card px-4 py-3 shadow-card"
+    >
+      {status.state === "failed" ? (
+        <>
+          <div className="flex items-center gap-2 text-[13px] font-medium">
+            <XCircle className="h-4 w-4 text-destructive" />
+            The setup check could not run
+          </div>
+          <p className="mt-1.5 break-words text-[12px] text-muted-foreground">{status.error}</p>
+        </>
+      ) : (
+        <>
+          <div className="flex items-center justify-between gap-3 text-[12.5px]">
+            <span className="font-medium">{step}</span>
+            <span className="font-mono tabular-nums text-muted-foreground">{Math.round(fraction * 100)}%</span>
+          </div>
+          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted">
+            <div
+              className="h-full rounded-full bg-primary transition-[width] duration-300"
+              style={{ width: `${Math.max(2, fraction * 100)}%` }}
+            />
+          </div>
+          <div className="mt-1.5 truncate font-mono text-[11px] text-muted-foreground">
+            {status.item ?? "…"}
+          </div>
+        </>
+      )}
     </div>
   );
 }
@@ -236,15 +335,14 @@ function FilterKpi({
   icon: Icon,
   accent,
   active,
-  loading,
   onClick,
 }: {
   label: string;
-  count: number;
+  /** null until a check has run. */
+  count: number | null;
   icon: React.ComponentType<{ className?: string }>;
   accent: keyof typeof ACCENT_CLASSES;
   active: boolean;
-  loading?: boolean;
   onClick: () => void;
 }) {
   const a = ACCENT_CLASSES[accent];
@@ -264,13 +362,8 @@ function FilterKpi({
             {label}
           </div>
           <div className="mt-1.5 text-[26px] font-semibold leading-none tracking-[-0.02em] tabular-nums">
-            {loading ? <Skeleton className="h-7 w-9" /> : count}
+            {count ?? "–"}
           </div>
-          {active && (
-            <div className="mt-2 text-[10px] font-medium uppercase tracking-[0.1em] text-muted-foreground">
-              · filtering
-            </div>
-          )}
         </div>
         <div
           className={cn(
@@ -322,18 +415,12 @@ function FindingRow({
         />
         <Icon className={cn("mt-0.5 h-4 w-4 shrink-0", meta.iconClass)} />
         <div className="min-w-0 flex-1">
-          <div className="truncate text-[13px] font-medium leading-snug">
-            {f.title}
-          </div>
-          <div className="mt-0.5 truncate font-mono text-[10.5px] text-muted-foreground">
-            {f.location}
-          </div>
-          <div className="mt-1.5 flex items-center gap-2">
-            <Badge variant={meta.badgeVariant}>{meta.label}</Badge>
-            <span className="font-mono text-[10.5px] text-muted-foreground">
-              {f.ruleId}
-            </span>
-          </div>
+          <div className="line-clamp-2 text-[13px] font-medium leading-snug">{f.title}</div>
+          {f.location ? (
+            <div className="mt-1 truncate font-mono text-[10.5px] text-muted-foreground">
+              {f.location}
+            </div>
+          ) : null}
         </div>
       </button>
     </li>
@@ -342,9 +429,11 @@ function FindingRow({
 
 function FindingDetail({
   finding,
+  aiAvailable,
   onClose,
 }: {
   finding: Finding;
+  aiAvailable: boolean;
   onClose: () => void;
 }) {
   const meta = SEVERITY_META[finding.severity];
@@ -362,17 +451,9 @@ function FindingDetail({
             <Icon className="h-4 w-4" />
           </div>
           <div>
-            <div className="mb-1 flex items-center gap-2">
-              <Badge variant={meta.badgeVariant}>{meta.label}</Badge>
-              <span className="font-mono text-[10.5px] text-muted-foreground">
-                {finding.ruleId}
-              </span>
-            </div>
-            <h3 className="text-[14px] font-semibold leading-snug">
-              {finding.title}
-            </h3>
-            <div className="mt-0.5 font-mono text-[11px] text-muted-foreground">
-              {finding.location}
+            <h3 className="text-[14px] font-semibold leading-snug">{finding.title}</h3>
+            <div className="mt-1 font-mono text-[11px] text-muted-foreground">
+              {[finding.location, finding.ruleId].filter(Boolean).join(" · ")}
             </div>
           </div>
         </div>
@@ -389,13 +470,19 @@ function FindingDetail({
             </pre>
           </Section>
 
-          <Section label="Why it matters">
-            <p className="leading-relaxed">{finding.explanation}</p>
-          </Section>
+          <FindingAi key={finding.id} finding={finding} available={aiAvailable} />
 
-          <Section label="Suggested action">
-            <p className="leading-relaxed">{finding.suggestion}</p>
-          </Section>
+          {finding.explanation ? (
+            <Section label="Why it matters">
+              <p className="leading-relaxed">{finding.explanation}</p>
+            </Section>
+          ) : null}
+
+          {finding.suggestion ? (
+            <Section label="Suggested action">
+              <p className="leading-relaxed">{finding.suggestion}</p>
+            </Section>
+          ) : null}
 
           {finding.citations.length > 0 && (
             <Section label="Citations">
@@ -409,15 +496,84 @@ function FindingDetail({
               </div>
             </Section>
           )}
-
-          <div className="flex items-center gap-2 rounded-lg border border-dashed bg-muted/30 p-3 text-[11.5px] text-muted-foreground">
-            <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />
-            Grounded in the SWAT+ I/O spec. Every claim is
-            traceable to the citations above.
-          </div>
         </div>
       </ScrollArea>
     </div>
+  );
+}
+
+// The AI answers only with an API key: without one the server's mock backend
+// would give made-up replies, which must not pass for the AI. The UI's own
+// mock (VITE_USE_MOCK) shows an example answer.
+function useAiAvailable(): boolean {
+  return aiAvailable(useAssistantInfo());
+}
+
+// One fixed question per finding: the server takes the finding, never text.
+function FindingAi({ finding, available }: { finding: Finding; available: boolean }) {
+  const [answer, setAnswer] = useState("");
+  const [state, setState] = useState<"idle" | "asking" | "done" | "failed">("idle");
+  const [error, setError] = useState<string | null>(null);
+  const abort = useRef<AbortController | null>(null);
+  useEffect(() => () => abort.current?.abort(), []);
+
+  const kind = finding.severity === "error" ? "error" : "warning";
+  const ask = async () => {
+    abort.current?.abort();
+    abort.current = new AbortController();
+    setAnswer("");
+    setError(null);
+    setState("asking");
+    try {
+      await streamFindingDetail(finding.id, (chunk) => setAnswer((a) => a + chunk), abort.current.signal);
+      setState("done");
+    } catch (err) {
+      if (abort.current.signal.aborted) return;
+      setError(err instanceof Error ? err.message : String(err));
+      setState("failed");
+    }
+  };
+
+  return (
+    <Section label="Ask the AI">
+      {state === "idle" ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            className="gap-1.5"
+            disabled={!available}
+            onClick={() => void ask()}
+          >
+            <Sparkles className="h-3.5 w-3.5" />
+            Detail this {kind}
+          </Button>
+          {!available ? (
+            <span className="text-[11.5px] text-muted-foreground">
+              Needs an Anthropic or OpenAI API key.
+            </span>
+          ) : null}
+        </div>
+      ) : (
+        <div className="rounded-md border bg-muted/30 p-3">
+          <div className="prose prose-sm max-w-none text-[13px] leading-relaxed text-foreground dark:prose-invert prose-p:my-1.5 prose-ul:my-1.5 prose-li:my-0.5 prose-strong:font-semibold">
+            {answer ? (
+              <ReactMarkdown remarkPlugins={[remarkGfm]}>{answer}</ReactMarkdown>
+            ) : (
+              <span className="text-[12px] italic text-muted-foreground">thinking…</span>
+            )}
+          </div>
+          {state === "failed" ? (
+            <p className="mt-2 text-[12px] text-destructive">The AI could not answer: {error}</p>
+          ) : null}
+          {state !== "asking" ? (
+            <Button variant="ghost" size="sm" className="mt-1 h-7 px-2 text-[12px]" onClick={() => void ask()}>
+              Ask again
+            </Button>
+          ) : null}
+        </div>
+      )}
+    </Section>
   );
 }
 

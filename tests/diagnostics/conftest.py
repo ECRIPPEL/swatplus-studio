@@ -65,6 +65,9 @@ def clean_setup_project(minimal_project: Path) -> TxtInOutProject:
       which isn't in ``soils.sol``; the single ``chandeg.con`` row is a
       self-loop (``cha001 → cha001``) with ``out_tot=1`` and no outfall;
       ``pcp.cli`` lists filenames that don't exist on disk.
+    * **HRUs per subbasin:** two HRUs in one subbasin fire the HRU
+      density rules (``setup.hru.*_per_subbasin`` / ``*_few_hrus``);
+      without ``rout_unit.def`` they skip.
     """
     project = TxtInOutProject.read(minimal_project)
     fixed_time = project.time_sim.model_copy(update={"yrc_end": 2009})
@@ -98,5 +101,8 @@ def clean_setup_project(minimal_project: Path) -> TxtInOutProject:
             # directory — dropping the index tells wx.source_consistency
             # to skip that variable entirely.
             "pcp_cli": None,
+            # The HRU density rules map HRUs to subbasins through the
+            # routing units; the fixture has 2 HRUs in one subbasin.
+            "rout_unit_def": None,
         }
     )

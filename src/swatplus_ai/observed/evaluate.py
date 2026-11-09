@@ -1,12 +1,17 @@
 """Goodness of fit of simulated streamflow at the gauges of a :class:`GaugeIndex`.
 
 For each gauge with an observed file at the chosen time step, the
-simulated ``flo_out`` (m³/s) of its channel is paired with the observed
-flow over their common window (:func:`~swatplus_ai.observed.align_series`)
+simulated flow (m³/s) of its channel is paired with the observed flow
+over their common window (:func:`~swatplus_ai.observed.align_series`)
 and scored with NSE, KGE, PBIAS and R² (:mod:`swatplus_ai.metrics`).
 NSE, PBIAS and R² get the Moriasi et al. (2015) Table 9 streamflow
 rating, which holds at the daily, monthly and annual steps alike; Table 9
 has no KGE row, so KGE is unrated.
+
+The simulated flow follows the gauge's position along its channel
+(``channel_position``): ``flo_in`` at its start (``inlet``), the mean of
+``flo_in`` and ``flo_out`` in its middle, ``flo_out`` at its end
+(``outlet``, the default).
 
 Simulated flow comes from ``channel_sdmorph_day`` or, for the monthly
 step, ``channel_sdmorph_mon``: the files HMSCal reads. Without a monthly
@@ -39,6 +44,7 @@ from swatplus_ai.metrics import (
 from swatplus_ai.observed.align import AlignedPairs, align_series
 from swatplus_ai.observed.gauges import (
     ChannelCheck,
+    ChannelPosition,
     ChannelProblem,
     Gauge,
     GaugeIndex,
@@ -50,6 +56,13 @@ from swatplus_ai.parser.outputs.series import pivot_objects
 if TYPE_CHECKING:
     from swatplus_ai.parser.outputs.series import SeriesAccessor
     from swatplus_ai.parser.txtinout import TxtInOutProject
+
+# The channel output columns each position reads.
+_POSITION_VARIABLES: Final[dict[ChannelPosition, tuple[str, ...]]] = {
+    "inlet": ("flo_in",),
+    "middle": ("flo_in", "flo_out"),
+    "outlet": ("flo_out",),
+}
 
 _METRICS: Final[dict[MetricName, Callable[[ArrayLike, ArrayLike], float]]] = {
     "NSE": nash_sutcliffe,
@@ -117,8 +130,7 @@ def gauge_fits(
     """Score ``simulated`` against each gauge's observed flow at ``timestep``.
 
     ``simulated`` has a date index (month ends for monthly data) and one
-    ``flo_out`` column per channel name, as
-    :func:`~swatplus_ai.parser.outputs.series.pivot_objects` returns it.
+    column per channel name: the simulated flow at the gauge's position.
     ``channels`` maps gauge codes to those names
     (:func:`~swatplus_ai.observed.check_channels`). A gauge without an
     observed file at ``timestep``, a resolved channel, a simulated column
@@ -153,8 +165,8 @@ def project_gauge_fits(
     items = gauges.gauges if isinstance(gauges, GaugeIndex) else tuple(gauges)
     channels = check_channels(items, project)
     accessor = project.series if series is None else series
-    names = sorted(set(channels.names.values()))
-    simulated, source = _simulated_flow(accessor, names, timestep)
+    wanted = {channels.names[g.code]: g.position for g in items if g.code in channels.names}
+    simulated, source = _simulated_flow(accessor, wanted, timestep)
     return gauge_fits(items, channels, simulated, timestep=timestep, simulated_source=source)
 
 
@@ -177,7 +189,7 @@ def project_gauge_pairs(
     if channel is None:
         return None
     accessor = project.series if series is None else series
-    simulated, _ = _simulated_flow(accessor, [channel], timestep)
+    simulated, _ = _simulated_flow(accessor, {channel: gauge.position}, timestep)
     if channel not in simulated.columns:
         return None
     try:
@@ -195,18 +207,30 @@ def monthly_means(daily: pd.DataFrame) -> pd.DataFrame:
 
 
 def _simulated_flow(
-    accessor: SeriesAccessor, names: list[str], timestep: Timestep
+    accessor: SeriesAccessor, wanted: dict[str, ChannelPosition], timestep: Timestep
 ) -> tuple[pd.DataFrame, str | None]:
+    """One column per channel of ``wanted``: its flow at the gauge's position."""
     empty = pd.DataFrame(index=pd.DatetimeIndex([], name="date"))
     monthly = accessor.get("channel_sdmorph_mon") if timestep == "monthly" else None
     source = monthly if monthly is not None else accessor.get("channel_sdmorph_day")
     if source is None:
         return empty, None
     present = set(source.objects_present())
-    objects = [name for name in names if name in present]
+    objects = sorted(name for name in wanted if name in present)
     if not objects:
         return empty, source.path.name
-    wide = pivot_objects(source.query(variables=["flo_out"], objects=objects), "flo_out")
+    variables = sorted({v for name in objects for v in _POSITION_VARIABLES[wanted[name]]})
+    frame = source.query(variables=variables, objects=objects)
+    flows = {variable: pivot_objects(frame, variable) for variable in variables}
+    columns: dict[str, pd.Series] = {}
+    for name in objects:
+        position = wanted[name]
+        if position == "middle":
+            columns[name] = (flows["flo_in"][name] + flows["flo_out"][name]) / 2
+        else:
+            columns[name] = flows[_POSITION_VARIABLES[position][0]][name]
+    wide = pd.DataFrame(columns)
+    wide.index.name = "date"
     if timestep == "monthly" and monthly is None:
         return monthly_means(wide), f"{source.path.name} (means of complete months)"
     return wide, source.path.name
@@ -232,7 +256,8 @@ def _fit_one(
     if (gauge.daily_file if timestep == "daily" else gauge.monthly_file) is None:
         return skipped(f"no {timestep} observed file")
     if channel not in simulated.columns:
-        return skipped(f"{channel} has no simulated flo_out")
+        variables = " and ".join(_POSITION_VARIABLES[gauge.position])
+        return skipped(f"{channel} has no simulated {variables}")
     observed = gauge.read_series(timestep)
     try:
         aligned = align_series(observed, simulated[channel], timestep=timestep)

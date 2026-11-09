@@ -33,6 +33,15 @@ import type {
   Timestep,
   LanduseClass,
   ProjectMeta,
+  SetupCheckStatus,
+  ObservedStations,
+  ObservedSearch,
+  StationChange,
+  RunSetup,
+  RunChoice,
+  RunStatus,
+  DownloadChoice,
+  LlmProvider,
 } from "./types";
 
 export class EndpointNotImplementedError extends Error {
@@ -94,6 +103,94 @@ export async function pickProjectFolder(): Promise<string | null> {
   return (await postJson<{ path: string | null }>("/api/project/pick", {})).path;
 }
 
+/** The setup check of the open project: idle until run, then its progress or result. */
+export async function getSetupCheck(): Promise<SetupCheckStatus> {
+  return fetchJson<SetupCheckStatus>("/api/setup-check");
+}
+
+/** Start the setup check: read the project from disk again and run the setup rules. */
+export async function runSetupCheck(): Promise<SetupCheckStatus> {
+  return postJson<SetupCheckStatus>("/api/setup-check", {});
+}
+
+/** The observed stations imported for the open project, and their channels. */
+export async function getObservedStations(): Promise<ObservedStations> {
+  return fetchJson<ObservedStations>("/api/observed");
+}
+
+/** Ask for the observed flow file (CSV); null when cancelled. */
+export async function pickObservedFile(): Promise<string | null> {
+  const bridge = window.pywebview?.api;
+  if (bridge?.pick_csv) return (await bridge.pick_csv()) ?? null;
+  return (await postJson<{ path: string | null }>("/api/observed/pick", {})).path;
+}
+
+/** Import the stations of `path`, pair them with channels and attach them. */
+export async function importObserved(path: string): Promise<ObservedStations> {
+  return postJson<ObservedStations>("/api/observed/import", { path });
+}
+
+/** The Weather Extractor downloads in the project's swatplusai/observed/ folder. */
+export async function findObservedData(): Promise<ObservedSearch> {
+  return fetchJson<ObservedSearch>("/api/observed/find");
+}
+
+/** Read the kept datasets of each download, pair the stations and attach them. */
+export async function importObservedDownloads(
+  downloads: DownloadChoice[]
+): Promise<ObservedStations> {
+  return postJson<ObservedStations>("/api/observed/import", { downloads });
+}
+
+/** Open the project's swatplusai/observed/ folder in the file manager. */
+export async function revealObservedFolder(): Promise<void> {
+  await postJson<{ folder: string }>("/api/observed/reveal", {});
+}
+
+/** Keep a provider's API key in this computer's credential store (null removes it). */
+export async function setAssistantKey(
+  provider: LlmProvider,
+  key: string | null
+): Promise<AssistantInfo> {
+  return postJson<AssistantInfo>("/api/assistant/key", { provider, key });
+}
+
+/** The SWAT+ executables found, the simulation period and the print.prt choices. */
+export async function getRunSetup(): Promise<RunSetup> {
+  return fetchJson<RunSetup>("/api/run");
+}
+
+/** Write the print choices to print.prt and run SWAT+ in the project's TxtInOut. */
+export async function startRun(choice: RunChoice): Promise<RunStatus> {
+  return postJson<RunStatus>("/api/run", choice);
+}
+
+/** Where the run is: the year being simulated, or how it ended. */
+export async function getRunStatus(): Promise<RunStatus> {
+  return fetchJson<RunStatus>("/api/run/status");
+}
+
+/** Stop the running SWAT+. */
+export async function stopRun(): Promise<RunStatus> {
+  return postJson<RunStatus>("/api/run/stop", {});
+}
+
+/** Change one station: its channel, its position along it, or whether it is used. */
+export async function updateStation(
+  station: string,
+  change: StationChange
+): Promise<ObservedStations> {
+  return postJson<ObservedStations>("/api/observed/station", { station, ...change });
+}
+
+/** Compare `station` with channel `channelId`, or with the automatic pick when null. */
+export async function setStationChannel(
+  station: string,
+  channelId: number | null
+): Promise<ObservedStations> {
+  return postJson<ObservedStations>("/api/observed/channel", { station, channelId });
+}
+
 /** Read the project in `path` and make it the open one. */
 export async function openProject(path: string): Promise<ProjectMeta> {
   return postJson<ProjectMeta>("/api/project/open", { path });
@@ -105,6 +202,11 @@ export async function getFindings(): Promise<Finding[]> {
 
 export async function getLanduse(): Promise<LanduseClass[]> {
   return fetchJson<LanduseClass[]>("/api/landuse");
+}
+
+/** HRU area by soil (the hru-data.hru soil name), shaped like the land uses. */
+export async function getSoils(): Promise<LanduseClass[]> {
+  return fetchJson<LanduseClass[]>("/api/soils");
 }
 
 export async function getGauges(): Promise<GaugeFit[]> {
@@ -176,6 +278,33 @@ export const assistantConnected = true;
 
 export async function getAssistantInfo(): Promise<AssistantInfo> {
   return fetchJson<AssistantInfo>("/api/assistant");
+}
+
+/** Stream the AI's detail of one setup-check finding (a fixed question). */
+export async function streamFindingDetail(
+  findingId: string,
+  onChunk: (chunk: string) => void,
+  signal?: AbortSignal
+): Promise<void> {
+  const res = await fetch("/api/setup-check/explain", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ findingId }),
+    signal,
+  });
+  if (res.status === 501) throw new AssistantNotConnectedError();
+  if (!res.ok || !res.body) {
+    throw new Error(`/api/setup-check/explain failed: ${res.status} ${res.statusText}`);
+  }
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    onChunk(decoder.decode(value, { stream: true }));
+  }
+  const tail = decoder.decode();
+  if (tail) onChunk(tail);
 }
 
 /** Stream the server's answer to `userText`; `concise` asks for a short one. */

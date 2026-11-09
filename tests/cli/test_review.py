@@ -40,7 +40,7 @@ def test_review_a_calibration_folder_without_the_llm(
         assert rule in text
     assert "LLM response" not in text
     project = Path(read_stored_config(root).project)
-    sessions = sorted((project / ".swatplus-ai" / "logs").glob("session-*.jsonl"))
+    sessions = sorted((project / "swatplusai" / "logs").glob("session-*.jsonl"))
     start = json.loads(sessions[-1].read_text(encoding="utf-8").splitlines()[0])
     assert start["fields"]["command"] == "review"
 
