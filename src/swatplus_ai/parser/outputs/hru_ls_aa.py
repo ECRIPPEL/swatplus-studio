@@ -23,6 +23,10 @@ _CORE_HEADER: tuple[str, ...] = (
     "usle", "sedminp", "tileno3", "lchlabp", "tilelabp", "satexn",
 )  # fmt: skip
 
+# The columns of the daily / monthly / yearly files of this kind too
+# (``SeriesAccessor``).
+COLUMNS: tuple[str, ...] = _CORE_HEADER
+
 
 def parse_hru_ls_aa(path: Path) -> pd.DataFrame:
     """Parse ``hru_ls_aa.txt`` into a DataFrame."""

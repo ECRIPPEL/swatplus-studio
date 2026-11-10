@@ -28,6 +28,10 @@ _CORE_HEADER: tuple[str, ...] = (
     "wet_evap", "wet_oflo", "wet_stor",
 )  # fmt: skip
 
+# The columns of the daily / monthly / yearly files of this kind too
+# (``SeriesAccessor``).
+COLUMNS: tuple[str, ...] = _CORE_HEADER
+
 
 def parse_hru_wb_aa(path: Path) -> pd.DataFrame:
     """Parse ``hru_wb_aa.txt`` into a DataFrame."""

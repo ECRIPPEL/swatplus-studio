@@ -44,7 +44,7 @@ from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Final, cast
+from typing import TYPE_CHECKING, Any, Final
 
 import numpy as np
 
@@ -72,6 +72,9 @@ memory as ``channel_sdmorph``.
 
 INT_COLUMNS: Final = frozenset({"jday", "mon", "day", "yr", "unit", "gis_id"})
 TEXT_COLUMNS: Final = frozenset({"name"})
+# Labels that end the header the basin and landscape-unit files share with
+# the HRU files (``output_landscape_init.f90``): their rows stop before them.
+_TRAILING_LABELS: Final = frozenset({"plant_cov", "mgt_ops", "percn"})
 
 
 @dataclass(frozen=True)
@@ -126,6 +129,9 @@ def convert_to_parquet(
     schema = output_schema(columns)
     parser = _BatchParser(path, header_deduped=header_deduped, present=present)
     width = len(header_deduped)
+    data_width = width
+    while data_width > 0 and header_deduped[data_width - 1] in _TRAILING_LABELS:
+        data_width -= 1
     if batch_rows is None:
         batch_rows = max(1, BATCH_TOKENS // width)
 
@@ -136,7 +142,9 @@ def convert_to_parquet(
     date_min: date | None = None
     date_max: date | None = None
     with pq.ParquetWriter(dest, schema) as writer:
-        for lines, line_nos in _batches(header, width=width, batch_rows=batch_rows):
+        for lines, line_nos in _batches(
+            header, width=width, data_width=data_width, batch_rows=batch_rows
+        ):
             table, bad = parser.parse(lines, line_nos)
             non_numeric += bad
             days = _dates(table, path=path, line_nos=line_nos)
@@ -188,16 +196,18 @@ def _split_csv(raw: str) -> list[str]:
 
 
 def _batches(
-    header: OutputHeader, *, width: int, batch_rows: int
+    header: OutputHeader, *, width: int, data_width: int, batch_rows: int
 ) -> Iterator[tuple[list[str], list[int]]]:
     """Yield ``(comma-joined rows, their line numbers)``, ``batch_rows`` at a time.
 
-    Blank lines are skipped. Every row goes through :func:`reconcile_row`
-    with ``data_width == header_width``: one token per header column, as
-    the channel and aquifer writers emit at every time step (V1,
-    ``sd_channel_output.f90`` format 100 ``(4i6,2i8,2x,a,73e15.4)``,
-    ``sd_chanmorph_output.f90`` ``(4i6,2i8,2x,a,61e15.4)``,
-    ``aquifer_output.f90`` ``(4i6,2i8,2x,a,20f15.3)``).
+    Blank lines are skipped. Every row goes through :func:`reconcile_row`:
+    one token per header column, as the channel, aquifer, reservoir and
+    HRU writers emit at every time step (V1, ``sd_channel_output.f90``
+    format 100 ``(4i6,2i8,2x,a,73e15.4)``, ``sd_chanmorph_output.f90``
+    ``(4i6,2i8,2x,a,61e15.4)``, ``aquifer_output.f90``
+    ``(4i6,2i8,2x,a,20f15.3)``), or ``data_width`` tokens for the basin and
+    landscape-unit files, whose rows stop before the trailing
+    ``plant_cov`` / ``mgt_ops`` / ``percn`` labels (left empty).
     """
     path = header.path
     is_csv = path.suffix.lower() == ".csv"
@@ -221,13 +231,12 @@ def _batches(
                 row = reconcile_row(
                     tokens,
                     header_width=width,
-                    data_width=width,
+                    data_width=data_width,
                     scenario_tail=False,
                     path=path,
                     line_no=line_no,
                 )
-                # Equal widths never pad, so every value is a string.
-                lines.append(",".join(cast("Sequence[str]", row)))
+                lines.append(",".join("" if value is None else value for value in row))
                 line_nos.append(line_no)
                 if len(lines) >= batch_rows:
                     yield lines, line_nos

@@ -2,11 +2,13 @@
 
 :func:`output_files` lists the output files the project's
 :class:`~swatplus_ai.parser.outputs.series.SeriesAccessor` reads by day or
-month (SWAT-DEG channels, aquifers, HRU plants and weather), with their
-variables and units from the file header, and the objects of each from
-the project's connection files (``chandeg.con``, ``aquifer.con``,
-``hru.con``): those are read already, while the objects of an output file
-would need its rows. :func:`output_series` reads one variable of a few
+month (SWAT-DEG channels, aquifers, reservoirs, and the water, nutrient,
+loss and plant balances of HRUs, landscape units and the basin), with
+their variables and units from the file header, and the objects of each
+from the project's connection files (``chandeg.con``, ``aquifer.con``,
+``reservoir.con``, ``hru.con``, ``rout_unit.con``): those are read
+already, while the objects of an output file would need its rows. The
+basin files name their one object themselves. :func:`output_series` reads one variable of a few
 objects from one file, one row per date.
 """
 
@@ -26,14 +28,29 @@ __all__ = ["MAX_OBJECTS", "output_files", "output_series"]
 
 MAX_OBJECTS: Final = 6
 
-# Output file kind -> its label and the connection file naming its objects.
-_KINDS: Final[dict[str, tuple[str, str]]] = {
+# Output file kind -> its label and the connection file naming its objects
+# (None: read them from the output file, one object for the basin).
+_KINDS: Final[dict[str, tuple[str, str | None]]] = {
     "channel_sdmorph": ("Channels (SWAT-DEG)", "chandeg_con"),
     "channel_sd": ("Channels (SWAT-DEG), loads and storage", "chandeg_con"),
     "aquifer": ("Aquifers", "aquifer_con"),
+    "reservoir": ("Reservoirs", "reservoir_con"),
+    "basin_wb": ("Basin, water balance", None),
+    "basin_nb": ("Basin, nutrient balance", None),
+    "basin_ls": ("Basin, losses", None),
+    "basin_pw": ("Basin, plants and weather", None),
+    "lsunit_wb": ("Landscape units, water balance", "rout_unit_con"),
+    "lsunit_nb": ("Landscape units, nutrient balance", "rout_unit_con"),
+    "lsunit_ls": ("Landscape units, losses", "rout_unit_con"),
+    "lsunit_pw": ("Landscape units, plants and weather", "rout_unit_con"),
+    "hru_wb": ("HRUs, water balance", "hru_con"),
+    "hru_nb": ("HRUs, nutrient balance", "hru_con"),
+    "hru_ls": ("HRUs, losses", "hru_con"),
     "hru_pw": ("HRUs, plants and weather", "hru_con"),
 }
-_KEY_COLUMNS: Final = frozenset({"jday", "mon", "day", "yr", "unit", "gis_id", "name", "null"})
+_KEY_COLUMNS: Final = frozenset(
+    {"jday", "mon", "day", "yr", "unit", "gis_id", "name", "null", "plant_cov", "mgt_ops"}
+)
 
 
 def _split(name: str) -> tuple[str, str]:
@@ -51,8 +68,11 @@ def output_files(project: TxtInOutProject) -> list[dict[str, Any]]:
             continue
         kind, step = _split(name)
         label, con = _KINDS[kind]
-        connections = getattr(project, con)
-        objects = [row.name for row in connections.rows] if connections is not None else []
+        connections = getattr(project, con) if con is not None else None
+        if connections is not None:
+            objects = [row.name for row in connections.rows]
+        else:
+            objects = list(series.objects_present())
         files.append(
             {
                 "name": name,

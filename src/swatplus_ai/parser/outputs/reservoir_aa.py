@@ -32,6 +32,10 @@ _COLUMNS: tuple[str, ...] = (
     "null",
 )  # fmt: skip
 
+# The columns of the daily / monthly / yearly files of this kind too
+# (``SeriesAccessor``).
+COLUMNS: tuple[str, ...] = _COLUMNS
+
 
 def parse_reservoir_aa(path: Path) -> pd.DataFrame:
     """Parse ``reservoir_aa.txt`` into a DataFrame."""

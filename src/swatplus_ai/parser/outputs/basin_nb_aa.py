@@ -27,6 +27,10 @@ _CORE_HEADER: tuple[str, ...] = (
     "gwsoiln", "gwsoilp",
 )  # fmt: skip
 
+# The columns of the daily / monthly / yearly files of this kind too
+# (``SeriesAccessor``).
+COLUMNS: tuple[str, ...] = _CORE_HEADER
+
 
 def parse_basin_nb_aa(path: Path) -> pd.DataFrame:
     """Parse ``basin_nb_aa.txt`` into a DataFrame."""

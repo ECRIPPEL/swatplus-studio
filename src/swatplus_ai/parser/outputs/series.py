@@ -10,12 +10,14 @@ handle. The first call that needs rows converts the file to parquet
 read that parquet with pyarrow, filtered by object name, variable and
 date, and return a small long-format DataFrame.
 
-Files (:data:`SeriesName`): ``channel_sd_day`` / ``_mon``,
-``channel_sdmorph_day`` / ``_mon``, ``aquifer_day`` / ``_mon`` and
-``hru_pw_day`` / ``_mon``. Their writers use the ``_aa`` header types at
-every time step (V1), so the column tables of the ``_aa`` readers apply
-unchanged. ``hru_pw`` rows end with two text labels (``plant_cov``,
-``mgt_ops``) outside the column table, which are not stored; its daily
+Files (:data:`SeriesName`), each ``_day`` / ``_mon``: ``channel_sd``,
+``channel_sdmorph``, ``aquifer``, ``reservoir``, and the ``wb`` / ``nb``
+/ ``ls`` / ``pw`` balances of ``hru``, ``lsunit`` and ``basin``. Their
+writers use the ``_aa`` header types at every time step (V1), so the
+column tables of the ``_aa`` readers apply unchanged. HRU rows end with
+two text labels (``plant_cov``, ``mgt_ops``) outside the column table,
+which are not stored; basin and landscape-unit rows stop before those
+labels of the header they share with the HRU files. The ``hru_pw`` daily
 file is written only when ``print.prt`` prints days at all
 (``hru_output.f90``: the ``day_print`` and ``interval`` gate).
 
@@ -90,9 +92,17 @@ from swatplus_ai.parser.outputs._base import (
     read_output_header,
 )
 from swatplus_ai.parser.outputs.aquifer_aa import COLUMNS as AQUIFER_COLUMNS
+from swatplus_ai.parser.outputs.basin_ls_aa import COLUMNS as BASIN_LS_COLUMNS
+from swatplus_ai.parser.outputs.basin_nb_aa import COLUMNS as BASIN_NB_COLUMNS
+from swatplus_ai.parser.outputs.basin_pw_aa import COLUMNS as BASIN_PW_COLUMNS
+from swatplus_ai.parser.outputs.basin_wb_aa import COLUMNS as BASIN_WB_COLUMNS
 from swatplus_ai.parser.outputs.channel_sd_aa import COLUMNS as CHANNEL_SD_COLUMNS
 from swatplus_ai.parser.outputs.channel_sdmorph_aa import COLUMNS as CHANNEL_SDMORPH_COLUMNS
+from swatplus_ai.parser.outputs.hru_ls_aa import COLUMNS as HRU_LS_COLUMNS
+from swatplus_ai.parser.outputs.hru_nb_aa import COLUMNS as HRU_NB_COLUMNS
 from swatplus_ai.parser.outputs.hru_pw_aa import COLUMNS as HRU_PW_COLUMNS
+from swatplus_ai.parser.outputs.hru_wb_aa import COLUMNS as HRU_WB_COLUMNS
+from swatplus_ai.parser.outputs.reservoir_aa import COLUMNS as RESERVOIR_COLUMNS
 from swatplus_ai.project_state import project_outputs_cache_dir
 
 SeriesName = Literal[
@@ -104,6 +114,30 @@ SeriesName = Literal[
     "aquifer_mon",
     "hru_pw_day",
     "hru_pw_mon",
+    "hru_wb_day",
+    "hru_wb_mon",
+    "hru_nb_day",
+    "hru_nb_mon",
+    "hru_ls_day",
+    "hru_ls_mon",
+    "lsunit_wb_day",
+    "lsunit_wb_mon",
+    "lsunit_nb_day",
+    "lsunit_nb_mon",
+    "lsunit_ls_day",
+    "lsunit_ls_mon",
+    "lsunit_pw_day",
+    "lsunit_pw_mon",
+    "basin_wb_day",
+    "basin_wb_mon",
+    "basin_nb_day",
+    "basin_nb_mon",
+    "basin_ls_day",
+    "basin_ls_mon",
+    "basin_pw_day",
+    "basin_pw_mon",
+    "reservoir_day",
+    "reservoir_mon",
 ]
 
 SERIES_NAMES: Final[tuple[SeriesName, ...]] = get_args(SeriesName)
@@ -117,6 +151,31 @@ _COLUMNS: Final[dict[SeriesName, tuple[str, ...]]] = {
     "aquifer_mon": AQUIFER_COLUMNS,
     "hru_pw_day": HRU_PW_COLUMNS,
     "hru_pw_mon": HRU_PW_COLUMNS,
+    "hru_wb_day": HRU_WB_COLUMNS,
+    "hru_wb_mon": HRU_WB_COLUMNS,
+    "hru_nb_day": HRU_NB_COLUMNS,
+    "hru_nb_mon": HRU_NB_COLUMNS,
+    "hru_ls_day": HRU_LS_COLUMNS,
+    "hru_ls_mon": HRU_LS_COLUMNS,
+    # Landscape units share the basin headers and row widths.
+    "lsunit_wb_day": BASIN_WB_COLUMNS,
+    "lsunit_wb_mon": BASIN_WB_COLUMNS,
+    "lsunit_nb_day": BASIN_NB_COLUMNS,
+    "lsunit_nb_mon": BASIN_NB_COLUMNS,
+    "lsunit_ls_day": BASIN_LS_COLUMNS,
+    "lsunit_ls_mon": BASIN_LS_COLUMNS,
+    "lsunit_pw_day": BASIN_PW_COLUMNS,
+    "lsunit_pw_mon": BASIN_PW_COLUMNS,
+    "basin_wb_day": BASIN_WB_COLUMNS,
+    "basin_wb_mon": BASIN_WB_COLUMNS,
+    "basin_nb_day": BASIN_NB_COLUMNS,
+    "basin_nb_mon": BASIN_NB_COLUMNS,
+    "basin_ls_day": BASIN_LS_COLUMNS,
+    "basin_ls_mon": BASIN_LS_COLUMNS,
+    "basin_pw_day": BASIN_PW_COLUMNS,
+    "basin_pw_mon": BASIN_PW_COLUMNS,
+    "reservoir_day": RESERVOIR_COLUMNS,
+    "reservoir_mon": RESERVOIR_COLUMNS,
 }
 
 # Every query returns these first; ``date`` is built at conversion.
@@ -469,10 +528,14 @@ def _units_by_column(
             )
         pairs = list(zip(header_deduped, header.units, strict=True))
     else:
+        # The units line skips the identifiers, the ``null`` spacers and the
+        # ``plant_cov`` / ``mgt_ops`` text labels that end the HRU headers.
         physical = [
             name
             for name, raw in zip(header_deduped, header.header, strict=True)
-            if raw not in STRICT_CORE and raw.lower() != "null"
+            if raw not in STRICT_CORE
+            and raw.lower() != "null"
+            and raw not in ("plant_cov", "mgt_ops")
         ]
         if len(header.units) != len(physical):
             return {}, (
