@@ -15,6 +15,7 @@ from typer.testing import CliRunner
 from swatplus_ai.calibration.config import load_config
 from swatplus_ai.calibration.driver import CONFIG_NAME, run_calibration
 from swatplus_ai.cli import app as root_app
+from swatplus_ai.runner import STORE_NAME, RunStore
 
 FIXTURE = Path(__file__).parents[1] / "fixtures" / "txtinout_minimal"
 FAKE = Path(__file__).with_name("fake_swatplus_cal.py")
@@ -120,6 +121,29 @@ def test_two_iterations_narrow_the_ranges_and_resume(setup: Path) -> None:
     assert [r.next_ranges for r in rerun.iterations] == [r.next_ranges for r in results]
 
 
+def test_a_gauge_at_the_start_of_its_channel_keeps_the_inflow(setup: Path) -> None:
+    """``gauges.positions``: the runs keep the channel's inflow, 80 % of the fake's outflow."""
+    data = yaml.safe_load(setup.read_text())
+    data.pop("validation")
+    data |= {
+        "name": "inlet",
+        "gauges": {"rc": [1], "bfi": [1], "positions": {1: "inlet"}},
+        "iterations": [
+            data["iterations"][0] | {"runs": 2, "rc_tolerance_pct": 500, "et_tolerance_pct": 500}
+        ],
+    }
+    setup.write_text(yaml.safe_dump(data))
+    (first,) = run_calibration(load_config(setup)).iterations
+    rows = (first.folder.parent / "workers" / "w01" / "object.prt").read_text().splitlines()[2:]
+    assert [r.split()[3] for r in rows] == ["tot", "cha_fp"]
+    store = RunStore(first.folder / "runs" / STORE_NAME)
+    cn2 = store.runs().set_index("run_id").filter(like="cn2").iloc[:, 0]
+    flow = store.load("flow")
+    doy = pd.to_datetime(flow["date"]).dt.dayofyear
+    outflow = (10 + flow["run_id"].map(cn2) / 5) * (1 + 0.5 * (doy / 10).map(math.sin))
+    assert (flow["cha001"] / outflow).to_numpy() == pytest.approx(0.8, rel=1e-6)
+
+
 def test_the_command_runs_the_calibration(setup: Path) -> None:
     result = CliRunner().invoke(root_app, ["calibrate", str(setup)])
     assert result.exit_code == 0, result.output
@@ -164,6 +188,8 @@ def test_config_errors(setup: Path, tmp_path: Path) -> None:
             "needs this iteration's own Morris",
         ),
         ({"et_subbasins": [0], "observed": {"flow": "flow.csv"}}, "et_subbasins needs observed ET"),
+        ({"gauges": {"rc": [1], "positions": {2: "inlet"}}}, "channels that are not gauges"),
+        ({"gauges": {"rc": [1], "positions": {1: "top"}}}, "'inlet', 'middle' or 'outlet'"),
         (
             {"validation": {"first_year": 2000, "last_year": 2001, "warmup_years": 2}},
             "prints nothing",

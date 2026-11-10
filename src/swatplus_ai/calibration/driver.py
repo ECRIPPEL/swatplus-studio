@@ -131,6 +131,7 @@ def run_calibration(
             gauges=config.gauges.all,
             bfi_gauges=config.gauges.bfi,
             et_subbasins=config.et_subbasins or (),
+            positions=config.gauges.positions,
         ),
     )
     observed = _read_observed(config, config.window)
@@ -141,6 +142,7 @@ def run_calibration(
         gauges=config.gauges.all,
         bfi_gauges=config.gauges.bfi,
         et_subbasins=et_subbasins or (),
+        positions=config.gauges.positions,
     )
     check_outputs(graph, outputs)
     observed = _restricted(observed, outputs)

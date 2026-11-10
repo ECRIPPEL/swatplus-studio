@@ -3,7 +3,9 @@
 A batch keeps, per run (tables of its ``runs.sqlite``):
 
 * ``flow``: daily flow (m3/s) at the gauge channels, through
-  ``object.prt``, from the first printed year;
+  ``object.prt``, from the first printed year: the channel's outflow, or
+  its inflow or the mean of the two for gauges placed at the start or in
+  the middle of their channel (``RunOutputs.positions``);
 * ``aquifer``: the average annual ``flo_cha`` (mm over the aquifer's area)
   of the floodplain aquifers upstream of the BFI gauges (``aquifer_aa``);
 * ``et``: monthly ET (mm) of each subbasin with observed ET, the
@@ -22,7 +24,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import pandas as pd
 
@@ -30,6 +32,9 @@ from swatplus_ai.metrics.signatures import aquifer_bfi
 from swatplus_ai.parser.basin_graph import BasinGraph
 from swatplus_ai.runner.engine import Configure, Extractor
 from swatplus_ai.runner.prints import TimeStep, read_object_flows, trim_print_prt, write_object_prt
+
+if TYPE_CHECKING:
+    from swatplus_ai.observed.gauges import ChannelPosition
 
 
 @dataclass(frozen=True)
@@ -40,6 +45,12 @@ class RunOutputs:
     bfi_gauges: tuple[int, ...] = ()
     et_subbasins: tuple[int, ...] = ()
     keep: Mapping[str, tuple[TimeStep, ...]] = field(default_factory=dict)
+    positions: Mapping[int, ChannelPosition] = field(default_factory=dict)  # default outlet
+
+    @property
+    def inflow_gauges(self) -> tuple[int, ...]:
+        """The gauges whose flow needs their channel's inflow (start or middle of the channel)."""
+        return tuple(g for g in self.gauges if self.positions.get(g, "outlet") != "outlet")
 
     def prints(self) -> dict[str, list[TimeStep]]:
         """The ``print.prt`` objects and time steps the runs need."""
@@ -54,12 +65,15 @@ class RunOutputs:
 
     def settings(self) -> dict[str, Any]:
         """The batch-definition record of these outputs."""
-        return {
+        settings: dict[str, Any] = {
             "gauges": list(self.gauges),
             "bfi_gauges": list(self.bfi_gauges),
             "et_subbasins": list(self.et_subbasins),
             "prints": self.prints(),
         }
+        if self.inflow_gauges:  # left out at the outlets, so earlier batches still resume
+            settings["positions"] = {str(g): self.positions[g] for g in self.inflow_gauges}
+        return settings
 
 
 def check_outputs(graph: BasinGraph, outputs: RunOutputs) -> None:
@@ -67,6 +81,9 @@ def check_outputs(graph: BasinGraph, outputs: RunOutputs) -> None:
     unknown = [g for g in outputs.gauges if g not in graph.channels]
     if unknown:
         raise ValueError(f"channels not in chandeg.con: {unknown}")
+    placed = sorted(set(outputs.positions) - set(outputs.gauges))
+    if placed:
+        raise ValueError(f"positions of channels that are not gauges: {placed}")
     missing = [g for g in outputs.bfi_gauges if g not in outputs.gauges]
     if missing:
         raise ValueError(f"BFI gauges must also be flow gauges: {missing}")
@@ -88,7 +105,7 @@ def configure_worker(outputs: RunOutputs) -> Configure:
 
     def configure(worker: Path) -> None:
         trim_print_prt(worker, outputs.prints())
-        write_object_prt(worker, outputs.gauges)
+        write_object_prt(worker, outputs.gauges, inflow=outputs.inflow_gauges)
 
     return configure
 
@@ -106,7 +123,7 @@ def make_extractor(graph: BasinGraph, outputs: RunOutputs) -> Extractor:
     }
 
     def extract(worker: Path) -> dict[str, pd.DataFrame]:
-        tables = {"flow": read_object_flows(worker, outputs.gauges)}
+        tables = {"flow": read_object_flows(worker, outputs.gauges, positions=outputs.positions)}
         if aquifers:
             tables["aquifer"] = _aquifer_flo_cha(Path(worker) / "aquifer_aa.txt", aquifers)
         if units:

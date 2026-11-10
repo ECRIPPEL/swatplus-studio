@@ -12,18 +12,27 @@ changes the run time but cuts the disk use about a hundredfold (URU,
   channels (``object.prt`` rows ``sdc <n> tot``, read by
   ``object_read_output.f90``) and names it in ``file.cio`` (``simulation``
   slot 3). Those files hold flow in m3/day and every simulated day, the
-  warm-up included (``obj_output.f90``).
-* :func:`read_object_flows` reads them back as m3/s from the first printed year.
+  warm-up included (``obj_output.f90``). The total flow is the channel's
+  outflow (``channel_sdmorph`` ``flo_out``). For gauges at the start or in
+  the middle of their channel it also asks for the channel's daily water
+  balance (``sdc <n> cha_fp``), whose first value is the inflow
+  (``ch_fp_wb%inflo``, set in ``ch_rtmusk.f90``). The SWAT+ Editor's rev
+  61.0.1 executable leaves those files empty; rev 61.0.2 writes them.
+* :func:`read_object_flows` reads them back as m3/s from the first printed
+  year, at the gauge's position along its channel.
 """
 
 from __future__ import annotations
 
 from collections.abc import Collection, Mapping, Sequence
 from pathlib import Path
-from typing import Final, Literal
+from typing import TYPE_CHECKING, Final, Literal
 
 import numpy as np
 import pandas as pd
+
+if TYPE_CHECKING:
+    from swatplus_ai.observed.gauges import ChannelPosition
 
 TimeStep = Literal["daily", "monthly", "yearly", "avann"]
 
@@ -120,8 +129,16 @@ def object_file(channel: int) -> str:
     return f"cha{channel:03d}_obj.txt"
 
 
-def write_object_prt(worker: Path, channels: Sequence[int]) -> None:
-    """Write ``worker/object.prt`` for the daily total flow of ``channels`` (chandeg ids).
+def inflow_file(channel: int) -> str:
+    """The ``object.prt`` water-balance file of a channel (its inflow), ``cha033_fp.txt`` for 33."""
+    return f"cha{channel:03d}_fp.txt"
+
+
+def write_object_prt(
+    worker: Path, channels: Sequence[int], *, inflow: Collection[int] = ()
+) -> None:
+    """Write ``worker/object.prt`` for the daily total flow of ``channels`` (chandeg ids),
+    and the daily water balance (``cha_fp``, which holds the inflow) of the ``inflow`` ones.
 
     ``file.cio`` is rewritten to read it. SWAT+ numbers the rows itself
     from 1 (``ob_out(i)``), so the rows are written in that order.
@@ -129,7 +146,12 @@ def write_object_prt(worker: Path, channels: Sequence[int]) -> None:
     worker = Path(worker)
     if len(set(channels)) != len(channels) or any(c < 1 for c in channels):
         raise ValueError(f"channels must be distinct positive chandeg ids: {list(channels)}")
-    rows = [f"{i:>4}  sdc  {c:>6}  tot  {object_file(c)}" for i, c in enumerate(channels, 1)]
+    extra = sorted(set(inflow) - set(channels))
+    if extra:
+        raise ValueError(f"inflow channels must also be flow channels: {extra}")
+    files = [(c, "tot", object_file(c)) for c in channels]
+    files += [(c, "cha_fp", inflow_file(c)) for c in channels if c in inflow]
+    rows = [f"{i:>4}  sdc  {c:>6}  {kind}  {name}" for i, (c, kind, name) in enumerate(files, 1)]
     target = worker / OBJECT_PRT
     target.unlink(missing_ok=True)
     target.write_text(
@@ -166,41 +188,71 @@ def first_printed_year(worker: Path) -> int:
 
 
 def read_object_flows(
-    worker: Path, channels: Sequence[int], *, first_year: int | None = None
+    worker: Path,
+    channels: Sequence[int],
+    *,
+    first_year: int | None = None,
+    positions: Mapping[int, ChannelPosition] | None = None,
 ) -> pd.DataFrame:
     """Daily flow (m3/s) of ``channels`` from ``first_year`` on (default: the first printed year).
 
     Columns ``date`` (ISO text) and one ``cha<NNN>`` column per channel.
+    ``positions`` says where each gauge sits along its channel, as on the
+    Evaluation screen: ``outlet`` (the default) reads the channel's
+    outflow, ``inlet`` its inflow and ``middle`` the mean of the two; the
+    inflow comes from the ``cha_fp`` file of :func:`write_object_prt`.
     """
     if first_year is None:
         first_year = first_printed_year(worker)
-    frame: pd.DataFrame | None = None
+    positions = positions or {}
+    columns: dict[str, pd.Series] = {}
     for channel in channels:
-        path = Path(worker) / object_file(channel)
-        # jday mon day_mo yr typ name flo ...: skip the two text columns
-        data = np.loadtxt(path, skiprows=1, usecols=(1, 2, 3, 6), ndmin=2)
-        dates = pd.to_datetime(
-            pd.DataFrame({"year": data[:, 2], "month": data[:, 0], "day": data[:, 1]}).astype(int)
-        )
-        series = pd.DataFrame(
-            {
-                "date": dates.dt.strftime("%Y-%m-%d"),
-                f"cha{channel:03d}": data[:, 3] / _SECONDS_PER_DAY,
-            }
-        )
-        series = series[dates.dt.year >= first_year]
-        frame = series if frame is None else frame.merge(series, on="date", how="outer")
-    if frame is None:
+        position = positions.get(channel, "outlet")
+        flows = []
+        if position != "inlet":
+            flows.append(_daily_m3s(Path(worker) / object_file(channel)))
+        if position != "outlet":
+            flows.append(_daily_m3s(Path(worker) / inflow_file(channel)))
+        columns[f"cha{channel:03d}"] = flows[0] if len(flows) == 1 else (flows[0] + flows[1]) / 2
+    if not columns:
         raise ValueError("no channels to read")
+    frame = pd.DataFrame(columns).sort_index()
+    frame = frame[frame.index.year >= first_year]
     if frame.empty:
         raise ValueError(f"{worker}: no days from {first_year} on (is nyskip longer than the run?)")
-    return frame.sort_values("date").reset_index(drop=True)
+    frame.insert(0, "date", frame.index.strftime("%Y-%m-%d"))
+    return frame.reset_index(drop=True)
+
+
+def _daily_m3s(path: Path) -> pd.Series:
+    """The first value of each day of an ``object.prt`` file, m3/day to m3/s, by date.
+
+    Rows are ``jday mon day yr``, two text columns (``typ name``, or
+    ``name typ`` in a ``cha_fp`` file), then the values: the total flow, or
+    the inflow in a ``cha_fp`` file. Values are read by position, since the
+    ``cha_fp`` header has one label more than its rows (``dormant``).
+    """
+    rows = path.read_text(encoding="utf-8", errors="replace").splitlines()[1:]
+    if not any(row.strip() for row in rows):
+        hint = (
+            "; the channel water balance (cha_fp) needs a SWAT+ that writes it "
+            "(rev 61.0.2 does, the SWAT+ Editor's rev 61.0.1 does not)"
+            if path.name.endswith("_fp.txt")
+            else ""
+        )
+        raise ValueError(f"{path}: SWAT+ wrote no days{hint}")
+    data = np.loadtxt(rows, usecols=(1, 2, 3, 6), ndmin=2)
+    dates = pd.to_datetime(
+        pd.DataFrame({"year": data[:, 2], "month": data[:, 0], "day": data[:, 1]}).astype(int)
+    )
+    return pd.Series(data[:, 3] / _SECONDS_PER_DAY, index=pd.DatetimeIndex(dates))
 
 
 __all__ = [
     "OBJECT_PRT",
     "TimeStep",
     "first_printed_year",
+    "inflow_file",
     "object_file",
     "read_object_flows",
     "set_period",

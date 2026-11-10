@@ -161,8 +161,18 @@ The window clips the observed and simulated daily flow, the observed flow the ob
 | `rc` | list of channel ids, at least one | required | Runoff-coefficient gauges (usually the outfall). |
 | `fit` | list of channel ids | the `rc` gauges | Gauges for NSE and KGE. |
 | `bfi` | list of channel ids | none | BFI gauges; each must be a subbasin outlet. Without them there is no BFI criterion. |
+| `positions` | mapping of channel id to `inlet`, `middle` or `outlet` | `outlet` for every gauge | Where a gauge sits along its channel, as on the Evaluation screen: `inlet` reads the channel's inflow, `middle` the mean of inflow and outflow, `outlet` its outflow. Useful on long channels whose gauge is near the upstream end. |
 
 Every gauge must be a channel of `chandeg.con` and have observed flow.
+
+```yaml
+gauges:
+  rc: [33]
+  bfi: [73, 79]
+  positions: {79: inlet}   # gauge 79 sits near the start of its channel
+```
+
+A gauge at `inlet` or `middle` needs a SWAT+ executable that writes the channel water balance of `object.prt` (`cha_fp`): rev 61.0.2 does; the rev 61.0.1 executable shipped with the SWAT+ Editor leaves that file empty, and the runs then fail with a message that says so. The inflow it gives matches the `flo_in` of `channel_sdmorph_day` (within 0.4 % on the mean, on a rev 61.0.2 run of a 153-channel basin); it was not checked on a project with gwflow active.
 
 ### `parameters` (and `add_parameters`)
 
@@ -328,9 +338,9 @@ The `validation` block is part of the configuration, so adding it to a calibrati
 ## How runs are executed
 
 - **Workers.** Each parallel run has its own worker folder, `w01`, `w02`, ..., a copy of the project's input files. Output files of earlier runs, sub-folders, and files SWAT+ never reads (archives, executables, documents, images, databases) are left out. Copies are used rather than hardlinks, because SWAT+ opens its inputs for reading and writing. The worker folders are created once and shared by every step of the calibration. Before every step, `print.prt`, `time.sim` and `object.prt` are copied fresh from the project into each worker, so a step never inherits the edits of another (the validation's `time.sim`, for example).
-- **Worker settings.** In each worker, `file.cio` names `calibration.cal` on its `chg` line and `object.prt` on its `simulation` line. `object.prt` asks for the daily total flow of each gauge channel. `print.prt` is trimmed to `basin_wb` (average annual), `aquifer` (average annual, with BFI gauges) and `lsunit_wb` (monthly, with observed ET); every other object is off, and so are `csvout`, `dbout`, `cdfout`, `mgtout`, `hydcon` and `fdcout`. `nyskip` and the print period are kept, except in the validation (see [Validation](#validation-split-sample-test)).
+- **Worker settings.** In each worker, `file.cio` names `calibration.cal` on its `chg` line and `object.prt` on its `simulation` line. `object.prt` asks for the daily total flow of each gauge channel, and for the channel water balance (`cha_fp`, which holds the inflow) of the gauges at `inlet` or `middle`. `print.prt` is trimmed to `basin_wb` (average annual), `aquifer` (average annual, with BFI gauges) and `lsunit_wb` (monthly, with observed ET); every other object is off, and so are `csvout`, `dbout`, `cdfout`, `mgtout`, `hydcon` and `fdcout`. `nyskip` and the print period are kept, except in the validation (see [Validation](#validation-split-sample-test)).
 - **One run.** The worker's outputs from the previous run are cleared, `calibration.cal` is written with one line per parameter (no conditions, so each change applies to every object of the parameter's type), and the executable runs with the worker as its working folder, at below-normal priority on Windows. A run is `ok` when it exits with code 0 and its console output (kept as `swatplus_stdout.txt` in the worker) holds SWAT+'s closing message `Execution successfully completed`.
-- **What is kept per run**, in the step's `runs.sqlite`: the daily flow at the gauges (m3/s, from the first printed year), the average annual `flo_cha` of the floodplain aquifers upstream of the BFI gauges, and the monthly ET of the compared subbasins.
+- **What is kept per run**, in the step's `runs.sqlite`: the daily flow at the gauges (m3/s, from the first printed year, at each gauge's position), the average annual `flo_cha` of the floodplain aquifers upstream of the BFI gauges, and the monthly ET of the compared subbasins.
 - **Failures.** A step stops after 5 runs in a row that are not `ok`, with the last run's message. The runs it finished stay saved.
 - **Sleep.** On Windows the computer is kept from sleeping while a step runs.
 - **Interruption.** Ctrl+C stops the running SWAT+ processes; their runs stay pending and run on resume.

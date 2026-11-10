@@ -15,6 +15,7 @@ Example (the HMSCal sequence on URU, shortened)::
       rc: [33]                 # runoff-coefficient gauges (the outfall)
       fit: [33]                # NSE / KGE gauges (default: the rc gauges)
       bfi: [73, 79, 194]       # subbasin outlets with observed flow
+      positions: {79: inlet}   # inlet | middle | outlet along the channel (default outlet)
     parameters:
       - {name: cn2, change: pctchg, min: -25, max: 25}
       - {name: alpha, change: absval, min: 0.001, max: 0.3, label: alpha_bf}
@@ -31,7 +32,9 @@ Each iteration screens its parameters with Morris (unless ``morris`` is
 ``null``, which reuses the previous classes), draws ``runs`` sets from its
 ranges, accepts runs within its tolerances (20 % by default) and narrows
 the ranges for the next iteration. Relative paths are read from the YAML
-file's folder.
+file's folder. ``gauges.positions`` places a gauge along its channel as
+the Evaluation screen does: its inflow at the start (``inlet``), the mean
+of inflow and outflow in the ``middle``, its outflow at the end (``outlet``).
 """
 
 from __future__ import annotations
@@ -44,6 +47,7 @@ import yaml
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from swatplus_ai.calibration.criteria import Criteria, Step
+from swatplus_ai.observed.gauges import ChannelPosition
 from swatplus_ai.runner.sampling import ParameterRange, SamplingMethod
 
 _NAME = r"^[A-Za-z0-9][A-Za-z0-9_.-]*$"
@@ -105,6 +109,14 @@ class GaugeConfig(_Model):
     rc: tuple[int, ...] = Field(min_length=1)
     fit: tuple[int, ...] = ()
     bfi: tuple[int, ...] = ()
+    positions: dict[int, ChannelPosition] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def _known_positions(self) -> Self:
+        unknown = sorted(set(self.positions) - set(self.all))
+        if unknown:
+            raise ValueError(f"positions of channels that are not gauges: {unknown}")
+        return self
 
     @property
     def fit_gauges(self) -> tuple[int, ...]:

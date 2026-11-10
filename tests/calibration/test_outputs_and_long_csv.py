@@ -73,6 +73,16 @@ def test_bfi_gauges_must_be_subbasin_outlets(graph: BasinGraph) -> None:
         check_outputs(graph, RunOutputs(gauges=(99,)))
 
 
+def test_gauge_positions_along_the_channel(graph: BasinGraph) -> None:
+    placed = RunOutputs(gauges=(2, 5), positions={2: "inlet", 5: "outlet"})
+    assert placed.inflow_gauges == (2,)
+    assert placed.settings()["positions"] == {"2": "inlet"}
+    # all at the outlet: the record of earlier batches, so they still resume
+    assert "positions" not in RunOutputs(gauges=(2,), positions={2: "outlet"}).settings()
+    with pytest.raises(ValueError, match="channels that are not gauges"):
+        check_outputs(graph, RunOutputs(gauges=(2,), positions={5: "middle"}))
+
+
 def test_prints_follow_what_is_calibrated() -> None:
     assert RunOutputs(gauges=(3,)).prints() == {"basin_wb": ["avann"]}
     full = RunOutputs(

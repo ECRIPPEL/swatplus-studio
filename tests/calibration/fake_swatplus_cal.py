@@ -2,7 +2,8 @@
 
 From ``calibration.cal`` (cn2 as a percent change, esco as a value) it
 writes, for every ``time.sim`` day, the ``object.prt`` flow
-``(10 + cn2 / 5) * (1 + 0.5 sin(doy / 10))`` m3/s (in m3/day), an
+``(10 + cn2 / 5) * (1 + 0.5 sin(doy / 10))`` m3/s (in m3/day; a ``cha_fp``
+row gets an inflow of 80 % of that flow, laid out as SWAT+ writes it), an
 ``aquifer_aa.txt`` with ``flo_cha = 1000 * esco`` mm for every aquifer of
 ``aquifer.con``, and an ``lsunit_wb_mon.txt`` with ``et = 50 * esco`` mm
 for every routing unit and printed month (``print.prt`` ``nyskip``).
@@ -23,15 +24,22 @@ nyskip = int(Path("print.prt").read_text().splitlines()[2].split()[0])
 
 rows = [line.split() for line in Path("object.prt").read_text().splitlines()[2:] if line.strip()]
 for row in rows:
+    balance = row[3] == "cha_fp"
     with Path(row[4]).open("w") as out:
-        out.write("jday mon day yr name type flo\n")
+        if balance:  # one label more than values, as SWAT+ writes it
+            out.write("jday mon day yr name type inflo outflo dormant tl ev\n")
+        else:
+            out.write("jday mon day yr name type flo\n")
         day = date(first, 1, 1)
         while day.year <= last:
             doy = day.timetuple().tm_yday
             flow = (10 + cn2 / 5) * (1 + 0.5 * math.sin(doy / 10)) * 86400
-            out.write(
-                f"{doy} {day.month} {day.day} {day.year} chandeg cha{int(row[2]):03d} {flow:.4f}\n"
-            )
+            when = f"{doy} {day.month} {day.day} {day.year}"
+            name = f"cha{int(row[2]):03d}"
+            if balance:
+                out.write(f"{when} {name} chandeg {0.8 * flow:.4f} {flow:.4f} 0 0\n")
+            else:
+                out.write(f"{when} chandeg {name} {flow:.4f}\n")
             day += timedelta(days=1)
 
 
