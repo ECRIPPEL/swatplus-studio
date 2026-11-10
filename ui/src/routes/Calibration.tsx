@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { Link } from "react-router-dom";
 import { ChevronDown, ChevronRight, Lock, RotateCcw, Sliders } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -417,6 +418,17 @@ function CalibrationBody({ view }: { view: CalibrationView }) {
           <dt className="text-muted-foreground">Runs at a time</dt>
           <dd>{view.workers}</dd>
         </dl>
+        <p className="mt-3 text-[12px] text-muted-foreground">
+          The method's own options (runs per block, sampling, sensitivity analysis, range
+          narrowing) are in{" "}
+          <Link
+            to="/settings?tab=calibration"
+            className="text-primary underline-offset-2 hover:underline"
+          >
+            Settings, Calibration advanced options
+          </Link>
+          .
+        </p>
       </Disclosure>
     </>
   );

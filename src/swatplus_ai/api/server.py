@@ -83,6 +83,12 @@ from swatplus_ai.api.adapters import (
 )
 from swatplus_ai.api.balance import to_balance_options_vm, to_balance_vm
 from swatplus_ai.api.calibration import calibration_view, find_calibration
+from swatplus_ai.api.calibration_options import (
+    CalibrationOptions,
+    options_view,
+    read_options,
+    write_options,
+)
 from swatplus_ai.api.calibration_runs import (
     BlockNotReady,
     calibration_hydrograph,
@@ -1325,6 +1331,23 @@ def _project_app(
     def lai_view() -> LaiCurvesVM | None:
         curves = lai_curves(project)
         return None if curves is None else to_lai_curves_vm(curves)
+
+    @app.get("/api/calibration/options")
+    def _calibration_options() -> JSONResponse:
+        """The project's advanced calibration options, with the standard values."""
+        return JSONResponse(content=options_view(read_options(project_path)))
+
+    @app.post("/api/calibration/options")
+    async def _set_calibration_options(request: Request) -> JSONResponse:
+        """Keep the standard method or the user's own values for the project."""
+        if not request.headers.get("content-type", "").startswith("application/json"):
+            return JSONResponse(status_code=415, content={"detail": "send application/json"})
+        try:
+            options = CalibrationOptions.model_validate(await request.json())
+        except ValueError as exc:
+            return JSONResponse(status_code=422, content={"detail": str(exc)})
+        await asyncio.to_thread(write_options, project_path, options)
+        return JSONResponse(content=options_view(options))
 
     @app.get("/api/outputs")
     def _outputs() -> JSONResponse:

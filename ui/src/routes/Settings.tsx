@@ -1,10 +1,12 @@
 import { useState, type ReactNode } from "react";
+import { useSearchParams } from "react-router-dom";
 import { FolderOpen, Info, KeyRound, LayoutDashboard, Monitor, Moon, Sun } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import PageHeader from "@/components/PageHeader";
 import AboutDialog from "@/components/AboutDialog";
 import AssistantKeyDialog from "@/components/AssistantKeyDialog";
+import CalibrationOptionsPanel from "@/components/CalibrationOptionsPanel";
 import { useTheme } from "@/components/ThemeProvider";
 import { aiAvailable, useAssistantInfo } from "@/lib/assistant";
 import { useProject } from "@/lib/project";
@@ -14,6 +16,12 @@ const THEMES = [
   { id: "light", label: "Light", icon: Sun },
   { id: "dark", label: "Dark", icon: Moon },
   { id: "system", label: "Same as Windows", icon: Monitor },
+] as const;
+
+// The tabs of the screen; ?tab=calibration opens the second one.
+const TABS = [
+  { id: "general", label: "General" },
+  { id: "calibration", label: "Calibration · advanced options" },
 ] as const;
 
 // What the screens remember in this browser: which sections are open.
@@ -64,16 +72,43 @@ export default function Settings() {
   const [aboutOpen, setAboutOpen] = useState(false);
   const [layoutReset, setLayoutReset] = useState(false);
   const aiOn = aiAvailable(assistant);
+  const [params, setParams] = useSearchParams();
+  const tab = params.get("tab") === "calibration" ? "calibration" : "general";
 
   return (
     <div className="mx-auto max-w-[860px] space-y-6">
       <PageHeader
         overline="Resources"
         title="Settings"
-        desc="A few choices about how the app looks and works on this computer. Nothing here changes your SWAT+ project."
+        desc={
+          tab === "general"
+            ? "A few choices about how the app looks and works on this computer. Nothing here changes your SWAT+ project."
+            : "How a calibration searches for parameter values: runs, sampling, sensitivity analysis and range narrowing. The standard method needs no change here."
+        }
       />
 
-      <Card className="shadow-card">
+      <div className="flex gap-1 border-b border-border/70">
+        {TABS.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            onClick={() => setParams(t.id === "general" ? {} : { tab: t.id }, { replace: true })}
+            aria-pressed={tab === t.id}
+            className={cn(
+              "-mb-px border-b-2 px-3 pb-2 pt-1 text-[13px] font-medium transition-colors",
+              tab === t.id
+                ? "border-foreground text-foreground"
+                : "border-transparent text-muted-foreground hover:text-foreground"
+            )}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      {tab === "calibration" ? <CalibrationOptionsPanel /> : null}
+
+      <Card className={cn("shadow-card", tab !== "general" && "hidden")}>
         <CardContent className="divide-y divide-border/60 px-5 py-1">
           <Setting
             icon={Sun}
