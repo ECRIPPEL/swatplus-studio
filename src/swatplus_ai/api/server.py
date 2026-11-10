@@ -96,6 +96,7 @@ from swatplus_ai.api.models import (
     LaiCurvesVM,
     SetupCheckStatusVM,
 )
+from swatplus_ai.api.outputs import output_files, output_series
 from swatplus_ai.diagnostics import DiagnosticEngine
 from swatplus_ai.diagnostics.finding import Finding
 from swatplus_ai.llm import credentials
@@ -1313,6 +1314,21 @@ def _project_app(
     def lai_view() -> LaiCurvesVM | None:
         curves = lai_curves(project)
         return None if curves is None else to_lai_curves_vm(curves)
+
+    @app.get("/api/outputs")
+    def _outputs() -> JSONResponse:
+        """The output files to plot, with their variables and objects."""
+        return JSONResponse(content=output_files(project))
+
+    @app.get("/api/outputs/series")
+    def _output_series(file: str, variable: str, objects: str) -> JSONResponse:
+        """One variable of some objects (comma-separated) of one output file."""
+        try:
+            with series_lock:  # the first request of a file converts it to parquet
+                rows = output_series(project, file, variable, objects.split(","))
+        except ValueError as exc:
+            return JSONResponse(status_code=422, content={"detail": str(exc)})
+        return JSONResponse(content=rows)
 
     @app.get("/api/lai")
     def _lai() -> JSONResponse:

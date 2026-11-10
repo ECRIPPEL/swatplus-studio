@@ -26,6 +26,7 @@ import EndpointPlaceholder from "@/components/EndpointPlaceholder";
 import BalancePanel from "@/components/BalancePanel";
 import LaiCurvesCard from "@/components/LaiCurvesCard";
 import ObservedStationsCard from "@/components/ObservedStationsCard";
+import OutputPlotsCard from "@/components/OutputPlotsCard";
 import {
   classify,
   classBadgeVariant,
@@ -102,6 +103,11 @@ export default function Evaluation() {
   const hydro = dataOf(hydroState);
 
   const metrics = useMemo(() => (selected ? metricViews(selected) : null), [selected]);
+  // The channels of the gauges, offered first on the output plots.
+  const gaugeChannels = useMemo(
+    () => [...new Set((gauges ?? []).flatMap((g) => (g.channel ? [g.channel] : [])))],
+    [gauges]
+  );
 
   const overall = useMemo<MoriasiClass | null>(() => {
     if (!metrics) return null;
@@ -373,6 +379,7 @@ export default function Evaluation() {
         </CardContent>
       </Card>
 
+      <OutputPlotsCard suggested={gaugeChannels} />
       <BalancePanel />
       <LaiCurvesCard />
     </div>
