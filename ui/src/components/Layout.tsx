@@ -1,4 +1,4 @@
-import { Outlet } from "react-router-dom";
+import { Outlet, useLocation } from "react-router-dom";
 import { FolderOpen } from "lucide-react";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Button } from "@/components/ui/button";
@@ -6,6 +6,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import Sidebar from "@/components/Sidebar";
 import TopBar from "@/components/TopBar";
 import AskBar from "@/components/AskBar";
+import { aiAvailable, useAssistantInfo } from "@/lib/assistant";
 import { ProjectProvider, useProject } from "@/lib/project";
 
 export default function Layout() {
@@ -21,16 +22,27 @@ export default function Layout() {
             </main>
           </div>
         </div>
-        <AskBar />
+        <Assistant />
       </ProjectProvider>
     </TooltipProvider>
   );
 }
 
+// The ask bar, only while an AI assistant can answer (an API key is set).
+function Assistant() {
+  const info = useAssistantInfo();
+  return aiAvailable(info) ? <AskBar /> : null;
+}
+
+// The screens that do not need a project.
+const ALWAYS_OPEN = new Set(["/rules", "/settings"]);
+
 // The routed screens once a project is open, mounted again for each project
 // opened; otherwise what to do first.
 function Workspace() {
   const { state, version, requestOpen } = useProject();
+  const { pathname } = useLocation();
+  if (ALWAYS_OPEN.has(pathname)) return <Outlet />;
   if (state.status === "loading") {
     return <Skeleton className="mx-auto h-[220px] w-full max-w-[1280px] rounded-xl" />;
   }

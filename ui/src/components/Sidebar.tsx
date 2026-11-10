@@ -10,9 +10,11 @@ import {
   Terminal,
 } from "lucide-react";
 import { useEffect, useState } from "react";
+import AboutDialog, { LogoMark, versionLabel } from "@/components/AboutDialog";
 import AssistantKeyDialog from "@/components/AssistantKeyDialog";
 import { refreshAssistantInfo, useAssistantInfo } from "@/lib/assistant";
 import { useProject } from "@/lib/project";
+import { getAbout } from "@/lib/resources";
 import { cn, formatNumber } from "@/lib/utils";
 
 type NavItem = {
@@ -30,10 +32,20 @@ const NAV: NavItem[] = [
   { to: "/evaluation", label: "Evaluation", icon: BarChart3, badge: null },
 ];
 
-const RESOURCES = [
-  { label: "Rule catalog", icon: Terminal, hint: undefined },
-  { label: "Settings", icon: Settings, hint: undefined },
+// Independent of the open project: they work before one is opened.
+const RESOURCES: NavItem[] = [
+  { to: "/rules", label: "Rule catalog", icon: Terminal },
+  { to: "/settings", label: "Settings", icon: Settings },
 ];
+
+function navClass(isActive: boolean): string {
+  return cn(
+    "group relative flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-[13px] font-medium transition-all",
+    isActive
+      ? "bg-foreground text-background shadow-card"
+      : "text-muted-foreground hover:bg-accent/70 hover:text-foreground"
+  );
+}
 
 export default function Sidebar() {
   const { state, project } = useProject();
@@ -43,6 +55,14 @@ export default function Sidebar() {
     : "open one on the home screen";
   const assistant = useAssistantInfo();
   const [keyOpen, setKeyOpen] = useState(false);
+  const [aboutOpen, setAboutOpen] = useState(false);
+  const [version, setVersion] = useState<string | null>(null);
+  useEffect(() => {
+    getAbout().then(
+      (about) => setVersion(versionLabel(about.version)),
+      () => setVersion(null)
+    );
+  }, []);
   // A project opened since: its routes answer for the assistant now.
   useEffect(() => {
     if (project) refreshAssistantInfo();
@@ -54,28 +74,25 @@ export default function Sidebar() {
       ? "Mock assistant"
       : `Assistant · ${assistant?.provider === "openai" ? "OpenAI" : assistant?.provider === "anthropic" ? "Anthropic" : "LLM"}`;
   const modelLabel = !connected
-    ? "the AI features are off"
+    ? "the app works without it"
     : (assistant?.model ??
       (assistant?.provider === "mock" ? "no API key configured" : "default model"));
   return (
     <aside className="flex h-full w-[232px] shrink-0 flex-col border-r border-border/70 bg-card/60">
-      <Link
-        to="/"
-        className="flex h-14 items-center gap-2.5 border-b border-border/70 px-5 transition-colors hover:bg-accent/30"
+      <button
+        type="button"
+        onClick={() => setAboutOpen(true)}
+        title="About SWAT+ai"
+        className="flex h-14 items-center gap-2.5 border-b border-border/70 px-5 text-left transition-colors hover:bg-accent/30"
       >
-        <div className="relative grid h-8 w-8 grid-cols-2 gap-[2px] rounded-[8px] bg-foreground p-[5px]">
-          <span className="rounded-[1.5px] bg-background" />
-          <span className="rounded-[1.5px] bg-background/55" />
-          <span className="rounded-[1.5px] bg-background/55" />
-          <span className="rounded-[1.5px] bg-background" />
-        </div>
+        <LogoMark />
         <div className="leading-tight">
           <div className="text-[13.5px] font-semibold tracking-tight">SWAT+ai</div>
           <div className="font-mono text-[9.5px] uppercase tracking-[0.14em] text-muted-foreground">
-            v0.1.0-alpha
+            {version ?? "about"}
           </div>
         </div>
-      </Link>
+      </button>
 
       <div className="px-3 py-3">
         {/* The project box is the way home: the overview of the open project. */}
@@ -115,14 +132,7 @@ export default function Sidebar() {
           <NavLink
             key={to}
             to={to}
-            className={({ isActive }) =>
-              cn(
-                "group relative flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-[13px] font-medium transition-all",
-                isActive
-                  ? "bg-foreground text-background shadow-card"
-                  : "text-muted-foreground hover:bg-accent/70 hover:text-foreground"
-              )
-            }
+            className={({ isActive }) => navClass(isActive)}
           >
             {({ isActive }) => (
               <>
@@ -157,19 +167,11 @@ export default function Sidebar() {
         <div className="px-2 pb-1.5 pt-5 text-[10px] font-medium uppercase tracking-[0.14em] text-muted-foreground">
           Resources
         </div>
-        {RESOURCES.map(({ label, icon: Icon, hint }) => (
-          <button
-            key={label}
-            className="group flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-[13px] font-medium text-muted-foreground transition-colors hover:bg-accent/70 hover:text-foreground"
-          >
-            <Icon className="h-[15px] w-[15px]" />
+        {RESOURCES.map(({ to, label, icon: Icon }) => (
+          <NavLink key={to} to={to} className={({ isActive }) => navClass(isActive)}>
+            <Icon className="h-[15px] w-[15px]" strokeWidth={1.75} />
             <span className="flex-1 text-left">{label}</span>
-            {hint && (
-              <span className="font-mono text-[10px] text-muted-foreground/60">
-                {hint}
-              </span>
-            )}
-          </button>
+          </NavLink>
         ))}
       </nav>
 
@@ -179,11 +181,11 @@ export default function Sidebar() {
       <button
         type="button"
         onClick={() => setKeyOpen(true)}
-        title="Set the LLM API key"
+        title="Set the API key of the AI assistant (optional)"
         className="m-3 rounded-xl border border-border/70 bg-card p-3 text-left transition-colors hover:bg-accent/30"
       >
         <div className="mb-2 text-[9.5px] font-medium uppercase tracking-[0.14em] text-muted-foreground">
-          LLM provider
+          AI assistant · optional
         </div>
         <div className="flex items-center gap-2.5">
           <div className="flex h-7 w-7 items-center justify-center rounded-md bg-muted font-mono text-[10px] font-semibold text-muted-foreground">
@@ -209,6 +211,7 @@ export default function Sidebar() {
         </div>
       </button>
       {keyOpen ? <AssistantKeyDialog info={assistant} onClose={() => setKeyOpen(false)} /> : null}
+      {aboutOpen ? <AboutDialog onClose={() => setAboutOpen(false)} /> : null}
     </aside>
   );
 }

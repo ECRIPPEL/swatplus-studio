@@ -5,6 +5,8 @@ import SetupCheck from "@/routes/SetupCheck";
 import Run from "@/routes/Run";
 import Calibration from "@/routes/Calibration";
 import Evaluation from "@/routes/Evaluation";
+import Rules from "@/routes/Rules";
+import Settings from "@/routes/Settings";
 
 export default function App() {
   return (
@@ -17,6 +19,8 @@ export default function App() {
         <Route path="/run" element={<Run />} />
         <Route path="/calibration" element={<Calibration />} />
         <Route path="/evaluation" element={<Evaluation />} />
+        <Route path="/rules" element={<Rules />} />
+        <Route path="/settings" element={<Settings />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>

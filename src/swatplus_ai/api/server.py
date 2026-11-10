@@ -72,6 +72,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from swatplus_ai import __version__
+from swatplus_ai.api import resources
 from swatplus_ai.api.adapters import (
     to_finding_vm,
     to_gauge_fit_vms,
@@ -618,6 +619,14 @@ def create_app(
         chosen = await asyncio.to_thread(_ask_executable)
         return JSONResponse(content={"path": chosen})
 
+    @app.get("/api/about")
+    def _about() -> JSONResponse:
+        return JSONResponse(content=resources.about())
+
+    @app.get("/api/rules")
+    def _rules() -> JSONResponse:
+        return JSONResponse(content=resources.rule_catalog())
+
     @app.get("/api/assistant")
     def _assistant_info() -> JSONResponse:
         return _assistant_info_response(llm.backend, llm.model)
@@ -820,6 +829,8 @@ _SERVER_PATHS = frozenset(
         "/api/observed/find",
         "/api/observed/reveal",
         "/api/assistant/key",
+        "/api/about",
+        "/api/rules",
         "/api/run",
         "/api/run/status",
         "/api/run/stop",

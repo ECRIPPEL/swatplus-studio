@@ -62,7 +62,7 @@ def _collect_broken_fks(
 
 @register_check("hru_fk_consistency")
 def hru_fk_consistency(project: TxtInOutProject) -> list[CheckResult]:
-    """Flag every ``hru-data.hru`` cell whose FK does not resolve."""
+    """Flag every ``hru-data.hru`` reference (land use, soil, topography, hydrology...) with no match."""
     # Name sets built once: a ``by_name`` scan per HRU made this check
     # quadratic (33 s on a 12,458-HRU project).
     known = {

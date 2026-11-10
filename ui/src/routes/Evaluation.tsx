@@ -24,6 +24,7 @@ import PageHeader from "@/components/PageHeader";
 import ChartTooltip from "@/components/ChartTooltip";
 import EndpointPlaceholder from "@/components/EndpointPlaceholder";
 import BalancePanel from "@/components/BalancePanel";
+import CollapsibleSection from "@/components/CollapsibleSection";
 import LaiCurvesCard from "@/components/LaiCurvesCard";
 import ObservedStationsCard from "@/components/ObservedStationsCard";
 import OutputPlotsCard from "@/components/OutputPlotsCard";
@@ -128,260 +129,279 @@ export default function Evaluation() {
       <PageHeader
         overline="Module 3 · Evaluation"
         title="Evaluation"
-        desc="Observed vs simulated streamflow at each gauge, rated by the Moriasi et al. (2015) streamflow criteria."
-        status={
-          overall ? (
-            <Badge variant={classBadgeVariant(overall)}>
-              {selected?.code} · {classLabel(overall)}
-            </Badge>
-          ) : null
-        }
-        actions={
-          <div className="flex gap-1.5">
-            {(["daily", "monthly"] as const).map((step) => (
-              <Button
-                key={step}
-                size="sm"
-                variant={step === timestep ? "default" : "outline"}
-                onClick={() => setTimestep(step)}
-              >
-                {STEP_LABEL[step]}
-              </Button>
-            ))}
-          </div>
-        }
+        desc="The basin's water and nutrient balance first; open a section below for the gauges, other model outputs or plant growth."
       />
 
-      <ObservedStationsCard observed={shownStations} onChange={onStations} />
+      <BalancePanel />
 
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        {metrics ? (
-          metrics.map((m) => (
-            <MoriasiMetricCard
-              key={m.label}
-              label={m.label}
-              value={m.value}
-              kind={m.kind}
-              display={m.fmt(m.value)}
-            />
-          ))
-        ) : noneScored ? (
-          <div className="col-span-2 text-[12.5px] text-muted-foreground md:col-span-4">
-            {noneScoredText}
-          </div>
-        ) : (
-          <EndpointPlaceholder
-            state={gaugesState}
-            label="Gauge metrics"
-            className="col-span-2 h-[130px] md:col-span-4"
-            skeleton={Array.from({ length: 4 }).map((_, i) => (
-              <Skeleton key={i} className="h-[130px] w-full rounded-xl" />
-            ))}
-          />
-        )}
-      </div>
+      <CollapsibleSection
+        id="gauges"
+        title="Streamflow at gauges"
+        desc="Observed vs simulated flow, fit metrics, observed stations"
+      >
+        <div className="flex items-center gap-1.5">
+          <span className="mr-1 text-[12px] text-muted-foreground">Time step</span>
+          {(["daily", "monthly"] as const).map((step) => (
+            <Button
+              key={step}
+              size="sm"
+              variant={step === timestep ? "default" : "outline"}
+              onClick={() => setTimestep(step)}
+            >
+              {STEP_LABEL[step]}
+            </Button>
+          ))}
+          {overall ? (
+            <Badge variant={classBadgeVariant(overall)} className="ml-2">
+              {selected?.code} · {classLabel(overall)}
+            </Badge>
+          ) : null}
+        </div>
 
-      <Card className="shadow-card">
-        <CardHeader className="pb-2">
-          <CardTitle className="text-[14px] font-semibold">
-            Observed vs simulated
-            {selected ? ` · gauge ${selected.code} (${selected.channel ?? "channel unknown"})` : ""}
-          </CardTitle>
-          <div className="text-[11.5px] text-muted-foreground">
-            {timestep === "daily"
-              ? "Daily discharge (m³/s) · last 365 days of the common window"
-              : "Monthly mean discharge (m³/s) · whole common window"}
-          </div>
-        </CardHeader>
-        <CardContent>
-          <div className="h-[340px]">
-            {hydroWindow ? (
-              <ResponsiveContainer width="100%" height="100%">
-                <AreaChart
-                  data={hydroWindow}
-                  margin={{ top: 8, right: 12, bottom: 4, left: 0 }}
-                >
-                  <defs>
-                    <linearGradient id="obsFill" x1="0" y1="0" x2="0" y2="1">
-                      <stop
-                        offset="0%"
-                        stopColor="hsl(var(--chart-2))"
-                        stopOpacity={0.24}
-                      />
-                      <stop
-                        offset="100%"
-                        stopColor="hsl(var(--chart-2))"
-                        stopOpacity={0}
-                      />
-                    </linearGradient>
-                    <linearGradient id="simFill" x1="0" y1="0" x2="0" y2="1">
-                      <stop
-                        offset="0%"
-                        stopColor="hsl(var(--primary))"
-                        stopOpacity={0.22}
-                      />
-                      <stop
-                        offset="100%"
-                        stopColor="hsl(var(--primary))"
-                        stopOpacity={0}
-                      />
-                    </linearGradient>
-                  </defs>
-                  <CartesianGrid
-                    strokeDasharray="3 3"
-                    vertical={false}
-                    stroke="hsl(var(--chart-grid))"
-                  />
-                  <XAxis
-                    dataKey="date"
-                    tickFormatter={(d) =>
-                      timestep === "daily" ? (d as string).slice(5) : (d as string).slice(0, 7)
-                    }
-                    tickLine={false}
-                    axisLine={false}
-                    tick={{
-                      fontSize: 11,
-                      fill: "hsl(var(--muted-foreground))",
-                    }}
-                    minTickGap={48}
-                  />
-                  <YAxis
-                    tickLine={false}
-                    axisLine={false}
-                    tick={{
-                      fontSize: 11,
-                      fill: "hsl(var(--muted-foreground))",
-                    }}
-                    width={36}
-                  />
-                  <RTooltip
-                    content={
-                      <ChartTooltip
-                        formatter={(v) => `${formatNumber(v, 2)} m³/s`}
-                      />
-                    }
-                  />
-                  <Area
-                    type="monotone"
-                    dataKey="observed"
-                    stroke="hsl(var(--chart-2))"
-                    strokeWidth={1.4}
-                    fill="url(#obsFill)"
-                    name="Observed"
-                    isAnimationActive={false}
-                  />
-                  <Area
-                    type="monotone"
-                    dataKey="simulated"
-                    stroke="hsl(var(--primary))"
-                    strokeWidth={1.4}
-                    fill="url(#simFill)"
-                    name="Simulated"
-                    isAnimationActive={false}
-                  />
-                </AreaChart>
-              </ResponsiveContainer>
-            ) : (
-              <EndpointPlaceholder
-                state={hydroState}
-                label="Hydrograph"
-                skeleton={<Skeleton className="h-full w-full" />}
+        <ObservedStationsCard observed={shownStations} onChange={onStations} />
+
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+          {metrics ? (
+            metrics.map((m) => (
+              <MoriasiMetricCard
+                key={m.label}
+                label={m.label}
+                value={m.value}
+                kind={m.kind}
+                display={m.fmt(m.value)}
               />
-            )}
-          </div>
-          <div className="mt-3 flex items-center gap-4 text-[11px] text-muted-foreground">
-            <LegendSwatch color="hsl(var(--chart-2))" label="Observed" />
-            <LegendSwatch color="hsl(var(--primary))" label="Simulated" />
-          </div>
-        </CardContent>
-      </Card>
-
-      <Card className="shadow-card">
-        <CardHeader className="pb-2">
-          <CardTitle className="text-[14px] font-semibold">
-            Gauges · {STEP_LABEL[timestep].toLowerCase()}
-          </CardTitle>
-          <div className="text-[11.5px] text-muted-foreground">
-            Click a gauge to show it above. Rating: the weakest Moriasi class among
-            NSE, PBIAS and R².
-          </div>
-        </CardHeader>
-        <CardContent>
-          {gauges ? (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Gauge</TableHead>
-                  <TableHead>Channel</TableHead>
-                  <TableHead>Window</TableHead>
-                  <TableHead className="text-right">Steps</TableHead>
-                  <TableHead className="text-right">NSE</TableHead>
-                  <TableHead className="text-right">KGE</TableHead>
-                  <TableHead className="text-right">PBIAS</TableHead>
-                  <TableHead className="text-right">R²</TableHead>
-                  <TableHead>Rating</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {rows.map((g) => {
-                  const cls = rowClass(g);
-                  return (
-                    <TableRow
-                      key={g.code}
-                      onClick={() => setPicked(g.code)}
-                      className={cn("cursor-pointer", g.code === selected?.code && "bg-muted")}
-                    >
-                      <TableCell className="font-mono text-[12px]">{g.code}</TableCell>
-                      <TableCell className="font-mono text-[12px]">{g.channel ?? "?"}</TableCell>
-                      {g.note === null ? (
-                        <>
-                          <TableCell className="text-[12px]">
-                            {g.windowStart} to {g.windowEnd}
-                          </TableCell>
-                          <TableCell className="text-right tabular-nums">{g.nPairs}</TableCell>
-                          <TableCell className="text-right tabular-nums">
-                            {fmtOrDash(g.nse, 2)}
-                          </TableCell>
-                          <TableCell className="text-right tabular-nums">
-                            {fmtOrDash(g.kge, 2)}
-                          </TableCell>
-                          <TableCell className="text-right tabular-nums">
-                            {g.pbias === null ? "n/a" : `${formatNumber(g.pbias, 1)}%`}
-                          </TableCell>
-                          <TableCell className="text-right tabular-nums">
-                            {fmtOrDash(g.r2, 2)}
-                          </TableCell>
-                          <TableCell>
-                            {cls ? (
-                              <Badge variant={classBadgeVariant(cls)}>{classLabel(cls)}</Badge>
-                            ) : (
-                              "n/a"
-                            )}
-                          </TableCell>
-                        </>
-                      ) : (
-                        <TableCell colSpan={7} className="text-[12px] text-muted-foreground">
-                          {g.note}
-                        </TableCell>
-                      )}
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
+            ))
+          ) : noneScored ? (
+            <div className="col-span-2 text-[12.5px] text-muted-foreground md:col-span-4">
+              {noneScoredText}
+            </div>
           ) : (
             <EndpointPlaceholder
               state={gaugesState}
-              label="Gauges"
-              skeleton={<Skeleton className="h-24 w-full" />}
+              label="Gauge metrics"
+              className="col-span-2 h-[130px] md:col-span-4"
+              skeleton={Array.from({ length: 4 }).map((_, i) => (
+                <Skeleton key={i} className="h-[130px] w-full rounded-xl" />
+              ))}
             />
           )}
-        </CardContent>
-      </Card>
+        </div>
 
-      <OutputPlotsCard suggested={gaugeChannels} />
-      <BalancePanel />
-      <LaiCurvesCard />
+        <Card className="shadow-card">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-[14px] font-semibold">
+              Observed vs simulated
+              {selected ? ` · gauge ${selected.code} (${selected.channel ?? "channel unknown"})` : ""}
+            </CardTitle>
+            <div className="text-[11.5px] text-muted-foreground">
+              {timestep === "daily"
+                ? "Daily discharge (m³/s) · last 365 days of the common window"
+                : "Monthly mean discharge (m³/s) · whole common window"}
+            </div>
+          </CardHeader>
+          <CardContent>
+            <div className="h-[340px]">
+              {hydroWindow ? (
+                <ResponsiveContainer width="100%" height="100%">
+                  <AreaChart
+                    data={hydroWindow}
+                    margin={{ top: 8, right: 12, bottom: 4, left: 0 }}
+                  >
+                    <defs>
+                      <linearGradient id="obsFill" x1="0" y1="0" x2="0" y2="1">
+                        <stop
+                          offset="0%"
+                          stopColor="hsl(var(--chart-2))"
+                          stopOpacity={0.24}
+                        />
+                        <stop
+                          offset="100%"
+                          stopColor="hsl(var(--chart-2))"
+                          stopOpacity={0}
+                        />
+                      </linearGradient>
+                      <linearGradient id="simFill" x1="0" y1="0" x2="0" y2="1">
+                        <stop
+                          offset="0%"
+                          stopColor="hsl(var(--primary))"
+                          stopOpacity={0.22}
+                        />
+                        <stop
+                          offset="100%"
+                          stopColor="hsl(var(--primary))"
+                          stopOpacity={0}
+                        />
+                      </linearGradient>
+                    </defs>
+                    <CartesianGrid
+                      strokeDasharray="3 3"
+                      vertical={false}
+                      stroke="hsl(var(--chart-grid))"
+                    />
+                    <XAxis
+                      dataKey="date"
+                      tickFormatter={(d) =>
+                        timestep === "daily" ? (d as string).slice(5) : (d as string).slice(0, 7)
+                      }
+                      tickLine={false}
+                      axisLine={false}
+                      tick={{
+                        fontSize: 11,
+                        fill: "hsl(var(--muted-foreground))",
+                      }}
+                      minTickGap={48}
+                    />
+                    <YAxis
+                      tickLine={false}
+                      axisLine={false}
+                      tick={{
+                        fontSize: 11,
+                        fill: "hsl(var(--muted-foreground))",
+                      }}
+                      width={36}
+                    />
+                    <RTooltip
+                      content={
+                        <ChartTooltip
+                          formatter={(v) => `${formatNumber(v, 2)} m³/s`}
+                        />
+                      }
+                    />
+                    <Area
+                      type="monotone"
+                      dataKey="observed"
+                      stroke="hsl(var(--chart-2))"
+                      strokeWidth={1.4}
+                      fill="url(#obsFill)"
+                      name="Observed"
+                      isAnimationActive={false}
+                    />
+                    <Area
+                      type="monotone"
+                      dataKey="simulated"
+                      stroke="hsl(var(--primary))"
+                      strokeWidth={1.4}
+                      fill="url(#simFill)"
+                      name="Simulated"
+                      isAnimationActive={false}
+                    />
+                  </AreaChart>
+                </ResponsiveContainer>
+              ) : (
+                <EndpointPlaceholder
+                  state={hydroState}
+                  label="Hydrograph"
+                  skeleton={<Skeleton className="h-full w-full" />}
+                />
+              )}
+            </div>
+            <div className="mt-3 flex items-center gap-4 text-[11px] text-muted-foreground">
+              <LegendSwatch color="hsl(var(--chart-2))" label="Observed" />
+              <LegendSwatch color="hsl(var(--primary))" label="Simulated" />
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card className="shadow-card">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-[14px] font-semibold">
+              Gauges · {STEP_LABEL[timestep].toLowerCase()}
+            </CardTitle>
+            <div className="text-[11.5px] text-muted-foreground">
+              Click a gauge to show it above. Rating: the weakest Moriasi class among
+              NSE, PBIAS and R².
+            </div>
+          </CardHeader>
+          <CardContent>
+            {gauges ? (
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Gauge</TableHead>
+                    <TableHead>Channel</TableHead>
+                    <TableHead>Window</TableHead>
+                    <TableHead className="text-right">Steps</TableHead>
+                    <TableHead className="text-right">NSE</TableHead>
+                    <TableHead className="text-right">KGE</TableHead>
+                    <TableHead className="text-right">PBIAS</TableHead>
+                    <TableHead className="text-right">R²</TableHead>
+                    <TableHead>Rating</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {rows.map((g) => {
+                    const cls = rowClass(g);
+                    return (
+                      <TableRow
+                        key={g.code}
+                        onClick={() => setPicked(g.code)}
+                        className={cn("cursor-pointer", g.code === selected?.code && "bg-muted")}
+                      >
+                        <TableCell className="font-mono text-[12px]">{g.code}</TableCell>
+                        <TableCell className="font-mono text-[12px]">{g.channel ?? "?"}</TableCell>
+                        {g.note === null ? (
+                          <>
+                            <TableCell className="text-[12px]">
+                              {g.windowStart} to {g.windowEnd}
+                            </TableCell>
+                            <TableCell className="text-right tabular-nums">{g.nPairs}</TableCell>
+                            <TableCell className="text-right tabular-nums">
+                              {fmtOrDash(g.nse, 2)}
+                            </TableCell>
+                            <TableCell className="text-right tabular-nums">
+                              {fmtOrDash(g.kge, 2)}
+                            </TableCell>
+                            <TableCell className="text-right tabular-nums">
+                              {g.pbias === null ? "n/a" : `${formatNumber(g.pbias, 1)}%`}
+                            </TableCell>
+                            <TableCell className="text-right tabular-nums">
+                              {fmtOrDash(g.r2, 2)}
+                            </TableCell>
+                            <TableCell>
+                              {cls ? (
+                                <Badge variant={classBadgeVariant(cls)}>{classLabel(cls)}</Badge>
+                              ) : (
+                                "n/a"
+                              )}
+                            </TableCell>
+                          </>
+                        ) : (
+                          <TableCell colSpan={7} className="text-[12px] text-muted-foreground">
+                            {g.note}
+                          </TableCell>
+                        )}
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            ) : (
+              <EndpointPlaceholder
+                state={gaugesState}
+                label="Gauges"
+                skeleton={<Skeleton className="h-24 w-full" />}
+              />
+            )}
+          </CardContent>
+        </Card>
+
+      </CollapsibleSection>
+
+      <CollapsibleSection
+        id="outputs"
+        title="Model outputs"
+        desc="Plot any printed variable of channels, aquifers, reservoirs, HRUs or landscape units"
+      >
+        <OutputPlotsCard suggested={gaugeChannels} />
+      </CollapsibleSection>
+
+      <CollapsibleSection
+        id="lai"
+        title="Plant growth"
+        desc="Monthly leaf area index by land use"
+      >
+        <LaiCurvesCard />
+      </CollapsibleSection>
     </div>
   );
 }

@@ -110,6 +110,9 @@ def _freeze(out: Path, work: Path) -> Path:
             "keyring",
             "--collect-submodules",
             "keyring",
+            # The version the app shows comes from its own package metadata.
+            "--copy-metadata",
+            "swatplus-ai",
             "--add-data",
             f"{ui_dist}{';' if sys.platform == 'win32' else ':'}ui",
         ]

@@ -1,14 +1,14 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import {
-  Activity,
   ArrowRight,
+  BarChart3,
   ChevronLeft,
   ChevronRight,
   Droplets,
   FolderOpen,
-  Info,
-  TrendingUp,
+  Play,
+  Sliders,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -20,23 +20,48 @@ import EndpointPlaceholder from "@/components/EndpointPlaceholder";
 import {
   getLanduse,
   getProject,
-  getRecentActivity,
   getSoils,
 } from "@/lib/client";
-import type { ActivityEntry, LanduseClass } from "@/lib/types";
+import type { LanduseClass } from "@/lib/types";
 import { useProject } from "@/lib/project";
 import { dataOf, useEndpoint } from "@/lib/useEndpoint";
 import type { EndpointState } from "@/lib/useEndpoint";
 import { formatNumber } from "@/lib/utils";
+
+// The usual order of work, one screen each (the sidebar's order).
+const STEPS = [
+  {
+    to: "/setup",
+    title: "Check the setup",
+    icon: Droplets,
+    desc: "Look for problems in the input files before spending time on a run.",
+  },
+  {
+    to: "/run",
+    title: "Run SWAT+",
+    icon: Play,
+    desc: "Choose the period and the outputs, then run the model from here.",
+  },
+  {
+    to: "/calibration",
+    title: "Calibrate",
+    icon: Sliders,
+    desc: "Follow a calibration: which parameters matter and which sets are accepted.",
+  },
+  {
+    to: "/evaluation",
+    title: "Evaluate",
+    icon: BarChart3,
+    desc: "See the water and nutrient balance and compare with observed flow.",
+  },
+] as const;
 
 export default function Home() {
   const { requestOpen } = useProject();
   const projectState = useEndpoint(getProject);
   const landuseState = useEndpoint(getLanduse);
   const soilsState = useEndpoint(getSoils);
-  const activityState = useEndpoint(getRecentActivity);
   const project = dataOf(projectState);
-  const activity = dataOf(activityState);
   const projectLoading = projectState.status === "loading";
 
   return (
@@ -79,7 +104,7 @@ export default function Home() {
             </Button>
             <Button asChild size="sm" className="gap-1.5">
               <Link to="/setup">
-                Start analysis
+                Check the setup
                 <ArrowRight className="h-3.5 w-3.5" />
               </Link>
             </Button>
@@ -141,27 +166,27 @@ export default function Home() {
 
       <div>
         <div className="mb-3 text-[10.5px] font-medium uppercase tracking-[0.14em] text-muted-foreground">
-          Recent activity
+          What to do with this project
         </div>
-        <Card className="shadow-card">
-          <CardContent className="space-y-1 p-3">
-            {activity ? (
-              activity.map((a) => <ActivityRow key={a.id} a={a} />)
-            ) : (
-              <EndpointPlaceholder
-                state={activityState}
-                label="Recent activity"
-                skeleton={
-                  <>
-                    <Skeleton className="h-12 w-full" />
-                    <Skeleton className="h-12 w-full" />
-                    <Skeleton className="h-12 w-full" />
-                  </>
-                }
-              />
-            )}
-          </CardContent>
-        </Card>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          {STEPS.map((step, i) => (
+            <Link
+              key={step.to}
+              to={step.to}
+              className="group rounded-xl border border-border/70 bg-card p-4 shadow-card transition-colors hover:border-primary/40 hover:bg-accent/30"
+            >
+              <div className="flex items-center gap-2.5">
+                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-muted font-mono text-[11px] font-semibold text-muted-foreground group-hover:bg-primary group-hover:text-primary-foreground">
+                  {i + 1}
+                </span>
+                <step.icon className="h-4 w-4 text-muted-foreground" strokeWidth={1.75} />
+                <span className="text-[13.5px] font-semibold">{step.title}</span>
+                <ArrowRight className="ml-auto h-3.5 w-3.5 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100" />
+              </div>
+              <p className="mt-2 text-[12px] leading-relaxed text-muted-foreground">{step.desc}</p>
+            </Link>
+          ))}
+        </div>
       </div>
     </div>
   );
@@ -256,34 +281,6 @@ function Stat({
           ) : (
             <span className="text-muted-foreground">n/a</span>
           ))}
-      </div>
-    </div>
-  );
-}
-
-function ActivityRow({ a }: { a: ActivityEntry }) {
-  const iconMap = {
-    setup: Droplets,
-    calibration: Activity,
-    evaluation: TrendingUp,
-    chat: Info,
-  } as const;
-  const Icon = iconMap[a.kind];
-  return (
-    <div className="flex items-start gap-3 rounded-md px-2 py-1.5 hover:bg-accent">
-      <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
-        <Icon className="h-3.5 w-3.5" />
-      </div>
-      <div className="min-w-0 flex-1">
-        <div className="text-[13px] leading-snug">{a.summary}</div>
-        <div className="text-[11px] text-muted-foreground">
-          {new Date(a.timestamp).toLocaleString("en-US", {
-            month: "short",
-            day: "numeric",
-            hour: "numeric",
-            minute: "2-digit",
-          })}
-        </div>
       </div>
     </div>
   );

@@ -12,6 +12,7 @@ import {
   X,
   XCircle,
 } from "lucide-react";
+import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -100,21 +101,21 @@ export default function SetupCheck() {
   return (
     <div className="mx-auto max-w-[1280px] space-y-6">
       <PageHeader
-        overline="Module 1 · Diagnostics"
+        overline="Step 1 of 4 · Check the setup"
         title="Setup Check"
-        desc="Deterministic rule engine over the TxtInOut project. Every finding is grounded against the SWAT+ I/O spec."
+        desc="Reads the project's input files and lists what looks wrong before you run SWAT+. It only reads: your files are never changed."
         status={
           findings ? (
             <div className="flex items-center gap-2">
               {ready ? (
                 <Badge variant="success" className="gap-1">
                   <CheckCircle2 className="h-3 w-3" />
-                  Ready
+                  No errors
                 </Badge>
               ) : (
                 <Badge variant="destructive" className="gap-1">
                   <XCircle className="h-3 w-3" />
-                  Blocked · {counts.error} {counts.error === 1 ? "error" : "errors"}
+                  {counts.error} {counts.error === 1 ? "error" : "errors"} to fix first
                 </Badge>
               )}
             </div>
@@ -128,92 +129,122 @@ export default function SetupCheck() {
               ) : (
                 <Play className="h-3.5 w-3.5" />
               )}
-              {running ? "Running…" : "Run Setup check"}
+              {running ? "Checking…" : status?.checkedAt ? "Check again" : "Run Setup check"}
             </Button>
             {status?.checkedAt ? (
               <span className="text-[11px] text-muted-foreground">
-                Last analysis {formatAnalysisTime(status.checkedAt)}
+                Last check {formatAnalysisTime(status.checkedAt)}
               </span>
             ) : null}
           </div>
         }
       />
 
-      {/* Until a check has run, the results lie under a veil; while it runs,
-          a progress box sits over the four counts. */}
-      <div className="relative space-y-6">
-        <div className="grid grid-cols-2 gap-3">
-          <FilterKpi
-            label="Errors"
-            count={shown(counts.error)}
-            icon={XCircle}
-            accent="destructive"
-            active={filter === "error"}
-            onClick={() => pick("error")}
-          />
-          <FilterKpi
-            label="Warnings"
-            count={shown(counts.warning)}
-            icon={AlertTriangle}
-            accent="warning"
-            active={filter === "warning"}
-            onClick={() => pick("warning")}
-          />
-        </div>
-
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-          <Card className="shadow-card lg:col-span-5">
-            <CardContent className="p-0">
-              <ScrollArea className="h-[620px]">
-                {filtered ? (
-                  filtered.length === 0 ? (
-                    <div className="flex h-40 items-center justify-center text-[12.5px] text-muted-foreground">
-                      {filter === "error" ? "No errors." : "No warnings."}
-                    </div>
-                  ) : (
-                    <ul>
-                      {filtered.map((f) => (
-                        <FindingRow
-                          key={f.id}
-                          f={f}
-                          selected={selected?.id === f.id}
-                          onClick={() => setSelected(f)}
-                        />
-                      ))}
-                    </ul>
-                  )
-                ) : (
-                  <div className="h-40" />
-                )}
-              </ScrollArea>
-            </CardContent>
-          </Card>
-
-          <Card className="shadow-card lg:col-span-7">
-            <CardContent className="p-0">
-              {selected && findings ? (
-                <FindingDetail
-                  finding={selected}
-                  aiAvailable={aiAvailable}
-                  onClose={() => setSelected(null)}
-                />
-              ) : (
-                <div className="flex h-[620px] items-center justify-center p-8 text-center text-[12.5px] text-muted-foreground">
-                  {findings && filtered?.length ? "Select a finding to see its details." : null}
-                </div>
-              )}
-            </CardContent>
-          </Card>
-        </div>
-
-        {status?.state !== "done" ? (
-          <div className="absolute inset-0 z-10 rounded-xl bg-background/60 backdrop-blur-[1.5px]">
-            {status?.state === "running" || status?.state === "failed" ? (
-              <CheckProgress status={status} />
-            ) : null}
+      {/* Before the first check: what it does and how to start it. */}
+      {status !== null && !findings && !running && status.state !== "failed" ? (
+        <Card className="shadow-card">
+          <CardContent className="mx-auto max-w-[560px] px-6 py-12 text-center">
+            <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-lg bg-primary/10 text-primary">
+              <CheckCircle2 className="h-5 w-5" />
+            </div>
+            <h2 className="mt-4 text-[16px] font-semibold tracking-tight">
+              This project has not been checked yet
+            </h2>
+            <p className="mt-2 text-[13px] leading-relaxed text-muted-foreground">
+              The check reads the input files (it can take a minute on a large basin) and lists
+              errors, which stop or distort a run, and warnings, which are worth a look. Each one
+              says where it is and what to do about it.
+            </p>
+            <Button className="mt-5 gap-1.5" size="sm" onClick={() => void run()}>
+              <Play className="h-3.5 w-3.5" />
+              Run Setup check
+            </Button>
+            <div className="mt-3 text-[12px] text-muted-foreground">
+              Curious about what is checked? See the{" "}
+              <Link to="/rules" className="text-primary underline-offset-2 hover:underline">
+                rule catalog
+              </Link>
+              .
+            </div>
+          </CardContent>
+        </Card>
+      ) : (
+        <div className="relative space-y-6">
+          <div className="grid grid-cols-2 gap-3">
+            <FilterKpi
+              label="Errors"
+              count={shown(counts.error)}
+              icon={XCircle}
+              accent="destructive"
+              active={filter === "error"}
+              onClick={() => pick("error")}
+            />
+            <FilterKpi
+              label="Warnings"
+              count={shown(counts.warning)}
+              icon={AlertTriangle}
+              accent="warning"
+              active={filter === "warning"}
+              onClick={() => pick("warning")}
+            />
           </div>
-        ) : null}
-      </div>
+
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+            <Card className="shadow-card lg:col-span-5">
+              <CardContent className="p-0">
+                <ScrollArea className="h-[620px]">
+                  {filtered ? (
+                    filtered.length === 0 ? (
+                      <div className="flex h-40 items-center justify-center text-[12.5px] text-muted-foreground">
+                        {filter === "error"
+                          ? "No errors: nothing here stops a run."
+                          : "No warnings."}
+                      </div>
+                    ) : (
+                      <ul>
+                        {filtered.map((f) => (
+                          <FindingRow
+                            key={f.id}
+                            f={f}
+                            selected={selected?.id === f.id}
+                            onClick={() => setSelected(f)}
+                          />
+                        ))}
+                      </ul>
+                    )
+                  ) : (
+                    <div className="h-40" />
+                  )}
+                </ScrollArea>
+              </CardContent>
+            </Card>
+
+            <Card className="shadow-card lg:col-span-7">
+              <CardContent className="p-0">
+                {selected && findings ? (
+                  <FindingDetail
+                    finding={selected}
+                    aiAvailable={aiAvailable}
+                    onClose={() => setSelected(null)}
+                  />
+                ) : (
+                  <div className="flex h-[620px] items-center justify-center p-8 text-center text-[12.5px] text-muted-foreground">
+                    {findings && filtered?.length ? "Select a finding to see its details." : null}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </div>
+
+          {status?.state !== "done" ? (
+            <div className="absolute inset-0 z-10 rounded-xl bg-background/60 backdrop-blur-[1.5px]">
+              {status?.state === "running" || status?.state === "failed" ? (
+                <CheckProgress status={status} />
+              ) : null}
+            </div>
+          ) : null}
+        </div>
+      )}
     </div>
   );
 }
