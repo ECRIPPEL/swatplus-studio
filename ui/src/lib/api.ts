@@ -130,9 +130,21 @@ export async function importObserved(path: string): Promise<ObservedStations> {
   return postJson<ObservedStations>("/api/observed/import", { path });
 }
 
-/** The Weather Extractor downloads in the project's swatplusai/observed/ folder. */
-export async function findObservedData(): Promise<ObservedSearch> {
-  return fetchJson<ObservedSearch>("/api/observed/find");
+/**
+ * The Weather Extractor downloads in `folder` and up to three levels below it;
+ * without a folder, in the one searched last for this project, else the
+ * project's swatplusai/observed/ folder.
+ */
+export async function findObservedData(folder?: string): Promise<ObservedSearch> {
+  const query = folder ? `?folder=${encodeURIComponent(folder)}` : "";
+  return fetchJson<ObservedSearch>(`/api/observed/find${query}`);
+}
+
+/** A folder chosen in this computer's folder dialog, opened at `start`; null when cancelled. */
+export async function pickDownloadFolder(start?: string): Promise<string | null> {
+  const bridge = window.pywebview?.api;
+  if (bridge?.pick_folder) return (await bridge.pick_folder(start)) ?? null;
+  return (await postJson<{ path: string | null }>("/api/observed/pick-folder", { start })).path;
 }
 
 /** Read the kept datasets of each download, pair the stations and attach them. */

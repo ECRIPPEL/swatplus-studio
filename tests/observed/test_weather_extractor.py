@@ -156,6 +156,41 @@ def test_the_download_lists_its_flow_datasets(tmp_path: Path) -> None:
     assert find_downloads(tmp_path / "missing") == ()
 
 
+def test_downloads_are_found_up_to_three_levels_below_the_folder(tmp_path: Path) -> None:
+    _download(tmp_path / "results" / "flow")  # results/flow/usgs_water_data: 3 levels
+    _download(tmp_path / "a" / "b" / "c")  # a/b/c/usgs_water_data: 4 levels, not searched
+    (download,) = find_downloads(tmp_path)
+    assert download.path == tmp_path / "results" / "flow" / "usgs_water_data"
+    assert [d.path for d in find_downloads(tmp_path / "a")] == [
+        tmp_path / "a" / "b" / "c" / "usgs_water_data"
+    ]
+
+
+def test_a_folder_outside_the_project_is_searched_and_remembered(tmp_path: Path) -> None:
+    project = Path(shutil.copytree(FIXTURE, tmp_path / "TxtInOut"))
+    folder = _download(tmp_path / "downloads" / "uru")
+    client = TestClient(server.create_app(project))
+    # Pasted from Explorer's "Copy as path", with quotes and a trailing blank.
+    found = client.get("/api/observed/find", params={"folder": f'"{tmp_path / "downloads"}" '})
+    assert found.status_code == 200, found.text
+    assert found.json()["folder"] == str((tmp_path / "downloads").resolve())
+    assert [d["path"] for d in found.json()["downloads"]] == [str(folder)]
+    assert found.json()["projectFolder"] == str(project / "swatplusai" / "observed")
+    # A file names its folder.
+    by_file = client.get("/api/observed/find", params={"folder": str(folder / "README.txt")})
+    assert by_file.json()["folder"] == str(folder.resolve())
+    # Next time the dialog opens on the folder searched last.
+    assert client.get("/api/observed/find").json()["folder"] == str(folder.resolve())
+    missing = client.get("/api/observed/find", params={"folder": str(tmp_path / "nowhere")})
+    assert missing.status_code == 422 and "no folder" in missing.json()["detail"]
+    keep = ["streamflow:daily:00003"]
+    res = client.post(
+        "/api/observed/import", json={"downloads": [{"path": str(folder), "datasets": keep}]}
+    )
+    assert res.status_code == 200, res.text
+    assert [s["code"] for s in res.json()["stations"]] == ["USGS-1"]
+
+
 def test_the_kept_datasets_give_one_daily_series_per_station(tmp_path: Path) -> None:
     folder = _download(tmp_path)
     flow = read_downloads([(folder, ["streamflow:daily:00003", "streamflow:continuous:00011"])])
@@ -189,7 +224,7 @@ def test_find_import_and_edit_through_the_api(
     observed = project / "swatplusai" / "observed"
     assert observed.is_dir()  # made on opening, for the user to put the download in
     found = client.get("/api/observed/find").json()
-    assert found == {"folder": str(observed), "downloads": []}
+    assert found == {"folder": str(observed), "projectFolder": str(observed), "downloads": []}
 
     folder = _download(observed)
     (download,) = client.get("/api/observed/find").json()["downloads"]

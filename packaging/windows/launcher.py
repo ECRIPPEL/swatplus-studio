@@ -97,10 +97,12 @@ class _WindowApi:
     def __init__(self) -> None:
         self._window: Any = None
 
-    def pick_folder(self) -> str | None:
+    def pick_folder(self, directory: str | None = None) -> str | None:
         import webview
 
-        chosen = self._window.create_file_dialog(webview.FileDialog.FOLDER)
+        chosen = self._window.create_file_dialog(
+            webview.FileDialog.FOLDER, directory=directory or ""
+        )
         return str(chosen[0]) if chosen else None
 
     def pick_exe(self) -> str | None:

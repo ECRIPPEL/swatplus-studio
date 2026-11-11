@@ -178,7 +178,10 @@ export interface ObservedDownload {
 }
 
 export interface ObservedSearch {
+  // the folder searched (it and three levels below)
   folder: string;
+  // the project's own swatplusai/observed folder
+  projectFolder: string;
   downloads: ObservedDownload[];
 }
 

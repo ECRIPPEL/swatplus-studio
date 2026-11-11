@@ -8,8 +8,9 @@ Weather Extractor saves a USGS water-data download as one folder (its
     quantity/continuous/<site>_<var>.csv    site_id, datetime_utc, value, unit, value_metric, ...
     usgs_<folder>.gpkg                      layer quantity_stations: site_id, name, drain_km2, point
 
-:func:`find_downloads` finds such folders in the project's
-``swatplusai/observed/`` and lists the flow datasets each holds (the rows
+:func:`find_downloads` finds such folders in a folder the user chooses
+(by default the project's ``swatplusai/observed/``), up to three levels
+below it (``TxtInOut/results/flow/usgs_water_data`` from ``TxtInOut``), and lists the flow datasets each holds (the rows
 of ``available_data.csv`` marked ``selected``): streamflow (USGS parameter
 00060) and tide-filtered streamflow (72137), as daily statistics or
 continuous readings. :func:`read_downloads` reads the datasets the user
@@ -44,6 +45,7 @@ from swatplus_ai.observed._csv import ObservedDataError
 from swatplus_ai.observed.stations import Station, StationFlow
 
 __all__ = [
+    "MAX_FOLDERS_SEARCHED",
     "Download",
     "FlowDataset",
     "find_downloads",
@@ -52,6 +54,7 @@ __all__ = [
 ]
 
 AVAILABLE_FILENAME = "available_data.csv"
+MAX_FOLDERS_SEARCHED = 5000
 _STATIONS_LAYER = "quantity_stations"
 _CFS_TO_M3S = 0.0283168466
 
@@ -99,12 +102,34 @@ class Download(BaseModel):
     datasets: tuple[FlowDataset, ...]
 
 
-def find_downloads(folder: Path) -> tuple[Download, ...]:
-    """The Weather Extractor downloads in ``folder`` (it, or its subfolders, one level)."""
+def find_downloads(folder: Path, *, depth: int = 3) -> tuple[Download, ...]:
+    """The Weather Extractor downloads in ``folder``: it, or a folder up to ``depth`` levels below.
+
+    A download's own subfolders are not searched (``quantity/`` holds no
+    other download), and folders that cannot be listed are skipped, so a
+    broad folder such as a whole drive gives what it can instead of failing.
+    At most :data:`MAX_FOLDERS_SEARCHED` folders are looked at.
+    """
     if not folder.is_dir():
         return ()
-    candidates = [folder, *sorted(p for p in folder.iterdir() if p.is_dir())]
-    return tuple(read_download(p) for p in candidates if _is_download(p))
+    found: list[Path] = []
+    level = [folder]
+    seen = 0
+    for _ in range(depth + 1):
+        below: list[Path] = []
+        for path in level:
+            seen += 1
+            if seen > MAX_FOLDERS_SEARCHED:
+                break
+            if _is_download(path):
+                found.append(path)
+                continue
+            try:
+                below.extend(sorted(p for p in path.iterdir() if p.is_dir()))
+            except OSError:  # no permission, a broken link
+                continue
+        level = below
+    return tuple(read_download(p) for p in found)
 
 
 def _is_download(path: Path) -> bool:

@@ -14,7 +14,7 @@ interface ImportMeta {
 interface Window {
   pywebview?: {
     api?: {
-      pick_folder?: () => Promise<string | null>;
+      pick_folder?: (directory?: string) => Promise<string | null>;
       pick_csv?: () => Promise<string | null>;
       pick_exe?: () => Promise<string | null>;
     };

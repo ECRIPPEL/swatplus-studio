@@ -53,6 +53,7 @@ import dataclasses
 import datetime
 import functools
 import ipaddress
+import json
 import logging
 import os
 import subprocess
@@ -427,18 +428,45 @@ def create_app(
         return await _attach_stations(flow, kept)
 
     @app.get("/api/observed/find")
-    def _find_observed() -> JSONResponse:
+    def _find_observed(folder: str | None = None) -> JSONResponse:
+        """The downloads in ``folder``, or in the folder searched last, else the project's own."""
         if current.app is None:
             return _no_project_open("/api/observed/find")
-        folder = project_observed_dir(current.app.state.source.path)
+        own = project_observed_dir(current.app.state.source.path)
+        if folder is None or not folder.strip():
+            where = _last_search(own) or own
+        else:
+            try:
+                where = _search_folder(folder)
+            except ValueError as exc:
+                return JSONResponse(status_code=422, content={"detail": str(exc)})
         try:
-            downloads = find_downloads(folder)
+            downloads = find_downloads(where)
         except (OSError, ValueError, KeyError) as exc:
-            detail = f"cannot read the observed data in {folder}: {exc}"
+            detail = f"cannot read the observed data in {where}: {exc}"
             return JSONResponse(status_code=422, content={"detail": detail})
+        _remember_search(own, where)
         return JSONResponse(
-            content={"folder": str(folder), "downloads": [_download_view(d) for d in downloads]}
+            content={
+                "folder": str(where),
+                "projectFolder": str(own),
+                "downloads": [_download_view(d) for d in downloads],
+            }
         )
+
+    @app.post("/api/observed/pick-folder")
+    async def _pick_observed_folder(request: Request) -> JSONResponse:
+        refused = _json_only(request)
+        if refused is not None:
+            return refused
+        try:
+            start = (await request.json()).get("start")
+        except ValueError:
+            start = None
+        chosen = await asyncio.to_thread(
+            _ask_download_folder, start if isinstance(start, str) else None
+        )
+        return JSONResponse(content={"path": chosen})
 
     @app.post("/api/observed/reveal")
     async def _reveal_observed(request: Request) -> JSONResponse:
@@ -834,6 +862,7 @@ _SERVER_PATHS = frozenset(
         "/api/observed/station",
         "/api/observed/find",
         "/api/observed/reveal",
+        "/api/observed/pick-folder",
         "/api/assistant/key",
         "/api/about",
         "/api/rules",
@@ -1035,6 +1064,62 @@ def _stations_view(txtinout: Path) -> dict[str, Any]:
             }
         )
     return {"source": str(source), "stations": rows}
+
+
+_LAST_SEARCH_FILE = "last_search.json"
+
+
+def _search_folder(text: str) -> Path:
+    """The folder a typed or pasted path names: quotes and blanks around it dropped, a file's folder.
+
+    Windows Explorer's "Copy as path" puts the path between double quotes.
+    """
+    cleaned = text.strip().strip('"').strip("'").strip()
+    path = Path(cleaned).expanduser()
+    if path.is_file():
+        path = path.parent
+    if not path.is_dir():
+        raise ValueError(f"no folder {cleaned}")
+    return path.resolve()
+
+
+def _last_search(own: Path) -> Path | None:
+    """The folder searched last for this project, when it still exists."""
+    try:
+        saved = json.loads((own / _LAST_SEARCH_FILE).read_text(encoding="utf-8"))
+        folder = Path(saved["folder"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    return folder if folder.is_dir() else None
+
+
+def _remember_search(own: Path, folder: Path) -> None:
+    try:
+        own.mkdir(parents=True, exist_ok=True)
+        (own / _LAST_SEARCH_FILE).write_text(
+            json.dumps({"folder": str(folder)}, indent=2) + "\n", encoding="utf-8"
+        )
+    except OSError:  # a read-only project: the search still answers
+        pass
+
+
+def _ask_download_folder(start: str | None = None) -> str | None:
+    """The folder chosen in this machine's folder dialog (opened at ``start``), or None."""
+    import tkinter
+    from tkinter import filedialog
+
+    root = tkinter.Tk()
+    root.withdraw()
+    root.attributes("-topmost", True)
+    try:
+        chosen = filedialog.askdirectory(
+            title="SWAT+ai: choose the folder of a Weather Extractor download (or a folder above it)",
+            initialdir=start if start and Path(start).is_dir() else None,
+            mustexist=True,
+        )
+    finally:
+        root.destroy()
+    return chosen or None
 
 
 def _ask_csv_file() -> str | None:

@@ -163,8 +163,11 @@ const MOCK_STATIONS: ObservedStation[] = [
 }));
 let mockObserved: ObservedStations = { source: null, stations: [] };
 
+const MOCK_OBSERVED_DIR = "C:\\SWAT\\Mobile_Bay\\model\\Mobile18\\TxtInOut\\swatplusai\\observed";
+
 const MOCK_SEARCH: ObservedSearch = {
-  folder: "C:\\SWAT\\Mobile_Bay\\model\\Mobile18\\TxtInOut\\swatplusai\\observed",
+  folder: MOCK_OBSERVED_DIR,
+  projectFolder: MOCK_OBSERVED_DIR,
   downloads: [
     {
       path: "C:\\SWAT\\Mobile_Bay\\model\\Mobile18\\TxtInOut\\swatplusai\\observed\\usgs_water_data",
@@ -182,9 +185,25 @@ const MOCK_SEARCH: ObservedSearch = {
   ],
 };
 
-export async function findObservedData(): Promise<ObservedSearch> {
+let mockSearchFolder = MOCK_OBSERVED_DIR;
+
+export async function findObservedData(folder?: string): Promise<ObservedSearch> {
   await sleep(500);
-  return MOCK_SEARCH;
+  if (folder !== undefined) {
+    const cleaned = folder.trim().replace(/^["']+|["']+$/g, "").trim();
+    if (!cleaned) throw new Error("Give a folder to search.");
+    if (!/^[a-z]:\\/i.test(cleaned)) throw new Error(`no folder ${cleaned}`);
+    mockSearchFolder = cleaned;
+  }
+  // The mock download lies under the project's TxtInOut: another folder finds nothing.
+  const txtinout = MOCK_OBSERVED_DIR.replace(/\\swatplusai\\observed$/, "").toLowerCase();
+  const inside = mockSearchFolder.toLowerCase().startsWith(txtinout);
+  return { ...MOCK_SEARCH, folder: mockSearchFolder, downloads: inside ? MOCK_SEARCH.downloads : [] };
+}
+
+export async function pickDownloadFolder(start?: string): Promise<string | null> {
+  await sleep(200);
+  return start || MOCK_OBSERVED_DIR;
 }
 
 export async function importObservedDownloads(

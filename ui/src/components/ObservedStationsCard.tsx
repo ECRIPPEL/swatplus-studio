@@ -15,8 +15,8 @@ import type {
 import { formatNumber } from "@/lib/utils";
 
 // The observed stations of the open project: find the observed data (a
-// Weather Extractor download in the project's swatplusai/observed/, or a
-// flow CSV), see the channel each station was paired with, change it by
+// Weather Extractor download in a folder the user chooses, or a flow CSV),
+// see the channel each station was paired with, change it by
 // hand, say where along the channel the station sits, and leave stations
 // out. The table folds away under its title.
 
@@ -106,7 +106,7 @@ export default function ObservedStationsCard({
               ? `${paired} of ${kept.length} stations paired with a channel${
                   leftOut.length ? ` (${leftOut.length} left out)` : ""
                 } · ${observed.source}`
-              : "Copy a Weather Extractor download into the project's swatplusai/observed/ folder, then find it here."}
+              : "Point at the folder of a Weather Extractor download (USGS water data) to import its stations."}
           </div>
         </div>
         <div className="flex shrink-0 gap-2">

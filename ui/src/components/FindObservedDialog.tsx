@@ -1,19 +1,21 @@
 import { useEffect, useState } from "react";
-import { FileUp, FolderOpen, Loader2, RefreshCw, Search } from "lucide-react";
+import { FileUp, FolderOpen, Loader2, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   findObservedData,
   importObserved,
   importObservedDownloads,
+  pickDownloadFolder,
   pickObservedFile,
-  revealObservedFolder,
 } from "@/lib/client";
 import type { ObservedSearch, ObservedStations } from "@/lib/types";
 
-// "Find observed data": the Weather Extractor downloads found in the
-// project's swatplusai/observed/ folder, with a box for each flow dataset
-// they hold (the ones the download selected come ticked, except daily
-// maxima and minima), then the import of the datasets the user keeps.
+// "Find observed data": the user points at the folder of a Weather Extractor
+// download (or a folder above it) by browsing, typing or pasting its path;
+// the downloads found there are listed with a box for each flow dataset they
+// hold (the ones the download selected come ticked, except daily maxima and
+// minima), then the datasets the user keeps are imported. The dialog opens on
+// the folder searched last for the project, else the project's own folder.
 
 type Kept = Record<string, string[]>; // download path -> dataset keys
 
@@ -25,16 +27,21 @@ export default function FindObservedDialog({
   onImported: (next: ObservedStations) => void;
 }) {
   const [search, setSearch] = useState<ObservedSearch | null>(null);
+  // What the path box shows: the folder searched, or what the user is typing.
+  const [folder, setFolder] = useState("");
   const [kept, setKept] = useState<Kept>({});
-  const [busy, setBusy] = useState<"searching" | "importing" | null>("searching");
+  const [busy, setBusy] = useState<"searching" | "browsing" | "importing" | null>("searching");
+  const [searchError, setSearchError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const find = async () => {
+  const find = async (where?: string) => {
     setBusy("searching");
+    setSearchError(null);
     setError(null);
     try {
-      const found = await findObservedData();
+      const found = await findObservedData(where);
       setSearch(found);
+      setFolder(found.folder);
       setKept(
         Object.fromEntries(
           found.downloads.map((d) => [
@@ -44,9 +51,25 @@ export default function FindObservedDialog({
         )
       );
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setSearchError(err instanceof Error ? err.message : String(err));
     } finally {
       setBusy(null);
+    }
+  };
+
+  const browse = async () => {
+    setBusy("browsing");
+    setSearchError(null);
+    let chosen: string | null = null;
+    try {
+      chosen = await pickDownloadFolder(folder.trim() || search?.folder);
+    } catch (err) {
+      setSearchError(err instanceof Error ? err.message : String(err));
+    }
+    setBusy(null);
+    if (chosen) {
+      setFolder(chosen);
+      await find(chosen);
     }
   };
 
@@ -56,7 +79,7 @@ export default function FindObservedDialog({
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && busy !== "importing") onClose();
+      if (e.key === "Escape" && busy !== "importing" && busy !== "browsing") onClose();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -88,55 +111,118 @@ export default function FindObservedDialog({
     .filter(([, keys]) => keys.length > 0)
     .map(([path, datasets]) => ({ path, datasets }));
   const downloads = search?.downloads ?? [];
+  // The path box differs from the folder last searched: Search applies it.
+  const edited = search !== null && folder.trim() !== search.folder;
+  const awayFromProject = search !== null && search.folder !== search.projectFolder;
 
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-background/70 backdrop-blur-sm"
       onMouseDown={(e) => {
-        if (busy !== "importing" && e.target === e.currentTarget) onClose();
+        if (busy === null && e.target === e.currentTarget) onClose();
       }}
     >
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="find-observed-title"
-        className="w-[560px] max-w-[calc(100vw-32px)] rounded-xl border border-border/70 bg-card p-5 shadow-card"
+        className="w-[600px] max-w-[calc(100vw-32px)] rounded-xl border border-border/70 bg-card p-5 shadow-card"
       >
         <div id="find-observed-title" className="flex items-center gap-2 text-[15px] font-semibold">
           <Search className="h-4 w-4 text-primary" />
           Find observed data
         </div>
-        <p className="mt-2 text-[12.5px] text-muted-foreground">
-          SWAT+ai reads the Weather Extractor downloads in the project&apos;s folder:
+        <p className="mt-2 text-[12.5px] leading-relaxed text-muted-foreground">
+          Choose the folder of a Weather Extractor download, or a folder above it: SWAT+ai looks
+          in it and up to three levels below. Browse, or type or paste the path.
         </p>
-        <div className="mt-1.5 flex items-center gap-2">
-          <code className="min-w-0 flex-1 truncate rounded-md bg-muted px-2 py-1 font-mono text-[11.5px]" title={search?.folder}>
-            {search?.folder ?? "…"}
-          </code>
-          <Button size="sm" variant="outline" className="h-7 gap-1.5 px-2 text-[12px]" onClick={() => void revealObservedFolder()} disabled={busy !== null}>
-            <FolderOpen className="h-3.5 w-3.5" />
-            Open folder
+
+        <form
+          className="mt-3 flex items-center gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (folder.trim()) void find(folder);
+          }}
+        >
+          <input
+            type="text"
+            value={folder}
+            onChange={(e) => setFolder(e.target.value)}
+            placeholder="C:\SWAT\my_project\weather_extractor\usgs_water_data"
+            aria-label="Folder to search"
+            spellCheck={false}
+            disabled={busy === "importing"}
+            className="h-9 min-w-0 flex-1 rounded-md border border-input bg-background px-2.5 font-mono text-[12px] outline-none focus:border-primary/50 focus:ring-2 focus:ring-primary/20"
+          />
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="h-9 shrink-0 gap-1.5"
+            onClick={() => void browse()}
+            disabled={busy !== null}
+          >
+            {busy === "browsing" ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <FolderOpen className="h-3.5 w-3.5" />
+            )}
+            Browse…
           </Button>
-          <Button size="sm" variant="outline" className="h-7 gap-1.5 px-2 text-[12px]" onClick={() => void find()} disabled={busy !== null}>
-            <RefreshCw className={busy === "searching" ? "h-3.5 w-3.5 animate-spin" : "h-3.5 w-3.5"} />
-            Search again
+          <Button
+            type="submit"
+            size="sm"
+            variant={edited ? "default" : "outline"}
+            className="h-9 shrink-0 gap-1.5"
+            disabled={busy !== null || !folder.trim()}
+          >
+            {busy === "searching" ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Search className="h-3.5 w-3.5" />
+            )}
+            Search
           </Button>
+        </form>
+        <div className="mt-1.5 flex min-h-[18px] flex-wrap items-center gap-x-3 text-[11.5px]">
+          {searchError ? (
+            <span className="text-destructive">{searchError}</span>
+          ) : edited ? (
+            <span className="text-muted-foreground">Press Search (or Enter) to look in this folder.</span>
+          ) : null}
+          {awayFromProject && search ? (
+            <button
+              type="button"
+              onClick={() => void find(search.projectFolder)}
+              disabled={busy !== null}
+              className="text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+            >
+              Search the project&apos;s observed folder instead
+            </button>
+          ) : null}
         </div>
 
-        <div className="mt-4 max-h-[50vh] space-y-4 overflow-y-auto">
-          {busy === "searching" && !search ? (
+        <div className="mt-3 max-h-[46vh] space-y-4 overflow-y-auto">
+          {busy === "searching" ? (
             <div className="flex items-center gap-2 text-[12.5px] text-muted-foreground">
               <Loader2 className="h-3.5 w-3.5 animate-spin" /> Looking for downloads…
             </div>
           ) : downloads.length === 0 && search ? (
-            <p className="rounded-lg border border-dashed px-3 py-4 text-[12.5px] text-muted-foreground">
-              No download found. Copy the Weather Extractor download folder (the one with
-              README.txt, available_data.csv and quantity/) into this folder, then search again.
-            </p>
+            <div className="rounded-lg border border-dashed px-3 py-4 text-[12.5px] leading-relaxed text-muted-foreground">
+              No Weather Extractor download in this folder or the three levels below it. A
+              download folder holds{" "}
+              <span className="font-mono text-[11.5px]">available_data.csv</span> and a{" "}
+              <span className="font-mono text-[11.5px]">quantity</span> folder (with{" "}
+              <span className="font-mono text-[11.5px]">README.txt</span> and a .gpkg file).
+              Choose it with Browse…, or type or paste its path above.
+            </div>
           ) : (
             downloads.map((d) => (
               <div key={d.path}>
                 <div className="text-[12.5px] font-medium">{d.name}</div>
+                <div className="truncate font-mono text-[11px] text-muted-foreground" title={d.path}>
+                  {d.path}
+                </div>
                 <div className="text-[11.5px] text-muted-foreground">
                   {[d.accessed && `accessed ${d.accessed}`, d.period].filter(Boolean).join(" · ")}
                 </div>
@@ -170,11 +256,12 @@ export default function FindObservedDialog({
               </div>
             ))
           )}
-          {downloads.length ? (
+          {downloads.length && busy !== "searching" ? (
             <p className="text-[11px] text-muted-foreground">
               Each station keeps one series: its daily mean first, then tide-filtered values,
               then continuous readings averaged by local day. The stations are then paired with
-              the channels by their coordinates and drainage area.
+              the channels by their coordinates and drainage area, and their series are saved in
+              the project, so the download folder can stay where it is.
             </p>
           ) : null}
         </div>

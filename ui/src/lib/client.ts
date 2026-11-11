@@ -35,6 +35,7 @@ export const {
   stopRun,
   pickExecutable,
   findObservedData,
+  pickDownloadFolder,
   importObservedDownloads,
   revealObservedFolder,
   setAssistantKey,
