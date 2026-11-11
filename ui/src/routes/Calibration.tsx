@@ -419,8 +419,8 @@ function CalibrationBody({ view }: { view: CalibrationView }) {
           <dd>{view.workers}</dd>
         </dl>
         <p className="mt-3 text-[12px] text-muted-foreground">
-          The method's own options (runs per block, sampling, sensitivity analysis, range
-          narrowing) are in{" "}
+          The method's own options (runs per block, sampling, sensitivity analysis, acceptance
+          limits, range narrowing) are in{" "}
           <Link
             to="/settings?tab=calibration"
             className="text-primary underline-offset-2 hover:underline"

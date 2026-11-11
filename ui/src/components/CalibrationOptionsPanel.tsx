@@ -6,9 +6,11 @@ import { Skeleton } from "@/components/ui/skeleton";
 import {
   getCalibrationOptions,
   saveCalibrationOptions,
+  type FitLimits,
   type MethodValues,
   type Narrowing,
   type SamplingMethod,
+  type Tolerances,
 } from "@/lib/calibrationOptions";
 import { useProject } from "@/lib/project";
 import { cn } from "@/lib/utils";
@@ -38,6 +40,34 @@ const CLASSES: { key: keyof Narrowing; label: string }[] = [
   { key: "notScreened", label: "Not screened" },
 ];
 
+const TARGETS: { key: keyof Tolerances; title: string; desc: string }[] = [
+  {
+    key: "rc",
+    title: "Runoff coefficient (RC)",
+    desc: "The share of the rain that becomes streamflow over the whole period: the long-term water volume at the outlet.",
+  },
+  {
+    key: "bfi",
+    title: "Baseflow index (BFI)",
+    desc: "The share of the streamflow that comes from groundwater, at the gauges chosen for it.",
+  },
+  {
+    key: "et",
+    title: "Evapotranspiration (ET)",
+    desc: "The mean ET of the subbasins, when observed ET is given.",
+  },
+];
+
+const SCALES: { key: "monthly" | "daily"; label: string }[] = [
+  { key: "monthly", label: "Monthly streamflow" },
+  { key: "daily", label: "Daily streamflow" },
+];
+
+const FITS: { key: keyof FitLimits; label: string }[] = [
+  { key: "nse", label: "NSE" },
+  { key: "kge", label: "KGE" },
+];
+
 type Problems = Partial<Record<string, string>>;
 
 /** What is wrong with the values, by field; empty when they can be saved. */
@@ -48,6 +78,17 @@ function problemsOf(v: MethodValues): Problems {
     problems.trajectories = "A whole number, 2 or more.";
   }
   if (!(v.delta > 0 && v.delta < 1)) problems.delta = "Between 0 and 1 (for example 0.2).";
+  for (const { key } of TARGETS) {
+    if (!(v.tolerances[key] > 0 && v.tolerances[key] <= 1000)) {
+      problems[`tolerance.${key}`] = "A percentage above 0 (for example 20).";
+    }
+  }
+  for (const { key } of SCALES) {
+    const { nse, kge } = v.fit[key];
+    if (!(nse >= 0 && nse <= 1 && kge >= 0 && kge <= 1)) {
+      problems[`fit.${key}`] = "Between 0 and 1 (1 is a perfect fit).";
+    }
+  }
   for (const { key } of CLASSES) {
     const { low, high } = v.narrowing[key];
     if (!(low >= 0 && high <= 100 && low < high)) {
@@ -211,6 +252,10 @@ export default function CalibrationOptionsPanel() {
     dirty.current = true;
     setOwn({ ...own, ...patch });
   };
+  const editTolerance = (key: keyof Tolerances, value: number) =>
+    edit({ tolerances: { ...own.tolerances, [key]: value } });
+  const editFit = (scale: "monthly" | "daily", key: keyof FitLimits, value: number) =>
+    edit({ fit: { ...own.fit, [scale]: { ...own.fit[scale], [key]: value } } });
   const editQuantile = (key: keyof Narrowing, side: "low" | "high", value: number) =>
     edit({ narrowing: { ...own.narrowing, [key]: { ...own.narrowing[key], [side]: value } } });
   const setMethod = (next: boolean) => {
@@ -354,6 +399,90 @@ export default function CalibrationOptionsPanel() {
                   onChange={(delta) => edit({ delta })}
                 />
               </Option>
+            </Group>
+
+            <Group title="Accepting a run · water balance targets">
+              <div className="py-3 text-[12px] leading-relaxed text-muted-foreground">
+                A run is accepted only when each target it is judged on stays within its tolerance:
+                the largest difference allowed between simulated and observed, as a percentage of
+                the observed value.
+              </div>
+              {TARGETS.map(({ key, title, desc }) => (
+                <Option
+                  key={key}
+                  title={`${title}: error up to (%)`}
+                  desc={desc}
+                  problem={standard ? undefined : problems[`tolerance.${key}`]}
+                  changed={
+                    differs(own.tolerances[key], defaults.tolerances[key])
+                      ? `${defaults.tolerances[key]} %`
+                      : null
+                  }
+                >
+                  <NumberInput
+                    label={`${title} tolerance`}
+                    value={shown.tolerances[key]}
+                    disabled={standard}
+                    invalid={!standard && Boolean(problems[`tolerance.${key}`])}
+                    onChange={(v) => editTolerance(key, v)}
+                  />
+                </Option>
+              ))}
+            </Group>
+
+            <Group title="Accepting a run · goodness of fit">
+              <div className="py-3">
+                <p className="max-w-3xl text-[12px] leading-relaxed text-muted-foreground">
+                  From the monthly scale on, a run must also reach these values of the
+                  Nash-Sutcliffe efficiency (NSE) and the Kling-Gupta efficiency (KGE) of the
+                  simulated streamflow; 1 is a perfect fit. The annual scale has neither.
+                </p>
+                <table className="mt-3 text-[12.5px]">
+                  <thead>
+                    <tr className="text-left text-[10.5px] uppercase tracking-[0.1em] text-muted-foreground">
+                      <th className="pb-1.5 pr-8 font-medium">Scale</th>
+                      <th className="pb-1.5 pr-3 font-medium">NSE at least</th>
+                      <th className="pb-1.5 pr-3 font-medium">KGE at least</th>
+                      <th className="pb-1.5 font-medium" />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {SCALES.map(({ key, label }) => {
+                      const mine = own.fit[key];
+                      const theirs = defaults.fit[key];
+                      const changed =
+                        !standard && (mine.nse !== theirs.nse || mine.kge !== theirs.kge);
+                      const bad = !standard && Boolean(problems[`fit.${key}`]);
+                      return (
+                        <tr key={key}>
+                          <td className="py-1 pr-8">{label}</td>
+                          {FITS.map((f) => (
+                            <td key={f.key} className="py-1 pr-3">
+                              <NumberInput
+                                label={`${label}: ${f.label} at least`}
+                                step="0.05"
+                                value={shown.fit[key][f.key]}
+                                disabled={standard}
+                                invalid={bad}
+                                onChange={(v) => editFit(key, f.key, v)}
+                              />
+                            </td>
+                          ))}
+                          <td className="py-1 text-[11px]">
+                            {bad ? (
+                              <span className="text-destructive">{problems[`fit.${key}`]}</span>
+                            ) : changed ? (
+                              <span className="text-amber-700 dark:text-amber-300">
+                                standard: NSE {theirs.nse}, KGE {theirs.kge}
+                              </span>
+                            ) : null}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
             </Group>
 
             <Group title="Narrowing of the parameter ranges">

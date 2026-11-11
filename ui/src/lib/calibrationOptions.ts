@@ -20,6 +20,19 @@ export interface Narrowing {
   notScreened: QuantileInterval;
 }
 
+// The largest accepted relative error of each water balance target, in percent.
+export interface Tolerances {
+  rc: number;
+  bfi: number;
+  et: number;
+}
+
+// The smallest accepted NSE and KGE at one scale.
+export interface FitLimits {
+  nse: number;
+  kge: number;
+}
+
 export interface MethodValues {
   // parameter sets run in each calibration block
   runs: number;
@@ -27,6 +40,9 @@ export interface MethodValues {
   // Morris screening
   trajectories: number;
   delta: number;
+  // when a run is accepted
+  tolerances: Tolerances;
+  fit: { monthly: FitLimits; daily: FitLimits };
   narrowing: Narrowing;
 }
 
@@ -47,6 +63,8 @@ const MOCK_DEFAULTS: MethodValues = {
   sampling: "lhs",
   trajectories: 15,
   delta: 0.2,
+  tolerances: { rc: 20, bfi: 20, et: 20 },
+  fit: { monthly: { nse: 0.7, kge: 0.7 }, daily: { nse: 0.5, kge: 0.5 } },
   narrowing: {
     highInteraction: { low: 5, high: 95 },
     high: { low: 10, high: 90 },

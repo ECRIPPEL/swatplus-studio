@@ -7,13 +7,18 @@ calibration otherwise takes as given:
 * the runs of each calibration block and how their parameter sets are
   drawn (Latin hypercube or simple random);
 * the Morris screening: trajectories and step;
+* when a run is accepted: the tolerance on each water balance target
+  (runoff coefficient, baseflow index, ET) and the smallest NSE and KGE
+  at the monthly and daily scales;
 * the quantile interval of the accepted sets that becomes a parameter's
   next range, by Morris class.
 
 The standard values are read from the calibration code itself
 (:func:`standard_values`), so the screen cannot drift from what a
-calibration does. The user's own values are kept while the standard
-method is on, and come back when it is switched off again.
+calibration does; the NSE and KGE limits, which the code leaves to each
+calibration's YAML, are HMSCal's published ones. The user's own values
+are kept while the standard method is on, and come back when it is
+switched off again.
 
 These options are stored only: a calibration started from the command
 line reads its YAML file, and the narrowing quantiles are constants of
@@ -37,6 +42,7 @@ from swatplus_ai.runner.sampling import SamplingMethod
 
 __all__ = [
     "CalibrationOptions",
+    "FitLimits",
     "MethodValues",
     "QuantileInterval",
     "options_file",
@@ -47,6 +53,9 @@ __all__ = [
 ]
 
 OPTIONS_FILE: Final = "calibration_options.json"
+# Smallest accepted (NSE, KGE) by scale in HMSCal's published configuration;
+# the annual scale has neither.
+STANDARD_FIT: Final = {"monthly": (0.70, 0.70), "daily": (0.50, 0.50)}
 
 
 class _Model(BaseModel):
@@ -77,11 +86,51 @@ class Narrowing(_Model):
     not_screened: QuantileInterval
 
 
+class Tolerances(_Model):
+    """The largest accepted relative error of each water balance target, in percent."""
+
+    rc: float = Field(gt=0, le=1_000)
+    bfi: float = Field(gt=0, le=1_000)
+    et: float = Field(gt=0, le=1_000)
+
+
+class FitLimits(_Model):
+    """The smallest accepted NSE and KGE at one scale."""
+
+    nse: float = Field(ge=0, le=1)
+    kge: float = Field(ge=0, le=1)
+
+
+class Fit(_Model):
+    monthly: FitLimits
+    daily: FitLimits
+
+
+def _standard_tolerances() -> Tolerances:
+    fields = IterationConfig.model_fields
+    return Tolerances(
+        rc=fields["rc_tolerance_pct"].default,
+        bfi=fields["bfi_tolerance_pct"].default,
+        et=fields["et_tolerance_pct"].default,
+    )
+
+
+def _standard_fit() -> Fit:
+    monthly, daily = STANDARD_FIT["monthly"], STANDARD_FIT["daily"]
+    return Fit(
+        monthly=FitLimits(nse=monthly[0], kge=monthly[1]),
+        daily=FitLimits(nse=daily[0], kge=daily[1]),
+    )
+
+
 class MethodValues(_Model):
     runs: int = Field(ge=2, le=100_000)
     sampling: SamplingMethod
     trajectories: int = Field(ge=2, le=1_000)
     delta: float = Field(gt=0, lt=1)
+    # Defaults, so options saved before these two existed still load.
+    tolerances: Tolerances = Field(default_factory=_standard_tolerances)
+    fit: Fit = Field(default_factory=_standard_fit)
     narrowing: Narrowing
 
 

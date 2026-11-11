@@ -83,7 +83,7 @@ export default function Settings() {
         desc={
           tab === "general"
             ? "A few choices about how the app looks and works on this computer. Nothing here changes your SWAT+ project."
-            : "How a calibration searches for parameter values: runs, sampling, sensitivity analysis and range narrowing. The standard method needs no change here."
+            : "How a calibration searches for parameter values: runs, sampling, sensitivity analysis, when a run is accepted and how the ranges narrow. The standard method needs no change here."
         }
       />
 
