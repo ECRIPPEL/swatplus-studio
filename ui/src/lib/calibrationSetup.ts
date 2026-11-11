@@ -159,27 +159,34 @@ export function etCoversWindow(et: EtData, setup: CalibrationSetup): boolean {
   return overlaps(et.firstDate, et.lastDate, setup.window.start, setup.window.end);
 }
 
-/** What must change before block 1 can start (observed data, criteria, period). */
+/** What must change in the observed data or the period before block 1 can start. */
 export function dataIssues(setup: CalibrationSetup): string[] {
   const issues: string[] = [];
-  const used = (role: "rc" | "fit" | "bfi") => setup.stations.filter((s) => s[role]);
   if (setup.stations.length === 0) issues.push("Import the observed streamflow on Home.");
-  else {
+  if (!(setup.window.start < setup.window.end)) issues.push("The period compared must end after it starts.");
+  return issues;
+}
+
+/** What must change in the criteria before block 1 can start. */
+export function criteriaIssues(setup: CalibrationSetup): string[] {
+  const issues: string[] = [];
+  const used = (role: "rc" | "fit" | "bfi") => setup.stations.filter((s) => s[role]);
+  if (setup.stations.length > 0) {
     if (used("rc").length === 0) issues.push("Tick a station for the water volume (RC).");
     if (setup.criteria.fit && used("fit").length === 0)
       issues.push("Tick a station for the fit (NSE, KGE), or turn the fit off.");
     if (setup.criteria.bfi && used("bfi").length === 0)
       issues.push("Tick a station for the baseflow (BFI), or turn the baseflow off.");
-    const uncovered = setup.stations.filter((s) => (s.rc || s.fit || s.bfi) && !coversWindow(s, setup));
-    for (const s of uncovered)
-      issues.push(`Station ${s.code} has no observed days in the period compared.`);
+    const uncovered = setup.stations.filter(
+      (s) => (s.rc || (s.fit && setup.criteria.fit) || (s.bfi && setup.criteria.bfi)) && !coversWindow(s, setup)
+    );
+    for (const s of uncovered) issues.push(`Station ${s.code} has no observed days in the period compared.`);
   }
   if (setup.criteria.et) {
     if (!setup.et) issues.push("Import the observed ET on Home, or turn ET off.");
     else if (!etCoversWindow(setup.et, setup))
       issues.push("The observed ET has no months in the period compared: change the period or turn ET off.");
   }
-  if (!(setup.window.start < setup.window.end)) issues.push("The period compared must end after it starts.");
   return issues;
 }
 
