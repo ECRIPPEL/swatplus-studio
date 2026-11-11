@@ -10,7 +10,7 @@ import {
 } from "@/lib/client";
 import type { ObservedSearch, ObservedStations } from "@/lib/types";
 
-// "Find observed data": the user points at the folder of a Weather Extractor
+// "Import observed data" (Home): the user points at the folder of a Weather Extractor
 // download (or a folder above it) by browsing, typing or pasting its path;
 // the downloads found there are listed with a box for each flow dataset they
 // hold (the ones the download selected come ticked, except daily maxima and
@@ -130,7 +130,7 @@ export default function FindObservedDialog({
       >
         <div id="find-observed-title" className="flex items-center gap-2 text-[15px] font-semibold">
           <Search className="h-4 w-4 text-primary" />
-          Find observed data
+          Import observed data
         </div>
         <p className="mt-2 text-[12.5px] leading-relaxed text-muted-foreground">
           Choose the folder of a Weather Extractor download, or a folder above it: SWAT+ai looks

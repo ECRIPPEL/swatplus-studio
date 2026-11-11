@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Link } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link, useLocation } from "react-router-dom";
 import {
   ArrowRight,
   BarChart3,
@@ -17,12 +17,14 @@ import PageHeader from "@/components/PageHeader";
 import WorldMiniMap from "@/components/WorldMiniMap";
 import LanduseDonut from "@/components/LanduseDonut";
 import EndpointPlaceholder from "@/components/EndpointPlaceholder";
+import ObservedStationsCard from "@/components/ObservedStationsCard";
 import {
   getLanduse,
+  getObservedStations,
   getProject,
   getSoils,
 } from "@/lib/client";
-import type { LanduseClass } from "@/lib/types";
+import type { LanduseClass, ObservedStations } from "@/lib/types";
 import { useProject } from "@/lib/project";
 import { dataOf, useEndpoint } from "@/lib/useEndpoint";
 import type { EndpointState } from "@/lib/useEndpoint";
@@ -46,7 +48,7 @@ const STEPS = [
     to: "/calibration",
     title: "Calibrate",
     icon: Sliders,
-    desc: "Follow a calibration: which parameters matter and which sets are accepted.",
+    desc: "Choose the criteria and parameters, then calibrate one scale at a time.",
   },
   {
     to: "/evaluation",
@@ -63,6 +65,16 @@ export default function Home() {
   const soilsState = useEndpoint(getSoils);
   const project = dataOf(projectState);
   const projectLoading = projectState.status === "loading";
+  // The observed data of the project: imported and paired here, used by
+  // the Evaluation and Calibration screens (their links open /#observed).
+  const observedState = useEndpoint(getObservedStations);
+  const [observed, setObserved] = useState<ObservedStations | null>(null);
+  const { hash } = useLocation();
+  useEffect(() => {
+    if (hash === "#observed") {
+      document.getElementById("observed")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  }, [hash]);
 
   return (
     <div className="mx-auto max-w-[1280px] space-y-7">
@@ -163,6 +175,13 @@ export default function Home() {
           />
         </CardContent>
       </Card>
+
+      <section id="observed" className="scroll-mt-4">
+        <ObservedStationsCard
+          observed={observed ?? dataOf(observedState)}
+          onChange={setObserved}
+        />
+      </section>
 
       <div>
         <div className="mb-3 text-[10.5px] font-medium uppercase tracking-[0.14em] text-muted-foreground">

@@ -1593,7 +1593,7 @@ def _provider_name(backend: LLMBackend) -> str:
 def _no_observed(path: str) -> JSONResponse:
     """501 for an observed-data endpoint of a project without observed data."""
     detail = (
-        f"{path} needs observed streamflow: import a flow file under Observed stations"
+        f"{path} needs observed streamflow: import it on Home, under Observed data"
         " (or start swatplus-ai serve with --observed <folder>)."
     )
     return JSONResponse(status_code=501, content={"detail": detail})

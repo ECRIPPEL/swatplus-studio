@@ -1,0 +1,1549 @@
+[
+ {
+  "name": "cn2",
+  "objType": "hru",
+  "absMin": 35.0,
+  "absMax": 95.0,
+  "units": null
+ },
+ {
+  "name": "cn3_swf",
+  "objType": "hru",
+  "absMin": 0.0,
+  "absMax": 1.0,
+  "units": null
+ },
+ {
+  "name": "usle_p",
+  "objType": "hru",
+  "absMin": 0.0,
+  "absMax": 1.0,
+  "units": null
+ },
+ {
+  "name": "ovn",
+  "objType": "hru",
+  "absMin": 0.01,
+  "absMax": 30.0,
+  "units": null
+ },
+ {
+  "name": "elev",
+  "objType": "hru",
+  "absMin": 0.0,
+  "absMax": 5000.0,
+  "units": "m"
+ },
+ {
+  "name": "slope",
+  "objType": "hru",
+  "absMin": 0.0001,
+  "absMax": 0.9,
+  "units": "m/m"
+ },
+ {
+  "name": "slope_len",
+  "objType": "hru",
+  "absMin": 10.0,
+  "absMax": 150.0,
+  "units": "m"
+ },
+ {
+  "name": "lat_ttime",
+  "objType": "hru",
+  "absMin": 0.5,
+  "absMax": 180.0,
+  "units": "days"
+ },
+ {
+  "name": "lat_sed",
+  "objType": "hru",
+  "absMin": 0.0,
+  "absMax": 5000.0,
+  "units": "g/L"
+ },
+ {
+  "name": "lat_len",
+  "objType": "hru",
+  "absMin": 1.0,
+  "absMax": 150.0,
+  "units": "m"
+ },
+ {
+  "name": "latq_co",
+  "objType": "hru",
+  "absMin": 0.0,
+  "absMax": 1.0,
+  "units": null
+ },
+ {
+  "name": "canmx",
+  "objType": "hru",
+  "absMin": 0.0,
+  "absMax": 100.0,
+  "units": "mm/H20"
+ },
+ {
+  "name": "esco",
+  "objType": "hru",
+  "absMin": 0.0,
+  "absMax": 1.0,
+  "units": null
+ },
+ {
+  "name": "epco",
+  "objType": "hru",
+  "absMin": 0.0,
+  "absMax": 1.0,
+  "units": null
+ },
+ {
+  "name": "erorgn",
+  "objType": "hru",
+  "absMin": 0.0,
+  "absMax": 5.0,
+  "units": null
+ },
+ {
+  "name": "erorgp",
+  "objType": "hru",
+  "absMin": 0.0,
+  "absMax": 5.0,
+  "units": null
+ },
+ {
+  "name": "dis_stream",
+  "objType": "hru",
+  "absMin": 0.0,
+  "absMax": 100000.0,
+  "units": "m"
+ },
+ {
+  "name": "biomix",
+  "objType": "hru",
+  "absMin": 0.0,
+  "absMax": 1.0,
+  "units": null
+ },
+ {
+  "name": "perco",
+  "objType": "hru",
+  "absMin": 0.0,
+  "absMax": 1.0,
+  "units": "fraction"
+ },
+ {
+  "name": "petco",
+  "objType": "hru",
+  "absMin": 0.8,
+  "absMax": 1.2,
+  "units": "fraction"
+ },
+ {
+  "name": "lat_orgn",
+  "objType": "hru",
+  "absMin": 0.0,
+  "absMax": 200.0,
+  "units": "mg/l"
+ },
+ {
+  "name": "lat_orgp",
+  "objType": "hru",
+  "absMin": 0.0,
+  "absMax": 200.0,
+  "units": "mg/l"
+ },
+ {
+  "name": "field_len",
+  "objType": "hru",
+  "absMin": 0.01,
+  "absMax": 2.0,
+  "units": "km"
+ },
+ {
+  "name": "field_wid",
+  "objType": "hru",
+  "absMin": 0.01,
+  "absMax": 2.0,
+  "units": "km"
+ },
+ {
+  "name": "field_ang",
+  "objType": "hru",
+  "absMin": 0.0,
+  "absMax": 360.0,
+  "units": "degrees"
+ },
+ {
+  "name": "snofall_tmp",
+  "objType": "hru",
+  "absMin": -5.0,
+  "absMax": 5.0,
+  "units": "degrees"
+ },
+ {
+  "name": "snomelt_tmp",
+  "objType": "hru",
+  "absMin": -5.0,
+  "absMax": 5.0,
+  "units": "degrees"
+ },
+ {
+  "name": "snomelt_max",
+  "objType": "hru",
+  "absMin": 0.0,
+  "absMax": 10.0,
+  "units": "mm/deg/c/day"
+ },
+ {
+  "name": "snomelt_min",
+  "objType": "hru",
+  "absMin": 0.0,
+  "absMax": 10.0,
+  "units": "mm/deg/c/day"
+ },
+ {
+  "name": "snomelt_lag",
+  "objType": "hru",
+  "absMin": 0.0,
+  "absMax": 1.0,
+  "units": "none"
+ },
+ {
+  "name": "tile_dep",
+  "objType": "hru",
+  "absMin": 0.0,
+  "absMax": 2000.0,
+  "units": "mm"
+ },
+ {
+  "name": "tile_dtime",
+  "objType": "hru",
+  "absMin": 0.0,
+  "absMax": 72.0,
+  "units": "hrs"
+ },
+ {
+  "name": "tile_lag",
+  "objType": "hru",
+  "absMin": 0.0,
+  "absMax": 100.0,
+  "units": "hrs"
+ },
+ {
+  "name": "tile_rad",
+  "objType": "hru",
+  "absMin": 3.0,
+  "absMax": 40.0,
+  "units": "mm"
+ },
+ {
+  "name": "tile_dist",
+  "objType": "hru",
+  "absMin": 7600.0,
+  "absMax": 30000.0,
+  "units": "mm"
+ },
+ {
+  "name": "tile_drain",
+  "objType": "hru",
+  "absMin": 10.0,
+  "absMax": 51.0,
+  "units": "mm/day"
+ },
+ {
+  "name": "tile_pump",
+  "objType": "hru",
+  "absMin": 0.0,
+  "absMax": 10.0,
+  "units": "mm/hr"
+ },
+ {
+  "name": "tile_latk",
+  "objType": "hru",
+  "absMin": 0.01,
+  "absMax": 4.0,
+  "units": null
+ },
+ {
+  "name": "anion_excl",
+  "objType": "sol",
+  "absMin": 0.1,
+  "absMax": 0.9,
+  "units": null
+ },
+ {
+  "name": "crk",
+  "objType": "sol",
+  "absMin": 0.0,
+  "absMax": 1.0,
+  "units": null
+ },
+ {
+  "name": "z",
+  "objType": "sol",
+  "absMin": 1e-05,
+  "absMax": 3500.0,
+  "units": "mm"
+ },
+ {
+  "name": "bd",
+  "objType": "sol",
+  "absMin": 0.9,
+  "absMax": 2.5,
+  "units": "mg/m**3"
+ },
+ {
+  "name": "awc",
+  "objType": "sol",
+  "absMin": 0.01,
+  "absMax": 1.0,
+  "units": "mm_H20/mm"
+ },
+ {
+  "name": "k",
+  "objType": "sol",
+  "absMin": 0.0001,
+  "absMax": 2000.0,
+  "units": "mm/hr"
+ },
+ {
+  "name": "cbn",
+  "objType": "sol",
+  "absMin": 0.05,
+  "absMax": 10.0,
+  "units": "%"
+ },
+ {
+  "name": "clay",
+  "objType": "sol",
+  "absMin": 0.0,
+  "absMax": 100.0,
+  "units": null
+ },
+ {
+  "name": "silt",
+  "objType": "sol",
+  "absMin": 0.0,
+  "absMax": 100.0,
+  "units": "%"
+ },
+ {
+  "name": "sand",
+  "objType": "sol",
+  "absMin": 0.0,
+  "absMax": 100.0,
+  "units": null
+ },
+ {
+  "name": "rock",
+  "objType": "sol",
+  "absMin": 0.0,
+  "absMax": 100.0,
+  "units": "%"
+ },
+ {
+  "name": "alb",
+  "objType": "sol",
+  "absMin": 0.0,
+  "absMax": 0.25,
+  "units": null
+ },
+ {
+  "name": "usle_k",
+  "objType": "sol",
+  "absMin": 0.0,
+  "absMax": 0.65,
+  "units": null
+ },
+ {
+  "name": "ec",
+  "objType": "sol",
+  "absMin": 0.0,
+  "absMax": 100.0,
+  "units": "dS/m"
+ },
+ {
+  "name": "cal",
+  "objType": "sol",
+  "absMin": 0.0,
+  "absMax": 65.0,
+  "units": "%"
+ },
+ {
+  "name": "ph",
+  "objType": "sol",
+  "absMin": 3.0,
+  "absMax": 10.0,
+  "units": null
+ },
+ {
+  "name": "lab_p",
+  "objType": "sol",
+  "absMin": 0.0,
+  "absMax": 30.0,
+  "units": "mg/kg"
+ },
+ {
+  "name": "hum_c_n",
+  "objType": "sol",
+  "absMin": 0.0,
+  "absMax": 20.0,
+  "units": "mg/kg"
+ },
+ {
+  "name": "hum_c_p",
+  "objType": "sol",
+  "absMin": 0.0,
+  "absMax": 160.0,
+  "units": "mg/kg"
+ },
+ {
+  "name": "plaps",
+  "objType": "bsn",
+  "absMin": 0.0,
+  "absMax": 200.0,
+  "units": null
+ },
+ {
+  "name": "tlaps",
+  "objType": "bsn",
+  "absMin": -10.0,
+  "absMax": 10.0,
+  "units": null
+ },
+ {
+  "name": "surlag",
+  "objType": "bsn",
+  "absMin": 0.05,
+  "absMax": 24.0,
+  "units": "days"
+ },
+ {
+  "name": "adj_pkr",
+  "objType": "bsn",
+  "absMin": 0.5,
+  "absMax": 2.0,
+  "units": null
+ },
+ {
+  "name": "prf",
+  "objType": "bsn",
+  "absMin": 250.0,
+  "absMax": 700.0,
+  "units": null
+ },
+ {
+  "name": "evrch",
+  "objType": "bsn",
+  "absMin": 0.5,
+  "absMax": 1.0,
+  "units": null
+ },
+ {
+  "name": "evlai",
+  "objType": "bsn",
+  "absMin": 0.0,
+  "absMax": 10.0,
+  "units": null
+ },
+ {
+  "name": "ffcb",
+  "objType": "bsn",
+  "absMin": 0.0,
+  "absMax": 1.0,
+  "units": null
+ },
+ {
+  "name": "cmn",
+  "objType": "bsn",
+  "absMin": 0.001,
+  "absMax": 0.003,
+  "units": null
+ },
+ {
+  "name": "nperco",
+  "objType": "bsn",
+  "absMin": 0.0,
+  "absMax": 1.0,
+  "units": null
+ },
+ {
+  "name": "nperco_lchtile",
+  "objType": "bsn",
+  "absMin": 0.0,
+  "absMax": 1.0,
+  "units": null
+ },
+ {
+  "name": "pperco",
+  "objType": "bsn",
+  "absMin": 5.0,
+  "absMax": 20.0,
+  "units": null
+ },
+ {
+  "name": "phoskd",
+  "objType": "bsn",
+  "absMin": 100.0,
+  "absMax": 400.0,
+  "units": null
+ },
+ {
+  "name": "psp",
+  "objType": "bsn",
+  "absMin": 0.01,
+  "absMax": 0.7,
+  "units": null
+ },
+ {
+  "name": "rsdco",
+  "objType": "bsn",
+  "absMin": 0.02,
+  "absMax": 0.1,
+  "units": null
+ },
+ {
+  "name": "percop",
+  "objType": "bsn",
+  "absMin": 0.0,
+  "absMax": 1.0,
+  "units": null
+ },
+ {
+  "name": "msk_co1",
+  "objType": "bsn",
+  "absMin": 0.0,
+  "absMax": 10.0,
+  "units": null
+ },
+ {
+  "name": "msk_co2",
+  "objType": "bsn",
+  "absMin": 0.0,
+  "absMax": 10.0,
+  "units": null
+ },
+ {
+  "name": "msk_x",
+  "objType": "bsn",
+  "absMin": 0.0,
+  "absMax": 0.3,
+  "units": null
+ },
+ {
+  "name": "cdn",
+  "objType": "bsn",
+  "absMin": 0.0,
+  "absMax": 3.0,
+  "units": null
+ },
+ {
+  "name": "tb_adj",
+  "objType": "bsn",
+  "absMin": 0.0,
+  "absMax": 1.0,
+  "units": null
+ },
+ {
+  "name": "sdnco",
+  "objType": "bsn",
+  "absMin": 0.0,
+  "absMax": 1.0,
+  "units": null
+ },
+ {
+  "name": "n_updis",
+  "objType": "bsn",
+  "absMin": 0.0,
+  "absMax": 100.0,
+  "units": null
+ },
+ {
+  "name": "p_updis",
+  "objType": "bsn",
+  "absMin": 0.0,
+  "absMax": 100.0,
+  "units": null
+ },
+ {
+  "name": "rsd_covco",
+  "objType": "bsn",
+  "absMin": 0.001,
+  "absMax": 1.25,
+  "units": null
+ },
+ {
+  "name": "dorm_hr",
+  "objType": "bsn",
+  "absMin": 0.0,
+  "absMax": 24.0,
+  "units": "hours"
+ },
+ {
+  "name": "mumax",
+  "objType": "swq",
+  "absMin": 1.0,
+  "absMax": 3.0,
+  "units": "1/day"
+ },
+ {
+  "name": "rs1",
+  "objType": "swq",
+  "absMin": 0.15,
+  "absMax": 1.82,
+  "units": "m/hr"
+ },
+ {
+  "name": "rs2",
+  "objType": "swq",
+  "absMin": 0.001,
+  "absMax": 0.5,
+  "units": "(mg_disP-P)/((m**2)*hr)"
+ },
+ {
+  "name": "rs3",
+  "objType": "swq",
+  "absMin": 0.001,
+  "absMax": 2.0,
+  "units": "(mg_NH4-N)/((m**2)*hr)"
+ },
+ {
+  "name": "rs4",
+  "objType": "swq",
+  "absMin": 0.001,
+  "absMax": 0.1,
+  "units": "1/day_or_1/hr"
+ },
+ {
+  "name": "rs5",
+  "objType": "swq",
+  "absMin": 0.001,
+  "absMax": 0.1,
+  "units": "1/day_or_1/hr"
+ },
+ {
+  "name": "rs6",
+  "objType": "swq",
+  "absMin": 0.01,
+  "absMax": 10.0,
+  "units": "1/day"
+ },
+ {
+  "name": "rs7",
+  "objType": "swq",
+  "absMin": 0.01,
+  "absMax": 10.0,
+  "units": "(mg_ANC)"
+ },
+ {
+  "name": "rk1",
+  "objType": "swq",
+  "absMin": 0.02,
+  "absMax": 3.4,
+  "units": "1/day_or_1/hr"
+ },
+ {
+  "name": "rk2",
+  "objType": "swq",
+  "absMin": 0.0,
+  "absMax": 100.0,
+  "units": "1/day_or_1/hr"
+ },
+ {
+  "name": "rk3",
+  "objType": "swq",
+  "absMin": -0.36,
+  "absMax": 0.36,
+  "units": "1/day_or_1/hr"
+ },
+ {
+  "name": "rk4",
+  "objType": "swq",
+  "absMin": 0.0,
+  "absMax": 100.0,
+  "units": "((m**2)*day)"
+ },
+ {
+  "name": "rk5",
+  "objType": "swq",
+  "absMin": 0.05,
+  "absMax": 4.0,
+  "units": "1/day"
+ },
+ {
+  "name": "rk6",
+  "objType": "swq",
+  "absMin": 0.0,
+  "absMax": 10.0,
+  "units": "1/day"
+ },
+ {
+  "name": "bc1",
+  "objType": "swq",
+  "absMin": 0.1,
+  "absMax": 1.0,
+  "units": "1/hr"
+ },
+ {
+  "name": "bc2",
+  "objType": "swq",
+  "absMin": 0.2,
+  "absMax": 2.0,
+  "units": "1/hr"
+ },
+ {
+  "name": "bc3",
+  "objType": "swq",
+  "absMin": 0.2,
+  "absMax": 0.4,
+  "units": "1/hr"
+ },
+ {
+  "name": "bc4",
+  "objType": "swq",
+  "absMin": 0.01,
+  "absMax": 0.7,
+  "units": "1/hr"
+ },
+ {
+  "name": "bankfull_flo",
+  "objType": "rte",
+  "absMin": 0.25,
+  "absMax": 4.0,
+  "units": "fraction"
+ },
+ {
+  "name": "chw",
+  "objType": "rte",
+  "absMin": 0.0,
+  "absMax": 1000.0,
+  "units": "m"
+ },
+ {
+  "name": "chd",
+  "objType": "rte",
+  "absMin": 0.0,
+  "absMax": 30.0,
+  "units": "m"
+ },
+ {
+  "name": "chs",
+  "objType": "rte",
+  "absMin": 1e-05,
+  "absMax": 10.0,
+  "units": "m/m"
+ },
+ {
+  "name": "chl",
+  "objType": "rte",
+  "absMin": 0.001,
+  "absMax": 500.0,
+  "units": "km"
+ },
+ {
+  "name": "chn",
+  "objType": "rte",
+  "absMin": 0.001,
+  "absMax": 0.3,
+  "units": null
+ },
+ {
+  "name": "chk",
+  "objType": "rte",
+  "absMin": 1e-05,
+  "absMax": 500.0,
+  "units": "mm/hr"
+ },
+ {
+  "name": "cherod",
+  "objType": "rte",
+  "absMin": 0.0001,
+  "absMax": 0.6,
+  "units": null
+ },
+ {
+  "name": "cov",
+  "objType": "rte",
+  "absMin": 0.001,
+  "absMax": 10.0,
+  "units": null
+ },
+ {
+  "name": "d50",
+  "objType": "rte",
+  "absMin": 1e-05,
+  "absMax": 1000.0,
+  "units": "mm"
+ },
+ {
+  "name": "ch_clay",
+  "objType": "rte",
+  "absMin": 0.0,
+  "absMax": 100.0,
+  "units": "%"
+ },
+ {
+  "name": "carbon",
+  "objType": "rte",
+  "absMin": 0.0,
+  "absMax": 50.0,
+  "units": "%"
+ },
+ {
+  "name": "ch_bd",
+  "objType": "rte",
+  "absMin": 0.9,
+  "absMax": 1.9,
+  "units": "(g/cm**3)"
+ },
+ {
+  "name": "chss",
+  "objType": "rte",
+  "absMin": 0.0,
+  "absMax": 5.0,
+  "units": null
+ },
+ {
+  "name": "flood_sedfrac",
+  "objType": "rte",
+  "absMin": 0.1,
+  "absMax": 0.9,
+  "units": "fraction"
+ },
+ {
+  "name": "fps",
+  "objType": "rte",
+  "absMin": 1.1,
+  "absMax": 1.9,
+  "units": "m/m"
+ },
+ {
+  "name": "fpn",
+  "objType": "rte",
+  "absMin": 0.01,
+  "absMax": 0.5,
+  "units": null
+ },
+ {
+  "name": "ch_n_conc",
+  "objType": "rte",
+  "absMin": 0.0,
+  "absMax": 500.0,
+  "units": "mg/kg"
+ },
+ {
+  "name": "ch_p_conc",
+  "objType": "rte",
+  "absMin": 0.0,
+  "absMax": 50.9,
+  "units": "mg/kg"
+ },
+ {
+  "name": "ch_p_bio",
+  "objType": "rte",
+  "absMin": 0.0,
+  "absMax": 1.0,
+  "units": "frac"
+ },
+ {
+  "name": "hc_kh",
+  "objType": "rte",
+  "absMin": 0.001,
+  "absMax": 3.75,
+  "units": "cm3/N-s"
+ },
+ {
+  "name": "hc_hgt",
+  "objType": "rte",
+  "absMin": 0.05,
+  "absMax": 5.0,
+  "units": "m"
+ },
+ {
+  "name": "hc_ini",
+  "objType": "rte",
+  "absMin": 0.0,
+  "absMax": 10000.0,
+  "units": "m"
+ },
+ {
+  "name": "pk_rto",
+  "objType": "rte",
+  "absMin": 1.0,
+  "absMax": 3.0,
+  "units": null
+ },
+ {
+  "name": "fp_inun_days",
+  "objType": "rte",
+  "absMin": 0.05,
+  "absMax": 30.0,
+  "units": "days"
+ },
+ {
+  "name": "n_setl",
+  "objType": "rte",
+  "absMin": 0.05,
+  "absMax": 0.9,
+  "units": "frac"
+ },
+ {
+  "name": "p_setl",
+  "objType": "rte",
+  "absMin": 0.05,
+  "absMax": 0.9,
+  "units": "frac"
+ },
+ {
+  "name": "n_sol_part",
+  "objType": "rte",
+  "absMin": 0.0,
+  "absMax": 0.1,
+  "units": null
+ },
+ {
+  "name": "p_sol_part",
+  "objType": "rte",
+  "absMin": 0.0,
+  "absMax": 0.1,
+  "units": null
+ },
+ {
+  "name": "n_dep_enr",
+  "objType": "rte",
+  "absMin": 0.2,
+  "absMax": 1.0,
+  "units": "frac"
+ },
+ {
+  "name": "p_dep_enr",
+  "objType": "rte",
+  "absMin": 0.2,
+  "absMax": 1.0,
+  "units": "frac"
+ },
+ {
+  "name": "arc_len_fr",
+  "objType": "rte",
+  "absMin": 0.5,
+  "absMax": 2.0,
+  "units": "frac"
+ },
+ {
+  "name": "part_size",
+  "objType": "rte",
+  "absMin": 0.001,
+  "absMax": 0.01,
+  "units": "mm"
+ },
+ {
+  "name": "wash_bed_fr",
+  "objType": "rte",
+  "absMin": 0.0,
+  "absMax": 0.8,
+  "units": "frac"
+ },
+ {
+  "name": "vcr_coef",
+  "objType": "rte",
+  "absMin": 0.5,
+  "absMax": 2.0,
+  "units": null
+ },
+ {
+  "name": "bank_exp",
+  "objType": "rte",
+  "absMin": 1.5,
+  "absMax": 6.0,
+  "units": null
+ },
+ {
+  "name": "vol",
+  "objType": "res",
+  "absMin": 10.0,
+  "absMax": 100.0,
+  "units": "m**3"
+ },
+ {
+  "name": "sed",
+  "objType": "res",
+  "absMin": 1.0,
+  "absMax": 5000.0,
+  "units": "kg/L"
+ },
+ {
+  "name": "orgp",
+  "objType": "res",
+  "absMin": 0.0,
+  "absMax": 1.0,
+  "units": "kg"
+ },
+ {
+  "name": "orgn",
+  "objType": "res",
+  "absMin": 0.0,
+  "absMax": 1.0,
+  "units": "kg"
+ },
+ {
+  "name": "solp",
+  "objType": "res",
+  "absMin": 0.0,
+  "absMax": 1.0,
+  "units": "kg"
+ },
+ {
+  "name": "no3",
+  "objType": "res",
+  "absMin": 0.0,
+  "absMax": 1.0,
+  "units": "kg"
+ },
+ {
+  "name": "nh3",
+  "objType": "res",
+  "absMin": 0.0,
+  "absMax": 1.0,
+  "units": "kg"
+ },
+ {
+  "name": "no2",
+  "objType": "res",
+  "absMin": 0.0,
+  "absMax": 1.0,
+  "units": "kg"
+ },
+ {
+  "name": "esa",
+  "objType": "res",
+  "absMin": 0.0,
+  "absMax": 3000.0,
+  "units": "ha"
+ },
+ {
+  "name": "evol",
+  "objType": "res",
+  "absMin": 15.0,
+  "absMax": 3000.0,
+  "units": "10^4_m^3_H20"
+ },
+ {
+  "name": "psa",
+  "objType": "res",
+  "absMin": 1.0,
+  "absMax": 1000.0,
+  "units": "ha"
+ },
+ {
+  "name": "pvol",
+  "objType": "res",
+  "absMin": 10.0,
+  "absMax": 100.0,
+  "units": "10^4_m^3_H20"
+ },
+ {
+  "name": "k_res",
+  "objType": "res",
+  "absMin": 0.0,
+  "absMax": 1.0,
+  "units": "mm/hr"
+ },
+ {
+  "name": "evrsv",
+  "objType": "res",
+  "absMin": 0.0,
+  "absMax": 1.0,
+  "units": null
+ },
+ {
+  "name": "nsed",
+  "objType": "res",
+  "absMin": 1.0,
+  "absMax": 5000.0,
+  "units": "mg/L"
+ },
+ {
+  "name": "res_d50",
+  "objType": "res",
+  "absMin": 0.1,
+  "absMax": 1000.0,
+  "units": "um"
+ },
+ {
+  "name": "psetlr1",
+  "objType": "res",
+  "absMin": 2.0,
+  "absMax": 20.0,
+  "units": "m/day"
+ },
+ {
+  "name": "psetlr2",
+  "objType": "res",
+  "absMin": 2.0,
+  "absMax": 20.0,
+  "units": "m/day"
+ },
+ {
+  "name": "nsetlr1",
+  "objType": "res",
+  "absMin": 1.0,
+  "absMax": 15.0,
+  "units": "m/day"
+ },
+ {
+  "name": "nsetlr2",
+  "objType": "res",
+  "absMin": 1.0,
+  "absMax": 15.0,
+  "units": "m/day"
+ },
+ {
+  "name": "sed_stlr",
+  "objType": "res",
+  "absMin": 0.1,
+  "absMax": 2.0,
+  "units": "none"
+ },
+ {
+  "name": "velsetlr",
+  "objType": "res",
+  "absMin": 0.1,
+  "absMax": 15.0,
+  "units": "m/day"
+ },
+ {
+  "name": "chlar",
+  "objType": "res",
+  "absMin": 0.5,
+  "absMax": 2.0,
+  "units": "none"
+ },
+ {
+  "name": "seccir",
+  "objType": "res",
+  "absMin": 0.5,
+  "absMax": 2.0,
+  "units": "none"
+ },
+ {
+  "name": "alpha",
+  "objType": "aqu",
+  "absMin": 0.0,
+  "absMax": 1.0,
+  "units": "days"
+ },
+ {
+  "name": "bf_max",
+  "objType": "aqu",
+  "absMin": 0.1,
+  "absMax": 2.0,
+  "units": "mm"
+ },
+ {
+  "name": "cbn_init",
+  "objType": "aqu",
+  "absMin": 0.0,
+  "absMax": 20.0,
+  "units": "%"
+ },
+ {
+  "name": "dep_bot",
+  "objType": "aqu",
+  "absMin": 1.0,
+  "absMax": 50.0,
+  "units": "m"
+ },
+ {
+  "name": "dep_wt_init",
+  "objType": "aqu",
+  "absMin": 0.0,
+  "absMax": 50.0,
+  "units": "m"
+ },
+ {
+  "name": "deep_seep",
+  "objType": "aqu",
+  "absMin": 0.001,
+  "absMax": 0.4,
+  "units": "m/m"
+ },
+ {
+  "name": "flo_dist",
+  "objType": "aqu",
+  "absMin": 0.0,
+  "absMax": 300.0,
+  "units": "m"
+ },
+ {
+  "name": "flo_init_mm",
+  "objType": "aqu",
+  "absMin": 0.0,
+  "absMax": 5.0,
+  "units": "mm"
+ },
+ {
+  "name": "hlife_n",
+  "objType": "aqu",
+  "absMin": 0.0,
+  "absMax": 365.0,
+  "units": "days"
+ },
+ {
+  "name": "minp_init",
+  "objType": "aqu",
+  "absMin": 0.0,
+  "absMax": 10.0,
+  "units": "kg"
+ },
+ {
+  "name": "no3_init",
+  "objType": "aqu",
+  "absMin": 0.0,
+  "absMax": 30.0,
+  "units": "ppm"
+ },
+ {
+  "name": "sp_yld",
+  "objType": "aqu",
+  "absMin": 0.0001,
+  "absMax": 0.5,
+  "units": "fraction"
+ },
+ {
+  "name": "flo_min",
+  "objType": "aqu",
+  "absMin": 0.0,
+  "absMax": 50.0,
+  "units": "m"
+ },
+ {
+  "name": "revap_co",
+  "objType": "aqu",
+  "absMin": 0.02,
+  "absMax": 0.2,
+  "units": null
+ },
+ {
+  "name": "revap_min",
+  "objType": "aqu",
+  "absMin": 0.0,
+  "absMax": 50.0,
+  "units": "m"
+ },
+ {
+  "name": "cn2_lte",
+  "objType": "hlt",
+  "absMin": 25.0,
+  "absMax": 98.0,
+  "units": null
+ },
+ {
+  "name": "awc_lte",
+  "objType": "hlt",
+  "absMin": 0.01,
+  "absMax": 1.0,
+  "units": "mm_H20/mm"
+ },
+ {
+  "name": "etco_lte",
+  "objType": "hlt",
+  "absMin": 0.0,
+  "absMax": 1.0,
+  "units": null
+ },
+ {
+  "name": "tc_lte",
+  "objType": "hlt",
+  "absMin": 1.0,
+  "absMax": 86400.0,
+  "units": "min"
+ },
+ {
+  "name": "soildep_lte",
+  "objType": "hlt",
+  "absMin": 10.0,
+  "absMax": 10000.0,
+  "units": "mm"
+ },
+ {
+  "name": "slope_lte",
+  "objType": "hlt",
+  "absMin": 0.0,
+  "absMax": 1.0,
+  "units": "m/m"
+ },
+ {
+  "name": "slopelen_lte",
+  "objType": "hlt",
+  "absMin": 10.0,
+  "absMax": 150.0,
+  "units": "m"
+ },
+ {
+  "name": "sy_lte",
+  "objType": "hlt",
+  "absMin": 0.001,
+  "absMax": 0.8,
+  "units": "mm"
+ },
+ {
+  "name": "abf_lte",
+  "objType": "hlt",
+  "absMin": 0.0,
+  "absMax": 1.0,
+  "units": "days"
+ },
+ {
+  "name": "revapc_lte",
+  "objType": "hlt",
+  "absMin": 0.02,
+  "absMax": 0.2,
+  "units": null
+ },
+ {
+  "name": "percc_lte",
+  "objType": "hlt",
+  "absMin": 0.0,
+  "absMax": 0.9,
+  "units": "fraction"
+ },
+ {
+  "name": "sw_lte",
+  "objType": "hlt",
+  "absMin": 0.0,
+  "absMax": 1.0,
+  "units": "fraction"
+ },
+ {
+  "name": "gw_lte",
+  "objType": "hlt",
+  "absMin": 0.0,
+  "absMax": 10000.0,
+  "units": "mm"
+ },
+ {
+  "name": "gwflow_lte",
+  "objType": "hlt",
+  "absMin": 0.0,
+  "absMax": 10.0,
+  "units": "mm"
+ },
+ {
+  "name": "gwdeep_lte",
+  "objType": "hlt",
+  "absMin": 0.0,
+  "absMax": 10.0,
+  "units": "mm"
+ },
+ {
+  "name": "snow_lte",
+  "objType": "hlt",
+  "absMin": 0.0,
+  "absMax": 1000.0,
+  "units": "mm"
+ },
+ {
+  "name": "uslek_lte",
+  "objType": "hlt",
+  "absMin": 0.0,
+  "absMax": 0.65,
+  "units": null
+ },
+ {
+  "name": "uslec_lte",
+  "objType": "hlt",
+  "absMin": 0.0,
+  "absMax": 1.0,
+  "units": null
+ },
+ {
+  "name": "uslep_lte",
+  "objType": "hlt",
+  "absMin": 0.0,
+  "absMax": 1.0,
+  "units": null
+ },
+ {
+  "name": "uslels_lte",
+  "objType": "hlt",
+  "absMin": 0.0,
+  "absMax": 1.0,
+  "units": null
+ },
+ {
+  "name": "pst_koc",
+  "objType": "pst",
+  "absMin": 0.0,
+  "absMax": 1.0,
+  "units": "m**3/g"
+ },
+ {
+  "name": "pst_washoff",
+  "objType": "pst",
+  "absMin": 0.0,
+  "absMax": 1.0,
+  "units": null
+ },
+ {
+  "name": "pst_foliar_hlife",
+  "objType": "pst",
+  "absMin": 0.0,
+  "absMax": 10000.0,
+  "units": "days"
+ },
+ {
+  "name": "pst_soil_hlife",
+  "objType": "pst",
+  "absMin": 0.0,
+  "absMax": 100000.0,
+  "units": "days"
+ },
+ {
+  "name": "pst_solub",
+  "objType": "pst",
+  "absMin": 0.0,
+  "absMax": 1100000.0,
+  "units": "mg/L"
+ },
+ {
+  "name": "pst_aq_hlife",
+  "objType": "pst",
+  "absMin": 0.0,
+  "absMax": 10000.0,
+  "units": "1/day"
+ },
+ {
+  "name": "pst_aq_volat",
+  "objType": "pst",
+  "absMin": 0.0,
+  "absMax": 10.0,
+  "units": "m/day"
+ },
+ {
+  "name": "pst_aq_settle",
+  "objType": "pst",
+  "absMin": 0.0,
+  "absMax": 10.0,
+  "units": "m/day"
+ },
+ {
+  "name": "pst_aq_resus",
+  "objType": "pst",
+  "absMin": 0.0,
+  "absMax": 1.0,
+  "units": "m/day"
+ },
+ {
+  "name": "pst_ben_hlife",
+  "objType": "pst",
+  "absMin": 0.0,
+  "absMax": 10000.0,
+  "units": "1/day"
+ },
+ {
+  "name": "pst_ben_bury",
+  "objType": "pst",
+  "absMin": 0.0,
+  "absMax": 0.1,
+  "units": "m/day"
+ },
+ {
+  "name": "pst_ben_act_dep",
+  "objType": "pst",
+  "absMin": 0.0,
+  "absMax": 1.0,
+  "units": "m"
+ },
+ {
+  "name": "phu_mat",
+  "objType": "hru",
+  "absMin": 50.0,
+  "absMax": 6000.0,
+  "units": "deg_C"
+ },
+ {
+  "name": "lai_pot",
+  "objType": "hru",
+  "absMin": 0.01,
+  "absMax": 12.0,
+  "units": "m/m"
+ },
+ {
+  "name": "harv_idx",
+  "objType": "hru",
+  "absMin": 0.01,
+  "absMax": 0.95,
+  "units": null
+ },
+ {
+  "name": "usle_c",
+  "objType": "plt",
+  "absMin": 0.001,
+  "absMax": 1.95,
+  "units": null
+ },
+ {
+  "name": "drawdown_days",
+  "objType": "rdt",
+  "absMin": 0.05,
+  "absMax": 5000.0,
+  "units": "days"
+ },
+ {
+  "name": "withdraw_rate",
+  "objType": "rdt",
+  "absMin": 0.0,
+  "absMax": 100000.0,
+  "units": "m3/s"
+ },
+ {
+  "name": "aquifer_K",
+  "objType": "gwf",
+  "absMin": 0.0001,
+  "absMax": 40.0,
+  "units": "m/day"
+ },
+ {
+  "name": "aquifer_Sy",
+  "objType": "gwf",
+  "absMin": 0.001,
+  "absMax": 0.6,
+  "units": "m3/m3"
+ },
+ {
+  "name": "aquifer_delay",
+  "objType": "hru",
+  "absMin": 0.0,
+  "absMax": 1000.0,
+  "units": "days"
+ },
+ {
+  "name": "aquifer_exdp",
+  "objType": "gwf",
+  "absMin": 0.0,
+  "absMax": 4.0,
+  "units": "m"
+ },
+ {
+  "name": "stream_K",
+  "objType": "gwf_riv",
+  "absMin": 0.0,
+  "absMax": 0.01,
+  "units": "m/day"
+ },
+ {
+  "name": "stream_thk",
+  "objType": "gwf_riv",
+  "absMin": 0.01,
+  "absMax": 2.0,
+  "units": "m"
+ },
+ {
+  "name": "stream_bed",
+  "objType": "gwf_sgl",
+  "absMin": 0.0,
+  "absMax": 20.0,
+  "units": "m"
+ }
+]

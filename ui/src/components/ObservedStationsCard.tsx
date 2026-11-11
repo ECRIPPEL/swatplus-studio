@@ -12,13 +12,14 @@ import type {
   StationChange,
   StationMatch,
 } from "@/lib/types";
-import { formatNumber } from "@/lib/utils";
+import { cn, formatNumber } from "@/lib/utils";
 
-// The observed stations of the open project: find the observed data (a
-// Weather Extractor download in a folder the user chooses, or a flow CSV),
-// see the channel each station was paired with, change it by
-// hand, say where along the channel the station sits, and leave stations
-// out. The table folds away under its title.
+// The observed data of the open project, on Home: import them (a Weather
+// Extractor download in a folder the user chooses, or a flow CSV), see the
+// channel each station was paired with, change it by hand, say where along
+// the channel the station sits, and leave stations out. The Evaluation and
+// Calibration screens use the stations kept here. The table folds away
+// under its title.
 
 const MATCH: Record<
   StationMatch,
@@ -100,13 +101,13 @@ export default function ObservedStationsCard({
     <Card className="shadow-card">
       <CardHeader className="flex flex-row items-start justify-between gap-3 pb-2">
         <div className="min-w-0">
-          <CardTitle className="text-[14px] font-semibold">Observed stations</CardTitle>
-          <div className="mt-0.5 truncate text-[11.5px] text-muted-foreground">
+          <CardTitle className="text-[14px] font-semibold">Observed data</CardTitle>
+          <div className={cn("mt-0.5 text-[11.5px] text-muted-foreground", observed?.source && "truncate")}>
             {observed?.source
               ? `${paired} of ${kept.length} stations paired with a channel${
                   leftOut.length ? ` (${leftOut.length} left out)` : ""
                 } · ${observed.source}`
-              : "Point at the folder of a Weather Extractor download (USGS water data) to import its stations."}
+              : "Import the observed streamflow once for the project: the Evaluation and Calibration screens use it. Point at the folder of a Weather Extractor download (USGS water data), or import a flow CSV."}
           </div>
         </div>
         <div className="flex shrink-0 gap-2">
@@ -124,7 +125,7 @@ export default function ObservedStationsCard({
             disabled={busy !== null}
           >
             <Search className="h-3.5 w-3.5" />
-            Find observed data
+            Import observed data
           </Button>
         </div>
       </CardHeader>

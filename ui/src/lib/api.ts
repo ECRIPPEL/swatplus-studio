@@ -255,6 +255,12 @@ export async function getCalibration(): Promise<CalibrationView> {
   return fetchJson<CalibrationView>("/api/calibration");
 }
 
+/** Start the next block of the calibration (not served yet: the calibration starts from the command line). */
+export async function startCalibrationBlock(id: string): Promise<CalibrationView> {
+  void id;
+  throw new EndpointNotImplementedError("/api/calibration/start");
+}
+
 /** Every run of a finished calibration block, for the dotty plots. */
 export async function getCalibrationRuns(block: string): Promise<CalibrationRuns> {
   return fetchJson<CalibrationRuns>(`/api/calibration/runs?${new URLSearchParams({ block }).toString()}`);

@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { ChevronDown, ChevronRight, Lock, RotateCcw, Sliders } from "lucide-react";
+import { AlertTriangle, ChevronDown, ChevronRight, Loader2, Lock, Play, Sliders } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -18,12 +18,24 @@ import KpiCard from "@/components/KpiCard";
 import { ProgressRing } from "@/components/ProgressRing";
 import EndpointPlaceholder from "@/components/EndpointPlaceholder";
 import CalibrationRunsPanel from "@/components/CalibrationRunsPanel";
-import { getCalibration } from "@/lib/client";
+import CalibrationSetupPanel, { SCALE_TITLE, type SetupLocks } from "@/components/CalibrationSetupPanel";
+import { getCalibration, startCalibrationBlock } from "@/lib/client";
+import {
+  dataIssues,
+  getCalibrationSetup,
+  parameterIssues,
+  saveCalibrationSetup,
+  scaleRows,
+  SCALES,
+  type CalibrationSetup,
+} from "@/lib/calibrationSetup";
+import { getCalibrationOptions, type CalibrationOptionsView, type MethodValues } from "@/lib/calibrationOptions";
 import type {
   Block,
   BlockParameter,
   BlockStatus,
   CalibrationBlock,
+  CalibrationScale,
   CalibrationStep,
   CalibrationView,
   MorrisGroup,
@@ -32,12 +44,15 @@ import type {
 import { dataOf, useEndpoint } from "@/lib/useEndpoint";
 import { cn, formatNumber } from "@/lib/utils";
 
-// Module 2: the blocks of a calibration (a sensitivity analysis and a
-// calibration per scale) with their progress and results. A block that has
-// not run yet can be edited here; the edits stay on this page for now.
-// What a first-time user needs is shown first (where the calibration stands,
-// the results of the selected block); explanations, the calibration's
-// settings and read-only parameter tables open on demand.
+// Module 2. At the top, the setup of the calibration (what the runs are
+// judged on, which parameters they change at each scale), in groups that
+// open and fold. Below, the six blocks (a sensitivity analysis and a
+// calibration per scale): a block opens when the one before it has
+// finished, and after a calibration only if it accepted parameter sets.
+// The open block shows its plan and a Run button; a block that ran shows
+// its progress and results.
+
+const MOCK = import.meta.env.VITE_USE_MOCK === "1";
 
 const GROUP_ORDER: MorrisGroup[] = [
   "High importance + interaction",
@@ -53,7 +68,7 @@ const GROUP_STYLE: Record<MorrisGroup, { label: string; variant: "warning" | "in
   "Not screened": { label: "not screened", variant: "outline" },
 };
 
-const SCALE_LABEL: Record<Block["scale"], string> = {
+const SCALE_LABEL: Record<CalibrationScale, string> = {
   annual: "annual water balance",
   monthly: "monthly",
   daily: "daily",
@@ -70,7 +85,7 @@ const STATUS_STYLE: Record<BlockStatus, { label: string; variant: "success" | "w
 const TERMS = {
   rc: "Runoff coefficient: the share of the rain that becomes streamflow over the whole period (the long-term water volume).",
   bfi: "Baseflow index: the share of the streamflow that comes from groundwater.",
-  et: "Evapotranspiration, compared with the observed ET of the subbasins when it is given.",
+  et: "Evapotranspiration, compared with the observed ET of the subbasins.",
   nse: "Nash-Sutcliffe efficiency of the simulated flow: 1 is a perfect fit.",
   kge: "Kling-Gupta efficiency of the simulated flow: 1 is a perfect fit.",
   eagg: "Aggregate error: the sum of the errors above, the smaller the better. The sensitivity analysis ranks the parameters on it.",
@@ -158,7 +173,7 @@ function plannedRuns(block: Block): number {
 const pct = (value: number | null) => (value === null ? "–" : `${formatNumber(value * 100, 1)}%`);
 
 /** Seconds between refreshes while a block runs; nothing is asked while none does or the tab is hidden. */
-const REFRESH_SECONDS = 30;
+const REFRESH_SECONDS = MOCK ? 3 : 30;
 
 /** A counter that ticks every REFRESH_SECONDS while `active` and the page is visible. */
 function useRefresh(active: boolean): [number, Date | null] {
@@ -180,8 +195,12 @@ function useRefresh(active: boolean): [number, Date | null] {
 export default function Calibration() {
   const [running, setRunning] = useState(false);
   const [tick, refreshedAt] = useRefresh(running);
-  const state = useEndpoint(getCalibration, String(tick));
+  // Bumped after a block is started, to read the calibration again at once.
+  const [started, setStarted] = useState(0);
+  const state = useEndpoint(getCalibration, `${tick}|${started}`);
   const view = dataOf(state);
+  const setupState = useEndpoint(getCalibrationSetup);
+  const options = dataOf(useEndpoint(getCalibrationOptions));
   useEffect(() => {
     setRunning(Boolean(view?.blocks.some((b) => b.status === "running")));
   }, [view]);
@@ -208,21 +227,25 @@ export default function Calibration() {
       />
       <Disclosure
         title="How this works"
-        hint="six blocks, three scales"
+        hint="set up, then six blocks over three scales"
         storageKey="swatplusai.section.calibration-how.open"
       >
         <ol className="max-w-3xl list-decimal space-y-1.5 pl-5 text-[12.5px] leading-relaxed text-muted-foreground">
           <li>
-            Each scale has two blocks. The <span className="text-foreground">sensitivity analysis</span>{" "}
-            runs the model a few hundred times to see which parameters change the results most.
+            <span className="text-foreground">Set up</span> first: which observed station is used for
+            which criterion, the period compared, and the parameters of each scale. The observed
+            data themselves are imported on Home.
           </li>
           <li>
-            The <span className="text-foreground">calibration</span> then runs many parameter sets
-            and accepts the ones whose errors stay within the limits you set.
+            Each scale then has two blocks. The <span className="text-foreground">sensitivity analysis</span>{" "}
+            runs the model a few hundred times to see which parameters change the results most; the{" "}
+            <span className="text-foreground">calibration</span> runs many parameter sets and accepts
+            the ones whose errors stay within the limits (in Settings).
           </li>
           <li>
-            The ranges of the accepted sets become the starting ranges of the next scale, so the
-            search narrows from annual to monthly to daily.
+            A block opens when the one before it has finished, and after a calibration only when it
+            accepted at least one set. The ranges of the accepted sets become the starting ranges of
+            the next scale, so the search narrows from annual to monthly to daily.
           </li>
           <li>
             At the end, the <span className="text-foreground">validation</span> runs the final
@@ -231,7 +254,13 @@ export default function Calibration() {
         </ol>
       </Disclosure>
       {view ? (
-        <CalibrationBody view={view} />
+        <CalibrationBody
+          view={view}
+          initialSetup={dataOf(setupState)}
+          setupLoading={setupState.status === "loading"}
+          options={options}
+          onStarted={() => setStarted((n) => n + 1)}
+        />
       ) : state.status === "unavailable" ? (
         <Card className="shadow-card">
           <CardContent className="mx-auto max-w-[580px] px-6 py-12 text-center">
@@ -262,9 +291,10 @@ export default function Calibration() {
           className="h-[320px]"
           skeleton={
             <div className="space-y-4">
-              <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-                {Array.from({ length: 4 }).map((_, i) => (
-                  <Skeleton key={i} className="h-[110px] w-full rounded-xl" />
+              <Skeleton className="h-[120px] w-full rounded-xl" />
+              <div className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-6">
+                {Array.from({ length: 6 }).map((_, i) => (
+                  <Skeleton key={i} className="h-[72px] w-full rounded-lg" />
                 ))}
               </div>
               <Skeleton className="h-[320px] w-full rounded-xl" />
@@ -289,131 +319,313 @@ function RunBadge({ blocks }: { blocks: Block[] }) {
   const stopped = blocks.findIndex((b) => b.status === "stopped");
   if (stopped >= 0) return <Badge variant="destructive">stopped · block {stopped + 1}</Badge>;
   const done = blocks.every((b) => b.status === "finished");
-  return <Badge variant={done ? "success" : "muted"}>{done ? "finished" : "not started"}</Badge>;
+  const any = blocks.some((b) => b.status !== "waiting");
+  return (
+    <Badge variant={done ? "success" : "muted"}>{done ? "finished" : any ? "paused between blocks" : "not started"}</Badge>
+  );
 }
 
-function CalibrationBody({ view }: { view: CalibrationView }) {
-  const [blocks, setBlocks] = useState<Block[]>(view.blocks);
-  // A refresh brings new progress and results; a block still waiting keeps the edits made on the page.
+/** The method values a waiting block will run with: the standard ones, or the user's (Settings). */
+function methodOf(options: CalibrationOptionsView | null): MethodValues | null {
+  if (!options) return null;
+  return options.standard ? options.defaults : options.values;
+}
+
+/** Why block `index` cannot open yet, or null when it is open (it ran, or it can run now). */
+function closedReason(blocks: Block[], index: number): string | null {
+  const block = blocks[index];
+  if (block.status !== "waiting" || index === 0) return null;
+  const before = blocks[index - 1];
+  if (before.status !== "finished") return `Opens when block ${index} has finished.`;
+  if (before.kind === "calibration" && (before.accepted ?? 0) === 0) {
+    return `Block ${index} accepted no parameter set, so the next scale has no range to start from.`;
+  }
+  return null;
+}
+
+/** Block numbers (1-based) of each scale: [sensitivity analysis, calibration]. */
+function blockNumbers(blocks: Block[]): Record<CalibrationScale, [number, number]> {
+  const find = (scale: CalibrationScale, kind: Block["kind"]) =>
+    blocks.findIndex((b) => b.scale === scale && b.kind === kind) + 1;
+  return {
+    annual: [find("annual", "sensitivity"), find("annual", "calibration")],
+    monthly: [find("monthly", "sensitivity"), find("monthly", "calibration")],
+    daily: [find("daily", "sensitivity"), find("daily", "calibration")],
+  };
+}
+
+/** The calibration block of the scale before `scale`, whose accepted sets narrow its ranges. */
+function narrowingBlock(blocks: Block[], scale: CalibrationScale): CalibrationBlock | null {
+  const index = SCALES.indexOf(scale);
+  if (index === 0) return null;
+  const before = SCALES[index - 1];
+  return (
+    blocks.find((b): b is CalibrationBlock => b.kind === "calibration" && b.scale === before) ?? null
+  );
+}
+
+function narrowedRange(blocks: Block[], scale: CalibrationScale, key: string): { min: number; max: number } | null {
+  const block = narrowingBlock(blocks, scale);
+  if (!block || block.status !== "finished") return null;
+  const p = block.parameters.find((q) => q.key === key);
+  return p && p.newMin !== null && p.newMax !== null ? { min: p.newMin, max: p.newMax } : null;
+}
+
+/** The parameters a waiting block will test, from the setup. */
+function plannedParameters(setup: CalibrationSetup, scale: CalibrationScale, blocks: Block[]): BlockParameter[] {
+  return scaleRows(setup, scale)
+    .filter((r) => r.parameter.active)
+    .map(({ parameter: p, from }) => {
+      const range = from ? narrowedRange(blocks, scale, p.key) : null;
+      return {
+        key: p.key,
+        name: p.name,
+        change: p.change,
+        min: range?.min ?? p.min,
+        max: range?.max ?? p.max,
+        active: true,
+        rangeFrom: from ? "previous" : "initial",
+        muStar: null,
+        sigma: null,
+        group: null,
+        newMin: null,
+        newMax: null,
+      };
+    });
+}
+
+/** A waiting block as it will run: the setup's parameters and the method values of Settings. */
+function plannedBlock(block: Block, blocks: Block[], setup: CalibrationSetup | null, method: MethodValues | null): Block {
+  if (block.status !== "waiting") return block;
+  const parameters = setup ? plannedParameters(setup, block.scale, blocks) : block.parameters;
+  if (block.kind === "sensitivity") {
+    const settings = method ? { trajectories: method.trajectories, delta: method.delta } : block.settings;
+    return { ...block, parameters, settings };
+  }
+  const fit = block.scale === "annual" || !method ? null : method.fit[block.scale];
+  const settings = method
+    ? {
+        runs: method.runs,
+        rcPct: method.tolerances.rc,
+        bfiPct: method.tolerances.bfi,
+        etPct: method.tolerances.et,
+        nseMin: fit?.nse ?? null,
+        kgeMin: fit?.kge ?? null,
+      }
+    : block.settings;
+  return { ...block, parameters, settings };
+}
+
+function useAutosave(setup: CalibrationSetup | null): "saving" | "saved" | "error" | null {
+  const [saved, setSaved] = useState<"saving" | "saved" | "error" | null>(null);
+  // The setup as read or last saved: only a change from it is saved.
+  const last = useRef<CalibrationSetup | null>(null);
   useEffect(() => {
-    setBlocks((current) =>
-      view.blocks.map((b) => {
-        const old = current.find((c) => c.id === b.id);
-        return b.status === "waiting" && old?.status === "waiting" ? old : b;
-      })
-    );
-  }, [view]);
-  const running = blocks.findIndex((b) => b.status === "running");
-  const stopped = blocks.findIndex((b) => b.status === "stopped");
-  // ?block=N opens block N (1-based); otherwise the running, then the stopped, then the first block.
+    if (!setup) return;
+    if (last.current === null) last.current = setup;
+    if (setup === last.current) return;
+    setSaved("saving");
+    const id = window.setTimeout(() => {
+      last.current = setup;
+      saveCalibrationSetup(setup).then(
+        () => setSaved("saved"),
+        () => setSaved("error")
+      );
+    }, 500);
+    return () => window.clearTimeout(id);
+  }, [setup]);
+  return saved;
+}
+
+function CalibrationBody({
+  view,
+  initialSetup,
+  setupLoading,
+  options,
+  onStarted,
+}: {
+  view: CalibrationView;
+  initialSetup: CalibrationSetup | null;
+  setupLoading: boolean;
+  options: CalibrationOptionsView | null;
+  onStarted: () => void;
+}) {
+  const [setup, setSetup] = useState<CalibrationSetup | null>(initialSetup);
+  useEffect(() => {
+    if (initialSetup) setSetup((now) => now ?? initialSetup);
+  }, [initialSetup]);
+  const saved = useAutosave(setup);
+  // The method values of Settings apply to the blocks this screen sets up;
+  // a calibration started from the command line runs with its YAML.
+  const method = setup ? methodOf(options) : null;
+
+  const raw = view.blocks;
+  const blocks = useMemo(() => raw.map((b) => plannedBlock(b, raw, setup, method)), [raw, setup, method]);
+  const numbers = blockNumbers(raw);
+  const closed = raw.map((_, i) => closedReason(raw, i));
+  const nextIndex = raw.findIndex((b, i) => b.status === "waiting" && closed[i] === null);
+
+  const running = raw.findIndex((b) => b.status === "running");
+  const stopped = raw.findIndex((b) => b.status === "stopped");
+  const nothingRan = raw.every((b) => b.status === "waiting");
+  // ?block=N opens block N (1-based); otherwise the running, the stopped, the next one, the first.
   const linked = Number(new URLSearchParams(window.location.search).get("block")) - 1;
   const [selected, setSelected] = useState(
-    linked >= 0 && linked < blocks.length ? linked : running >= 0 ? running : stopped >= 0 ? stopped : 0
+    linked >= 0 && linked < raw.length && closed[linked] === null
+      ? linked
+      : running >= 0
+        ? running
+        : stopped >= 0
+          ? stopped
+          : nextIndex >= 0
+            ? nextIndex
+            : 0
   );
   const block = blocks[selected];
 
-  const finished = blocks.filter((b) => b.status === "finished").length;
-  const steps = blocks.flatMap((b) => (b.progress ? [b.progress] : []));
+  const lockText = (scale: CalibrationScale) => {
+    const sa = raw.find((b) => b.scale === scale && b.kind === "sensitivity");
+    if (!sa || sa.status === "waiting") return null;
+    const n = raw.indexOf(sa) + 1;
+    return sa.status === "running"
+      ? `Block ${n} is running with these choices.`
+      : `Block ${n} ran with these choices.`;
+  };
+  const locks: SetupLocks = {
+    criteria: lockText("annual"),
+    annual: lockText("annual"),
+    monthly: lockText("monthly"),
+    daily: lockText("daily"),
+  };
+
+  /** What must change in the setup before block `index` can run. */
+  const issuesOf = (index: number): string[] => {
+    const b = raw[index];
+    if (!setup || b.kind !== "sensitivity") return [];
+    return [...(index === 0 ? dataIssues(setup) : []), ...parameterIssues(setup, b.scale)];
+  };
+
+  const [starting, setStarting] = useState(false);
+  const [startError, setStartError] = useState<string | null>(null);
+  const run = async (index: number) => {
+    setStarting(true);
+    setStartError(null);
+    try {
+      await startCalibrationBlock(raw[index].id);
+      onStarted();
+    } catch (err) {
+      setStartError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setStarting(false);
+    }
+  };
+
+  const finished = raw.filter((b) => b.status === "finished").length;
+  const steps = raw.flatMap((b) => (b.progress ? [b.progress] : []));
   const done = steps.reduce((n, s) => n + s.ok + s.failed + s.timeout, 0);
   const problems = steps.reduce((n, s) => n + s.failed + s.timeout, 0);
   const planned = blocks.reduce((n, b) => n + (b.progress ? b.progress.total : plannedRuns(b)), 0);
-  const lastCal = [...blocks]
+  const lastCal = [...raw]
     .reverse()
     .find((b): b is CalibrationBlock => b.kind === "calibration" && b.status === "finished");
-  const current = running >= 0 ? blocks[running].progress : null;
+  const current = running >= 0 ? raw[running].progress : null;
   const left = current ? hoursLeft(current, view.workers) : null;
-
-  /** Change one parameter of sensitivity block `index` (its calibration block uses the same ones). */
-  const update = (index: number, key: string, patch: Partial<BlockParameter>) => {
-    setBlocks((all) =>
-      all.map((b, i) =>
-        i === index
-          ? ({ ...b, parameters: b.parameters.map((p) => (p.key === key ? { ...p, ...patch } : p)) } as Block)
-          : b
-      )
-    );
-  };
-  const updateSettings = (index: number, patch: Record<string, number | null>) =>
-    setBlocks((all) => all.map((b, i) => (i === index ? ({ ...b, settings: { ...b.settings, ...patch } } as Block) : b)));
-  const resetBlock = (index: number) => setBlocks((all) => all.map((b, i) => (i === index ? view.blocks[index] : b)));
 
   return (
     <>
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <KpiCard
-          label="Blocks finished"
-          value={`${finished} of ${blocks.length}`}
-          sub={
-            running >= 0
-              ? `now: block ${running + 1}, ${kindLabel(blocks[running]).toLowerCase()}`
-              : stopped >= 0
-                ? `block ${stopped + 1} stopped`
-                : "none running"
-          }
-        />
-        <KpiCard
-          label="Model runs done"
-          value={done.toLocaleString()}
-          sub={`of about ${planned.toLocaleString()}${problems ? ` · ${problems} failed or timed out` : ""}`}
-        />
-        <KpiCard
-          label="Accepted sets"
-          value={lastCal?.accepted != null ? `${lastCal.accepted} of ${lastCal.settings.runs}` : "–"}
-          sub={
-            lastCal
-              ? `within the limits, in block ${blocks.indexOf(lastCal) + 1} (the last calibration finished)`
-              : "no calibration finished yet"
-          }
-        />
-        <KpiCard
-          label="Time left"
-          value={left === null ? "–" : `≈ ${formatNumber(left, 1)} h`}
-          sub={
-            current
-              ? `${current.pending} runs pending in block ${running + 1}`
-              : stopped >= 0
-                ? "resume with swatplus-ai calibrate"
-                : "nothing running"
-          }
-        />
-      </div>
+      {setup ? (
+        <div id="calibration-setup" className="scroll-mt-4">
+          <CalibrationSetupPanel
+            setup={setup}
+            onChange={setSetup}
+            locks={locks}
+            narrowed={(scale, key) => narrowedRange(raw, scale, key)}
+            blocks={numbers}
+            defaultOpen={nothingRan}
+            saved={saved}
+          />
+        </div>
+      ) : setupLoading ? (
+        <Skeleton className="h-[120px] w-full rounded-xl" />
+      ) : null}
 
-      <Stepper blocks={blocks} selected={selected} onSelect={setSelected} />
+      {steps.length ? (
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+          <KpiCard
+            label="Blocks finished"
+            value={`${finished} of ${raw.length}`}
+            sub={
+              running >= 0
+                ? `now: block ${running + 1}, ${kindLabel(raw[running]).toLowerCase()}`
+                : stopped >= 0
+                  ? `block ${stopped + 1} stopped`
+                  : nextIndex >= 0
+                    ? `next: block ${nextIndex + 1}`
+                    : "none running"
+            }
+          />
+          <KpiCard
+            label="Model runs done"
+            value={done.toLocaleString()}
+            sub={`of about ${planned.toLocaleString()}${problems ? ` · ${problems} failed or timed out` : ""}`}
+          />
+          <KpiCard
+            label="Accepted sets"
+            value={lastCal?.accepted != null ? `${lastCal.accepted} of ${lastCal.settings.runs}` : "–"}
+            sub={
+              lastCal
+                ? `within the limits, in block ${raw.indexOf(lastCal) + 1} (the last calibration finished)`
+                : "no calibration finished yet"
+            }
+          />
+          <KpiCard
+            label="Time left"
+            value={left === null ? "–" : `≈ ${formatNumber(left, 1)} h`}
+            sub={
+              current
+                ? `${current.pending} runs pending in block ${running + 1}`
+                : stopped >= 0
+                  ? "resume with swatplus-ai calibrate"
+                  : "nothing running"
+            }
+          />
+        </div>
+      ) : null}
+
+      <div>
+        <div className="mb-2 text-[10.5px] font-medium uppercase tracking-[0.14em] text-muted-foreground">
+          Calibrate, block by block
+        </div>
+        <Stepper blocks={raw} closed={closed} next={nextIndex} selected={selected} onSelect={setSelected} />
+      </div>
 
       {block ? (
         <BlockCard
           key={block.id}
           index={selected}
           block={withScreenedParameters(blocks, selected)}
-          original={withScreenedParameters(view.blocks, selected)}
           before={blocks[selected - 1] ?? null}
           screening={lastScreening(blocks, selected)}
           workers={view.workers}
-          onParameter={(key, patch) => update(selected, key, patch)}
-          onSettings={(patch) => updateSettings(selected, patch)}
-          onReset={() => resetBlock(selected)}
+          criteria={setup?.criteria ?? null}
+          isNext={selected === nextIndex}
+          issues={issuesOf(selected)}
+          canStart={MOCK && setup !== null}
+          starting={starting}
+          startError={selected === nextIndex ? startError : null}
+          onRun={() => void run(selected)}
         />
       ) : null}
 
       {view.validation ? <ValidationCard view={view} /> : null}
 
-      <Disclosure title="Settings of this calibration" hint={view.folder}>
+      <Disclosure title="Where this calibration runs" hint={view.folder}>
         <dl className="grid max-w-3xl grid-cols-[max-content_1fr] gap-x-6 gap-y-1.5 text-[12.5px]">
           <dt className="text-muted-foreground">Folder</dt>
           <dd className="break-all font-mono text-[12px]">{view.folder}</dd>
-          <dt className="text-muted-foreground">Period compared</dt>
-          <dd>
-            {view.window.start ?? "the start of the run"} to {view.window.end ?? "the end of the run"}
-          </dd>
-          <dt className="text-muted-foreground">Water volume (RC) gauges</dt>
-          <dd className="font-mono text-[12px]">{view.gauges.rc.join(", ")}</dd>
-          <dt className="text-muted-foreground">Fit (NSE, KGE) gauges</dt>
-          <dd className="font-mono text-[12px]">{view.gauges.fit.join(", ") || "none"}</dd>
-          <dt className="text-muted-foreground">Baseflow (BFI) gauges</dt>
-          <dd className="font-mono text-[12px]">{view.gauges.bfi.join(", ") || "none"}</dd>
           <dt className="text-muted-foreground">Sampling</dt>
           <dd>
-            {view.sampling === "lhs" ? "Latin hypercube" : view.sampling}, seed {view.seed}
+            {view.sampling === "lhs" ? "Latin hypercube" : "simple random"}, seed {view.seed}
           </dd>
           <dt className="text-muted-foreground">Runs at a time</dt>
           <dd>{view.workers}</dd>
@@ -421,10 +633,7 @@ function CalibrationBody({ view }: { view: CalibrationView }) {
         <p className="mt-3 text-[12px] text-muted-foreground">
           The method's own options (runs per block, sampling, sensitivity analysis, acceptance
           limits, range narrowing) are in{" "}
-          <Link
-            to="/settings?tab=calibration"
-            className="text-primary underline-offset-2 hover:underline"
-          >
+          <Link to="/settings?tab=calibration" className="text-primary underline-offset-2 hover:underline">
             Settings, Calibration advanced options
           </Link>
           .
@@ -464,16 +673,22 @@ function lastScreening(blocks: Block[], index: number): number | null {
 
 function Stepper({
   blocks,
+  closed,
+  next,
   selected,
   onSelect,
 }: {
   blocks: Block[];
+  closed: (string | null)[];
+  next: number;
   selected: number;
   onSelect: (index: number) => void;
 }) {
   return (
     <div className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-6">
       {blocks.map((b, i) => {
+        const locked = closed[i] !== null;
+        const ready = i === next;
         const tone =
           b.status === "finished"
             ? "bg-emerald-500"
@@ -481,21 +696,36 @@ function Stepper({
               ? "bg-amber-500"
               : b.status === "stopped"
                 ? "bg-red-500"
-                : "bg-muted-foreground/40";
+                : ready
+                  ? "bg-primary"
+                  : "bg-muted-foreground/40";
         return (
           <button
             key={b.id}
             type="button"
             onClick={() => onSelect(i)}
+            disabled={locked}
+            title={closed[i] ?? undefined}
             className={cn(
               "rounded-lg border px-3 py-2.5 text-left transition-colors",
-              i === selected ? "border-primary/50 bg-primary/5" : "border-border hover:bg-muted/40"
+              locked
+                ? "cursor-not-allowed border-dashed bg-muted/20 opacity-60"
+                : i === selected
+                  ? "border-primary/50 bg-primary/5"
+                  : "border-border hover:bg-muted/40",
+              ready && i !== selected && "border-primary/40"
             )}
           >
             <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
-              <span className={cn("h-2 w-2 rounded-full", tone, b.status === "running" && "animate-pulse")} />
+              {locked ? (
+                <Lock className="h-3 w-3" />
+              ) : (
+                <span className={cn("h-2 w-2 rounded-full", tone, b.status === "running" && "animate-pulse")} />
+              )}
               Block {i + 1}
-              <span className="ml-auto">{STATUS_STYLE[b.status].label}</span>
+              <span className={cn("ml-auto", ready && "font-medium text-primary")}>
+                {locked ? "locked" : ready ? "ready to run" : STATUS_STYLE[b.status].label}
+              </span>
             </div>
             <div className="mt-0.5 text-[13px] font-medium leading-tight">{kindLabel(b)}</div>
             <div className="text-[11.5px] text-muted-foreground">{SCALE_LABEL[b.scale]}</div>
@@ -509,33 +739,36 @@ function Stepper({
 function BlockCard({
   index,
   block,
-  original,
   before,
   screening,
   workers,
-  onParameter,
-  onSettings,
-  onReset,
+  criteria,
+  isNext,
+  issues,
+  canStart,
+  starting,
+  startError,
+  onRun,
 }: {
   index: number;
   block: Block;
-  original: Block;
   /** The block before this one, whose ranges this one starts from. */
   before: Block | null;
   /** Block number of the sensitivity analysis whose Morris classes this block uses. */
   screening: number | null;
   workers: number;
-  onParameter: (key: string, patch: Partial<BlockParameter>) => void;
-  onSettings: (patch: Record<string, number | null>) => void;
-  onReset: () => void;
+  /** The criteria the setup turned on; null shows every limit. */
+  criteria: CalibrationSetup["criteria"] | null;
+  /** The block that can run now. */
+  isNext: boolean;
+  /** What must change in the setup before it can run. */
+  issues: string[];
+  /** Whether this screen can start a block (the mock only, for now). */
+  canStart: boolean;
+  starting: boolean;
+  startError: string | null;
+  onRun: () => void;
 }) {
-  const editable = block.status === "waiting";
-  const editableParameters = editable && block.kind === "sensitivity";
-  // A calibration block's own edits are its settings; its parameters follow the sensitivity block.
-  const edited =
-    block.kind === "calibration"
-      ? JSON.stringify(block.settings) !== JSON.stringify(original.settings)
-      : JSON.stringify(block) !== JSON.stringify(original);
   // Ranges come from the block before: as in it (the screening), or narrowed by it (a calibration).
   const reusesClasses = block.kind === "calibration" && before?.kind === "calibration";
   const fromLabel =
@@ -561,61 +794,81 @@ function BlockCard({
       }),
     [block]
   );
+  const runs = plannedRuns(block);
+  const blocked = issues.length > 0;
 
   return (
-    <Card className="shadow-card">
+    <Card className={cn("shadow-card", isNext && "border-primary/40")}>
       <CardHeader className="space-y-2 pb-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <CardTitle className="text-[15px] font-semibold">
             Block {index + 1} · {kindLabel(block)} · {SCALE_LABEL[block.scale]}
           </CardTitle>
           <div className="flex items-center gap-2">
-            {edited ? (
-              <Button variant="outline" size="sm" className="h-7 gap-1.5 text-[12px]" onClick={onReset}>
-                <RotateCcw className="h-3.5 w-3.5" />
-                Undo edits
-              </Button>
-            ) : null}
-            <Badge variant={status.variant}>{status.label}</Badge>
+            {isNext ? (
+              canStart ? (
+                <Button
+                  size="sm"
+                  className="h-8 gap-1.5"
+                  onClick={onRun}
+                  disabled={blocked || starting}
+                  title={blocked ? "Fix the setup first" : undefined}
+                >
+                  {starting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Play className="h-3.5 w-3.5" />}
+                  Run block {index + 1}
+                </Button>
+              ) : (
+                <Badge variant="default">ready to run</Badge>
+              )
+            ) : (
+              <Badge variant={status.variant}>{status.label}</Badge>
+            )}
           </div>
         </div>
-        <div className="flex items-center gap-1.5 text-[12px] text-muted-foreground">
+        <div className="text-[12px] text-muted-foreground">
           {block.status === "stopped" ? (
             <span className="text-red-700 dark:text-red-300">{RESUME_HINT}</span>
-          ) : block.kind === "calibration" && block.status === "waiting" && reusesClasses ? (
+          ) : isNext ? (
             <>
-              <Lock className="h-3.5 w-3.5" />
-              No new sensitivity analysis: uses the Morris classes of block {screening ?? "–"} and the {active}{" "}
-              ranges narrowed in block {index}. Here: the runs and the acceptance limits
-              {edited ? " · edited (kept on this page only for now)" : ""}.
-            </>
-          ) : block.kind === "calibration" && block.status === "waiting" ? (
-            <>
-              <Lock className="h-3.5 w-3.5" />
-              Same {active} parameters and ranges as block {index} (sensitivity analysis): set them there. Here:
-              the runs and the acceptance limits{edited ? " · edited (kept on this page only for now)" : ""}.
-            </>
-          ) : editable ? (
-            <>
-              {active} of {block.parameters.length} parameters on · {plannedRuns(block).toLocaleString()} runs · the
-              calibration in block {index + 2} uses the same parameters and ranges
-              {edited ? " · edited (kept on this page only for now)" : ""}
+              {block.kind === "sensitivity"
+                ? `Screens ${active} parameters (${SCALE_TITLE[block.scale].toLowerCase()}, from the setup above) in about ${runs.toLocaleString()} runs.`
+                : reusesClasses
+                  ? `Runs ${runs.toLocaleString()} parameter sets with the Morris classes of block ${screening ?? "–"} and the ${active} ranges narrowed in block ${index}.`
+                  : `Runs ${runs.toLocaleString()} parameter sets of the same ${active} parameters and ranges as block ${index}, and keeps the sets within the limits.`}
+              {canStart ? "" : " Starting it from this screen comes later; for now run swatplus-ai calibrate."}
             </>
           ) : (
-            <>
+            <span className="flex items-center gap-1.5">
               <Lock className="h-3.5 w-3.5" />
-              {block.status === "running" ? "Running" : "Ran"} with these settings: {active} parameters,{" "}
-              {plannedRuns(block).toLocaleString()} runs.
-            </>
+              {block.status === "running" ? "Running" : "Ran"} with {active} parameters, {runs.toLocaleString()} runs.
+            </span>
           )}
         </div>
+        {isNext && blocked ? (
+          <div className="rounded-md border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-[12px] text-amber-800 dark:text-amber-200">
+            <div className="flex items-center gap-1.5 font-medium">
+              <AlertTriangle className="h-3.5 w-3.5" />
+              Before block {index + 1} can run, in{" "}
+              <a href="#calibration-setup" className="underline underline-offset-2">
+                the setup above
+              </a>
+              :
+            </div>
+            <ul className="mt-1 list-disc space-y-0.5 pl-6">
+              {issues.map((text) => (
+                <li key={text}>{text}</li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+        {startError ? <p className="text-[12px] text-destructive">{startError}</p> : null}
       </CardHeader>
       <CardContent className="space-y-4">
         {block.progress ? (
           <ProgressRow step={block.progress} workers={workers} running={block.status === "running"} />
         ) : null}
         {block.kind === "calibration" ? <CalibrationSummary block={block} /> : <SensitivitySummary block={block} />}
-        <SettingsRow block={block} editable={editable} onSettings={onSettings} />
+        <PlanRow block={block} criteria={criteria} waiting={block.status === "waiting" && criteria !== null} />
         {block.kind === "calibration" && block.status === "finished" ? (
           <CalibrationRunsPanel block={block} />
         ) : null}
@@ -623,23 +876,22 @@ function BlockCard({
           title={
             tableIsResult
               ? `Parameters ranked by importance (${active})`
-              : `Parameters and ranges (${active} on)`
+              : `Parameters and ranges (${active})`
           }
           hint={
-            editableParameters
-              ? "switch them on or off and set the ranges to test"
+            block.status === "waiting"
+              ? "chosen in the setup above"
               : tableIsResult
                 ? "the result of this sensitivity analysis"
                 : block.kind === "calibration"
                   ? "what was tested and what the accepted sets narrowed it to"
                   : undefined
           }
-          defaultOpen={editable || tableIsResult}
+          defaultOpen={tableIsResult}
         >
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead className="w-[44px]">On</TableHead>
                 <TableHead>Parameter</TableHead>
                 <TableHead>Change</TableHead>
                 <TableHead>Range to test</TableHead>
@@ -656,15 +908,7 @@ function BlockCard({
             </TableHeader>
             <TableBody>
               {parameters.map((p) => (
-                <ParameterRow
-                  key={p.key}
-                  parameter={p}
-                  original={original.parameters.find((o) => o.key === p.key) ?? p}
-                  kind={block.kind}
-                  editable={editableParameters}
-                  fromLabel={fromLabel}
-                  onChange={(patch) => onParameter(p.key, patch)}
-                />
+                <ParameterRow key={p.key} parameter={p} kind={block.kind} fromLabel={fromLabel} />
               ))}
             </TableBody>
           </Table>
@@ -677,87 +921,53 @@ function BlockCard({
   );
 }
 
-function NumberField({
-  value,
-  onChange,
-  disabled,
-  invalid,
-  step = "any",
-  width = "w-[84px]",
-}: {
-  value: number | null;
-  onChange: (value: number | null) => void;
-  disabled?: boolean;
-  invalid?: boolean;
-  step?: string;
-  width?: string;
-}) {
-  return (
-    <input
-      type="number"
-      step={step}
-      value={value ?? ""}
-      disabled={disabled}
-      onChange={(e) => onChange(e.target.value === "" ? null : Number(e.target.value))}
-      className={cn(
-        "h-7 rounded-md border bg-background px-2 font-mono text-[12px] tabular-nums outline-none focus:ring-1 focus:ring-primary disabled:cursor-default disabled:border-transparent disabled:bg-transparent",
-        invalid ? "border-red-500" : "border-input",
-        width
-      )}
-    />
-  );
-}
-
-function SettingsRow({
+/** The method values of a block, read-only: they are set in Settings (advanced options). */
+function PlanRow({
   block,
-  editable,
-  onSettings,
+  criteria,
+  waiting,
 }: {
   block: Block;
-  editable: boolean;
-  onSettings: (patch: Record<string, number | null>) => void;
+  criteria: CalibrationSetup["criteria"] | null;
+  waiting: boolean;
 }) {
-  const field = (label: ReactNode, node: ReactNode) => (
-    <label className="flex items-center gap-2 text-[12px] text-muted-foreground">
-      {label}
+  const settingsLink = waiting ? (
+    <Link to="/settings?tab=calibration" className="ml-auto text-primary underline-offset-2 hover:underline">
+      change in Settings
+    </Link>
+  ) : null;
+  const item = (node: ReactNode, key: string) => (
+    <span key={key} className="whitespace-nowrap">
       {node}
-    </label>
+    </span>
   );
   if (block.kind === "sensitivity") {
     const s = block.settings;
     return (
-      <div className="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-lg bg-muted/30 px-3 py-2">
-        {field(
-          <Term title={TERMS.trajectories}>Morris trajectories</Term>,
-          <NumberField value={s.trajectories} step="1" width="w-[64px]" disabled={!editable} onChange={(v) => onSettings({ trajectories: v })} />
-        )}
-        {field(
-          <Term title={TERMS.delta}>step (delta)</Term>,
-          <NumberField value={s.delta} step="0.05" width="w-[64px]" disabled={!editable} onChange={(v) => onSettings({ delta: v })} />
-        )}
-        <span className="text-[12px] text-muted-foreground">
-          parameters ranked on the <Term title={TERMS.eagg}>aggregate error</Term>
-        </span>
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 rounded-lg bg-muted/30 px-3 py-2 text-[12px] text-muted-foreground">
+        {item(<><Term title={TERMS.trajectories}>Morris trajectories</Term> <span className="font-mono text-foreground">{s.trajectories}</span></>, "t")}
+        {item(<><Term title={TERMS.delta}>step</Term> <span className="font-mono text-foreground">{s.delta}</span></>, "d")}
+        {item(<>parameters ranked on the <Term title={TERMS.eagg}>aggregate error</Term></>, "e")}
+        {settingsLink}
       </div>
     );
   }
   const s = block.settings;
-  const fits = block.scale !== "annual";
+  const on = (key: "bfi" | "et" | "fit") => criteria === null || criteria[key];
+  const limits = [
+    item(<><Term title={TERMS.rc}>water volume (RC)</Term> error ≤ <span className="font-mono text-foreground">{s.rcPct}%</span></>, "rc"),
+    on("bfi") ? item(<><Term title={TERMS.bfi}>baseflow (BFI)</Term> error ≤ <span className="font-mono text-foreground">{s.bfiPct}%</span></>, "bfi") : null,
+    on("et") ? item(<><Term title={TERMS.et}>ET</Term> error ≤ <span className="font-mono text-foreground">{s.etPct}%</span></>, "et") : null,
+    on("fit") && s.nseMin !== null ? item(<><Term title={TERMS.nse}>NSE</Term> ≥ <span className="font-mono text-foreground">{formatNumber(s.nseMin, 2)}</span></>, "nse") : null,
+    on("fit") && s.kgeMin !== null ? item(<><Term title={TERMS.kge}>KGE</Term> ≥ <span className="font-mono text-foreground">{formatNumber(s.kgeMin, 2)}</span></>, "kge") : null,
+  ];
   return (
-    <div className="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-lg bg-muted/30 px-3 py-2">
-      {field("Runs", <NumberField value={s.runs} step="1" width="w-[72px]" disabled={!editable} onChange={(v) => onSettings({ runs: v })} />)}
-      <span className="text-[12px] font-medium">A run is accepted when:</span>
-      {field(<><Term title={TERMS.rc}>water volume (RC)</Term> error ≤</>, <><NumberField value={s.rcPct} width="w-[56px]" disabled={!editable} onChange={(v) => onSettings({ rcPct: v })} />%</>)}
-      {field(<><Term title={TERMS.bfi}>baseflow (BFI)</Term> error ≤</>, <><NumberField value={s.bfiPct} width="w-[56px]" disabled={!editable} onChange={(v) => onSettings({ bfiPct: v })} />%</>)}
-      {field(<><Term title={TERMS.et}>ET</Term> error ≤</>, <><NumberField value={s.etPct} width="w-[56px]" disabled={!editable} onChange={(v) => onSettings({ etPct: v })} />%</>)}
-      {fits ? (
-        <>
-          {field(<><Term title={TERMS.nse}>NSE</Term> ≥</>, <NumberField value={s.nseMin} step="0.05" width="w-[60px]" disabled={!editable} onChange={(v) => onSettings({ nseMin: v })} />)}
-          {field(<><Term title={TERMS.kge}>KGE</Term> ≥</>, <NumberField value={s.kgeMin} step="0.05" width="w-[60px]" disabled={!editable} onChange={(v) => onSettings({ kgeMin: v })} />)}
-        </>
-      ) : (
-        <span className="text-[12px] text-muted-foreground">no NSE / KGE at the annual scale</span>
-      )}
+    <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 rounded-lg bg-muted/30 px-3 py-2 text-[12px] text-muted-foreground">
+      {item(<><span className="font-mono text-foreground">{s.runs}</span> runs</>, "runs")}
+      <span className="font-medium text-foreground">a set is accepted when:</span>
+      {limits}
+      {block.scale === "annual" ? <span>no NSE / KGE at the annual scale</span> : null}
+      {settingsLink}
     </div>
   );
 }
@@ -820,7 +1030,9 @@ function CalibrationSummary({ block }: { block: CalibrationBlock }) {
             {block.accepted} of {block.settings.runs} accepted
           </div>
           <div className="text-muted-foreground">
-            sets within the limits; their ranges start the next block
+            {block.accepted > 0
+              ? "sets within the limits; their ranges start the next block"
+              : "no set within the limits: the next scale cannot start from here"}
           </div>
         </div>
       </div>
@@ -845,22 +1057,13 @@ function CalibrationSummary({ block }: { block: CalibrationBlock }) {
 
 function ParameterRow({
   parameter: p,
-  original,
   kind,
-  editable,
   fromLabel,
-  onChange,
 }: {
   parameter: BlockParameter;
-  original: BlockParameter;
   kind: Block["kind"];
-  editable: boolean;
   fromLabel: string;
-  onChange: (patch: Partial<BlockParameter>) => void;
 }) {
-  const invalid = !(p.min < p.max);
-  const setRange = (patch: Partial<BlockParameter>) => onChange({ ...patch, rangeFrom: "edited" });
-  const restore = () => onChange({ min: original.min, max: original.max, rangeFrom: original.rangeFrom });
   // A calibration block after its screening shows every range as in that block.
   const origin =
     kind === "calibration" && fromLabel.startsWith("as in")
@@ -872,40 +1075,16 @@ function ParameterRow({
           : "initial";
   return (
     <TableRow className={cn(!p.active && "opacity-45")}>
-      <TableCell>
-        <input
-          type="checkbox"
-          checked={p.active}
-          disabled={!editable}
-          onChange={(e) => onChange({ active: e.target.checked })}
-          className="h-3.5 w-3.5 accent-[hsl(var(--primary))]"
-          aria-label={`use ${p.key}`}
-        />
-      </TableCell>
       <TableCell className="font-mono text-[12px]">
         {p.key}
         {p.name !== p.key ? <span className="ml-1.5 text-muted-foreground">({p.name})</span> : null}
       </TableCell>
       <TableCell className="text-[12px] text-muted-foreground">{p.change}</TableCell>
       <TableCell>
-        <div className="flex items-center gap-1.5">
-          <NumberField value={p.min} invalid={invalid} disabled={!editable || !p.active} onChange={(v) => setRange({ min: v ?? p.min })} />
-          <span className="text-muted-foreground">to</span>
-          <NumberField value={p.max} invalid={invalid} disabled={!editable || !p.active} onChange={(v) => setRange({ max: v ?? p.max })} />
-          <span
-            className={cn(
-              "ml-1 text-[11px]",
-              p.rangeFrom === "edited" ? "text-amber-600 dark:text-amber-400" : "text-muted-foreground"
-            )}
-          >
-            {origin}
-          </span>
-          {editable && p.rangeFrom === "edited" ? (
-            <button type="button" onClick={restore} className="text-muted-foreground hover:text-foreground" aria-label="restore range">
-              <RotateCcw className="h-3 w-3" />
-            </button>
-          ) : null}
-        </div>
+        <span className="whitespace-nowrap font-mono text-[12px] tabular-nums">
+          {formatNumber(p.min, 3)} to {formatNumber(p.max, 3)}
+        </span>
+        <span className="ml-2 text-[11px] text-muted-foreground">{origin}</span>
       </TableCell>
       {kind === "sensitivity" ? (
         <>

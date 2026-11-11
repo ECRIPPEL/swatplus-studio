@@ -47,6 +47,7 @@ export const {
   getSoils,
   getCalParameters,
   getCalibration,
+  startCalibrationBlock,
   getCalibrationHydrograph,
   getCalibrationRuns,
   getBalance,

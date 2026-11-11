@@ -26,7 +26,7 @@ import EndpointPlaceholder from "@/components/EndpointPlaceholder";
 import BalancePanel from "@/components/BalancePanel";
 import CollapsibleSection from "@/components/CollapsibleSection";
 import LaiCurvesCard from "@/components/LaiCurvesCard";
-import ObservedStationsCard from "@/components/ObservedStationsCard";
+import ObservedDataNotice from "@/components/ObservedDataNotice";
 import OutputPlotsCard from "@/components/OutputPlotsCard";
 import {
   classify,
@@ -39,7 +39,7 @@ import {
   type MoriasiClass,
 } from "@/lib/moriasi";
 import { getGauges, getHydrograph, getObservedStations } from "@/lib/client";
-import type { GaugeFit, ObservedStations, Timestep } from "@/lib/types";
+import type { GaugeFit, Timestep } from "@/lib/types";
 import { dataOf, useEndpoint } from "@/lib/useEndpoint";
 import { cn, formatNumber } from "@/lib/utils";
 
@@ -70,18 +70,11 @@ function rowClass(g: GaugeFit): MoriasiClass | null {
 const STEP_LABEL: Record<Timestep, string> = { daily: "Daily", monthly: "Monthly" };
 
 export default function Evaluation() {
-  // Bumped after an import or a channel edit: the gauges and the
-  // hydrograph are read again with the new pairing.
-  const [observedVersion, setObservedVersion] = useState(0);
-  const stationsState = useEndpoint(getObservedStations);
-  const [stations, setStations] = useState<ObservedStations | null>(null);
-  const shownStations = stations ?? dataOf(stationsState);
-  const onStations = (next: ObservedStations) => {
-    setStations(next);
-    setObservedVersion((v) => v + 1);
-  };
+  // The observed stations are imported and paired on Home; this screen
+  // reads them, and the gauges, each time it opens.
+  const stations = dataOf(useEndpoint(getObservedStations));
 
-  const gaugesState = useEndpoint(getGauges, String(observedVersion));
+  const gaugesState = useEndpoint(getGauges);
   const gauges = dataOf(gaugesState);
 
   const [timestep, setTimestep] = useState<Timestep>("monthly");
@@ -99,7 +92,7 @@ export default function Evaluation() {
 
   const hydroState = useEndpoint(
     () => getHydrograph(selected?.code, timestep),
-    `${selected?.code ?? ""}|${timestep}|${observedVersion}`
+    `${selected?.code ?? ""}|${timestep}`
   );
   const hydro = dataOf(hydroState);
 
@@ -137,7 +130,7 @@ export default function Evaluation() {
       <CollapsibleSection
         id="gauges"
         title="Streamflow at gauges"
-        desc="Observed vs simulated flow, fit metrics, observed stations"
+        desc="Observed vs simulated flow and fit metrics"
       >
         <div className="flex items-center gap-1.5">
           <span className="mr-1 text-[12px] text-muted-foreground">Time step</span>
@@ -158,7 +151,13 @@ export default function Evaluation() {
           ) : null}
         </div>
 
-        <ObservedStationsCard observed={shownStations} onChange={onStations} />
+        <ObservedDataNotice
+          paired={
+            (stations?.stations ?? []).filter((s) => s.match !== "excluded" && s.channelId !== null)
+              .length
+          }
+          use="compared here with the simulated flow"
+        />
 
         <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
           {metrics ? (

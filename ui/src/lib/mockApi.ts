@@ -15,6 +15,7 @@ import type {
   BalanceOptions,
   BalanceScope,
   BalanceView,
+  Block,
   CalParameter,
   CalibrationHydrograph,
   CalibrationRuns,
@@ -451,11 +452,101 @@ export async function getIterations(): Promise<IterationResult[]> {
   return iterationsData as IterationResult[];
 }
 
-// A calibration caught mid-way, built from the URU thesis results: iterations 1
-// and 2 finished, iteration 3 sampling, iteration 4 and the validation waiting.
+// A calibration caught mid-way, built from the URU thesis results: blocks 1
+// to 3 finished, block 4 running, blocks 5 and 6 and the validation waiting.
+// With ?example=new in the address the mock starts a new calibration
+// instead (every block waiting, the standard setup): "Run" starts the next
+// block, which finishes a few seconds later with the thesis results; block
+// 4 then runs on, as in the example data. ?example=progress goes back.
+const EXAMPLE_CALIBRATION = calibrationData as CalibrationView;
+const MOCK_BLOCK_SECONDS = 8;
+let mockCalibrationMode: "progress" | "new" = "progress";
+let mockCalibration: CalibrationView = EXAMPLE_CALIBRATION;
+const mockBlockStarts = new Map<string, number>();
+
+function waitingBlock(block: Block): Block {
+  if (block.kind === "sensitivity") {
+    return {
+      ...block,
+      status: "waiting",
+      progress: null,
+      parameters: block.parameters.map((p) => ({ ...p, muStar: null, sigma: null, group: null })),
+    };
+  }
+  return {
+    ...block,
+    status: "waiting",
+    progress: null,
+    accepted: null,
+    best: null,
+    parameters: block.parameters.map((p) => ({ ...p, newMin: null, newMax: null })),
+  };
+}
+
+function newMockCalibration(): CalibrationView {
+  const validation = EXAMPLE_CALIBRATION.validation;
+  return {
+    ...EXAMPLE_CALIBRATION,
+    blocks: EXAMPLE_CALIBRATION.blocks.map(waitingBlock),
+    validation: validation ? { ...validation, status: "waiting", runs: null, ok: null, accepted: null } : null,
+  };
+}
+
+function advanceMockCalibration(): void {
+  const now = Date.now();
+  mockCalibration = {
+    ...mockCalibration,
+    blocks: mockCalibration.blocks.map((b) => {
+      const start = mockBlockStarts.get(b.id);
+      const target = EXAMPLE_CALIBRATION.blocks.find((t) => t.id === b.id);
+      if (start === undefined || !target || !b.progress) return b;
+      const share = (now - start) / 1000 / MOCK_BLOCK_SECONDS;
+      if (share >= 1) {
+        mockBlockStarts.delete(b.id);
+        return target;
+      }
+      const ok = Math.round(b.progress.total * share);
+      return { ...b, progress: { ...b.progress, ok, pending: b.progress.total - ok } };
+    }),
+  };
+}
+
 export async function getCalibration(): Promise<CalibrationView> {
   await sleep(300);
-  return calibrationData as CalibrationView;
+  const asked = new URLSearchParams(window.location.search).get("example");
+  if ((asked === "new" || asked === "progress") && asked !== mockCalibrationMode) {
+    mockCalibrationMode = asked;
+    mockCalibration = asked === "new" ? newMockCalibration() : EXAMPLE_CALIBRATION;
+    mockBlockStarts.clear();
+  }
+  advanceMockCalibration();
+  return mockCalibration;
+}
+
+/** Start a waiting block whose block before has finished. */
+export async function startCalibrationBlock(id: string): Promise<CalibrationView> {
+  await sleep(300);
+  const index = mockCalibration.blocks.findIndex((b) => b.id === id);
+  const block = mockCalibration.blocks[index];
+  const before = mockCalibration.blocks[index - 1];
+  if (!block || block.status !== "waiting" || (before && before.status !== "finished")) {
+    throw new Error(`block ${index + 1} cannot start yet`);
+  }
+  const total = EXAMPLE_CALIBRATION.blocks[index]?.progress?.total ?? 250;
+  mockBlockStarts.set(id, Date.now());
+  mockCalibration = {
+    ...mockCalibration,
+    blocks: mockCalibration.blocks.map((b) =>
+      b.id === id
+        ? {
+            ...b,
+            status: "running",
+            progress: { step: id, total, ok: 0, failed: 0, timeout: 0, pending: total, meanSeconds: null, finished: false },
+          }
+        : b
+    ),
+  };
+  return mockCalibration;
 }
 
 // Mock runs and hydrograph of a finished block: the thesis CAL1 runs (block "cal-annual").
