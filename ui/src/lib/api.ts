@@ -21,6 +21,7 @@ import type {
   BalanceOptions,
   BalanceScope,
   BalanceView,
+  BasinNetwork,
   CalParameter,
   CalibrationHydrograph,
   CalibrationJob,
@@ -252,6 +253,11 @@ export async function getCalParameters(): Promise<CalParameter[]> {
 }
 
 /** The calibration `serve` shows (`--calibration`, else the project's latest). */
+/** The basin as a light vector drawing: channels at their centroids, joined downstream. */
+export async function getBasinNetwork(): Promise<BasinNetwork> {
+  return fetchJson<BasinNetwork>("/api/network");
+}
+
 export async function getCalibration(): Promise<CalibrationView> {
   return fetchJson<CalibrationView>("/api/calibration");
 }

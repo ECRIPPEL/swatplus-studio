@@ -45,6 +45,7 @@ export const {
   getIterations,
   getLanduse,
   getSoils,
+  getBasinNetwork,
   getCalParameters,
   getCalibration,
   startCalibrationBlock,

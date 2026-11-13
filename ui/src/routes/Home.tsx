@@ -1,24 +1,17 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import {
-  ArrowRight,
-  BarChart3,
-  ChevronLeft,
-  ChevronRight,
-  Droplets,
-  FolderOpen,
-  Play,
-  Sliders,
-} from "lucide-react";
+import { ArrowRight, ChevronLeft, ChevronRight, FolderOpen } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import PageHeader from "@/components/PageHeader";
 import WorldMiniMap from "@/components/WorldMiniMap";
+import BasinNetwork from "@/components/BasinNetwork";
 import LanduseDonut from "@/components/LanduseDonut";
 import EndpointPlaceholder from "@/components/EndpointPlaceholder";
 import ObservedStationsCard from "@/components/ObservedStationsCard";
 import {
+  getBasinNetwork,
   getLanduse,
   getObservedStations,
   getProject,
@@ -30,34 +23,6 @@ import { dataOf, useEndpoint } from "@/lib/useEndpoint";
 import type { EndpointState } from "@/lib/useEndpoint";
 import { formatNumber } from "@/lib/utils";
 
-// The usual order of work, one screen each (the sidebar's order).
-const STEPS = [
-  {
-    to: "/setup",
-    title: "Check the setup",
-    icon: Droplets,
-    desc: "Look for problems in the input files before spending time on a run.",
-  },
-  {
-    to: "/run",
-    title: "Run SWAT+",
-    icon: Play,
-    desc: "Choose the period and the outputs, then run the model from here.",
-  },
-  {
-    to: "/calibration",
-    title: "Calibrate",
-    icon: Sliders,
-    desc: "Choose the criteria and parameters, then calibrate one scale at a time.",
-  },
-  {
-    to: "/evaluation",
-    title: "Evaluate",
-    icon: BarChart3,
-    desc: "See the water and nutrient balance and compare with observed flow.",
-  },
-] as const;
-
 export default function Home() {
   const { requestOpen } = useProject();
   const projectState = useEndpoint(getProject);
@@ -68,6 +33,12 @@ export default function Home() {
   // The observed data of the project: imported and paired here, used by
   // the Evaluation and Calibration screens (their links open /#observed).
   const observedState = useEndpoint(getObservedStations);
+  // The basin drawn from its channels (the world map when the project has no
+  // coordinates); drawn again when the observed stations change.
+  const [observedVersion, setObservedVersion] = useState(0);
+  const network = dataOf(useEndpoint(getBasinNetwork, String(observedVersion)));
+  const [mapView, setMapView] = useState<"network" | "world">("network");
+  const showNetwork = network !== null && mapView === "network";
   const [observed, setObserved] = useState<ObservedStations | null>(null);
   const { hash } = useLocation();
   useEffect(() => {
@@ -127,10 +98,33 @@ export default function Home() {
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
         <Card className="shadow-card lg:col-span-2">
           <CardContent className="p-5">
-            <div className="mb-3 text-[10.5px] font-medium uppercase tracking-[0.14em] text-muted-foreground">
-              Basin location
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <div className="text-[10.5px] font-medium uppercase tracking-[0.14em] text-muted-foreground">
+                {showNetwork ? "River network" : "Basin location"}
+              </div>
+              {network ? (
+                <div className="flex rounded-md border p-0.5 text-[11.5px]" role="group" aria-label="Map">
+                  {(["network", "world"] as const).map((view) => (
+                    <button
+                      key={view}
+                      type="button"
+                      onClick={() => setMapView(view)}
+                      aria-pressed={mapView === view}
+                      className={
+                        mapView === view
+                          ? "rounded bg-muted px-2 py-0.5 font-medium"
+                          : "px-2 py-0.5 text-muted-foreground hover:text-foreground"
+                      }
+                    >
+                      {view === "network" ? "Rivers" : "World"}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
             </div>
-            {project ? (
+            {showNetwork && network ? (
+              <BasinNetwork network={network} />
+            ) : project ? (
               <WorldMiniMap
                 lat={project.outletLat}
                 lon={project.outletLon}
@@ -179,34 +173,12 @@ export default function Home() {
       <section id="observed" className="scroll-mt-4">
         <ObservedStationsCard
           observed={observed ?? dataOf(observedState)}
-          onChange={setObserved}
+          onChange={(next) => {
+            setObserved(next);
+            setObservedVersion((v) => v + 1);
+          }}
         />
       </section>
-
-      <div>
-        <div className="mb-3 text-[10.5px] font-medium uppercase tracking-[0.14em] text-muted-foreground">
-          What to do with this project
-        </div>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          {STEPS.map((step, i) => (
-            <Link
-              key={step.to}
-              to={step.to}
-              className="group rounded-xl border border-border/70 bg-card p-4 shadow-card transition-colors hover:border-primary/40 hover:bg-accent/30"
-            >
-              <div className="flex items-center gap-2.5">
-                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-muted font-mono text-[11px] font-semibold text-muted-foreground group-hover:bg-primary group-hover:text-primary-foreground">
-                  {i + 1}
-                </span>
-                <step.icon className="h-4 w-4 text-muted-foreground" strokeWidth={1.75} />
-                <span className="text-[13.5px] font-semibold">{step.title}</span>
-                <ArrowRight className="ml-auto h-3.5 w-3.5 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100" />
-              </div>
-              <p className="mt-2 text-[12px] leading-relaxed text-muted-foreground">{step.desc}</p>
-            </Link>
-          ))}
-        </div>
-      </div>
     </div>
   );
 }

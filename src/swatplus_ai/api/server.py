@@ -123,6 +123,7 @@ from swatplus_ai.api.models import (
     LaiCurvesVM,
     SetupCheckStatusVM,
 )
+from swatplus_ai.api.network import basin_network
 from swatplus_ai.api.outputs import output_files, output_series
 from swatplus_ai.calibration.config import CalibrationConfig
 from swatplus_ai.calibration.driver import CONFIG_NAME, step_names
@@ -1476,6 +1477,22 @@ def _project_app(
     def _soils() -> JSONResponse:
         slices = to_soil_slices(project)
         return JSONResponse(content=[s.model_dump(by_alias=True) for s in slices])
+
+    @functools.cache
+    def network() -> dict[str, Any] | None:
+        return basin_network(project, basin_graph())  # the graph the calibration setup uses too
+
+    @app.get("/api/network")
+    def _network() -> JSONResponse:
+        """The channels as points joined to the one downstream: the basin drawn without GIS files."""
+        try:
+            drawing = network()
+        except Exception as exc:  # an unusual layout the basin graph cannot read
+            return JSONResponse(status_code=501, content={"detail": f"/api/network: {exc}"})
+        if drawing is None:
+            detail = "/api/network needs chandeg.con (the channels and their coordinates)."
+            return JSONResponse(status_code=501, content={"detail": detail})
+        return JSONResponse(content=drawing)
 
     # The first request converts a channel output to parquet; the UI asks
     # for gauges and the hydrograph at once, so build one at a time.

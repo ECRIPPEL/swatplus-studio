@@ -9,12 +9,14 @@ import calibrationRunsData from "@/mock/calibration_runs.json";
 import landuseData from "@/mock/landuse.json";
 import soilsData from "@/mock/soils.json";
 import laiData from "@/mock/lai.json";
+import networkData from "@/mock/network.json";
 import type {
   ActivityEntry,
   AssistantInfo,
   BalanceOptions,
   BalanceScope,
   BalanceView,
+  BasinNetwork,
   Block,
   CalParameter,
   CalibrationHydrograph,
@@ -610,6 +612,12 @@ export async function getBalance(scope: BalanceScope, id: string): Promise<Balan
 export async function getLanduse(): Promise<LanduseClass[]> {
   await sleep(200);
   return landuseData as LanduseClass[];
+}
+
+// The URU basin's 211 channels (chandeg.con) and their links, as the server draws them.
+export async function getBasinNetwork(): Promise<BasinNetwork> {
+  await sleep(200);
+  return networkData as BasinNetwork;
 }
 
 export async function getSoils(): Promise<LanduseClass[]> {

@@ -78,6 +78,27 @@ export type {
   SensitivitySettingsVM as SensitivitySettings,
 } from "./schemas";
 
+// The basin drawn from chandeg.con (GET /api/network): every channel at its
+// centroid, joined to the channel(s) it drains to.
+export interface NetworkChannel {
+  id: number;
+  name: string;
+  lat: number;
+  lon: number;
+  areaKm2: number;
+  subbasin: number | null;
+  to: number[];
+  outfall: boolean;
+  subbasinOutlet: boolean;
+}
+
+export interface BasinNetwork {
+  channels: NetworkChannel[];
+  reservoirs: { id: number; name: string; lat: number; lon: number }[];
+  gauges: { code: string; name: string | null; channelId: number }[];
+  subbasins: number;
+}
+
 // The block started on the Calibration screen (GET /api/calibration/job):
 // whether one is running here, and how the last one ended.
 export interface CalibrationJob {
