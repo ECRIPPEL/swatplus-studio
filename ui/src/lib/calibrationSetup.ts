@@ -6,12 +6,12 @@
 // with it: the criteria and the annual parameters with block 1, the
 // monthly ones with block 3, the daily ones with block 5.
 //
-// Mock first: the server has no route for it yet, so outside the mock
-// (VITE_USE_MOCK=1) every call answers "not implemented" and the screen
-// shows the calibration as `swatplus-ai calibrate` wrote it.
+// The server keeps it per project (GET / POST /api/calibration/setup) and
+// lists the parameters of the project's cal_parms.cal
+// (GET /api/calibration/parameters); the mock (VITE_USE_MOCK=1) keeps a
+// setup of the URU example in memory.
 
 import catalogData from "@/mock/parameter_catalog.json";
-import { EndpointNotImplementedError } from "./api";
 import type { CalibrationScale, ChannelPosition } from "./types";
 
 export type ChangeType = "absval" | "pctchg" | "abschg";
@@ -84,6 +84,8 @@ export interface CalibrationSetup {
   criteria: { fit: boolean; bfi: boolean; et: boolean };
   et: EtData | null;
   window: { start: string; end: string };
+  // the days the model simulates and prints (time.sim after the warm-up years)
+  printed: { start: string; end: string } | null;
   scales: Record<CalibrationScale, ScaleSetup>;
 }
 
@@ -164,6 +166,11 @@ export function dataIssues(setup: CalibrationSetup): string[] {
   const issues: string[] = [];
   if (setup.stations.length === 0) issues.push("Import the observed streamflow on Home.");
   if (!(setup.window.start < setup.window.end)) issues.push("The period compared must end after it starts.");
+  const printed = setup.printed;
+  if (printed && (setup.window.start < printed.start || setup.window.end > printed.end))
+    issues.push(
+      `The period compared must lie inside the days the model simulates and prints, ${printed.start} to ${printed.end}: change it, or the run period on the Run screen.`
+    );
   return issues;
 }
 
@@ -211,6 +218,20 @@ export function outsideLegalRange(p: SetupParameter): boolean {
 const MOCK = import.meta.env.VITE_USE_MOCK === "1";
 const SETUP_PATH = "/api/calibration/setup";
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function answer<T>(res: Response, path: string): Promise<T> {
+  if (!res.ok) {
+    const detail = await res
+      .json()
+      .then((b: { detail?: unknown }) => (typeof b.detail === "string" ? b.detail : null))
+      .catch(() => null);
+    throw new Error(detail ?? `${path} failed: ${res.status} ${res.statusText}`);
+  }
+  return (await res.json()) as T;
+}
+
+const getJson = async <T>(path: string) =>
+  answer<T>(await fetch(path, { headers: { accept: "application/json" } }), path);
 
 const CATALOG = catalogData as CatalogParameter[];
 
@@ -291,6 +312,7 @@ function standardSetup(): CalibrationSetup {
     criteria: { fit: true, bfi: true, et: false },
     et: null,
     window: { start: "1980-01-01", end: "1989-12-31" },
+    printed: { start: "1980-01-01", end: "1989-12-31" },
     scales: {
       annual: { own: STANDARD_ANNUAL.map((p) => ({ ...p })), dropped: [] },
       monthly: { own: [], dropped: [] },
@@ -306,7 +328,7 @@ let mockExample = "progress";
 
 /** The calibration's setup, or the standard one while none was saved. */
 export async function getCalibrationSetup(): Promise<CalibrationSetup> {
-  if (!MOCK) throw new EndpointNotImplementedError(SETUP_PATH);
+  if (!MOCK) return getJson<CalibrationSetup>(SETUP_PATH);
   await sleep(200);
   const asked = new URLSearchParams(window.location.search).get("example");
   if ((asked === "new" || asked === "progress") && asked !== mockExample) {
@@ -317,14 +339,21 @@ export async function getCalibrationSetup(): Promise<CalibrationSetup> {
 }
 
 export async function saveCalibrationSetup(setup: CalibrationSetup): Promise<CalibrationSetup> {
-  if (!MOCK) throw new EndpointNotImplementedError(SETUP_PATH);
+  if (!MOCK) {
+    const res = await fetch(SETUP_PATH, {
+      method: "POST",
+      headers: { "content-type": "application/json", accept: "application/json" },
+      body: JSON.stringify(setup),
+    });
+    return answer<CalibrationSetup>(res, SETUP_PATH);
+  }
   mockSetup = setup;
   return mockSetup;
 }
 
 /** The parameters SWAT+ can calibrate in this project (its cal_parms.cal). */
 export async function getParameterCatalog(): Promise<CatalogParameter[]> {
-  if (!MOCK) throw new EndpointNotImplementedError(`${SETUP_PATH}/parameters`);
+  if (!MOCK) return getJson<CatalogParameter[]>("/api/calibration/parameters");
   await sleep(200);
   return CATALOG;
 }

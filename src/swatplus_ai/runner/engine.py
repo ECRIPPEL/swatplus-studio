@@ -81,6 +81,10 @@ class BatchAbortedError(RuntimeError):
     """Too many runs in a row did not finish; the batch stopped."""
 
 
+class BatchCancelledError(RuntimeError):
+    """The batch was asked to stop (its ``cancel`` event was set); finished runs are kept."""
+
+
 @dataclass
 class _Worker:
     path: Path
@@ -142,6 +146,7 @@ def run_batch(
     workers_dir: Path | None = None,
     retry_failed: bool = True,
     progress: Callable[[RunResult, int, int], None] | None = None,
+    cancel: threading.Event | None = None,
 ) -> RunStore:
     """Run every parameter set not yet ``ok`` in ``batch_dir``; return the batch's store.
 
@@ -156,6 +161,9 @@ def run_batch(
     one calibration can share. ``retry_failed=False`` leaves failed and
     timed-out runs as they are (a finished batch stays as it was). ``progress`` is
     called after each run with the result, the runs ``ok`` so far and the total.
+    Setting ``cancel`` stops the batch within a second with
+    :class:`BatchCancelledError`: the runs going on are killed, the finished
+    ones stay in the store, and calling again resumes.
     """
     txtinout, batch_dir = Path(txtinout).resolve(), Path(batch_dir).resolve()
     command = _command(executable)
@@ -244,6 +252,8 @@ def run_batch(
                         )
                 if aborted is not None:
                     raise BatchAbortedError(aborted)
+                if cancel is not None and cancel.is_set():
+                    raise BatchCancelledError(f"stopped with {ok} of {total} runs ok")
         except BaseException:
             stop.set()
             for future in futures:

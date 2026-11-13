@@ -549,8 +549,9 @@ export default function CalibrationOptionsPanel() {
 
           <div className="mt-2 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-t border-border/60 pt-3 text-[12px] text-muted-foreground">
             <span className="max-w-2xl leading-relaxed">
-              Kept with this project, for the calibration setup of this app (still being built). A
-              calibration started from the command line uses its own YAML file.
+              Kept with this project and used by the calibration set up on the Calibration screen,
+              for the blocks that have not run yet. A calibration started from the command line
+              uses its own YAML file.
             </span>
             <span className="flex items-center gap-1.5">
               {!valid && !standard ? (

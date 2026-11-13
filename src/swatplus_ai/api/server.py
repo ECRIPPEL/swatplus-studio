@@ -84,6 +84,7 @@ from swatplus_ai.api.adapters import (
 )
 from swatplus_ai.api.balance import to_balance_options_vm, to_balance_vm
 from swatplus_ai.api.calibration import calibration_view, find_calibration
+from swatplus_ai.api.calibration_job import CalibrationJob
 from swatplus_ai.api.calibration_options import (
     CalibrationOptions,
     options_view,
@@ -95,6 +96,24 @@ from swatplus_ai.api.calibration_runs import (
     calibration_hydrograph,
     calibration_runs,
 )
+from swatplus_ai.api.calibration_setup import (
+    APP_NAME,
+    FLOW_FILE,
+    SCALES,
+    SetupRequest,
+    app_root,
+    build_config,
+    build_iterations,
+    keep_started,
+    new_app_root,
+    parameter_catalog,
+    plan_view,
+    read_setup,
+    setup_issues,
+    setup_view,
+    write_flow_file,
+    write_setup,
+)
 from swatplus_ai.api.lai import to_lai_curves_vm
 from swatplus_ai.api.models import (
     AssistantInfoVM,
@@ -105,6 +124,9 @@ from swatplus_ai.api.models import (
     SetupCheckStatusVM,
 )
 from swatplus_ai.api.outputs import output_files, output_series
+from swatplus_ai.calibration.config import CalibrationConfig
+from swatplus_ai.calibration.driver import CONFIG_NAME, step_names
+from swatplus_ai.calibration.results import read_calibration, read_stored_config
 from swatplus_ai.diagnostics import DiagnosticEngine
 from swatplus_ai.diagnostics.finding import Finding
 from swatplus_ai.llm import credentials
@@ -131,6 +153,7 @@ from swatplus_ai.observed.stations import (
     write_pairings,
 )
 from swatplus_ai.observed.weather_extractor import Download, find_downloads, read_downloads
+from swatplus_ai.parser.basin_graph import BasinGraph
 from swatplus_ai.parser.txtinout import Progress, TxtInOutProject
 from swatplus_ai.project_state import (
     open_project_state,
@@ -149,6 +172,7 @@ from swatplus_ai.runner.project_run import (
     find_executables,
     read_run_setup,
     remember_executable,
+    remembered_executable,
     setup_from_choice,
     write_run_setup,
 )
@@ -332,6 +356,12 @@ def create_app(
             return refused
         if current.run.running():
             detail = "SWAT+ is running in the open project: stop the run before opening another"
+            return JSONResponse(status_code=409, content={"detail": detail})
+        if current.calibration.running():
+            detail = (
+                "a calibration block is running in the open project: stop it on the Calibration "
+                "screen before opening another"
+            )
             return JSONResponse(status_code=409, content={"detail": detail})
         try:
             ask = _OpenProjectRequest.model_validate(await request.json())
@@ -596,6 +626,12 @@ def create_app(
             return _no_project_open("/api/run")
         if current.run.running():
             return JSONResponse(status_code=409, content={"detail": "SWAT+ is running already"})
+        if current.calibration.running():
+            detail = (
+                "a calibration block is running in this project: wait for it, or stop it on the "
+                "Calibration screen, before running SWAT+ here"
+            )
+            return JSONResponse(status_code=409, content={"detail": detail})
         try:
             ask = _RunRequest.model_validate(await request.json())
         except ValueError as exc:
@@ -652,6 +688,51 @@ def create_app(
             return refused
         chosen = await asyncio.to_thread(_ask_executable)
         return JSONResponse(content={"path": chosen})
+
+    @app.get("/api/calibration/job")
+    def _calibration_job() -> JSONResponse:
+        return JSONResponse(content=current.calibration.status().model_dump(by_alias=True))
+
+    @app.post("/api/calibration/start")
+    async def _start_calibration(request: Request) -> JSONResponse:
+        """Run the next block of the calibration set up on the screen, in the background."""
+        refused = _json_only(request)
+        if refused is not None:
+            return refused
+        started = current.app
+        if started is None:
+            return _no_project_open("/api/calibration/start")
+        if current.calibration.running():
+            detail = "a calibration block is running already"
+            return JSONResponse(status_code=409, content={"detail": detail})
+        if current.run.running():
+            detail = "SWAT+ is running in this project (Run screen): wait for it to end"
+            return JSONResponse(status_code=409, content={"detail": detail})
+        try:
+            ask = _CalibrationStartRequest.model_validate(await request.json())
+            source: _ProjectSource = started.state.source
+            config, root = await asyncio.to_thread(
+                _calibration_plan,
+                started.state.project,
+                source.path,
+                ask.block,
+                started.state.basin_graph(),
+            )
+        except ValueError as exc:
+            return JSONResponse(status_code=422, content={"detail": str(exc)})
+        if not current.calibration.start(config, root, ask.block):
+            detail = "a calibration block is running already"
+            return JSONResponse(status_code=409, content={"detail": detail})
+        return JSONResponse(
+            status_code=202, content=current.calibration.status().model_dump(by_alias=True)
+        )
+
+    @app.post("/api/calibration/stop")
+    async def _stop_calibration(request: Request) -> JSONResponse:
+        refused = _json_only(request)
+        if refused is not None:
+            return refused
+        return JSONResponse(content=current.calibration.stop().model_dump(by_alias=True))
 
     @app.get("/api/about")
     def _about() -> JSONResponse:
@@ -731,6 +812,7 @@ class _OpenProject:
         self.app: FastAPI | None = None
         self.check = _SetupCheck()
         self.run = ProjectRun()  # one SWAT+ run at a time, in the open project
+        self.calibration = CalibrationJob()  # one calibration block at a time
 
 
 @dataclasses.dataclass(frozen=True)
@@ -870,6 +952,9 @@ _SERVER_PATHS = frozenset(
         "/api/run/status",
         "/api/run/stop",
         "/api/run/pick",
+        "/api/calibration/job",
+        "/api/calibration/start",
+        "/api/calibration/stop",
     }
 )
 
@@ -938,6 +1023,111 @@ class _PrintOptionsBody(BaseModel):
     mgtout: bool
     hydcon: bool
     fdcout: bool
+
+
+class _CalibrationStartRequest(BaseModel):
+    """Body of ``POST /api/calibration/start``: the block (step) to run, ``iteration1/morris``."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    block: str = Field(min_length=1, max_length=100)
+
+
+def _calibration_executable(txtinout: Path) -> Path | tuple[str, ...] | None:
+    """The SWAT+ executable the calibration runs: the one chosen on the Run screen."""
+    return remembered_executable(txtinout)
+
+
+def _calibration_plan(
+    project: TxtInOutProject, txtinout: Path, block: str, graph: BasinGraph | None = None
+) -> tuple[CalibrationConfig, Path]:
+    """The configuration and folder ``block`` runs with, once it may run; else ``ValueError``.
+
+    The calibration set up on the screen runs in the newest
+    ``swatplusai/runs/app_v<N>``, or in a new one for the first block and
+    after "new calibration". What the blocks that ran used is kept
+    (:func:`keep_started`); the block must be the next one: the one before
+    it finished, and after a calibration with at least two accepted sets to
+    narrow the ranges from. The folder gets its ``calibration.json`` and
+    observed flow here, so the screen shows the calibration at once.
+    """
+    saved = read_setup(txtinout)
+    view = setup_view(project, txtinout, saved, graph=graph)
+    method = read_options(txtinout).effective
+    executable = _calibration_executable(txtinout)
+    if executable is None:
+        raise ValueError(
+            "choose the SWAT+ executable on the Run screen first: the calibration runs the one "
+            "chosen there"
+        )
+    root = None if saved.new_calibration else app_root(txtinout)
+    if root is None:
+        root = new_app_root(txtinout)
+    stored = read_stored_config(root) if (root / CONFIG_NAME).is_file() else None
+    record = read_calibration(stored, root) if stored is not None else None
+    statuses: dict[str, str] = {}
+    narrowed: dict[str, bool] = {}
+    for it in record.iterations if record is not None else ():
+        for step in (it.morris, it.runs):
+            if step is not None:
+                statuses[step.name] = step.status
+        narrowed[it.runs.name] = it.ranges is not None
+    started = {name for name, status in statuses.items() if status != "waiting"}
+    if stored is not None and started:
+        # The data and criteria are locked once a block ran; the scales not run yet follow the setup.
+        config = keep_started(stored, build_iterations(view, method), started)
+    else:
+        config = build_config(
+            view, method, txtinout=txtinout, executable=executable, flow_file=root / FLOW_FILE
+        )
+    steps = step_names(config)
+    if block not in steps:
+        raise ValueError(f"unknown block {block!r}; the blocks are {list(steps)}")
+    index = steps.index(block)
+    if statuses.get(block) == "finished":
+        raise ValueError(f"block {index + 1} has finished already")
+    if index > 0:
+        before = steps[index - 1]
+        if statuses.get(before) != "finished":
+            raise ValueError(f"block {index + 1} opens when block {index} has finished")
+        if before.endswith("/runs") and not narrowed.get(before, False):
+            raise ValueError(
+                f"block {index} accepted fewer than two parameter sets, so block {index + 1} has "
+                "no ranges to start from: widen the ranges or the acceptance limits (Settings) "
+                "and start a new calibration"
+            )
+    if block.endswith("/morris") and index > 0:
+        scale = SCALES[[f"iteration{i}/morris" for i in (1, 2, 3)].index(block)]
+        issues = setup_issues(view, scale)
+        if issues:
+            raise ValueError(" ".join(issues))
+    if project.observed is None:
+        raise ValueError("import the observed streamflow on Home first")
+    if not Path(config.observed.flow).is_file() or not started:
+        write_flow_file(project.observed, config.gauges.all, Path(config.observed.flow))
+    root.mkdir(parents=True, exist_ok=True)
+    (root / CONFIG_NAME).write_text(config.model_dump_json(indent=2), encoding="utf-8")
+    if saved.new_calibration:
+        write_setup(txtinout, saved.model_copy(update={"new_calibration": False}))
+    return config, root
+
+
+def _with_job(view: Any, root: Path, job: CalibrationJob | None) -> Any:
+    """A calibration started on the screen runs only while its job does: a "running" step
+    whose job ended is stopped, and the block its job just started is running."""
+    if job is None or not root.name.startswith(f"{APP_NAME}_v"):
+        return view
+    status = job.status()
+    here = status.state == "running" and status.root == root.as_posix()
+
+    def fix(block: Any) -> Any:
+        if here and block.id == status.block and block.status == "waiting":
+            return block.model_copy(update={"status": "running"})
+        if not here and block.status == "running":
+            return block.model_copy(update={"status": "stopped"})
+        return block
+
+    return view.model_copy(update={"blocks": tuple(fix(b) for b in view.blocks)})
 
 
 class _RunRequest(BaseModel):
@@ -1155,6 +1345,7 @@ class _ProjectRoutes:
             and scope["path"].startswith("/api/")
             and scope["path"] not in _SERVER_PATHS
         ):
+            project_app.state.calibration_job = self.current.calibration
             await project_app(scope, receive, send)
             return
         await self.app(scope, receive, send)
@@ -1264,6 +1455,7 @@ def _project_app(
     app.state.project_meta = to_project_meta(project, ready_to_run=ready)
     app.state.findings = findings
     app.state.base_project = base
+    app.state.project = project
     app.state.source = _ProjectSource(project_path, observed, calibration)
 
     @app.get("/api/project")
@@ -1331,19 +1523,74 @@ def _project_app(
         except Exception:  # names are a nicety; the screen falls back to channel numbers
             return {}
 
+    @functools.cache
+    def basin_graph() -> BasinGraph | None:
+        try:
+            return project.topology.graph()
+        except Exception:  # an unusual layout: the setup shows the stations without outlets
+            return None
+
+    app.state.basin_graph = basin_graph
+
+    def calibration_setup() -> Any:
+        return setup_view(project, project_path, read_setup(project_path), graph=basin_graph())
+
+    def calibration_job() -> CalibrationJob | None:
+        return getattr(app.state, "calibration_job", None)
+
     @app.get("/api/calibration")
     def _calibration() -> JSONResponse:
-        found = find_calibration(project_path, calibration)
+        """The project's calibration; the plan of the one set up on the screen when none
+        started, or when a new one was asked for."""
+        fresh = calibration is None and read_setup(project_path).new_calibration
+        found = None if fresh else find_calibration(project_path, calibration)
         if found is None:
-            detail = (
-                "/api/calibration found no calibration in the project's swatplusai/runs: "
-                "run swatplus-ai calibrate, or start serve with --calibration <folder or YAML>."
-            )
-            return JSONResponse(status_code=501, content={"detail": detail})
+            plan = plan_view(calibration_setup(), read_options(project_path).effective)
+            return JSONResponse(content=plan.model_dump(by_alias=True))
         config, root = found
         names = channel_names() if _same_project(Path(config.project), project_path) else None
         view = calibration_view(config, root, channel_names=names)
+        view = _with_job(view, root, calibration_job())
         return JSONResponse(content=view.model_dump(by_alias=True))
+
+    @app.post("/api/calibration/new")
+    async def _new_calibration(request: Request) -> JSONResponse:
+        """Set up a new calibration: the screen shows the plan again, the results so far stay
+        in their folder, and the next block starts in a new one."""
+        if not request.headers.get("content-type", "").startswith("application/json"):
+            return JSONResponse(status_code=415, content={"detail": "send application/json"})
+        job = calibration_job()
+        if job is not None and job.running():
+            detail = "a calibration block is running: stop it before starting a new calibration"
+            return JSONResponse(status_code=409, content={"detail": detail})
+        saved = read_setup(project_path)
+        await asyncio.to_thread(
+            write_setup, project_path, saved.model_copy(update={"new_calibration": True})
+        )
+        plan = plan_view(calibration_setup(), read_options(project_path).effective)
+        return JSONResponse(content=plan.model_dump(by_alias=True))
+
+    @app.get("/api/calibration/setup")
+    def _calibration_setup() -> JSONResponse:
+        """The setup of the screen's calibration: stations and roles, criteria, period, parameters."""
+        return JSONResponse(content=calibration_setup().model_dump(by_alias=True, mode="json"))
+
+    @app.post("/api/calibration/setup")
+    async def _set_calibration_setup(request: Request) -> JSONResponse:
+        if not request.headers.get("content-type", "").startswith("application/json"):
+            return JSONResponse(status_code=415, content={"detail": "send application/json"})
+        try:
+            ask = SetupRequest.model_validate(await request.json())
+        except ValueError as exc:
+            return JSONResponse(status_code=422, content={"detail": str(exc)})
+        keep = read_setup(project_path).new_calibration
+        await asyncio.to_thread(write_setup, project_path, ask.stored(new_calibration=keep))
+        return JSONResponse(content=calibration_setup().model_dump(by_alias=True, mode="json"))
+
+    @app.get("/api/calibration/parameters")
+    def _calibration_parameters() -> JSONResponse:
+        """The parameters SWAT+ can calibrate in the project (its cal_parms.cal)."""
+        return JSONResponse(content=parameter_catalog(project))
 
     def _calibration_block(path: str, build: Any) -> JSONResponse:
         found = find_calibration(project_path, calibration)

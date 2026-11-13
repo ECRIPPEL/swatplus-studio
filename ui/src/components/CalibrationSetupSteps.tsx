@@ -258,6 +258,18 @@ export function DataStep({
           <span className="text-muted-foreground">to</span>
           <DateField value={setup.window.end} disabled={locked} label="End of the period compared" onChange={(end) => onChange({ ...setup, window: { ...setup.window, end } })} />
         </span>
+        <span className="font-medium">Model run</span>
+        <span className="text-muted-foreground">
+          {setup.printed ? (
+            <>
+              prints <span className="font-mono text-[12px]">{setup.printed.start}</span> to{" "}
+              <span className="font-mono text-[12px]">{setup.printed.end}</span> ·{" "}
+            </>
+          ) : null}
+          <Link to="/run" className="text-primary underline-offset-2 hover:underline">
+            period and executable on the Run screen
+          </Link>
+        </span>
         <span className="font-medium">Observed ET</span>
         <span className={et && !etCoversWindow(et, setup) ? "text-amber-700 dark:text-amber-300" : "text-muted-foreground"}>
           {et ? (

@@ -166,10 +166,13 @@ def test_the_endpoint_serves_the_view(finished_calibration: tuple[Path, Path]) -
     CalibrationViewVM.model_validate(body)
 
 
-def test_the_endpoint_without_a_calibration_says_how_to_start_one() -> None:
+def test_the_endpoint_without_a_calibration_gives_the_plan_of_the_screen_setup() -> None:
     res = TestClient(server.create_app(FIXTURE)).get("/api/calibration")
-    assert res.status_code == 501
-    assert "--calibration" in res.json()["detail"]
+    assert res.status_code == 200
+    body = res.json()
+    assert body["folder"] == "not started"
+    assert [b["status"] for b in body["blocks"]] == ["waiting"] * 6
+    CalibrationViewVM.model_validate(body)
 
 
 def test_a_bad_calibration_path_stops_the_server(tmp_path: Path) -> None:

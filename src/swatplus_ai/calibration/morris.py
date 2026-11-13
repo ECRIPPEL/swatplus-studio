@@ -168,21 +168,28 @@ def classify(ranking: pd.DataFrame) -> pd.DataFrame:
 
 
 def narrow_ranges(
-    accepted: pd.DataFrame, groups: Mapping[str, str], keys: Sequence[str]
+    accepted: pd.DataFrame,
+    groups: Mapping[str, str],
+    keys: Sequence[str],
+    *,
+    quantiles: Mapping[str, tuple[float, float]] | None = None,
 ) -> pd.DataFrame:
     """New ranges from the accepted runs' values (one column per key), by Morris group.
 
     Columns ``parameter, group, n_runs, post_min, post_max, q_low,
     q_high, new_min, new_max, median``, ordered by group and then by
     decreasing new width, as HMSCal's ``inherited_ranges`` files.
+    ``quantiles`` replaces the interval of some groups (fractions, 0 to 1);
+    the others keep :data:`QUANTILES`.
     """
+    intervals = {**QUANTILES, **(quantiles or {})}
     if accepted.empty:
         raise ValueError("no accepted runs to narrow the ranges from")
     rows = []
     for key in keys:
         values = accepted[key].dropna().to_numpy(dtype=float)
         group = groups.get(key, NOT_SCREENED)
-        q_low, q_high = QUANTILES[group]
+        q_low, q_high = intervals[group]
         low, high = np.quantile(values, [q_low, q_high], method="median_unbiased")
         rows.append(
             {

@@ -78,6 +78,15 @@ export type {
   SensitivitySettingsVM as SensitivitySettings,
 } from "./schemas";
 
+// The block started on the Calibration screen (GET /api/calibration/job):
+// whether one is running here, and how the last one ended.
+export interface CalibrationJob {
+  state: "idle" | "running" | "done" | "stopped" | "failed";
+  // the block's id, e.g. "iteration1/morris"
+  block: string | null;
+  error: string | null;
+}
+
 export type Block = SensitivityBlockVM | CalibrationBlockVM;
 export type MorrisGroup = NonNullable<BlockParameterVM["group"]>;
 export type CalibrationScale = Block["scale"];

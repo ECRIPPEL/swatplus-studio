@@ -1,0 +1,310 @@
+"""The calibration set up on the Calibration screen, and its blocks run one at a time."""
+
+from __future__ import annotations
+
+import sys
+import time
+from datetime import date
+from pathlib import Path
+from typing import Any
+
+import pandas as pd
+import pytest
+from fastapi.testclient import TestClient
+
+import swatplus_ai.api.server as server
+from swatplus_ai.api.calibration_options import (
+    CalibrationOptions,
+    MethodValues,
+    Tolerances,
+    standard_values,
+    write_options,
+)
+from swatplus_ai.api.calibration_setup import (
+    CalibrationSetupView,
+    Period,
+    ScaleSetup,
+    SetupCriteria,
+    SetupParameter,
+    SetupStation,
+    build_config,
+    build_iterations,
+    keep_started,
+    plan_view,
+)
+from swatplus_ai.api.models import CalibrationViewVM
+from swatplus_ai.observed.stations import Pairing, Station, StationFlow, write_gauge_index
+from swatplus_ai.project_state import project_observed_dir
+from tests.calibration.project import FAKE, write_setup
+
+JSON = {"content-type": "application/json"}
+
+
+def _station(code: str, channel: int, **roles: bool) -> SetupStation:
+    return SetupStation(
+        code=code,
+        name=None,
+        channel_id=channel,
+        channel_name=f"cha{channel:03d}",
+        position="outlet",
+        area_km2=None,
+        first_date=date(2001, 1, 1),
+        last_date=date(2001, 12, 31),
+        subbasin_outlet=True,
+        observed_bfi=None,
+        rc=roles.get("rc", False),
+        fit=roles.get("fit", False),
+        bfi=roles.get("bfi", False),
+    )
+
+
+def _parameter(name: str, low: float, high: float, **extra: Any) -> SetupParameter:
+    return SetupParameter(
+        key=extra.pop("key", name),
+        name=name,
+        obj_type="hru",
+        change=extra.pop("change", "absval"),
+        min=low,
+        max=high,
+        abs_min=low,
+        abs_max=high,
+        **extra,
+    )
+
+
+def _view(**changes: Any) -> CalibrationSetupView:
+    view = CalibrationSetupView(
+        stations=(_station("A", 33, rc=True, fit=True), _station("B", 73, bfi=True)),
+        criteria=SetupCriteria(),
+        et=None,
+        window=Period(start=date(2001, 1, 1), end=date(2001, 12, 31)),
+        scales={
+            "annual": ScaleSetup(
+                own=(_parameter("cn2", -25, 25, change="pctchg"), _parameter("esco", 0.1, 0.9))
+            ),
+            "monthly": ScaleSetup(own=(_parameter("canmx", 0, 10),), dropped=("esco", "gone")),
+            "daily": ScaleSetup(
+                own=(_parameter("surlag", 1, 24), _parameter("ovn", 0, 1, active=False))
+            ),
+        },
+    )
+    return view.model_copy(update=changes)
+
+
+def test_the_setup_becomes_three_iterations_with_the_settings_values(tmp_path: Path) -> None:
+    method = standard_values()
+    config = build_config(
+        _view(),
+        method,
+        txtinout=tmp_path,
+        executable=tmp_path / "swat.exe",
+        flow_file=tmp_path / "f.csv",
+    )
+    assert [i.name for i in config.iterations] == ["iteration1", "iteration2", "iteration3"]
+    assert [i.step for i in config.iterations] == ["annual", "monthly", "daily"]
+    assert [p.key for p in config.parameters] == ["cn2", "esco"]
+    monthly, daily = config.iterations[1], config.iterations[2]
+    assert [p.key for p in monthly.add_parameters] == ["canmx"]
+    assert monthly.drop == ("esco",)  # a key no scale before carries is left out
+    assert [p.key for p in daily.add_parameters] == ["surlag"]  # unticked ones are not tested
+    assert (monthly.nse_min, monthly.kge_min) == (0.7, 0.7)
+    assert config.iterations[0].nse_min is None  # no fit at the annual scale
+    assert config.iterations[0].morris is not None
+    assert config.iterations[0].morris.trajectories == method.trajectories
+    assert (config.gauges.rc, config.gauges.fit, config.gauges.bfi) == ((33,), (33,), (73,))
+    assert config.narrowing is not None and config.narrowing["Low importance"] == (0.25, 0.75)
+
+    without = _view(criteria=SetupCriteria(fit=False, bfi=False))
+    config = build_config(
+        without, method, txtinout=tmp_path, executable=tmp_path / "x", flow_file=tmp_path / "f"
+    )
+    assert config.iterations[1].nse_min is None and config.gauges.bfi == ()
+
+
+def test_an_incomplete_setup_is_refused_with_what_to_change(tmp_path: Path) -> None:
+    view = _view(stations=(_station("A", 33),))
+    with pytest.raises(ValueError, match="water volume"):
+        build_config(
+            view, standard_values(), txtinout=tmp_path, executable=tmp_path, flow_file=tmp_path
+        )
+
+
+def test_the_plan_has_six_waiting_blocks() -> None:
+    plan = plan_view(_view(), standard_values())
+    assert [b.id for b in plan.blocks] == [
+        "iteration1/morris", "iteration1/runs", "iteration2/morris",
+        "iteration2/runs", "iteration3/morris", "iteration3/runs",
+    ]  # fmt: skip
+    assert {b.status for b in plan.blocks} == {"waiting"}
+    assert [p.key for p in plan.blocks[2].parameters] == ["cn2", "canmx"]  # esco dropped
+    assert [p.range_from for p in plan.blocks[2].parameters] == ["previous", "initial"]
+    CalibrationViewVM.model_validate(plan.model_dump(by_alias=True))
+
+
+def test_the_steps_that_ran_keep_what_they_used(tmp_path: Path) -> None:
+    method = standard_values()
+    args = {"txtinout": tmp_path, "executable": tmp_path / "x", "flow_file": tmp_path / "f"}
+    stored = build_config(_view(), method, **args)
+    more = method.model_copy(update={"runs": 99, "trajectories": 7, "sampling": "random"})
+    changed = _view(
+        scales={**_view().scales, "monthly": ScaleSetup(own=(_parameter("perco", 0, 1),))}
+    )
+    new = build_iterations(changed, more)
+
+    kept = keep_started(stored, new, {"iteration1/morris", "iteration1/runs", "iteration2/morris"})
+    assert kept.iterations[0] == stored.iterations[0]  # its runs ran: whole
+    monthly = kept.iterations[1]
+    assert monthly.morris == stored.iterations[1].morris  # screened: same parameters
+    assert [p.key for p in monthly.add_parameters] == ["canmx"]
+    assert monthly.runs == 99  # its runs did not run yet: Settings now
+    assert kept.iterations[2].runs == 99 and kept.iterations[2].morris is not None
+    assert kept.iterations[2].morris.trajectories == 7
+    assert kept.sampling == stored.sampling  # top-level settings stay once a step ran
+
+
+# --- through the server -------------------------------------------------------------------
+
+
+@pytest.fixture
+def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """The minimal fixture with one observed station on channel 1 and the fake SWAT+."""
+    txtinout = write_setup(tmp_path).parent / "TxtInOut"
+    flow = pd.read_csv(tmp_path / "flow.csv", parse_dates=["date"])
+    daily = pd.DataFrame({"station": "G1", "date": flow["date"], "flow": flow["flow"]})
+    station = Station(
+        code="G1", name="Test gauge", lat=None, lon=None, area_km2=12.0,
+        first_date=date(2001, 1, 1), last_date=date(2001, 12, 31), n_days=365,
+    )  # fmt: skip
+    pair = Pairing(
+        station="G1", channel_id=1, channel_name=None, distance_km=None, area_ratio=None,
+        status="manual",
+    )  # fmt: skip
+    source = StationFlow(source_path=tmp_path / "flow.csv", stations=(station,), daily=daily)
+    write_gauge_index(project_observed_dir(txtinout), source, [pair])
+    values = standard_values().model_copy(
+        update={
+            "runs": 12,
+            "trajectories": 2,
+            "tolerances": Tolerances(rc=500, bfi=500, et=500),
+        }
+    )
+    write_options(
+        txtinout,
+        CalibrationOptions(standard=False, values=MethodValues.model_validate(values.model_dump())),
+    )
+    command = (sys.executable, str(FAKE))
+    monkeypatch.setattr(server, "_calibration_executable", lambda _: command)
+    return txtinout
+
+
+def _wait(client: TestClient) -> dict[str, Any]:
+    for _ in range(600):
+        job: dict[str, Any] = client.get("/api/calibration/job").json()
+        if job["state"] != "running":
+            return job
+        time.sleep(0.1)
+    raise AssertionError("the block did not end")
+
+
+def test_the_setup_comes_from_the_project_and_is_saved(project: Path) -> None:
+    client = TestClient(server.create_app(project))
+    setup = client.get("/api/calibration/setup").json()
+    [station] = setup["stations"]
+    assert (station["code"], station["channelId"], station["position"]) == ("G1", 1, "outlet")
+    assert (station["rc"], station["fit"]) == (True, True)  # the only station does everything
+    assert setup["window"] == {"start": "2001-01-01", "end": "2001-12-31"}  # after the warm-up
+    annual = [p["key"] for p in setup["scales"]["annual"]["own"]]
+    assert annual == ["cn2", "esco", "alpha_bf"]  # the standard set this cal_parms.cal has
+    assert setup["scales"]["daily"]["own"] == []
+    names = [p["name"] for p in client.get("/api/calibration/parameters").json()]
+    assert names == ["cn2", "esco", "alpha"]
+
+    setup["stations"][0]["fit"] = False
+    setup["criteria"]["bfi"] = False
+    setup["scales"]["annual"]["own"] = setup["scales"]["annual"]["own"][:2]
+    saved = client.post("/api/calibration/setup", json=setup, headers=JSON).json()
+    assert saved["stations"][0]["fit"] is False and saved["criteria"]["bfi"] is False
+    again = TestClient(server.create_app(project)).get("/api/calibration/setup").json()
+    assert [p["key"] for p in again["scales"]["annual"]["own"]] == ["cn2", "esco"]
+
+    plan = client.get("/api/calibration").json()  # nothing started: the plan
+    assert plan["folder"] == "not started" and len(plan["blocks"]) == 6
+    assert plan["blocks"][1]["settings"]["runs"] == 12  # Settings' values
+
+
+def test_blocks_run_one_at_a_time_in_order(project: Path) -> None:
+    client = TestClient(server.create_app(project))
+    setup = client.get("/api/calibration/setup").json()
+    setup["criteria"]["fit"] = False
+    setup["scales"]["annual"]["own"] = setup["scales"]["annual"]["own"][:2]  # cn2, esco
+    client.post("/api/calibration/setup", json=setup, headers=JSON)
+
+    assert setup["printed"] == {"start": "2001-01-01", "end": "2001-12-31"}
+    outside = setup | {"window": {"start": "2000-01-01", "end": "2001-12-31"}}
+    client.post("/api/calibration/setup", json=outside, headers=JSON)
+    refused = client.post(
+        "/api/calibration/start", json={"block": "iteration1/morris"}, headers=JSON
+    )
+    assert refused.status_code == 422 and "simulates and prints" in refused.json()["detail"]
+    client.post("/api/calibration/setup", json=setup, headers=JSON)
+
+    early = client.post("/api/calibration/start", json={"block": "iteration1/runs"}, headers=JSON)
+    assert early.status_code == 422 and "block 1" in early.json()["detail"]
+
+    started = client.post(
+        "/api/calibration/start", json={"block": "iteration1/morris"}, headers=JSON
+    )
+    assert started.status_code == 202
+    assert _wait(client)["state"] == "done"
+    view = client.get("/api/calibration").json()
+    assert view["folder"] == "app_v1"
+    assert [b["status"] for b in view["blocks"][:2]] == ["finished", "waiting"]
+
+    again = client.post("/api/calibration/start", json={"block": "iteration1/morris"}, headers=JSON)
+    assert again.status_code == 422 and "finished already" in again.json()["detail"]
+
+    client.post("/api/calibration/start", json={"block": "iteration1/runs"}, headers=JSON)
+    assert _wait(client)["state"] == "done"
+    blocks = client.get("/api/calibration").json()["blocks"]
+    assert [b["status"] for b in blocks[:3]] == ["finished", "finished", "waiting"]
+    assert blocks[1]["accepted"] >= 2
+    assert (project / "swatplusai" / "runs" / "app_v1" / "observed_flow.csv").is_file()
+
+    # A new calibration: the plan again, then a new folder; the first one stays.
+    plan = client.post("/api/calibration/new", headers=JSON).json()
+    assert plan["folder"] == "not started"
+    assert client.get("/api/calibration").json()["folder"] == "not started"
+    client.post("/api/calibration/start", json={"block": "iteration1/morris"}, headers=JSON)
+    assert client.get("/api/calibration").json()["folder"] == "app_v2"  # shown at once
+    assert _wait(client)["state"] == "done"
+    view = client.get("/api/calibration").json()
+    assert [b["status"] for b in view["blocks"][:2]] == ["finished", "waiting"]
+    assert (
+        project / "swatplusai" / "runs" / "app_v1" / "iteration1" / "runs" / "scores.csv"
+    ).is_file()
+
+
+def test_a_stopped_block_shows_stopped_and_resumes(
+    project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client = TestClient(server.create_app(project))
+    slow = (sys.executable, "-c", "import time; time.sleep(30)")
+    monkeypatch.setattr(server, "_calibration_executable", lambda _: slow)
+    client.post("/api/calibration/start", json={"block": "iteration1/morris"}, headers=JSON)
+    assert (
+        client.post(
+            "/api/calibration/start", json={"block": "iteration1/morris"}, headers=JSON
+        ).status_code
+        == 409
+    )
+    opened = client.post("/api/project/open", json={"path": str(project)}, headers=JSON)
+    assert opened.status_code == 409  # no other project while a block runs
+    for _ in range(100):  # until the runs are on their way
+        blocks = client.get("/api/calibration").json()["blocks"]
+        if blocks[0]["status"] == "running":
+            break
+        time.sleep(0.1)
+    assert client.post("/api/calibration/stop", headers=JSON).json()["state"] == "running"
+    job = _wait(client)
+    assert job["state"] == "stopped", job
+    assert client.get("/api/calibration").json()["blocks"][0]["status"] == "stopped"

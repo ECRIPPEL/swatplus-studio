@@ -16,6 +16,10 @@ other years (split-sample test): the observed targets are taken over the
 validation's printed years and each run is judged with the last
 iteration's criteria.
 
+``stop_after`` ends the calibration once one step has finished (the
+Calibration screen runs it one block at a time); ``cancel`` stops the
+step going on, and a later call resumes it.
+
 Every step draws from a seed derived from the base seed and the step's
 name (``<iteration>/morris``, ``<iteration>/sample``). Each step is a
 batch in ``<root>/<iteration>/morris``, ``<root>/<iteration>/runs`` or
@@ -34,6 +38,7 @@ so ``print.prt`` should print the evaluation window (``nyskip``).
 from __future__ import annotations
 
 import json
+import threading
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import date
@@ -118,10 +123,20 @@ def run_calibration(
     *,
     root: Path | None = None,
     progress: Progress | None = None,
+    stop_after: str | None = None,
+    cancel: threading.Event | None = None,
 ) -> CalibrationResult:
-    """Run (or resume) every iteration of ``config``, then its validation; return what they found."""
+    """Run (or resume) every iteration of ``config``, then its validation; return what they found.
+
+    ``stop_after`` names the step to end with (``<iteration>/morris``,
+    ``<iteration>/runs`` or ``validation/runs``); ``cancel`` stops the
+    step going on with :class:`~swatplus_ai.runner.engine.BatchCancelledError`.
+    """
     from swatplus_ai.parser.txtinout import TxtInOutProject
     from swatplus_ai.project_state import resolve_txtinout_dir
+
+    if stop_after is not None and stop_after not in step_names(config):
+        raise ValueError(f"unknown step {stop_after!r}; the steps are {list(step_names(config))}")
 
     txtinout = resolve_txtinout_dir(Path(config.project))
     graph = TxtInOutProject.read(txtinout).topology.graph()
@@ -179,6 +194,7 @@ def run_calibration(
                 progress=None
                 if progress is None
                 else lambda r, ok, total: progress(step, r, ok, total),
+                cancel=cancel,
             )
         except BatchMismatchError as exc:
             raise ValueError(
@@ -234,6 +250,8 @@ def run_calibration(
             dropped = auto_drop(ranking, iteration.auto_drop_threshold, iteration.auto_drop_protect)
             ranges = tuple(r for r in ranges if r.key not in dropped)
             keys = [r.key for r in ranges]
+            if stop_after == step:
+                return CalibrationResult(root=root, iterations=tuple(results), validation=None)
         elif classes is None:
             raise ValueError(f"{iteration.name}: morris is null but no earlier iteration screened")
         assert classes is not None
@@ -243,11 +261,12 @@ def run_calibration(
         scores = scored(store, criteria, config.window, observed)
         accepted = scores[scores["accepted"]]
         if len(accepted) < 2:
+            _write(folder / "runs", scores=scores)  # the step ran; its scores say why it stops here
             raise ValueError(
                 f"{iteration.name}: {len(accepted)} of {len(scores)} runs accepted, too few to narrow the "
                 "ranges; relax the tolerances or draw more runs"
             )
-        table = narrow_ranges(accepted, classes, keys)
+        table = narrow_ranges(accepted, classes, keys, quantiles=config.narrowing)
         next_ranges = tuple(narrowed(ranges, table))
         _write(folder / "runs", ranges=table, scores=scores)
         results.append(
@@ -263,6 +282,8 @@ def run_calibration(
             )
         )
         ranges = next_ranges
+        if stop_after == f"{iteration.name}/runs":
+            return CalibrationResult(root=root, iterations=tuple(results), validation=None)
 
     validation = None
     if config.validation is not None:
@@ -302,6 +323,18 @@ def run_calibration(
     return CalibrationResult(root=root, iterations=tuple(results), validation=validation)
 
 
+def step_names(config: CalibrationConfig) -> tuple[str, ...]:
+    """The steps of ``config`` in the order they run."""
+    names: list[str] = []
+    for iteration in config.iterations:
+        if iteration.morris is not None:
+            names.append(f"{iteration.name}/morris")
+        names.append(f"{iteration.name}/runs")
+    if config.validation is not None:
+        names.append("validation/runs")
+    return tuple(names)
+
+
 def runs_root(config: CalibrationConfig) -> Path:
     """The folder holding the ``<name>_v<N>`` calibration folders (``runs_dir``, else the project's)."""
     from swatplus_ai.project_state import project_state_dir
@@ -320,7 +353,12 @@ def calibration_root(config: CalibrationConfig) -> Path:
 
 
 def _root(config: CalibrationConfig, parent: Path) -> Path:
-    """The newest ``<name>_v<N>`` whose ``calibration.json`` matches ``config``, else a new version."""
+    """The newest ``<name>_v<N>`` whose ``calibration.json`` matches ``config``, else a new version.
+
+    A stored configuration is read back through the model first, so one
+    written before a field was added still matches when it holds the
+    field's default.
+    """
     wanted = json.loads(config.model_dump_json())
     versions = []
     for folder in parent.glob(f"{config.name}_v*"):
@@ -328,7 +366,13 @@ def _root(config: CalibrationConfig, parent: Path) -> Path:
         if suffix.isdigit() and (folder / CONFIG_NAME).is_file():
             versions.append((int(suffix), folder))
     for _, folder in sorted(versions, reverse=True):
-        if json.loads((folder / CONFIG_NAME).read_text(encoding="utf-8")) == wanted:
+        try:
+            stored = CalibrationConfig.model_validate_json(
+                (folder / CONFIG_NAME).read_text(encoding="utf-8")
+            )
+        except ValueError:
+            continue
+        if json.loads(stored.model_dump_json()) == wanted:
             return folder
     return next_batch_dir(parent, config.name)
 
@@ -460,4 +504,5 @@ __all__ = [
     "calibration_root",
     "run_calibration",
     "runs_root",
+    "step_names",
 ]

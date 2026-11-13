@@ -18,6 +18,7 @@ import type {
   Block,
   CalParameter,
   CalibrationHydrograph,
+  CalibrationJob,
   CalibrationRuns,
   CalibrationView,
   Finding,
@@ -529,7 +530,8 @@ export async function startCalibrationBlock(id: string): Promise<CalibrationView
   const index = mockCalibration.blocks.findIndex((b) => b.id === id);
   const block = mockCalibration.blocks[index];
   const before = mockCalibration.blocks[index - 1];
-  if (!block || block.status !== "waiting" || (before && before.status !== "finished")) {
+  const startable = block && (block.status === "waiting" || block.status === "stopped");
+  if (!startable || (before && before.status !== "finished")) {
     throw new Error(`block ${index + 1} cannot start yet`);
   }
   const total = EXAMPLE_CALIBRATION.blocks[index]?.progress?.total ?? 250;
@@ -546,6 +548,32 @@ export async function startCalibrationBlock(id: string): Promise<CalibrationView
         : b
     ),
   };
+  return mockCalibration;
+}
+
+export async function getCalibrationJob(): Promise<CalibrationJob> {
+  const running = mockCalibration.blocks.find((b) => b.status === "running");
+  return { state: running ? "running" : "idle", block: running?.id ?? null, error: null };
+}
+
+/** Stop the block running: it shows stopped and can be resumed. */
+export async function stopCalibrationBlock(): Promise<CalibrationJob> {
+  await sleep(200);
+  advanceMockCalibration();
+  mockBlockStarts.clear();
+  mockCalibration = {
+    ...mockCalibration,
+    blocks: mockCalibration.blocks.map((b) => (b.status === "running" ? { ...b, status: "stopped" } : b)),
+  };
+  return { state: "stopped", block: null, error: null };
+}
+
+/** A new calibration: every block waiting again. */
+export async function newCalibration(): Promise<CalibrationView> {
+  await sleep(200);
+  mockCalibrationMode = "new";
+  mockBlockStarts.clear();
+  mockCalibration = newMockCalibration();
   return mockCalibration;
 }
 

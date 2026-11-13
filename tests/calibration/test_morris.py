@@ -114,6 +114,10 @@ def test_narrowing_uses_type_8_quantiles_per_group() -> None:
         narrowed(ranges, table.reset_index())
     new = narrowed(ranges[:2], table.reset_index())
     assert (new[1].min, new[1].max) == (table.loc["b", "new_min"], table.loc["b", "new_max"])
+    wider = narrow_ranges(accepted, {"a": LOW}, KEYS, quantiles={LOW: (0.1, 0.9)})
+    row = wider.set_index("parameter").loc["a"]
+    assert (row["q_low"], row["q_high"]) == (0.1, 0.9)
+    assert row["new_min"] < 2.917 and row["new_max"] > 8.083  # more of the accepted values kept
 
 
 RESULTS = os.environ.get("SWATPLUS_AI_HMSCAL_RESULTS")

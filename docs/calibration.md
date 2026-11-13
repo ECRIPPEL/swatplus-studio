@@ -135,6 +135,7 @@ Every block rejects keys it does not know, so a typo stops the command with a me
 | `parameters` | list, at least one | required | The parameters and their ranges for the first iteration (below). |
 | `iterations` | list, at least one | required | The iterations, in order (below). |
 | `validation` | mapping | none | A split-sample validation after the last iteration (below). |
+| `narrowing` | mapping of Morris class to `[low, high]` | the table in [How iterations chain](#how-iterations-chain) | The quantile interval (fractions, `0 <= low < high <= 1`) of the accepted runs that becomes the next range, for the classes named; the others keep their default. Example: `{"Low importance": [0.20, 0.80]}`. |
 
 ### `window`
 
@@ -302,7 +303,7 @@ Each iteration goes through these steps:
 2. **Morris screening** (unless `morris: null`). `r` trajectories of `p + 1` runs in the normalized ranges: each starts at a uniform random point and moves the parameters one at a time, in the listed order, by `+delta` when the coordinate is at most `1 - delta`, else by `-delta`. Each move gives an elementary effect per metric (the change of the metric over the change of the moved coordinate). `mu_star` (the mean absolute effect) and `sigma` (the sample standard deviation of the effects) are computed for each parameter and metric, and the parameters are classed on `E_agg` (table below). Then `auto_drop_threshold`, when set, leaves out the parameters with `mu_star` at or below it, except those in `auto_drop_protect`.
 3. **Classes reused** (`morris: null`). The classes of the last iteration that screened are used. A parameter added in this iteration has no class and counts as "Not screened".
 4. **Sampling.** `runs` parameter sets are drawn from the current ranges, by Latin Hypercube (each parameter has one value in each of `runs` equal strata of its range) or uniformly.
-5. **Runs and scores.** The sets run in parallel and are scored and accepted as in [Criteria and acceptance](#criteria-and-acceptance). At least two runs must be accepted; otherwise the command stops and suggests relaxing the tolerances or drawing more runs.
+5. **Runs and scores.** The sets run in parallel and are scored and accepted as in [Criteria and acceptance](#criteria-and-acceptance). At least two runs must be accepted; otherwise the scores are written (the step shows as finished, with what each run missed) and the command stops, suggesting to relax the tolerances or draw more runs.
 6. **Narrowing.** For each parameter, the new range is a pair of quantiles of its values in the accepted runs, chosen by its Morris class, rounded to three decimals. If a rounded range collapses (the low end is not below the high end), the command stops with a message naming the parameter.
 
 | Morris class | Rule (on `E_agg`) | New range |
@@ -312,7 +313,7 @@ Each iteration goes through these steps:
 | Low importance | otherwise, also when `sigma` is missing | Q25-Q75 |
 | Not screened | no class (added after the last screening) | Q5-Q95 |
 
-The quantiles are of type 8 (median-unbiased), as in R. The narrowed ranges are the next iteration's starting ranges; those of the last iteration are reported and written to its `ranges.csv`.
+The quantiles are of type 8 (median-unbiased), as in R; the top-level `narrowing` replaces the interval of the classes it names. The narrowed ranges are the next iteration's starting ranges; those of the last iteration are reported and written to its `ranges.csv`.
 
 **Seeds.** Every step draws from a generator derived from the base `seed` and the step's name, `<iteration>/morris` or `<iteration>/sample`. Steps never reuse each other's draws, every step can be reproduced from the base seed alone, and renaming an iteration changes its draws.
 
@@ -522,6 +523,17 @@ validation:                     # iteration 4's accepted sets over 1986-1999, ju
 ```
 
 `obs/flow.csv` is read from the YAML file's folder. The tolerances are the 20 % defaults; see [Differences from the published HMSCal configuration](#differences-from-the-published-hmscal-configuration) for how they relate to HMSCal's limits.
+
+## From the app: the Calibration screen
+
+The Calibration screen of the app runs the same engine without a YAML file, one block at a time:
+
+- Its four steps set up the calibration: the observed stations imported on Home and the period compared, the criteria and the station each uses, the parameters of each scale (from the project's `cal_parms.cal`), then the blocks. The setup is kept in `swatplusai/calibration_setup.json`.
+- It always has three iterations, annual, monthly and daily (`iteration1` to `iteration3`), each with its own Morris screening: six blocks. The runs per block, the sampling, the Morris trajectories and step, the acceptance limits and the narrowing quantiles are the ones of Settings, Calibration advanced options.
+- The SWAT+ executable is the one chosen on the Run screen, and the runs simulate the period set there: the period compared must lie inside the days the model prints.
+- "Run block N" starts the next block in the background; it can be stopped and resumed, and the screen follows it as it follows a calibration started from the command line. A block opens when the one before it has finished, and after a calibration only when it accepted at least two parameter sets.
+- The calibration lives in `swatplusai/runs/app_v<N>`, with its `calibration.json` and the observed flow of its stations (`observed_flow.csv`), so `swatplus-ai runs` and `swatplus-ai review` read it like any other. "Set up a new calibration" keeps that folder and starts the next one in `app_v<N+1>`.
+- Not in the app yet: observed ET, the split-sample validation, `morris: null` iterations and automatic parameter dropping.
 
 ## Current limits
 

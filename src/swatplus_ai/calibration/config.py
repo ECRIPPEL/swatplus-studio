@@ -27,6 +27,7 @@ Example (the HMSCal sequence on URU, shortened)::
         add_parameters: [{name: surlag, change: absval, min: 0.05, max: 24}]
       - {name: iteration4, step: daily, morris: null}   # reuse iteration 3's classes
     validation: {first_year: 1986, last_year: 1999, warmup_years: 4}   # optional
+    narrowing: {"Low importance": [0.20, 0.80]}   # optional, by Morris class
 
 Each iteration screens its parameters with Morris (unless ``morris`` is
 ``null``, which reuses the previous classes), draws ``runs`` sets from its
@@ -35,6 +36,9 @@ the ranges for the next iteration. Relative paths are read from the YAML
 file's folder. ``gauges.positions`` places a gauge along its channel as
 the Evaluation screen does: its inflow at the start (``inlet``), the mean
 of inflow and outflow in the ``middle``, its outflow at the end (``outlet``).
+``narrowing`` replaces the quantile interval of the accepted sets that
+becomes a parameter's next range for some Morris classes (fractions; the
+others keep :data:`~swatplus_ai.calibration.morris.QUANTILES`).
 """
 
 from __future__ import annotations
@@ -47,6 +51,7 @@ import yaml
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from swatplus_ai.calibration.criteria import Criteria, Step
+from swatplus_ai.calibration.morris import GROUPS
 from swatplus_ai.observed.gauges import ChannelPosition
 from swatplus_ai.runner.sampling import ParameterRange, SamplingMethod
 
@@ -177,9 +182,17 @@ class CalibrationConfig(_Model):
     parameters: tuple[ParameterRange, ...] = Field(min_length=1)
     iterations: tuple[IterationConfig, ...] = Field(min_length=1)
     validation: ValidationConfig | None = None
+    narrowing: dict[str, tuple[float, float]] | None = None
 
     @model_validator(mode="after")
     def _consistent(self) -> Self:
+        for group, (low, high) in (self.narrowing or {}).items():
+            if group not in GROUPS:
+                raise ValueError(f"narrowing: unknown Morris class {group!r}; use one of {GROUPS}")
+            if not 0 <= low < high <= 1:
+                raise ValueError(
+                    f"narrowing {group!r}: need 0 <= low < high <= 1, got {low:g} and {high:g}"
+                )
         if self.et_subbasins is not None and self.observed.et is None:
             raise ValueError("et_subbasins needs observed ET (observed.et)")
         names = [i.name for i in self.iterations]

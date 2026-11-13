@@ -17,6 +17,7 @@ from swatplus_ai.runner.calibration_cal import (
 )
 from swatplus_ai.runner.engine import (
     BatchAbortedError,
+    BatchCancelledError,
     RunResult,
     default_runs_root,
     default_workers,
@@ -44,6 +45,7 @@ from swatplus_ai.runner.workers import WorkerSetup, is_input_file, is_output_fil
 __all__ = [
     "STORE_NAME",
     "BatchAbortedError",
+    "BatchCancelledError",
     "BatchMismatchError",
     "ChangeType",
     "Parameter",

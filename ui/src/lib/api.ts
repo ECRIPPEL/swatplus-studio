@@ -23,6 +23,7 @@ import type {
   BalanceView,
   CalParameter,
   CalibrationHydrograph,
+  CalibrationJob,
   CalibrationRuns,
   CalibrationView,
   Finding,
@@ -255,10 +256,25 @@ export async function getCalibration(): Promise<CalibrationView> {
   return fetchJson<CalibrationView>("/api/calibration");
 }
 
-/** Start the next block of the calibration (not served yet: the calibration starts from the command line). */
+/** Start (or resume) a block of the calibration set up on the screen; it runs in the background. */
 export async function startCalibrationBlock(id: string): Promise<CalibrationView> {
-  void id;
-  throw new EndpointNotImplementedError("/api/calibration/start");
+  await postJson<CalibrationJob>("/api/calibration/start", { block: id });
+  return getCalibration();
+}
+
+/** Whether a block started here is running, and how the last one ended. */
+export async function getCalibrationJob(): Promise<CalibrationJob> {
+  return fetchJson<CalibrationJob>("/api/calibration/job");
+}
+
+/** Stop the block running: its finished runs are kept, and it can be resumed. */
+export async function stopCalibrationBlock(): Promise<CalibrationJob> {
+  return postJson<CalibrationJob>("/api/calibration/stop", {});
+}
+
+/** Set up a new calibration: the results so far stay in their folder. */
+export async function newCalibration(): Promise<CalibrationView> {
+  return postJson<CalibrationView>("/api/calibration/new", {});
 }
 
 /** Every run of a finished calibration block, for the dotty plots. */

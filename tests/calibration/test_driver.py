@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 import shutil
 import sys
+import threading
 from pathlib import Path
 
 import pandas as pd
@@ -15,7 +16,8 @@ from typer.testing import CliRunner
 from swatplus_ai.calibration.config import load_config
 from swatplus_ai.calibration.driver import CONFIG_NAME, run_calibration
 from swatplus_ai.cli import app as root_app
-from swatplus_ai.runner import STORE_NAME, RunStore
+from swatplus_ai.runner import STORE_NAME, BatchCancelledError, RunStore
+from swatplus_ai.runner.engine import RunResult
 
 FIXTURE = Path(__file__).parents[1] / "fixtures" / "txtinout_minimal"
 FAKE = Path(__file__).with_name("fake_swatplus_cal.py")
@@ -159,6 +161,55 @@ def test_a_bad_yaml_is_reported_without_a_traceback(tmp_path: Path) -> None:
     assert result.exit_code == 1
     assert "calibrate failed" in result.output
     assert "Traceback" not in result.output
+
+
+def test_one_step_at_a_time_and_a_stop_that_resumes(setup: Path) -> None:
+    config = load_config(setup)
+    first = run_calibration(config, stop_after="iteration1/morris")
+    root = first.root
+    assert first.iterations == ()  # the screening alone finishes no iteration
+    assert (root / "iteration1" / "morris" / "scores.csv").is_file()
+    assert not (root / "iteration1" / "runs").exists()
+    with pytest.raises(ValueError, match="unknown step"):
+        run_calibration(config, stop_after="iteration9/runs")
+
+    cancel = threading.Event()
+
+    def stop_after_three(step: str, result: RunResult, ok: int, total: int) -> None:
+        if step == "iteration1/sample" and ok >= 3:
+            cancel.set()
+
+    with pytest.raises(BatchCancelledError):
+        run_calibration(
+            config, stop_after="iteration1/runs", cancel=cancel, progress=stop_after_three
+        )
+    saved = RunStore(root / "iteration1" / "runs" / STORE_NAME).runs()
+    assert 3 <= int((saved["status"] == "ok").sum()) < 20  # the finished runs are kept
+
+    again = run_calibration(config, stop_after="iteration1/runs")
+    assert again.root == root
+    assert [r.name for r in again.iterations] == ["iteration1"] and again.iterations[0].ok == 20
+    assert not (root / "iteration2").exists()
+
+
+def test_the_narrowing_quantiles_can_be_set(setup: Path, tmp_path: Path) -> None:
+    data = yaml.safe_load(setup.read_text())
+    classes = ["High importance + interaction", "High importance", "Low importance", "Not screened"]
+    data["narrowing"] = {name: [0.4, 0.6] for name in classes}
+    path = setup.with_name("narrow.yaml")
+    path.write_text(yaml.safe_dump(data))
+    tight = run_calibration(load_config(path), stop_after="iteration1/runs").iterations[0]
+    standard = run_calibration(load_config(setup), stop_after="iteration1/runs").iterations[0]
+    width = {r.key: r.max - r.min for r in standard.next_ranges}
+    assert all(r.max - r.min < width[r.key] for r in tight.next_ranges)
+    for bad, message in (
+        ({"Very low": [0.1, 0.9]}, "unknown Morris class"),
+        ({"Low importance": [0.9, 0.1]}, "low < high"),
+    ):
+        data["narrowing"] = bad
+        path.write_text(yaml.safe_dump(data))
+        with pytest.raises(ValueError, match=message):
+            load_config(path)
 
 
 def test_config_errors(setup: Path, tmp_path: Path) -> None:

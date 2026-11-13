@@ -20,10 +20,11 @@ calibration's YAML, are HMSCal's published ones. The user's own values
 are kept while the standard method is on, and come back when it is
 switched off again.
 
-These options are stored only: a calibration started from the command
-line reads its YAML file, and the narrowing quantiles are constants of
-:mod:`swatplus_ai.calibration.morris` until a calibration can be set up
-in the app.
+The calibration set up on the Calibration screen runs with these values
+(:mod:`swatplus_ai.api.calibration_setup`): each block takes them as they
+are when it starts, except the sampling method and the narrowing
+quantiles, which stay as they were when the calibration's first block
+started. A calibration started from the command line reads its YAML file.
 """
 
 from __future__ import annotations

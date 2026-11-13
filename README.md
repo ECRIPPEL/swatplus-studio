@@ -22,7 +22,7 @@ Everything runs locally. Only the LLM call leaves your machine, and only when yo
 
 ## What's already built
 
-Module 1 (setup check) is functional end-to-end. Module 3 (evaluation) runs from the command line (`evaluate`: rules on a finished run plus an LLM explanation) and in the UI's Evaluation screen. Module 2 (calibration) runs from the command line (`calibrate`); `review` reports and explains a calibration's results, and the UI's Calibration screen follows it. Concretely, the codebase currently ships:
+Module 1 (setup check) is functional end-to-end. Module 3 (evaluation) runs from the command line (`evaluate`: rules on a finished run plus an LLM explanation) and in the UI's Evaluation screen. Module 2 (calibration) runs from the command line (`calibrate`) or block by block from the UI's Calibration screen, which sets it up in four steps and follows it; `review` reports and explains a calibration's results. Concretely, the codebase currently ships:
 
 - **64 input file parsers** (70 input files, located through `file.cio` as SWAT+ does) covering control / inventory, HRU core, weather stations, weather generator and observed-series index files, management schedules + operation databases, land-use lookup tables, spatial connectivity, routing bodies, HRU chemistry initial conditions, calibration parameter registry, parameter changes (`calibration.cal`) and soft-calibration files, single-object prints (`object.prt`), and decision tables.
 - **15 annual-average output parsers** with column-drift tolerance across SWAT+ simulator revisions (headers reconciled by name, not by position), plus lazy queries over the daily and monthly channel and aquifer outputs (converted once to a parquet cache in the project).

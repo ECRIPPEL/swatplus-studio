@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { AlertTriangle, ArrowRight, ChevronDown, ChevronRight, Loader2, Lock, Play, Sliders } from "lucide-react";
+import { AlertTriangle, ArrowRight, ChevronDown, ChevronRight, Loader2, Lock, Play, Sliders, Square } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -29,7 +29,13 @@ import {
   type StepState,
   type WizardStep,
 } from "@/components/CalibrationSetupSteps";
-import { getCalibration, startCalibrationBlock } from "@/lib/client";
+import {
+  getCalibration,
+  getCalibrationJob,
+  newCalibration,
+  startCalibrationBlock,
+  stopCalibrationBlock,
+} from "@/lib/client";
 import {
   activeParameters,
   criteriaIssues,
@@ -47,6 +53,7 @@ import type {
   BlockParameter,
   BlockStatus,
   CalibrationBlock,
+  CalibrationJob,
   CalibrationScale,
   CalibrationStep,
   CalibrationView,
@@ -61,9 +68,10 @@ import { cn, formatNumber } from "@/lib/utils";
 // uses, 3 the parameters of each scale, 4 the six blocks (a sensitivity
 // analysis and a calibration per scale). A block opens when the one before
 // it has finished, and after a calibration only if it accepted parameter
-// sets; the open block shows its plan and a Run button. A setup step locks
-// once a block has run with it. Without a setup (a calibration started from
-// the command line) the screen shows the blocks only.
+// sets; the open block shows its plan and a Run button, a running one a
+// Stop button, a stopped one Resume. A setup step locks once a block has
+// run with it; "Set up a new calibration" starts over in a new folder. A
+// calibration started from the command line shows its blocks only.
 
 const MOCK = import.meta.env.VITE_USE_MOCK === "1";
 
@@ -148,6 +156,7 @@ function Disclosure({
 
 const RESUME_HINT =
   "No run was saved for a while: run swatplus-ai calibrate with the same YAML to resume where it stopped.";
+const OWN_RESUME_HINT = "Stopped. Resume it to go on from the runs already saved.";
 
 const kindLabel = (block: Block) => (block.kind === "sensitivity" ? "Sensitivity analysis" : "Calibration");
 
@@ -193,6 +202,7 @@ export default function Calibration() {
   const view = dataOf(state);
   const setupState = useEndpoint(getCalibrationSetup);
   const options = dataOf(useEndpoint(getCalibrationOptions));
+  const job = dataOf(useEndpoint(getCalibrationJob, `${tick}|${started}`));
   useEffect(() => {
     setRunning(Boolean(view?.blocks.some((b) => b.status === "running")));
   }, [view]);
@@ -225,6 +235,7 @@ export default function Calibration() {
             view={view}
             initialSetup={dataOf(setupState)}
             options={options}
+            job={job}
             onStarted={() => setStarted((n) => n + 1)}
           />
         )
@@ -292,8 +303,8 @@ function closedReason(blocks: Block[], index: number): string | null {
   if (block.status !== "waiting" || index === 0) return null;
   const before = blocks[index - 1];
   if (before.status !== "finished") return `Opens when block ${index} has finished.`;
-  if (before.kind === "calibration" && (before.accepted ?? 0) === 0) {
-    return `Block ${index} accepted no parameter set, so the next scale has no range to start from.`;
+  if (before.kind === "calibration" && (before.accepted ?? 0) < 2) {
+    return `Block ${index} accepted fewer than two parameter sets, so the next scale has no ranges to start from.`;
   }
   return null;
 }
@@ -396,21 +407,27 @@ function CalibrationBody({
   view,
   initialSetup,
   options,
+  job,
   onStarted,
 }: {
   view: CalibrationView;
   initialSetup: CalibrationSetup | null;
   options: CalibrationOptionsView | null;
+  job: CalibrationJob | null;
   onStarted: () => void;
 }) {
   const [setup, setSetup] = useState<CalibrationSetup | null>(initialSetup);
   useAutosave(setup);
+  // The calibration set up on this screen ("app"), which it can run; one
+  // started from the command line is only followed here.
+  const own = setup !== null && (MOCK || view.name === "app");
   // The method values of Settings apply to the blocks this screen sets up;
   // a calibration started from the command line runs with its YAML.
-  const method = setup ? methodOf(options) : null;
+  const method = own ? methodOf(options) : null;
 
   const raw = view.blocks;
-  const blocks = useMemo(() => raw.map((b) => plannedBlock(b, raw, setup, method)), [raw, setup, method]);
+  const planned = own ? setup : null;
+  const blocks = useMemo(() => raw.map((b) => plannedBlock(b, raw, planned, method)), [raw, planned, method]);
   const numbers = blockNumbers(raw);
   const closed = raw.map((_, i) => closedReason(raw, i));
   const nextIndex = raw.findIndex((b, i) => b.status === "waiting" && closed[i] === null);
@@ -435,7 +452,7 @@ function CalibrationBody({
   const linked = Number(params.get("block")) - 1;
   const askedStep = WIZARD_STEPS.find((s) => s.id === params.get("step"))?.id;
   const [step, setStep] = useState<WizardStep>(
-    askedStep ?? (linked >= 0 || !nothingRan || !setup ? "calibrate" : "data")
+    askedStep ?? (linked >= 0 || !nothingRan || !own ? "calibrate" : "data")
   );
   const [scale, setScale] = useState<CalibrationScale>(SCALES.find((s) => locks[s] === null) ?? "daily");
   // ?block=N opens block N (1-based); otherwise the running, the stopped, the next one, the first.
@@ -482,6 +499,7 @@ function CalibrationBody({
     setStarting(true);
     setStartError(null);
     try {
+      if (setup) await saveCalibrationSetup(setup); // an edit made a moment ago counts
       await startCalibrationBlock(raw[index].id);
       onStarted();
     } catch (err) {
@@ -490,11 +508,37 @@ function CalibrationBody({
       setStarting(false);
     }
   };
+  const stop = async () => {
+    setStartError(null);
+    try {
+      await stopCalibrationBlock();
+      onStarted();
+    } catch (err) {
+      setStartError(err instanceof Error ? err.message : String(err));
+    }
+  };
+  const startOver = async () => {
+    await newCalibration();
+    setSelected(0);
+    setStep("data");
+    setScale("annual");
+    onStarted();
+  };
+  // The block that goes on when asked: the next one, or the one stopped here.
+  const resumable = own && stopped >= 0 && running < 0 ? stopped : -1;
+  const actionable = resumable >= 0 ? resumable : nextIndex;
+  const jobRuns = job?.state === "running";
 
   const block = blocks[selected];
   const calibrate = (
     <div className="space-y-4">
       <StatusLine view={view} blocks={blocks} running={running} stopped={stopped} next={nextIndex} />
+      {own ? null : (
+        <p className="text-[12px] text-muted-foreground">
+          This calibration was started from the command line (swatplus-ai calibrate); the screen
+          follows it.
+        </p>
+      )}
       <Stepper blocks={raw} closed={closed} next={nextIndex} selected={selected} onSelect={setSelected} />
       {block ? (
         <BlockCard
@@ -504,26 +548,34 @@ function CalibrationBody({
           before={blocks[selected - 1] ?? null}
           screening={lastScreening(blocks, selected)}
           workers={view.workers}
-          criteria={setup?.criteria ?? null}
+          criteria={planned?.criteria ?? null}
           isNext={selected === nextIndex}
-          issues={issuesOf(selected)}
-          canStart={MOCK && setup !== null}
+          resumable={selected === resumable}
+          issues={own ? issuesOf(selected) : []}
+          canStart={own}
           starting={starting}
-          startError={selected === nextIndex ? startError : null}
+          error={
+            (selected === actionable || selected === running ? startError : null) ??
+            (job?.state === "failed" && job.block === block.id ? job.error : null)
+          }
           onRun={() => void run(selected)}
-          onGoStep={setup ? go : null}
+          onStop={own && jobRuns && selected === running ? () => void stop() : null}
+          onGoStep={own ? go : null}
         />
       ) : null}
       {view.validation ? <ValidationCard view={view} /> : null}
+      {setup !== null && !nothingRan ? (
+        <NewCalibration folder={view.folder} disabled={running >= 0} onConfirm={startOver} />
+      ) : null}
     </div>
   );
 
-  if (!setup) return calibrate;
+  if (!setup || !own) return calibrate;
 
   const on = [true, setup.criteria.fit, setup.criteria.bfi, setup.criteria.et];
   const items: Record<WizardStep, StepState> = {
     data: {
-      summary: `${setup.stations.length} stations · ${setup.window.start.slice(0, 4)}–${setup.window.end.slice(0, 4)}`,
+      summary: `${setup.stations.length} station${setup.stations.length === 1 ? "" : "s"} · ${setup.window.start.slice(0, 4)}–${setup.window.end.slice(0, 4)}`,
       state: locks.criteria ? "locked" : dIssues.length ? "todo" : "done",
     },
     criteria: {
@@ -633,6 +685,7 @@ function StatusLine({
   const current = running >= 0 ? blocks[running].progress : null;
   const left = current ? hoursLeft(current, view.workers) : null;
   const parts = [
+    view.root ? view.folder : null,
     `${finished} of ${blocks.length} blocks finished`,
     `${done.toLocaleString()} of about ${planned.toLocaleString()} runs${problems ? ` (${problems} failed or timed out)` : ""}`,
     left !== null
@@ -739,6 +792,58 @@ function Stepper({
   );
 }
 
+/** "Set up a new calibration", asked twice: the results so far stay in their folder. */
+function NewCalibration({
+  folder,
+  disabled,
+  onConfirm,
+}: {
+  folder: string;
+  disabled: boolean;
+  onConfirm: () => Promise<void>;
+}) {
+  const [asking, setAsking] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const confirm = async () => {
+    setError(null);
+    try {
+      await onConfirm();
+      setAsking(false);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  };
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-[12px] text-muted-foreground">
+      {asking ? (
+        <>
+          <span>
+            Set up a new calibration? The results so far stay in the folder{" "}
+            <span className="font-mono">{folder}</span>.
+          </span>
+          <Button size="sm" className="h-7 text-[12px]" onClick={() => void confirm()}>
+            Yes, a new one
+          </Button>
+          <Button size="sm" variant="outline" className="h-7 text-[12px]" onClick={() => setAsking(false)}>
+            Cancel
+          </Button>
+        </>
+      ) : (
+        <button
+          type="button"
+          disabled={disabled}
+          title={disabled ? "Stop the block running first" : undefined}
+          onClick={() => setAsking(true)}
+          className="underline-offset-2 hover:text-foreground hover:underline disabled:opacity-50"
+        >
+          Set up a new calibration
+        </button>
+      )}
+      {error ? <span className="text-destructive">{error}</span> : null}
+    </div>
+  );
+}
+
 const STEP_NUMBER: Record<WizardStep, number> = { data: 1, criteria: 2, parameters: 3, calibrate: 4 };
 
 function BlockCard({
@@ -749,11 +854,13 @@ function BlockCard({
   workers,
   criteria,
   isNext,
+  resumable,
   issues,
   canStart,
   starting,
-  startError,
+  error,
   onRun,
+  onStop,
   onGoStep,
 }: {
   index: number;
@@ -767,13 +874,18 @@ function BlockCard({
   criteria: CalibrationSetup["criteria"] | null;
   /** The block that can run now. */
   isNext: boolean;
+  /** A block stopped here, which goes on when asked. */
+  resumable: boolean;
   /** What must change in the setup before it can run. */
   issues: Issue[];
-  /** Whether this screen can start a block (the mock only, for now). */
+  /** Whether this screen runs the calibration (it set it up). */
   canStart: boolean;
   starting: boolean;
-  startError: string | null;
+  /** Why the block did not start, or why it ended. */
+  error: string | null;
   onRun: () => void;
+  /** Stop the block (null when it is not running here). */
+  onStop: (() => void) | null;
   /** Open a setup step (null without a setup). */
   onGoStep: ((step: WizardStep, scale?: CalibrationScale) => void) | null;
 }) {
@@ -812,18 +924,26 @@ function BlockCard({
           <CardTitle className="text-[15px] font-semibold">
             Block {index + 1} · {kindLabel(block)} · {SCALE_LABEL[block.scale]}
           </CardTitle>
-          {isNext && canStart ? (
+          {(isNext || resumable) && canStart ? (
             <Button size="sm" className="h-8 gap-1.5" onClick={onRun} disabled={blocked || starting}>
               {starting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Play className="h-3.5 w-3.5" />}
-              Run block {index + 1}
+              {resumable ? "Resume" : "Run"} block {index + 1}
             </Button>
           ) : (
-            <Badge variant={isNext ? "default" : status.variant}>{isNext ? "ready to run" : status.label}</Badge>
+            <div className="flex items-center gap-2">
+              <Badge variant={isNext ? "default" : status.variant}>{isNext ? "ready to run" : status.label}</Badge>
+              {onStop ? (
+                <Button size="sm" variant="outline" className="h-8 gap-1.5" onClick={onStop}>
+                  <Square className="h-3 w-3" />
+                  Stop
+                </Button>
+              ) : null}
+            </div>
           )}
         </div>
         <div className="text-[12.5px] text-muted-foreground">
           {block.status === "stopped" ? (
-            <span className="text-red-700 dark:text-red-300">{RESUME_HINT}</span>
+            <span className="text-red-700 dark:text-red-300">{canStart ? OWN_RESUME_HINT : RESUME_HINT}</span>
           ) : isNext ? (
             <>
               {block.kind === "sensitivity"
@@ -831,7 +951,7 @@ function BlockCard({
                 : reusesClasses
                   ? `Runs ${runs.toLocaleString()} parameter sets with the classes of block ${screening ?? "–"} and the ranges of block ${index}, and keeps the sets within the limits.`
                   : `Runs ${runs.toLocaleString()} parameter sets of the ${active} parameters of block ${index}, and keeps the sets within the limits.`}
-              {canStart ? "" : " For now it starts from the command line (swatplus-ai calibrate)."}
+              {canStart ? "" : " It goes on from the command line (swatplus-ai calibrate)."}
             </>
           ) : (
             <span className="flex items-center gap-1.5">
@@ -864,7 +984,7 @@ function BlockCard({
             </ul>
           </div>
         ) : null}
-        {startError ? <p className="text-[12px] text-destructive">{startError}</p> : null}
+        {error ? <p className="text-[12px] text-destructive">{error}</p> : null}
       </CardHeader>
       <CardContent className="space-y-4">
         {block.progress ? (
