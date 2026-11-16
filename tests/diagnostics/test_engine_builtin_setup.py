@@ -85,7 +85,7 @@ _EXPECTED_RULE_IDS = {
     "setup.sft.plant_layout",
     "setup.sim_period_sanity",
     "setup.sol.null_values",
-    "setup.warmup_ratio",
+    "setup.warmup_length",
     "wb.et_precip_ratio",
     "wb.gw_ratio",
     "wb.latq_vs_gw",
@@ -116,8 +116,8 @@ def test_broken_project_fires_four_setup_rules(
     clean_setup_project: TxtInOutProject,
 ) -> None:
     # A single project with all these setup.* mismatches can't also invert
-    # the years (that would disable warmup_ratio). Instead, use a very
-    # long span with a wasteful nyskip so warm-up fires, zero-length
+    # the years (that would disable warmup_length). Instead, use a
+    # warm-up longer than the run so warm-up fires, zero-length
     # single year for sim-period, mismatched object counts, and an
     # out-of-order schedule. setup.files_present is left out: it fires
     # only when object.cnt is not read, and then object_count_consistency
@@ -169,7 +169,7 @@ def test_broken_project_fires_four_setup_rules(
         "setup.mgt_date_order",
         "setup.object_count_consistency",
         "setup.sim_period_sanity",
-        "setup.warmup_ratio",
+        "setup.warmup_length",
     }
 
 

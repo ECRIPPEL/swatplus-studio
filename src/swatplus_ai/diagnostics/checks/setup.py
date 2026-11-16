@@ -197,46 +197,58 @@ def setup_sft_plant_layout(project: TxtInOutProject) -> CheckResult | None:
     )
 
 
-@register_check("setup_warmup_ratio")
-def setup_warmup_ratio(project: TxtInOutProject) -> CheckResult | None:
-    """Warn when ``print.prt`` ``nyskip`` is implausibly low or wasteful.
+WARMUP_MIN_YEARS = 3  # a modeller's rule of thumb: 3 to 5 warm-up years
 
-    Ratio thresholds are SWAT+-community rules of thumb: the first few
-    years of any simulation carry spin-up artifacts from arbitrary
-    initial aquifer / soil / plant states, so below ~10 % warm-up tends
-    to leave those artifacts in the analysed record; above ~33 % the
-    warm-up eats a disproportionate share of an already-finite
-    simulation window. Skipped when ``span <= 0`` because
-    :func:`setup_sim_period_sanity` owns that failure mode.
+
+@register_check("setup_warmup_length")
+def setup_warmup_length(project: TxtInOutProject) -> CheckResult | None:
+    """Warn when the warm-up is shorter than 3 years; an error when it covers the whole run.
+
+    The warm-up is ``print.prt`` ``nyskip``: SWAT+ starts the soil water,
+    aquifers and plants from the values of the input files and prints,
+    and sums into the average annual outputs, only the years after it
+    (``time_control.f90``: ``time%yrs > pco%nyskip``), so a ``nyskip``
+    of the run's length or more prints no year. Three to five warm-up
+    years are a modeller's rule of thumb for those stores to move away
+    from their initial values; the SWAT+ documentation gives no number.
+    A longer warm-up is not reported: it only costs run time. Skipped
+    when ``span <= 0``, which :func:`setup_sim_period_sanity` reports.
     """
     ts = project.time_sim
-    pp = project.print_prt
+    nyskip = project.print_prt.nyskip
     span = ts.yrc_end - ts.yrc_start + 1
     if span <= 0:
         return None
-
-    ratio = pp.nyskip / span
-    if ratio < 0.10:
+    evidence: dict[str, object] = {
+        "nyskip": nyskip,
+        "span": span,
+        "recommended": f"{WARMUP_MIN_YEARS} to 5 years",
+    }
+    if nyskip >= span:
         reason = (
-            f"Warmup ratio {ratio:.2f} is low (nyskip={pp.nyskip}, "
-            f"span={span} yrs); model may carry state-initialization artifacts"
+            f"The warm-up (print.prt nyskip = {nyskip}) covers the whole {span}-year run "
+            f"({ts.yrc_start}-{ts.yrc_end}): SWAT+ prints only the years after the warm-up, "
+            "so this run prints none. Lengthen the run (time.sim) or shorten the warm-up."
         )
-    elif ratio > 0.33:
-        reason = (
-            f"Warmup ratio {ratio:.2f} is wastefully high (nyskip={pp.nyskip}, span={span} yrs)"
+        return CheckResult(
+            location="print.prt",
+            evidence={"reason": reason, **evidence},
+            severity="error",
         )
-    else:
+    if nyskip >= WARMUP_MIN_YEARS:
         return None
-
-    return CheckResult(
-        location="print.prt",
-        evidence={
-            "reason": reason,
-            "nyskip": pp.nyskip,
-            "span": span,
-            "ratio": round(ratio, 4),
-        },
+    years = (
+        "no warm-up" if nyskip == 0 else f"a warm-up of {nyskip} year{'s' if nyskip > 1 else ''}"
     )
+    earlier = WARMUP_MIN_YEARS - nyskip
+    reason = (
+        f"The run has {years} (print.prt nyskip = {nyskip}): the printed years start close to "
+        "the initial soil water, aquifer storage and plant cover of the input files. "
+        f"3 to 5 warm-up years are recommended; to keep the printed years, start the run "
+        f"{earlier} year{'s' if earlier > 1 else ''} earlier (time.sim) and set nyskip to "
+        f"{WARMUP_MIN_YEARS}."
+    )
+    return CheckResult(location="print.prt", evidence={"reason": reason, **evidence})
 
 
 def _op_is_hu_scheduled(op: ScheduledOp) -> bool:
@@ -426,7 +438,7 @@ __all__ = [
     "setup_object_count_consistency",
     "setup_pet_method_vs_climate",
     "setup_sim_period_sanity",
-    "setup_warmup_ratio",
+    "setup_warmup_length",
 ]
 
 

@@ -67,17 +67,17 @@ def test_to_finding_vm_maps_every_field() -> None:
         severity="warning",
         location="HRU 42",
         evidence={"b": 2, "a": 1},
-        rule_ref="module1.setup.warmup_ratio",
-        message="Warmup ratio is below the 10% floor.",
+        rule_ref="module1.setup.warmup_length",
+        message="The run has a warm-up of 1 year (print.prt nyskip = 1).",
         references=("daggupati_2015", "arnold_2012"),
     )
 
     vm = to_finding_vm(finding)
 
     assert vm.id == "F123"
-    assert vm.rule_id == "module1.setup.warmup_ratio"
+    assert vm.rule_id == "module1.setup.warmup_length"
     assert vm.severity == "warning"
-    assert vm.title == "Warmup ratio is below the 10% floor."
+    assert vm.title == "The run has a warm-up of 1 year (print.prt nyskip = 1)."
     assert vm.location == "HRU 42"
     # Evidence is JSON-dumped with sorted keys for deterministic output.
     assert '"a": 1' in vm.evidence

@@ -124,7 +124,7 @@ def test_max_passages_caps_total_by_score(
                 _passage("doc:io:b:2", 3.5),
                 _passage("doc:io:b:3", 2.5),
             ),
-            "setup.warmup_ratio": (
+            "setup.warmup_length": (
                 _passage("doc:io:c:1", 1.0),
                 _passage("doc:io:c:2", 0.5),
                 _passage("doc:io:c:3", 0.1),
@@ -312,7 +312,7 @@ def test_query_embeds_rule_id_and_message(error_a: Finding, warning_a: Finding) 
     assert len(captured) == 2
     assert "setup.files_present" in captured[0]
     assert "Required file missing" in captured[0]
-    assert "setup.warmup_ratio" in captured[1]
+    assert "setup.warmup_length" in captured[1]
     assert "Warm-up" in captured[1]
 
 

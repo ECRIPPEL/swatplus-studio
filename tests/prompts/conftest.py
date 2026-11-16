@@ -63,11 +63,11 @@ def error_b() -> Finding:
 @pytest.fixture
 def warning_a() -> Finding:
     return Finding(
-        id="setup.warmup_ratio#1",
+        id="setup.warmup_length#1",
         severity="warning",
         location=None,
         evidence={"ratio": 0.5},
-        rule_ref="setup.warmup_ratio",
+        rule_ref="setup.warmup_length",
         message="Warm-up is 50% of the simulation span",
         references=("plunge_2024",),
     )

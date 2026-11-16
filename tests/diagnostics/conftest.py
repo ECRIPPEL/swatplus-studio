@@ -57,7 +57,7 @@ def clean_setup_project(minimal_project: Path) -> TxtInOutProject:
     one — leaving the on-disk files untouched so other parser tests
     keep pinning the exact bytes they were written against:
 
-    * **Period and counts:** warm-up ratio (``nyskip=1, span=2`` → 0.50);
+    * **Period and counts:** a 1-year warm-up (``nyskip=1``) on a 2-year run;
       ``object.cnt.res=0`` but ``reservoir.con`` lists one row.
     * **Cross-file references:** ``codes.bsn.pet=1`` (Penman-Monteith)
       would fire ``setup.pet_method_vs_climate`` because every station has
@@ -71,7 +71,7 @@ def clean_setup_project(minimal_project: Path) -> TxtInOutProject:
     """
     project = TxtInOutProject.read(minimal_project)
     fixed_time = project.time_sim.model_copy(update={"yrc_end": 2009})
-    fixed_print = project.print_prt.model_copy(update={"nyskip": 2})
+    fixed_print = project.print_prt.model_copy(update={"nyskip": 3})
     assert project.object_cnt is not None
     fixed_cnt = project.object_cnt.model_copy(update={"res": 1})
     # pet=3 (Hargreaves) only needs temperature, so the PET-vs-climate

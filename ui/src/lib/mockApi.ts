@@ -105,7 +105,7 @@ export async function pickProjectFolder(): Promise<string | null> {
 // The mock setup check walks through made-up file and rule names, so the
 // progress box can be seen; it ends with the example findings.
 const MOCK_FILES = ["file.cio", "time.sim", "print.prt", "codes.bsn", "hru-data.hru", "soils.sol", "plants.plt", "weather-sta.cli", "output files"];
-const MOCK_RULES = ["setup.files_present", "setup.sim_period_sanity", "hru.can_max_uniform", "wx.source_consistency", "setup.warmup_ratio"];
+const MOCK_RULES = ["setup.files_present", "setup.sim_period_sanity", "hru.can_max_uniform", "wx.source_consistency", "setup.warmup_length"];
 // The finished check is kept like the server keeps it in the project, so
 // coming back shows the last analysis.
 const MOCK_CHECK_KEY = "swatplus-ai.mock.setup-check";

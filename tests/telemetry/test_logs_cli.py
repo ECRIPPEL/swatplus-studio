@@ -307,7 +307,7 @@ def _rule_event(**fields: object) -> Event:
 def test_rule_evaluated_summary_shows_an_isolated_rule_error() -> None:
     summary = _summarize_event(
         _rule_event(
-            rule_id="setup.warmup_ratio",
+            rule_id="setup.warmup_length",
             stage="setup",
             finding_count=1,
             duration_ms=3,
@@ -315,15 +315,15 @@ def test_rule_evaluated_summary_shows_an_isolated_rule_error() -> None:
         )
     )
     assert summary == (
-        "rule_id='setup.warmup_ratio' finding_count=1 duration_ms=3 error=ZeroDivisionError"
+        "rule_id='setup.warmup_length' finding_count=1 duration_ms=3 error=ZeroDivisionError"
     )
 
 
 def test_rule_evaluated_summary_without_error_is_unchanged() -> None:
     summary = _summarize_event(
-        _rule_event(rule_id="setup.warmup_ratio", stage="setup", finding_count=0, duration_ms=2)
+        _rule_event(rule_id="setup.warmup_length", stage="setup", finding_count=0, duration_ms=2)
     )
-    assert summary == "rule_id='setup.warmup_ratio' finding_count=0 duration_ms=2"
+    assert summary == "rule_id='setup.warmup_length' finding_count=0 duration_ms=2"
     assert "error" not in summary
 
 

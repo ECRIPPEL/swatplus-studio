@@ -1,0 +1,9 @@
+id: setup.warmup_length
+severity: warning
+stage: [setup]
+requires: [time_sim, print_prt]
+check: setup_warmup_length
+message: "{reason}"
+references: []
+sources:
+  - https://github.com/swat-model/swatplus/blob/main/src/time_control.f90

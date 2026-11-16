@@ -220,7 +220,7 @@ def test_from_builtin_rules_loads_module_1_set(clean_registry: None) -> None:
         "setup.sft.plant_layout",
         "setup.sim_period_sanity",
         "setup.sol.null_values",
-        "setup.warmup_ratio",
+        "setup.warmup_length",
         "wb.et_precip_ratio",
         "wb.gw_ratio",
         "wb.latq_vs_gw",

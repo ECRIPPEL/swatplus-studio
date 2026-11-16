@@ -80,12 +80,12 @@ const MOCK_RULES: CatalogRule[] = [
     sources: [],
   },
   {
-    id: "setup.warmup_ratio",
+    id: "setup.warmup_length",
     severity: "warning",
     stages: ["setup"],
-    description: "Warn when print.prt nyskip is implausibly low or wasteful.",
+    description: "Warn when the warm-up is shorter than 3 years; an error when it covers the whole run.",
     origin: null,
-    sources: [],
+    sources: ["https://github.com/swat-model/swatplus/blob/main/src/time_control.f90"],
   },
   {
     id: "cal.acceptance",

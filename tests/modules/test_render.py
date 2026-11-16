@@ -84,18 +84,18 @@ def test_render_findings_table_lists_each_finding() -> None:
             references=("swatplus_io_spec",),
         ),
         Finding(
-            id="setup.warmup_ratio",
+            id="setup.warmup_length",
             severity="warning",
             location=None,
             evidence={},
-            rule_ref="setup.warmup_ratio",
+            rule_ref="setup.warmup_length",
             message="Warm-up is 50% of the simulation span",
             references=(),
         ),
     )
     out = _render(_result(findings=findings))
     assert "setup.files_present" in out
-    assert "setup.warmup_ratio" in out
+    assert "setup.warmup_length" in out
     assert "Required file missing" in out
     assert "Warm-up is 50%" in out
     assert "error" in out
