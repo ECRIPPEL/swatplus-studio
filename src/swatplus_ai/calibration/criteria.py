@@ -7,8 +7,8 @@ The user's HMSCal method with the changes decided for SWAT+ai:
   long-term runoff coefficient, since precipitation is the same on both
   sides. With several RC gauges, their median.
 * ``e_BFI``: the median over gauges of ``|BFI_sim - BFI_obs| / BFI_obs``.
-* ``e_ET``: the median over subbasins of the same relative error of the
-  mean monthly ET, over the months both series have.
+* ``e_ET``: the median over landscape units (LSUs) of the same
+  relative error of the mean monthly ET, over the months both series have.
 * ``e_NSE = max(0, 1 - min(NSE, 1))`` and ``e_KGE`` likewise, at the fit
   gauges (their median), on monthly means or daily values.
 * ``E_agg = e_RC + e_BFI + e_ET``, plus ``e_NSE + e_KGE`` at a monthly or
@@ -20,7 +20,7 @@ The user's HMSCal method with the changes decided for SWAT+ai:
 
 PBIAS is not a criterion: with relative errors, ``e_RC`` at the outfall
 is the long-term PBIAS. Series are date-indexed pandas Series (daily
-flow in m3/s) and frames ``subbasin, month, et_mm`` (monthly ET in mm).
+flow in m3/s) and frames ``lsu, month, et_mm`` (monthly ET in mm).
 """
 
 from __future__ import annotations
@@ -111,13 +111,13 @@ def efficiencies(obs: pd.Series, sim: pd.Series, step: Step) -> tuple[float, flo
 
 
 def et_error(obs: pd.DataFrame, sim: pd.DataFrame) -> float:
-    """Median over subbasins of the relative error of the mean monthly ET (paired months)."""
+    """Median over LSUs of the relative error of the mean monthly ET (paired months)."""
     obs = obs.assign(month=pd.to_datetime(obs["month"]))
     sim = sim.assign(month=pd.to_datetime(sim["month"]))
-    merged = obs.merge(sim, on=["subbasin", "month"], suffixes=("_obs", "_sim")).dropna()
+    merged = obs.merge(sim, on=["lsu", "month"], suffixes=("_obs", "_sim")).dropna()
     if merged.empty:
-        raise ValueError("observed and simulated ET share no subbasin and month")
-    means = merged.groupby("subbasin")[["et_mm_obs", "et_mm_sim"]].mean()
+        raise ValueError("observed and simulated ET share no LSU and month")
+    means = merged.groupby("lsu")[["et_mm_obs", "et_mm_sim"]].mean()
     errors = [relative_error(r.et_mm_sim, r.et_mm_obs) for r in means.itertuples()]
     return float(np.median(errors))
 

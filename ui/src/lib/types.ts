@@ -142,6 +142,17 @@ export type {
   LaiPlantVM as LaiPlant,
 } from "./schemas";
 
+// ---- Evapotranspiration by landscape unit (Module 3) ----
+// Simulated monthly ET of each LSU (lsunit_wb_mon) against the observed ET
+// imported on Home (`GET /api/et`, `/api/et/series`, `/api/observed/et`).
+export type {
+  EtComparisonVM as EtComparison,
+  EtImportVM as EtImport,
+  EtLsuVM as EtLsu,
+  EtPointVM as EtPoint,
+  EtSeriesListVM as EtSeriesList,
+} from "./schemas";
+
 // The observed stations imported for the open project and the channel each
 // is compared with (GET /api/observed and the import / channel routes).
 export type StationMatch =

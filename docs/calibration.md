@@ -8,7 +8,7 @@ Module 2 is new (alpha). Its pieces have been checked against the HMSCal R outpu
 
 ## What the command does
 
-`calibrate` runs a hierarchical calibration described by one YAML file. It follows the sequence of HMSCal, the author's R calibration framework (`swatplus-hmscal`): each iteration screens its parameters with Morris (LH-OAT), draws parameter sets from its ranges, runs them in parallel copies of the project, scores every run against the observed data (runoff coefficient, baseflow index and, optionally, subbasin ET; NSE and KGE at a monthly or daily step), accepts the runs within its tolerances and narrows the parameter ranges for the next iteration by Morris class. With a `validation` block, the last iteration's accepted parameter sets then run over other years, as a split-sample test. Every finished run is saved at once, so running the same command again resumes an interrupted calibration. The project's input files are never modified: every run works in a worker folder.
+`calibrate` runs a hierarchical calibration described by one YAML file. It follows the sequence of HMSCal, the author's R calibration framework (`swatplus-hmscal`): each iteration screens its parameters with Morris (LH-OAT), draws parameter sets from its ranges, runs them in parallel copies of the project, scores every run against the observed data (runoff coefficient, baseflow index and, optionally, ET by landscape unit; NSE and KGE at a monthly or daily step), accepts the runs within its tolerances and narrows the parameter ranges for the next iteration by Morris class. With a `validation` block, the last iteration's accepted parameter sets then run over other years, as a split-sample test. Every finished run is saved at once, so running the same command again resumes an interrupted calibration. The project's input files are never modified: every run works in a worker folder.
 
 ## Before you start
 
@@ -26,7 +26,7 @@ What to read from the tables:
 
 - **RC gauge** (`gauges.rc`): usually the outfall, listed after `outfalls:` in the printed summary and in the `outfall` column of both tables.
 - **BFI gauges** (`gauges.bfi`): must be subbasin outlets, the channels with `subbasin_outlet = True` in `channels.csv` (the `outlet_channel` column of `subbasins.csv`). A channel inside a subbasin would miss that subbasin's own aquifer, which discharges at the outlet, so the command refuses it and names the subbasin's outlet instead.
-- **ET subbasins**: the `subbasin` column of `subbasins.csv`.
+- **ET landscape units (LSUs)**: the `gis_id` column of `routing_units.csv`, the `LSUID` of the QSWAT+ LSU shapefile (`Watershed/Shapes/lsus2.shp`): `channel * 10 + 1` on the floodplain, `+ 2` upslope, `+ 0` when the channel's area is not split. URU has 422 LSUs on its 211 channels.
 
 On URU (211 channels, 23 subbasins), for example:
 
@@ -42,7 +42,7 @@ Channel 33 is the outfall (all 23 subbasins upstream); channels 73, 79 and 194 a
 
 ### Observed data files
 
-Both files are long CSV tables, one row per object and date, so one file holds every gauge or subbasin. A header line is required; extra columns are ignored; `NA`, `NaN` or an empty field mean a missing value.
+Both files are long CSV tables, one row per object and date, so one file holds every gauge or landscape unit. A header line is required; extra columns are ignored; `NA`, `NaN` or an empty field mean a missing value.
 
 **Daily flow** (`observed.flow`), required:
 
@@ -63,14 +63,14 @@ Every RC, fit and BFI gauge must have observed flow in the window, and also in t
 **Monthly ET** (`observed.et`), optional:
 
 ```text
-subbasin,date,et_mm
-5,1980-01-01,92.0
-5,1980-02-01,81.5
+lsu,date,modis_et_mm,modis_valid_fraction
+11,2003-01-01,95.2,0.98
+12,2003-01-01,88.7,1.00
 ```
 
-- `subbasin`: the QSWAT+ subbasin number (the `subbasin` of `topology`).
-- `date`: any ISO day of the month.
-- `et_mm`: the month's actual evapotranspiration in mm. Another value column can be named with `observed.et_value` (for example `modis_et_mm` or `openet_et_mm`, as the Weather Extractor writes them).
+- `lsu`: the landscape unit's `LSUID` (the `gis_id` of `rout_unit.con`, `ls_unit.def` and the `lsunit_wb` outputs). The routing unit's name (`rtu0011`) is read as the number it carries, and the column may also be called `lsuid` or `lsu_id`.
+- `date`: any ISO day of the month (`YYYY-MM-DD`) or the month (`YYYY-MM`); `year` and `month` columns can stand in for it.
+- `et_mm`: the month's actual evapotranspiration in mm, the mean over the LSU's polygon. Another value column can be named with `observed.et_value` (for example `modis_et_mm` or `openet_et_mm`, as the Weather Extractor writes them).
 - With `observed.et_coverage` naming a coverage column (for example `modis_valid_fraction`), months whose coverage is below 0.5, or empty, are left out.
 
 ### Warm-up, printed years and the evaluation window
@@ -131,7 +131,7 @@ Every block rejects keys it does not know, so a typo stops the command with a me
 | `window` | mapping | no limits | The evaluation window (below). |
 | `observed` | mapping | required | The observed files (below). |
 | `gauges` | mapping | required | The RC, fit and BFI gauges (below). |
-| `et_subbasins` | list of integers | the subbasins of the observed ET file | Subbasins whose ET is compared; needs `observed.et`. |
+| `et_lsus` | list of integers | the LSUs of the observed ET file | LSUIDs whose ET is compared; needs `observed.et`. |
 | `parameters` | list, at least one | required | The parameters and their ranges for the first iteration (below). |
 | `iterations` | list, at least one | required | The iterations, in order (below). |
 | `validation` | mapping | none | A split-sample validation after the last iteration (below). |
@@ -151,7 +151,7 @@ The window clips the observed and simulated daily flow, the observed flow the ob
 | Key | Type | Default | Meaning |
 |---|---|---|---|
 | `flow` | path | required | Daily flow, `channel,date,flow`. |
-| `et` | path | none | Monthly ET, `subbasin,date,et_mm`. Without it there is no ET criterion. |
+| `et` | path | none | Monthly ET by landscape unit, `lsu,date,et_mm`. Without it there is no ET criterion. |
 | `et_value` | text | `et_mm` | The value column of the ET file. |
 | `et_coverage` | text | none | A coverage column; months below 0.5 or empty are left out. |
 
@@ -254,7 +254,7 @@ e_BFI   = median over the BFI gauges of | BFI_sim - BFI_obs | / BFI_obs
 
 ### Evapotranspiration: `e_ET` (optional)
 
-Only with `observed.et`. For each subbasin, the relative error of the mean monthly ET over the months both series have; `e_ET` is the median over subbasins. The simulated ET of a subbasin is the area-weighted mean of its routing units (`lsunit_wb_mon`).
+Only with `observed.et`. For each landscape unit (LSU), the relative error of the mean monthly ET over the months both series have; `e_ET` is the median over the LSUs. The simulated ET of an LSU is its `et` in `lsunit_wb_mon`, the month's total in mm (SWAT+ sums the daily ET over the month; the HRU values enter by their share of the LSU).
 
 ### NSE and KGE
 
@@ -292,7 +292,7 @@ The tolerances default to 20 %. The `failed` column of `scores.csv` lists the cr
 - **Relative tolerances.** Tolerances are relative errors in percent. HMSCal's configuration uses absolute limits of 0.10 on RC and on BFI; on URU that is about 19 % of the observed RC (0.519) and 18-20 % of the observed BFI at gauges 73, 79 and 194, close to the 20 % default.
 - **No PBIAS criterion.** HMSCal also limits |PBIAS| at the outlet (10 % in iteration 2, 15 % in iterations 3 and 4). Here, `e_RC` at the outfall over the paired days is the long-term PBIAS, so it is not a separate criterion; set `rc_tolerance_pct` on those iterations for a tighter limit.
 - **Seeds.** HMSCal sets `seed: 123` in each iteration's file. SWAT+ai takes one base seed and derives a separate seed for each step from it and the step's name.
-- **ET.** Subbasin ET is an optional criterion, used only when an observed ET file is given.
+- **ET.** ET by landscape unit is an optional criterion, used only when an observed ET file is given.
 - **Sampling.** HMSCal draws its calibration runs uniformly. Here Latin Hypercube is the default, and `sampling: random` draws uniformly.
 
 ## How iterations chain
@@ -341,7 +341,7 @@ The `validation` block is part of the configuration, so adding it to a calibrati
 - **Workers.** Each parallel run has its own worker folder, `w01`, `w02`, ..., a copy of the project's input files. Output files of earlier runs, sub-folders, and files SWAT+ never reads (archives, executables, documents, images, databases) are left out. Copies are used rather than hardlinks, because SWAT+ opens its inputs for reading and writing. The worker folders are created once and shared by every step of the calibration. Before every step, `print.prt`, `time.sim` and `object.prt` are copied fresh from the project into each worker, so a step never inherits the edits of another (the validation's `time.sim`, for example).
 - **Worker settings.** In each worker, `file.cio` names `calibration.cal` on its `chg` line and `object.prt` on its `simulation` line. `object.prt` asks for the daily total flow of each gauge channel, and for the channel water balance (`cha_fp`, which holds the inflow) of the gauges at `inlet` or `middle`. `print.prt` is trimmed to `basin_wb` (average annual), `aquifer` (average annual, with BFI gauges) and `lsunit_wb` (monthly, with observed ET); every other object is off, and so are `csvout`, `dbout`, `cdfout`, `mgtout`, `hydcon` and `fdcout`. `nyskip` and the print period are kept, except in the validation (see [Validation](#validation-split-sample-test)).
 - **One run.** The worker's outputs from the previous run are cleared, `calibration.cal` is written with one line per parameter (no conditions, so each change applies to every object of the parameter's type), and the executable runs with the worker as its working folder, at below-normal priority on Windows. A run is `ok` when it exits with code 0 and its console output (kept as `swatplus_stdout.txt` in the worker) holds SWAT+'s closing message `Execution successfully completed`.
-- **What is kept per run**, in the step's `runs.sqlite`: the daily flow at the gauges (m3/s, from the first printed year, at each gauge's position), the average annual `flo_cha` of the floodplain aquifers upstream of the BFI gauges, and the monthly ET of the compared subbasins.
+- **What is kept per run**, in the step's `runs.sqlite`: the daily flow at the gauges (m3/s, from the first printed year, at each gauge's position), the average annual `flo_cha` of the floodplain aquifers upstream of the BFI gauges, and the monthly ET of the compared LSUs.
 - **Failures.** A step stops after 5 runs in a row that are not `ok`, with the last run's message. The runs it finished stay saved.
 - **Sleep.** On Windows the computer is kept from sleeping while a step runs.
 - **Interruption.** Ctrl+C stops the running SWAT+ processes; their runs stay pending and run on resume.
@@ -462,7 +462,7 @@ window: {start: 1980-01-01, end: 1989-12-31}
 
 observed:
   flow: obs/flow.csv            # channel,date,flow (daily, m3/s)
-  # et: obs/et.csv              # subbasin,date,et_mm (monthly, mm), optional
+  # et: obs/et.csv              # lsu,date,et_mm (monthly, mm, by LSUID), optional
 
 gauges:
   rc: [33]                      # the outfall; also the NSE / KGE gauge (fit defaults to rc)
@@ -532,8 +532,17 @@ The Calibration screen of the app runs the same engine without a YAML file, one 
 - It always has three iterations, annual, monthly and daily (`iteration1` to `iteration3`), each with its own Morris screening: six blocks. The runs per block, the sampling, the Morris trajectories and step, the acceptance limits and the narrowing quantiles are the ones of Settings, Calibration advanced options.
 - The SWAT+ executable is the one chosen on the Run screen, and the runs simulate the period set there: the period compared must lie inside the days the model prints.
 - "Run block N" starts the next block in the background; it can be stopped and resumed, and the screen follows it as it follows a calibration started from the command line. A block opens when the one before it has finished, and after a calibration only when it accepted at least two parameter sets.
-- The calibration lives in `swatplusai/runs/app_v<N>`, with its `calibration.json` and the observed flow of its stations (`observed_flow.csv`), so `swatplus-ai runs` and `swatplus-ai review` read it like any other. "Set up a new calibration" keeps that folder and starts the next one in `app_v<N+1>`.
-- Not in the app yet: observed ET, the split-sample validation, `morris: null` iterations and automatic parameter dropping.
+- The ET criterion uses the observed ET imported on Home (by LSU, see [Evaluation: ET by landscape unit](#evaluation-et-by-landscape-unit)); it compares every LSU of that file.
+- The calibration lives in `swatplusai/runs/app_v<N>`, with its `calibration.json`, the observed flow of its stations (`observed_flow.csv`) and, with the ET criterion on, the observed ET (`observed_et.csv`), so `swatplus-ai runs` and `swatplus-ai review` read it like any other. "Set up a new calibration" keeps that folder and starts the next one in `app_v<N+1>`.
+- Not in the app yet: the split-sample validation, `morris: null` iterations and automatic parameter dropping.
+
+## Evaluation: ET by landscape unit
+
+Observed ET is imported on Home, once per project: one CSV with the mean ET of each LSU polygon by month (the format of `observed.et` above), such as the Weather Extractor's polygon download over the QSWAT+ LSU shapefile, from MODIS or OpenET. A file with several datasets (`modis_et_mm`, `openet_et_mm`) keeps one, chosen on Home; months its `<dataset>_valid_fraction` puts below 0.5 are left out, and LSUs the project does not have are listed and left out. The import is kept in `swatplusai/observed/et_lsu.csv` (`lsu,date,et_mm`) with `et_lsu.json`.
+
+The Evaluation screen's Evapotranspiration section sets it against the simulated ET of every LSU (`lsunit_wb_mon`: the run must print `lsunit_wb` monthly, which the Run screen's recommended outputs do). For each LSU it shows the mean ET of each calendar month and month by month, the mean month observed and simulated, and the bias `(simulated - observed) / observed` over the months both series have; the median of the absolute biases is the calibration's `e_ET`. When an LSU has no month in common, each curve is drawn over its own years and no bias is computed. No threshold is applied.
+
+The MODIS pixel is 500 m (25 ha): a small floodplain LSU covers few pixels, so its observed ET leans on the pixels around it. On URU the median LSU is 58 km², and one of its 422 LSUs is smaller than a pixel.
 
 ## Current limits
 

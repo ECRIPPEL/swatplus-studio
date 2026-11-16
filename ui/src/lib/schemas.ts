@@ -451,6 +451,94 @@ export interface Citation {
   source: string;
 }
 /**
+ * Simulated against observed monthly ET by LSU (``GET /api/et``), LSUs with observed ET first.
+ *
+ * This interface was referenced by `SwatplusAiApi`'s JSON-Schema
+ * via the `definition` "EtComparisonVM".
+ */
+export interface EtComparisonVM {
+  commonFirstMonth: string | null;
+  commonLastMonth: string | null;
+  listedInFilesOut: boolean | null;
+  lsus: EtLsuVM[];
+  medianAbsBias: number | null;
+  observed: EtImportVM | null;
+  simFirstMonth: string;
+  simLastMonth: string;
+  source: "lsunit_wb_mon";
+}
+/**
+ * One LSU: its mean ET of each calendar month (Jan to Dec, mm) and the bias of the simulated one.
+ *
+ * The means are over the months both series have (``paired_months``),
+ * or over each series' own months when there are none; ``bias`` is
+ * ``(sim - obs) / obs`` of the mean month over the paired months.
+ *
+ * This interface was referenced by `SwatplusAiApi`'s JSON-Schema
+ * via the `definition` "EtLsuVM".
+ */
+export interface EtLsuVM {
+  areaKm2: number | null;
+  bias: number | null;
+  channel: number | null;
+  landscape: "floodplain" | "upslope" | "whole" | "unknown";
+  lsu: number;
+  meanObs: number | null;
+  meanSim: number | null;
+  name: string;
+  pairedMonths: number;
+  seasonalObs: (number | null)[] | null;
+  seasonalSim: (number | null)[];
+  subbasin: number | null;
+}
+/**
+ * The observed ET imported into the project (``GET /api/observed/et``).
+ *
+ * This interface was referenced by `SwatplusAiApi`'s JSON-Schema
+ * via the `definition` "EtImportVM".
+ */
+export interface EtImportVM {
+  coverageColumn: string | null;
+  file: string;
+  firstMonth: string;
+  imported: string;
+  lastMonth: string;
+  lsus: number;
+  months: number;
+  projectLsus: number;
+  source: string;
+  sources: string[];
+  unmatched: number[];
+  unmatchedCount: number;
+  valueColumn: string;
+}
+/**
+ * This interface was referenced by `SwatplusAiApi`'s JSON-Schema
+ * via the `definition` "EtPointVM".
+ */
+export interface EtPointVM {
+  date: string;
+  obs: number | null;
+  sim: number | null;
+}
+/**
+ * Month by month, the ET of some LSUs (``GET /api/et/series?lsus=11,12``).
+ *
+ * This interface was referenced by `SwatplusAiApi`'s JSON-Schema
+ * via the `definition` "EtSeriesListVM".
+ */
+export interface EtSeriesListVM {
+  series: EtSeriesVM[];
+}
+/**
+ * This interface was referenced by `SwatplusAiApi`'s JSON-Schema
+ * via the `definition` "EtSeriesVM".
+ */
+export interface EtSeriesVM {
+  lsu: number;
+  points: EtPointVM[];
+}
+/**
  * UI-shaped view of a :class:`~swatplus_ai.diagnostics.finding.Finding`.
  *
  * The domain ``Finding`` stores a rendered ``message`` plus raw evidence

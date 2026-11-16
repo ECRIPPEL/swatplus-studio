@@ -7,8 +7,9 @@ import { cn } from "@/lib/utils";
  * What to show in place of data that is not loaded.
  *
  * - loading: the caller's skeleton.
- * - unavailable (HTTP 501): a calm "not available yet" note, because the
- *   backend simply does not serve this data in this release.
+ * - unavailable (HTTP 501): a calm note; with the server's reason (such as
+ *   the print.prt output the run lacks) it shows that reason, otherwise
+ *   "not available yet", because the backend does not serve this data.
  * - error: the failure message, so a stopped `swatplus-ai serve` or a
  *   broken project is visible instead of an endless skeleton.
  *
@@ -30,6 +31,11 @@ export default function EndpointPlaceholder<T>({
     return <>{skeleton}</>;
   }
   const unavailable = state.status === "unavailable";
+  // "/api/lai needs ..." reads "It needs ..." on screen.
+  const detail =
+    state.status === "unavailable" && state.detail
+      ? state.detail.replace(/^\/api\/[\w/.-]+ needs /, "It needs ")
+      : null;
   const Icon = unavailable ? Clock : AlertTriangle;
   return (
     <div
@@ -44,11 +50,13 @@ export default function EndpointPlaceholder<T>({
     >
       <Icon className="h-4 w-4" />
       <div className="text-[12.5px] font-medium">
-        {unavailable ? `${label}: not available yet` : `${label}: could not load`}
+        {unavailable
+          ? `${label}: ${detail ? "not available" : "not available yet"}`
+          : `${label}: could not load`}
       </div>
       <div className="max-w-[460px] text-[11px] leading-snug opacity-80">
         {unavailable
-          ? "The local swatplus-ai server does not provide this data in this release."
+          ? (detail ?? "The local swatplus-ai server does not provide this data in this release.")
           : state.message}
       </div>
     </div>

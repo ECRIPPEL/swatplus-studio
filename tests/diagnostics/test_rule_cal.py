@@ -43,7 +43,7 @@ def test_a_finished_calibration_reports_each_step(finished_calibration: tuple[Pa
     plan = found["cal.plan"][0].message
     assert plan.startswith("Calibration test: 2 iterations, LHS sampling from seed 123")
     assert "iteration2 (monthly): reuses the Morris classes of iteration1, 10 runs" in plan
-    assert "observed ET per subbasin is scored" in plan
+    assert "observed ET per landscape unit (LSU) is scored" in plan
     assert "NSE >= -10" in plan and "Validation: the last iteration's accepted sets" in plan
 
     classes = pd.read_csv(root / "iteration1" / "morris" / "classes.csv")

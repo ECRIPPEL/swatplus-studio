@@ -31,9 +31,7 @@ def write_setup(folder: Path) -> Path:
         folder / "flow.csv", index=False
     )
     months = pd.date_range("2001-01-01", periods=12, freq="MS").strftime("%Y-%m-%d")
-    pd.DataFrame({"subbasin": 0, "date": months, "et_mm": 25.0}).to_csv(
-        folder / "et.csv", index=False
-    )
+    pd.DataFrame({"lsu": 1, "date": months, "et_mm": 25.0}).to_csv(folder / "et.csv", index=False)
     config = {
         "name": "test",
         "project": "TxtInOut",

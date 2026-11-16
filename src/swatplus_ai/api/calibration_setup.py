@@ -30,7 +30,7 @@ import functools
 import json
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Final, Literal
 
@@ -39,6 +39,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from pydantic.alias_generators import to_camel
 
 from swatplus_ai.api.calibration_options import MethodValues
+from swatplus_ai.api.et import read_et_import
 from swatplus_ai.api.models import (
     BlockParameterVM,
     CalibrationBlockVM,
@@ -100,6 +101,7 @@ APP_NAME: Final = "app"
 SEED: Final = 123
 SETUP_FILE: Final = "calibration_setup.json"
 FLOW_FILE: Final = "observed_flow.csv"
+ET_FILE: Final = "observed_et.csv"
 
 # The standard parameters of each scale (HMSCal's, as in the thesis
 # calibration of the Uruguay basin): name, change, starting range, label.
@@ -215,8 +217,11 @@ class SetupStation(_Model):
 
 
 class EtData(_Model):
+    """The observed ET imported on Home: monthly, by landscape unit (LSU)."""
+
     file: str
-    subbasins: int
+    source: str
+    lsus: int
     first_date: date
     last_date: date
 
@@ -536,11 +541,29 @@ def setup_view(
             for s in stations
         ),
         criteria=stored.criteria,
-        et=None,  # observed ET is not imported yet
+        et=_et_data(txtinout),
         window=window,
         printed=printed,
         scales=stored.scales or _standard_scales(project),
     )
+
+
+def _et_data(txtinout: Path) -> EtData | None:
+    record = read_et_import(txtinout)
+    if record is None:
+        return None
+    return EtData(
+        file=record.file,
+        source=record.source,
+        lsus=record.lsus,
+        first_date=date.fromisoformat(record.first_month),
+        last_date=_month_end(date.fromisoformat(record.last_month)),
+    )
+
+
+def _month_end(day: date) -> date:
+    following = date(day.year + day.month // 12, day.month % 12 + 1, 1)
+    return following - timedelta(days=1)
 
 
 def setup_issues(view: CalibrationSetupView, scale: Scale | None = None) -> list[str]:
@@ -569,6 +592,15 @@ def setup_issues(view: CalibrationSetupView, scale: Scale | None = None) -> list
                 issues.append(f"Station {s.code} has no observed days in the period compared.")
         if view.criteria.et and view.et is None:
             issues.append("Import the observed ET on Home, or turn ET off.")
+        elif (
+            view.criteria.et
+            and view.et is not None
+            and (view.et.first_date > view.window.end or view.et.last_date < view.window.start)
+        ):
+            issues.append(
+                "The observed ET has no months in the period compared: change the period or "
+                "turn ET off."
+            )
         scale = "annual"
     active = scale_parameters(view.scales, scale)
     if not active:
@@ -679,9 +711,12 @@ def build_config(
     txtinout: Path,
     executable: Path | tuple[str, ...],
     flow_file: Path,
+    et_file: Path | None = None,
 ) -> CalibrationConfig:
     """The calibration the setup describes: three iterations, Morris then runs at each scale.
 
+    With the ET criterion on, ``et_file`` is where the observed ET by LSU
+    is kept for the calibration (``lsu,date,et_mm``, written by the caller).
     Raises ``ValueError`` when the setup is not complete (see :func:`setup_issues`).
     """
     issues = setup_issues(view)
@@ -705,7 +740,9 @@ def build_config(
         seed=SEED,
         sampling=method.sampling,
         window=Window(start=view.window.start, end=view.window.end),
-        observed=ObservedConfig(flow=flow_file),
+        observed=ObservedConfig(
+            flow=flow_file, et=et_file if on.et and view.et is not None else None
+        ),
         gauges=GaugeConfig(
             rc=tuple(s.channel_id for s in view.stations if s.rc),
             fit=tuple(s.channel_id for s in view.stations if s.fit and on.fit),

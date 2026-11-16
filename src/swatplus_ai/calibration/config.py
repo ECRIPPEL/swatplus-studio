@@ -10,7 +10,7 @@ Example (the HMSCal sequence on URU, shortened)::
     window: {start: 1980-01-01, end: 1989-12-31}
     observed:
       flow: obs/flow.csv       # channel,date,flow
-      et: obs/et.csv           # subbasin,date,et_mm (optional)
+      et: obs/et.csv           # lsu,date,et_mm monthly, by LSUID (optional)
     gauges:
       rc: [33]                 # runoff-coefficient gauges (the outfall)
       fit: [33]                # NSE / KGE gauges (default: the rc gauges)
@@ -178,7 +178,7 @@ class CalibrationConfig(_Model):
     window: Window = Window()
     observed: ObservedConfig
     gauges: GaugeConfig
-    et_subbasins: tuple[int, ...] | None = None
+    et_lsus: tuple[int, ...] | None = None  # LSUIDs (rout_unit.con gis_id); default: the file's
     parameters: tuple[ParameterRange, ...] = Field(min_length=1)
     iterations: tuple[IterationConfig, ...] = Field(min_length=1)
     validation: ValidationConfig | None = None
@@ -193,8 +193,8 @@ class CalibrationConfig(_Model):
                 raise ValueError(
                     f"narrowing {group!r}: need 0 <= low < high <= 1, got {low:g} and {high:g}"
                 )
-        if self.et_subbasins is not None and self.observed.et is None:
-            raise ValueError("et_subbasins needs observed ET (observed.et)")
+        if self.et_lsus is not None and self.observed.et is None:
+            raise ValueError("et_lsus needs observed ET (observed.et)")
         names = [i.name for i in self.iterations]
         if len(set(names)) != len(names):
             raise ValueError(f"iteration names must be distinct: {names}")

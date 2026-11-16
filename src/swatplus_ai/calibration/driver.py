@@ -70,7 +70,8 @@ from swatplus_ai.calibration.outputs import (
     simulated_bfi,
 )
 from swatplus_ai.metrics.signatures import observed_bfi
-from swatplus_ai.observed.long import read_et_long, read_flow_long
+from swatplus_ai.observed.et import read_et_lsu
+from swatplus_ai.observed.long import read_flow_long
 from swatplus_ai.parser.basin_graph import BasinGraph
 from swatplus_ai.runner.engine import Configure, RunResult, next_batch_dir, run_batch
 from swatplus_ai.runner.prints import set_period
@@ -140,23 +141,23 @@ def run_calibration(
 
     txtinout = resolve_txtinout_dir(Path(config.project))
     graph = TxtInOutProject.read(txtinout).topology.graph()
-    check_outputs(  # gauges and subbasins the project lacks, before the observed files
+    check_outputs(  # gauges and LSUs the project lacks, before the observed files
         graph,
         RunOutputs(
             gauges=config.gauges.all,
             bfi_gauges=config.gauges.bfi,
-            et_subbasins=config.et_subbasins or (),
+            et_lsus=config.et_lsus or (),
             positions=config.gauges.positions,
         ),
     )
     observed = _read_observed(config, config.window)
-    et_subbasins = config.et_subbasins
-    if observed.et is not None and et_subbasins is None:
-        et_subbasins = tuple(sorted(int(s) for s in observed.et["subbasin"].unique()))
+    et_lsus = config.et_lsus
+    if observed.et is not None and et_lsus is None:
+        et_lsus = tuple(sorted(int(u) for u in observed.et["lsu"].unique()))
     outputs = RunOutputs(
         gauges=config.gauges.all,
         bfi_gauges=config.gauges.bfi,
-        et_subbasins=et_subbasins or (),
+        et_lsus=et_lsus or (),
         positions=config.gauges.positions,
     )
     check_outputs(graph, outputs)
@@ -409,7 +410,7 @@ def _read_observed(config: CalibrationConfig, window: Window) -> _Observed:
     bfi = {gauge: observed_bfi(flow[gauge].to_numpy()).bfi for gauge in config.gauges.bfi}
     et = None
     if config.observed.et is not None:
-        et = read_et_long(
+        et = read_et_lsu(
             config.observed.et, value=config.observed.et_value, coverage=config.observed.et_coverage
         )
         if window.start is not None:
@@ -422,7 +423,7 @@ def _read_observed(config: CalibrationConfig, window: Window) -> _Observed:
 def _restricted(observed: _Observed, outputs: RunOutputs) -> _Observed:
     if observed.et is None:
         return observed
-    et = observed.et[observed.et["subbasin"].isin(outputs.et_subbasins)]
+    et = observed.et[observed.et["lsu"].isin(outputs.et_lsus)]
     return _Observed(observed.flow, observed.bfi, et)
 
 

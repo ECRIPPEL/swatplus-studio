@@ -56,12 +56,13 @@ import ipaddress
 import json
 import logging
 import os
+import shutil
 import subprocess
 import sys
 import threading
 from collections.abc import AsyncIterator, Callable, Sequence
 from pathlib import Path
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, Response, StreamingResponse
@@ -98,6 +99,7 @@ from swatplus_ai.api.calibration_runs import (
 )
 from swatplus_ai.api.calibration_setup import (
     APP_NAME,
+    ET_FILE,
     FLOW_FILE,
     SCALES,
     SetupRequest,
@@ -113,6 +115,17 @@ from swatplus_ai.api.calibration_setup import (
     setup_view,
     write_flow_file,
     write_setup,
+)
+from swatplus_ai.api.et import (
+    clear_et,
+    et_comparison,
+    et_series,
+    import_et,
+    observed_et_file,
+    project_lsus,
+    read_et_import,
+    read_observed_et,
+    simulated_et,
 )
 from swatplus_ai.api.lai import to_lai_curves_vm
 from swatplus_ai.api.models import (
@@ -185,6 +198,9 @@ from swatplus_ai.runner.project_run import (
     setup_from_choice,
     write_run_setup,
 )
+
+if TYPE_CHECKING:
+    import pandas as pd
 
 _LOG = logging.getLogger(__name__)
 
@@ -1132,7 +1148,12 @@ def _calibration_plan(
         config = keep_started(stored, build_iterations(view, method), started)
     else:
         config = build_config(
-            view, method, txtinout=txtinout, executable=executable, flow_file=root / FLOW_FILE
+            view,
+            method,
+            txtinout=txtinout,
+            executable=executable,
+            flow_file=root / FLOW_FILE,
+            et_file=root / ET_FILE,
         )
     steps = step_names(config)
     if block not in steps:
@@ -1159,6 +1180,12 @@ def _calibration_plan(
         raise ValueError("import the observed streamflow on Home first")
     if not Path(config.observed.flow).is_file() or not started:
         write_flow_file(project.observed, config.gauges.all, Path(config.observed.flow))
+    if config.observed.et is not None and (not Path(config.observed.et).is_file() or not started):
+        kept = observed_et_file(txtinout)
+        if kept is None:
+            raise ValueError("import the observed ET on Home first, or turn ET off")
+        Path(config.observed.et).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(kept, config.observed.et)
     root.mkdir(parents=True, exist_ok=True)
     (root / CONFIG_NAME).write_text(config.model_dump_json(indent=2), encoding="utf-8")
     if saved.new_calibration:
@@ -1411,6 +1438,15 @@ class _ExplainRequest(BaseModel):
     model_config = ConfigDict(extra="ignore", alias_generator=to_camel, populate_by_name=True)
 
     finding_id: str = Field(min_length=1, max_length=200)
+
+
+class _EtImportRequest(BaseModel):
+    """Body of ``POST /api/observed/et/import``: the file, and the dataset to keep of it."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    path: str = Field(min_length=1, max_length=1000)
+    source: str | None = Field(default=None, max_length=40)
 
 
 class _OpenProjectRequest(BaseModel):
@@ -1800,6 +1836,87 @@ def _project_app(
             )
             return JSONResponse(status_code=501, content={"detail": detail})
         return JSONResponse(content=view.model_dump(by_alias=True))
+
+    @functools.cache
+    def lsu_et() -> tuple[pd.DataFrame, bool | None] | None:
+        return simulated_et(project)
+
+    def _no_lsu_outputs(path: str) -> JSONResponse:
+        detail = (
+            f"{path} needs the landscape unit water balance by month (lsunit_wb_mon.txt): "
+            "set the print.prt lsunit_wb monthly flag and run SWAT+ again."
+        )
+        return JSONResponse(status_code=501, content={"detail": detail})
+
+    @app.get("/api/et")
+    def _et() -> JSONResponse:
+        """Simulated against observed monthly ET by landscape unit (LSU)."""
+        with series_lock:  # the first request converts lsunit_wb_mon to parquet
+            simulated = lsu_et()
+        if simulated is None:
+            return _no_lsu_outputs("/api/et")
+        table, listed = simulated
+        view = et_comparison(
+            table,
+            read_observed_et(project_path),
+            record=read_et_import(project_path),
+            listed_in_files_out=listed,
+            lsus=project_lsus(project),
+            graph=basin_graph(),
+        )
+        return JSONResponse(content=view.model_dump(by_alias=True))
+
+    @app.get("/api/et/series")
+    def _et_series(lsus: str) -> JSONResponse:
+        """Month by month, the simulated and observed ET of some LSUs (``lsus=11,12``)."""
+        try:
+            wanted = [int(t) for t in lsus.split(",") if t.strip()]
+        except ValueError:
+            return JSONResponse(status_code=422, content={"detail": "lsus: LSUIDs, as in 11,12"})
+        if not wanted or len(wanted) > 12:
+            return JSONResponse(status_code=422, content={"detail": "lsus: 1 to 12 LSUIDs"})
+        with series_lock:
+            simulated = lsu_et()
+        if simulated is None:
+            return _no_lsu_outputs("/api/et/series")
+        try:
+            view = et_series(simulated[0], read_observed_et(project_path), wanted)
+        except KeyError as exc:
+            return JSONResponse(status_code=404, content={"detail": str(exc).strip("'\"")})
+        return JSONResponse(content=view.model_dump(by_alias=True))
+
+    @app.get("/api/observed/et")
+    def _observed_et() -> JSONResponse:
+        """The observed ET imported into the project, or null."""
+        record = read_et_import(project_path)
+        return JSONResponse(content=None if record is None else record.model_dump(by_alias=True))
+
+    @app.post("/api/observed/et/import")
+    async def _import_observed_et(request: Request) -> JSONResponse:
+        """Import an observed ET file by LSU (``{"path": ..., "source": "modis"}``)."""
+        refused = _json_only(request)
+        if refused is not None:
+            return refused
+        try:
+            ask = _EtImportRequest.model_validate(await request.json())
+            record = await asyncio.to_thread(
+                import_et,
+                project_path,
+                Path(ask.path),
+                project_lsus(project),
+                source=ask.source,
+            )
+        except (ValueError, OSError) as exc:
+            return JSONResponse(status_code=422, content={"detail": str(exc)})
+        return JSONResponse(content=record.model_dump(by_alias=True))
+
+    @app.post("/api/observed/et/clear")
+    async def _clear_observed_et(request: Request) -> JSONResponse:
+        refused = _json_only(request)
+        if refused is not None:
+            return refused
+        await asyncio.to_thread(clear_et, project_path)
+        return JSONResponse(content=None)
 
     chat_lock = asyncio.Lock()
     chat_sessions: list[ChatSession] = []

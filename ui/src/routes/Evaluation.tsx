@@ -25,6 +25,7 @@ import ChartTooltip from "@/components/ChartTooltip";
 import EndpointPlaceholder from "@/components/EndpointPlaceholder";
 import BalancePanel from "@/components/BalancePanel";
 import CollapsibleSection from "@/components/CollapsibleSection";
+import EtComparisonCard from "@/components/EtComparisonCard";
 import LaiCurvesCard from "@/components/LaiCurvesCard";
 import ObservedDataNotice from "@/components/ObservedDataNotice";
 import OutputPlotsCard from "@/components/OutputPlotsCard";
@@ -122,7 +123,7 @@ export default function Evaluation() {
       <PageHeader
         overline="Module 3 · Evaluation"
         title="Evaluation"
-        desc="The basin's water and nutrient balance first; open a section below for the gauges, other model outputs or plant growth."
+        desc="The basin's water and nutrient balance first; open a section below for the gauges, the evapotranspiration, other model outputs or plant growth."
       />
 
       <BalancePanel />
@@ -384,6 +385,14 @@ export default function Evaluation() {
           </CardContent>
         </Card>
 
+      </CollapsibleSection>
+
+      <CollapsibleSection
+        id="et"
+        title="Evapotranspiration"
+        desc="Simulated vs observed monthly ET by landscape unit (LSU)"
+      >
+        <EtComparisonCard />
       </CollapsibleSection>
 
       <CollapsibleSection

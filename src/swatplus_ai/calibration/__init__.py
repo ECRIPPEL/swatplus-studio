@@ -1,7 +1,7 @@
 """Module 2, calibration: the user's HMSCal method on the SWAT+ai batch runner.
 
 * :mod:`.outputs`: what each run prints and the simulated values read back
-  (gauge flows, upstream aquifer discharge, subbasin ET);
+  (gauge flows, upstream aquifer discharge, ET by landscape unit);
 * :mod:`.criteria`: the relative errors, fit terms, aggregate error and
   acceptance of one run;
 * :mod:`.morris`: LH-OAT trajectories, elementary effects, Morris classes

@@ -8,20 +8,20 @@ A batch keeps, per run (tables of its ``runs.sqlite``):
   the middle of their channel (``RunOutputs.positions``);
 * ``aquifer``: the average annual ``flo_cha`` (mm over the aquifer's area)
   of the floodplain aquifers upstream of the BFI gauges (``aquifer_aa``);
-* ``et``: monthly ET (mm) of each subbasin with observed ET, the
-  area-weighted mean of its routing units (``lsunit_wb_mon``, whose
-  ``name`` is the routing unit's).
+* ``et``: monthly ET (mm, the month's total) of each landscape unit
+  (LSU) with observed ET, from ``lsunit_wb_mon``, whose ``gis_id`` is the
+  routing unit's ``gis_id`` in ``rout_unit.con`` (the QSWAT+ ``LSUID``).
 
 :func:`simulated_bfi` turns a run's ``flow`` and ``aquifer`` into the
 BFI of each gauge, HMSCal's aquifer-to-channel partition
-(:func:`~swatplus_ai.metrics.signatures.aquifer_bfi`). BFI and ET need
+(:func:`~swatplus_ai.metrics.signatures.aquifer_bfi`). BFI needs
 subbasin outlets: a channel inside a subbasin misses the subbasin's own
 aquifer, which discharges at the outlet.
 """
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -39,11 +39,11 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True)
 class RunOutputs:
-    """The gauges and subbasins a calibration reads from every run."""
+    """The gauges and landscape units a calibration reads from every run."""
 
     gauges: tuple[int, ...]  # channels with daily flow: RC, fit and BFI gauges
     bfi_gauges: tuple[int, ...] = ()
-    et_subbasins: tuple[int, ...] = ()
+    et_lsus: tuple[int, ...] = ()  # LSUIDs (rout_unit.con gis_id)
     keep: Mapping[str, tuple[TimeStep, ...]] = field(default_factory=dict)
     positions: Mapping[int, ChannelPosition] = field(default_factory=dict)  # default outlet
 
@@ -57,7 +57,7 @@ class RunOutputs:
         selection: dict[str, list[TimeStep]] = {"basin_wb": ["avann"]}
         if self.bfi_gauges:
             selection["aquifer"] = ["avann"]
-        if self.et_subbasins:
+        if self.et_lsus:
             selection["lsunit_wb"] = ["monthly"]
         for name, steps in self.keep.items():
             selection[name] = sorted({*selection.get(name, []), *steps})
@@ -68,16 +68,18 @@ class RunOutputs:
         settings: dict[str, Any] = {
             "gauges": list(self.gauges),
             "bfi_gauges": list(self.bfi_gauges),
-            "et_subbasins": list(self.et_subbasins),
+            "et_subbasins": [],  # ET is by LSU now; kept so earlier batches still resume
             "prints": self.prints(),
         }
+        if self.et_lsus:
+            settings["et_lsus"] = list(self.et_lsus)
         if self.inflow_gauges:  # left out at the outlets, so earlier batches still resume
             settings["positions"] = {str(g): self.positions[g] for g in self.inflow_gauges}
         return settings
 
 
 def check_outputs(graph: BasinGraph, outputs: RunOutputs) -> None:
-    """Refuse gauges the graph does not have, and BFI gauges that are not subbasin outlets."""
+    """Refuse gauges and LSUs the graph does not have, and BFI gauges that are not subbasin outlets."""
     unknown = [g for g in outputs.gauges if g not in graph.channels]
     if unknown:
         raise ValueError(f"channels not in chandeg.con: {unknown}")
@@ -95,9 +97,10 @@ def check_outputs(graph: BasinGraph, outputs: RunOutputs) -> None:
                 f"channel {gauge} is not a subbasin outlet (subbasin {own} drains at channel "
                 f"{outlet}); its BFI would miss that subbasin's aquifer"
             )
-    absent = [s for s in outputs.et_subbasins if s not in graph.subbasins]
+    known = {u.gis_id for u in graph.routing_units.values()}
+    absent = [u for u in outputs.et_lsus if u not in known]
     if absent:
-        raise ValueError(f"subbasins not in the basin graph: {absent}")
+        raise ValueError(f"LSUs not in rout_unit.con (by gis_id): {absent[:10]}")
 
 
 def configure_worker(outputs: RunOutputs) -> Configure:
@@ -116,18 +119,14 @@ def make_extractor(graph: BasinGraph, outputs: RunOutputs) -> Extractor:
     aquifers = sorted(
         {a for g in outputs.bfi_gauges for a in graph.catchment(g).floodplain_aquifers}
     )
-    units = {
-        graph.routing_units[u].name: (s, graph.routing_units[u].area_ha)
-        for s in outputs.et_subbasins
-        for u in graph.subbasins[s].routing_units
-    }
+    lsus = frozenset(outputs.et_lsus)
 
     def extract(worker: Path) -> dict[str, pd.DataFrame]:
         tables = {"flow": read_object_flows(worker, outputs.gauges, positions=outputs.positions)}
         if aquifers:
             tables["aquifer"] = _aquifer_flo_cha(Path(worker) / "aquifer_aa.txt", aquifers)
-        if units:
-            tables["et"] = _subbasin_et(Path(worker) / "lsunit_wb_mon.txt", units)
+        if lsus:
+            tables["et"] = lsu_et(Path(worker) / "lsunit_wb_mon.txt", lsus)
         return tables
 
     return extract
@@ -185,22 +184,26 @@ def _aquifer_flo_cha(path: Path, aquifers: list[int]) -> pd.DataFrame:
     )
 
 
-def _subbasin_et(path: Path, units: Mapping[str, tuple[int, float]]) -> pd.DataFrame:
-    table = pd.read_csv(path, sep=r"\s+", skiprows=[0, 2], usecols=["mon", "yr", "name", "et"])
-    table = table[table["name"].isin(units)]
-    missing = sorted(set(units) - set(table["name"]))
+def lsu_et(path: Path, lsus: Collection[int]) -> pd.DataFrame:
+    """Monthly ET of some LSUs (by ``gis_id``) from ``lsunit_wb_mon.txt``: ``lsu, month, et_mm``.
+
+    SWAT+ sums the daily ET over the month (``lsu_output.f90``; the ``//``
+    of ``output_landscape_module.f90`` averages only state variables), so
+    ``et`` is the month's total in mm. ``month`` is the first day, as text.
+    """
+    table = pd.read_csv(path, sep=r"\s+", skiprows=[0, 2], usecols=["mon", "yr", "gis_id", "et"])
+    table = table[table["gis_id"].isin(lsus)]
+    missing = sorted(set(lsus) - set(table["gis_id"]))
     if missing:
-        raise ValueError(f"{path}: no rows for routing units {missing[:5]}")
-    table = table.assign(
-        subbasin=table["name"].map(lambda n: units[n][0]),
-        area=table["name"].map(lambda n: units[n][1]),
-        month=pd.to_datetime(pd.DataFrame({"year": table["yr"], "month": table["mon"], "day": 1})),
+        raise ValueError(f"{path}: no rows for LSUs (gis_id) {missing[:5]}")
+    month = pd.to_datetime(pd.DataFrame({"year": table["yr"], "month": table["mon"], "day": 1}))
+    return pd.DataFrame(
+        {
+            "lsu": table["gis_id"].astype(int).to_numpy(),
+            "month": month.dt.strftime("%Y-%m-%d").to_numpy(),
+            "et_mm": table["et"].astype(float).to_numpy(),
+        }
     )
-    table = table.assign(weighted=table["et"] * table["area"])
-    grouped = table.groupby(["subbasin", "month"])[["weighted", "area"]].sum()
-    et = (grouped["weighted"] / grouped["area"]).rename("et_mm").reset_index()
-    et["month"] = et["month"].dt.strftime("%Y-%m-%d")
-    return et
 
 
 __all__ = [
@@ -208,6 +211,7 @@ __all__ = [
     "check_outputs",
     "configure_worker",
     "flows_by_channel",
+    "lsu_et",
     "make_extractor",
     "observed_flows",
     "simulated_bfi",

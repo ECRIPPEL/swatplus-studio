@@ -6,7 +6,7 @@ writes, for every ``time.sim`` day, the ``object.prt`` flow
 row gets an inflow of 80 % of that flow, laid out as SWAT+ writes it), an
 ``aquifer_aa.txt`` with ``flo_cha = 1000 * esco`` mm for every aquifer of
 ``aquifer.con``, and an ``lsunit_wb_mon.txt`` with ``et = 50 * esco`` mm
-for every routing unit and printed month (``print.prt`` ``nyskip``).
+for every routing unit (by its ``gis_id``) and printed month (``print.prt`` ``nyskip``).
 """
 
 from __future__ import annotations
@@ -61,11 +61,13 @@ with Path("aquifer_aa.txt").open("w") as out:
             f"365 12 31 {last} {unit} {unit} {name} 1 1 1 1 1 1 1 1 1 1 1 1 1 1 {1000 * esco:.4f} 0 0\n"
         )
 
+body = Path("rout_unit.con").read_text().splitlines()[2:]
+units = [(int(t[0]), t[1], int(t[2])) for t in (line.split() for line in body) if t]
 with Path("lsunit_wb_mon.txt").open("w") as out:
     out.write(" fake\n jday mon day yr unit gis_id name precip et\n - - - - - - - mm mm\n")
     for year in range(first + nyskip, last + 1):
         for month in range(1, 13):
-            for unit, name in ids("rout_unit.con"):
-                out.write(f"1 {month} 1 {year} {unit} {unit} {name} 100.0 {50 * esco:.4f}\n")
+            for unit, name, gis_id in units:
+                out.write(f"1 {month} 1 {year} {unit} {gis_id} {name} 100.0 {50 * esco:.4f}\n")
 
 print(" Execution successfully completed")

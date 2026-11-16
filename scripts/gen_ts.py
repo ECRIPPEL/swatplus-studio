@@ -47,6 +47,8 @@ from swatplus_ai.api.models import (  # noqa: E402
     CalibrationRunsVM,
     CalibrationViewVM,
     Citation,
+    EtComparisonVM,
+    EtSeriesListVM,
     FindingVM,
     GaugeFitVM,
     LaiCurvesVM,
@@ -63,6 +65,8 @@ _MODELS = [
     (CalibrationRunsVM, "validation"),
     (CalibrationViewVM, "validation"),  # brings its blocks, parameters, steps, ...
     (Citation, "validation"),
+    (EtComparisonVM, "validation"),  # brings EtImportVM and EtLsuVM
+    (EtSeriesListVM, "validation"),
     (FindingVM, "validation"),
     (GaugeFitVM, "validation"),
     (LaiCurvesVM, "validation"),

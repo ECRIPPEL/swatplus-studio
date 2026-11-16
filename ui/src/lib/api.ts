@@ -30,6 +30,9 @@ import type {
   Finding,
   GaugeFit,
   HydrographPoint,
+  EtComparison,
+  EtImport,
+  EtSeriesList,
   LaiCurves,
   IterationResult,
   Timestep,
@@ -47,19 +50,31 @@ import type {
 } from "./types";
 
 export class EndpointNotImplementedError extends Error {
-  constructor(endpoint: string) {
+  /** The server's reason, e.g. the print.prt output a run must print first. */
+  readonly detail: string | null;
+
+  constructor(endpoint: string, detail: string | null = null) {
     super(
-      `${endpoint} is not implemented by the current swatplus-ai serve. ` +
-        `Re-run with VITE_USE_MOCK=1 for a local mock; the endpoint will be added in a later release.`
+      detail ??
+        `${endpoint} is not implemented by the current swatplus-ai serve. ` +
+          `Re-run with VITE_USE_MOCK=1 for a local mock; the endpoint will be added in a later release.`
     );
     this.name = "EndpointNotImplementedError";
+    this.detail = detail;
   }
+}
+
+async function detailOf(res: Response): Promise<string | null> {
+  return res
+    .json()
+    .then((b: { detail?: unknown }) => (typeof b.detail === "string" ? b.detail : null))
+    .catch(() => null);
 }
 
 async function fetchJson<T>(path: string): Promise<T> {
   const res = await fetch(path, { headers: { accept: "application/json" } });
   if (res.status === 501) {
-    throw new EndpointNotImplementedError(path);
+    throw new EndpointNotImplementedError(path, await detailOf(res));
   }
   if (!res.ok) {
     throw new Error(`${path} failed: ${res.status} ${res.statusText}`);
@@ -296,6 +311,31 @@ export async function getCalibrationRuns(block: string): Promise<CalibrationRuns
 /** The accepted runs of a finished block as a flow band at the first fit gauge. */
 export async function getCalibrationHydrograph(block: string): Promise<CalibrationHydrograph> {
   return fetchJson<CalibrationHydrograph>(`/api/calibration/hydrograph?${new URLSearchParams({ block }).toString()}`);
+}
+
+/** Simulated against observed monthly ET by LSU (needs the run's lsunit_wb monthly output). */
+export async function getEtComparison(): Promise<EtComparison> {
+  return fetchJson<EtComparison>("/api/et");
+}
+
+/** Month by month, the simulated and observed ET of some LSUs (their LSUIDs). */
+export async function getEtSeries(lsus: number[]): Promise<EtSeriesList> {
+  return fetchJson<EtSeriesList>(`/api/et/series?lsus=${lsus.join(",")}`);
+}
+
+/** The observed ET imported into the project, or null. */
+export async function getObservedEt(): Promise<EtImport | null> {
+  return fetchJson<EtImport | null>("/api/observed/et");
+}
+
+/** Import an observed ET file by LSU, keeping one of its datasets (the first without `source`). */
+export async function importObservedEt(path: string, source?: string): Promise<EtImport> {
+  return postJson<EtImport>("/api/observed/et/import", { path, source: source ?? null });
+}
+
+/** Remove the project's observed ET. */
+export async function clearObservedEt(): Promise<void> {
+  await postJson<null>("/api/observed/et/clear", {});
 }
 
 /** The LAI curve of every land use (needs the run's hru_pw monthly output). */

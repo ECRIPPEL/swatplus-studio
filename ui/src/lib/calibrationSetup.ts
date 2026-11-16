@@ -69,10 +69,11 @@ export interface SetupStation {
   bfi: boolean;
 }
 
-// The project's observed ET by subbasin (monthly), when it has one.
+// The project's observed ET by landscape unit (monthly), when it has one.
 export interface EtData {
   file: string;
-  subbasins: number;
+  source: string; // modis, openet, et
+  lsus: number;
   firstDate: string;
   lastDate: string;
 }
@@ -310,7 +311,8 @@ function standardSetup(): CalibrationSetup {
   return {
     stations: URU_STATIONS.map((s) => ({ ...s })),
     criteria: { fit: true, bfi: true, et: false },
-    et: null,
+    // the mock Home holds MODIS ET from 2001: outside URU's 1980s period
+    et: { file: "et_monthly_lsu.csv", source: "modis", lsus: 395, firstDate: "2001-01-01", lastDate: "2012-12-31" },
     window: { start: "1980-01-01", end: "1989-12-31" },
     printed: { start: "1980-01-01", end: "1989-12-31" },
     scales: {

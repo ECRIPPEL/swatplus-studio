@@ -9,6 +9,7 @@ import WorldMiniMap from "@/components/WorldMiniMap";
 import BasinNetwork from "@/components/BasinNetwork";
 import LanduseDonut from "@/components/LanduseDonut";
 import EndpointPlaceholder from "@/components/EndpointPlaceholder";
+import ObservedEtCard from "@/components/ObservedEtCard";
 import ObservedStationsCard from "@/components/ObservedStationsCard";
 import {
   getBasinNetwork,
@@ -174,7 +175,7 @@ export default function Home() {
         </CardContent>
       </Card>
 
-      <section id="observed" className="scroll-mt-4">
+      <section id="observed" className="scroll-mt-4 space-y-4">
         <ObservedStationsCard
           observed={observed ?? dataOf(observedState)}
           onChange={(next) => {
@@ -182,6 +183,7 @@ export default function Home() {
             setObservedVersion((v) => v + 1);
           }}
         />
+        <ObservedEtCard />
       </section>
     </div>
   );

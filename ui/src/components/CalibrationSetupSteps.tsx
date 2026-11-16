@@ -21,6 +21,7 @@ import {
 import { CHANGE_LABEL, compact, objectLabel, PARAMETER_NOTE } from "@/lib/parameterNotes";
 import type { CalibrationScale } from "@/lib/types";
 import { cn, formatNumber } from "@/lib/utils";
+import { sourceLabel } from "@/lib/et";
 
 // The Calibration screen as four steps, with Back and Next: the observed
 // data, the criteria, the parameters of each scale, then the blocks. This
@@ -273,7 +274,7 @@ export function DataStep({
         <span className="font-medium">Observed ET</span>
         <span className={et && !etCoversWindow(et, setup) ? "text-amber-700 dark:text-amber-300" : "text-muted-foreground"}>
           {et ? (
-            `${et.subbasins} subbasins, ${et.firstDate.slice(0, 7)} → ${et.lastDate.slice(0, 7)}${etCoversWindow(et, setup) ? "" : " · outside the period"}`
+            `${sourceLabel(et.source)}, ${et.lsus} LSUs, ${et.firstDate.slice(0, 7)} → ${et.lastDate.slice(0, 7)}${etCoversWindow(et, setup) ? "" : " · outside the period"}`
           ) : (
             <>
               none in the project ·{" "}
@@ -337,8 +338,8 @@ const CRITERIA = [
   {
     key: "et",
     label: "Evapotranspiration (ET)",
-    hint: "observed ET by subbasin",
-    title: "Evapotranspiration compared with the observed ET of the subbasins.",
+    hint: "observed ET by LSU",
+    title: "Monthly evapotranspiration compared with the observed ET of each landscape unit (LSU): the median relative error of the mean month over the LSUs.",
   },
 ] as const;
 

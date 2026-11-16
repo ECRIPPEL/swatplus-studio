@@ -35,9 +35,7 @@ def setup(tmp_path: Path) -> Path:
         tmp_path / "flow.csv", index=False
     )
     months = pd.date_range("2001-01-01", periods=12, freq="MS").strftime("%Y-%m-%d")
-    pd.DataFrame({"subbasin": 0, "date": months, "et_mm": 25.0}).to_csv(
-        tmp_path / "et.csv", index=False
-    )
+    pd.DataFrame({"lsu": 1, "date": months, "et_mm": 25.0}).to_csv(tmp_path / "et.csv", index=False)
     config = {
         "name": "test",
         "project": "TxtInOut",
@@ -238,7 +236,7 @@ def test_config_errors(setup: Path, tmp_path: Path) -> None:
             },
             "needs this iteration's own Morris",
         ),
-        ({"et_subbasins": [0], "observed": {"flow": "flow.csv"}}, "et_subbasins needs observed ET"),
+        ({"et_lsus": [1], "observed": {"flow": "flow.csv"}}, "et_lsus needs observed ET"),
         ({"gauges": {"rc": [1], "positions": {2: "inlet"}}}, "channels that are not gauges"),
         ({"gauges": {"rc": [1], "positions": {1: "top"}}}, "'inlet', 'middle' or 'outlet'"),
         (

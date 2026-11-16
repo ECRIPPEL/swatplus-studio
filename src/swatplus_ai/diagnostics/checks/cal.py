@@ -79,7 +79,7 @@ def check_cal_plan(project: TxtInOutProject) -> list[CheckResult]:
         f"{config.seed}, evaluation window {span}. Gauges (channel numbers): runoff coefficient "
         f"{list(gauges.rc)}, NSE and KGE {list(gauges.fit_gauges)}, BFI {list(gauges.bfi)}; "
         + (
-            "observed ET per subbasin is scored."
+            "observed ET per landscape unit (LSU) is scored."
             if et
             else "no observed ET, so e_ET is not scored."
         )

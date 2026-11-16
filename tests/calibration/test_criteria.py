@@ -30,7 +30,7 @@ def _flow(scale: float = 1.0, *, gaps: bool = False) -> pd.Series:
 def _et(scale: float = 1.0) -> pd.DataFrame:
     months = pd.date_range("2001-01-01", periods=24, freq="MS")
     rows = [(s, m, (60.0 + 10 * s) * scale) for s in (1, 2, 3) for m in months]
-    return pd.DataFrame(rows, columns=["subbasin", "month", "et_mm"])
+    return pd.DataFrame(rows, columns=["lsu", "month", "et_mm"])
 
 
 def test_relative_and_fit_errors() -> None:
@@ -60,10 +60,10 @@ def test_efficiencies_daily_and_monthly() -> None:
     assert nse_m != pytest.approx(nse_d)
 
 
-def test_et_error_is_the_median_over_subbasins() -> None:
+def test_et_error_is_the_median_over_lsus() -> None:
     sim = _et()
-    sim.loc[sim["subbasin"] == 1, "et_mm"] *= 1.3  # 30 %
-    sim.loc[sim["subbasin"] == 2, "et_mm"] *= 1.1  # 10 %
+    sim.loc[sim["lsu"] == 1, "et_mm"] *= 1.3  # 30 %
+    sim.loc[sim["lsu"] == 2, "et_mm"] *= 1.1  # 10 %
     sim["month"] = sim["month"].dt.strftime("%Y-%m-%d")  # as stored in runs.sqlite
     assert et_error(_et(), sim) == pytest.approx(0.1)
 

@@ -10,6 +10,7 @@ import landuseData from "@/mock/landuse.json";
 import soilsData from "@/mock/soils.json";
 import laiData from "@/mock/lai.json";
 import networkData from "@/mock/network.json";
+import { MOCK_ET_IMPORT, mockEtComparison, mockEtSeries } from "./etMock";
 import type {
   ActivityEntry,
   AssistantInfo,
@@ -26,6 +27,9 @@ import type {
   Finding,
   GaugeFit,
   LaiCurves,
+  EtComparison,
+  EtImport,
+  EtSeriesList,
   HydrographPoint,
   IterationResult,
   Timestep,
@@ -901,4 +905,44 @@ export function ctxForRoute(pathname: string): RouteContext {
 export async function getLaiCurves(): Promise<LaiCurves> {
   await sleep(250);
   return laiData as unknown as LaiCurves;
+}
+
+// Mock ET by landscape unit (see etMock.ts). The observed ET starts imported;
+// importing or removing it here changes what the Evaluation screen shows.
+let mockObservedEt: EtImport | null = MOCK_ET_IMPORT;
+
+export async function getEtComparison(): Promise<EtComparison> {
+  await sleep(300);
+  return mockEtComparison(mockObservedEt);
+}
+
+export async function getEtSeries(lsus: number[]): Promise<EtSeriesList> {
+  await sleep(200);
+  return mockEtSeries(lsus, mockObservedEt);
+}
+
+export async function getObservedEt(): Promise<EtImport | null> {
+  await sleep(150);
+  return mockObservedEt;
+}
+
+export async function importObservedEt(path: string, source?: string): Promise<EtImport> {
+  await sleep(500);
+  const chosen = source ?? "modis";
+  mockObservedEt = {
+    ...MOCK_ET_IMPORT,
+    file: path,
+    source: chosen,
+    valueColumn: `${chosen}_et_mm`,
+    coverageColumn: chosen === "modis" ? "modis_valid_fraction" : `${chosen}_valid_fraction`,
+    unmatched: [9991, 9992],
+    unmatchedCount: 2,
+    imported: new Date().toISOString(),
+  };
+  return mockObservedEt;
+}
+
+export async function clearObservedEt(): Promise<void> {
+  await sleep(150);
+  mockObservedEt = null;
 }

@@ -13,8 +13,9 @@ import { EndpointNotImplementedError } from "./client";
 export type EndpointState<T> =
   | { status: "loading" }
   | { status: "ready"; data: T }
-  // The backend does not serve this endpoint yet (HTTP 501).
-  | { status: "unavailable"; message: string }
+  // The backend does not serve this endpoint (HTTP 501); `detail` is its
+  // reason when it gave one, such as the output a run must print first.
+  | { status: "unavailable"; message: string; detail: string | null }
   // Network failure, server error, or anything else.
   | { status: "error"; message: string };
 
@@ -30,7 +31,7 @@ export function useEndpoint<T>(fetcher: () => Promise<T>, key = ""): EndpointSta
       (err: unknown) => {
         if (cancelled) return;
         if (err instanceof EndpointNotImplementedError) {
-          setState({ status: "unavailable", message: err.message });
+          setState({ status: "unavailable", message: err.message, detail: err.detail });
         } else {
           setState({
             status: "error",

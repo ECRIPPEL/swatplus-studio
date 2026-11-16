@@ -16,7 +16,7 @@ from swatplus_ai.calibration import (
     simulated_bfi,
 )
 from swatplus_ai.observed import ObservedDataError
-from swatplus_ai.observed.long import read_et_long, read_flow_long
+from swatplus_ai.observed.long import read_flow_long
 from swatplus_ai.parser.basin_graph import BasinGraph
 from tests.parser.test_basin_graph import _basin, _graph
 
@@ -48,29 +48,16 @@ def test_read_flow_long(tmp_path: Path) -> None:
         read_flow_long(path)
 
 
-def test_read_et_long_with_coverage(tmp_path: Path) -> None:
-    path = tmp_path / "et.csv"
-    path.write_text(
-        "subbasin,date,modis_et_mm,modis_valid_fraction\n"
-        "1,2001-01-01,80.5,0.9\n1,2001-02-01,70.0,0.3\n2,2001-01-15,,0.9\n"
-    )
-    et = read_et_long(path, value="modis_et_mm", coverage="modis_valid_fraction")
-    assert et.to_dict("records") == [
-        {"subbasin": 1, "month": pd.Timestamp("2001-01-01"), "et_mm": 80.5}
-    ]
-    assert len(read_et_long(path, value="modis_et_mm")) == 2
-    with pytest.raises(ObservedDataError, match="lacks 'et_mm'"):
-        read_et_long(path)
-
-
 def test_bfi_gauges_must_be_subbasin_outlets(graph: BasinGraph) -> None:
-    check_outputs(graph, RunOutputs(gauges=(2, 5), bfi_gauges=(2, 5), et_subbasins=(1, 3)))
+    check_outputs(graph, RunOutputs(gauges=(2, 5), bfi_gauges=(2, 5), et_lsus=(11, 31)))
     with pytest.raises(ValueError, match="channel 1 is not a subbasin outlet"):
         check_outputs(graph, RunOutputs(gauges=(1,), bfi_gauges=(1,)))
     with pytest.raises(ValueError, match="also be flow gauges"):
         check_outputs(graph, RunOutputs(gauges=(5,), bfi_gauges=(2,)))
     with pytest.raises(ValueError, match="not in chandeg"):
         check_outputs(graph, RunOutputs(gauges=(99,)))
+    with pytest.raises(ValueError, match=r"LSUs not in rout_unit.con \(by gis_id\): \[1\]"):
+        check_outputs(graph, RunOutputs(gauges=(2,), et_lsus=(11, 1)))  # 1 is an id, not a gis_id
 
 
 def test_gauge_positions_along_the_channel(graph: BasinGraph) -> None:
@@ -78,6 +65,8 @@ def test_gauge_positions_along_the_channel(graph: BasinGraph) -> None:
     assert placed.inflow_gauges == (2,)
     assert placed.settings()["positions"] == {"2": "inlet"}
     # all at the outlet: the record of earlier batches, so they still resume
+    assert placed.settings()["et_subbasins"] == [] and "et_lsus" not in placed.settings()
+    assert RunOutputs(gauges=(2,), et_lsus=(11,)).settings()["et_lsus"] == [11]
     assert "positions" not in RunOutputs(gauges=(2,), positions={2: "outlet"}).settings()
     with pytest.raises(ValueError, match="channels that are not gauges"):
         check_outputs(graph, RunOutputs(gauges=(2,), positions={5: "middle"}))
@@ -85,9 +74,7 @@ def test_gauge_positions_along_the_channel(graph: BasinGraph) -> None:
 
 def test_prints_follow_what_is_calibrated() -> None:
     assert RunOutputs(gauges=(3,)).prints() == {"basin_wb": ["avann"]}
-    full = RunOutputs(
-        gauges=(3,), bfi_gauges=(3,), et_subbasins=(1,), keep={"basin_wb": ("yearly",)}
-    )
+    full = RunOutputs(gauges=(3,), bfi_gauges=(3,), et_lsus=(11,), keep={"basin_wb": ("yearly",)})
     assert full.prints() == {
         "basin_wb": ["avann", "yearly"],
         "aquifer": ["avann"],
@@ -95,7 +82,7 @@ def test_prints_follow_what_is_calibrated() -> None:
     }
 
 
-def test_extractor_reads_flows_aquifers_and_subbasin_et(graph: BasinGraph, tmp_path: Path) -> None:
+def test_extractor_reads_flows_aquifers_and_lsu_et(graph: BasinGraph, tmp_path: Path) -> None:
     worker = tmp_path / "w01"
     worker.mkdir()
     (worker / "time.sim").write_text(
@@ -121,17 +108,20 @@ def test_extractor_reads_flows_aquifers_and_subbasin_et(graph: BasinGraph, tmp_p
     (worker / "lsunit_wb_mon.txt").write_text(
         " title\n jday mon day yr unit gis_id name precip et\n - - - - - - - mm mm\n"
         + "".join(
-            f"31 1 31 2001 {u} {u} rtu{u:03d} 100.0 {et}\n"
+            f"31 1 31 2001 {u} {u * 10 + 1} rtu{u:03d} 100.0 {et}\n"
             for u, et in ((1, 40.0), (2, 60.0), (4, 30.0), (5, 60.0), (6, 90.0))
         )
     )
-    outputs = RunOutputs(gauges=(3, 5), bfi_gauges=(3, 5), et_subbasins=(1, 3))
+    outputs = RunOutputs(gauges=(3, 5), bfi_gauges=(3, 5), et_lsus=(11, 51))
     tables = make_extractor(graph, outputs)(worker)
     assert list(tables["flow"]["cha003"]) == [10.0, 10.0]  # m3/day to m3/s
     assert sorted(tables["aquifer"]["aquifer"]) == [1, 3, 5]
-    et = tables["et"].set_index("subbasin")["et_mm"]
-    assert et[1] == pytest.approx(50.0)  # routing units 1 and 2, 200 ha each
-    assert et[3] == pytest.approx((30 * 100 + 60 * 200 + 90 * 200) / 500)
+    assert tables["et"].to_dict("records") == [
+        {"lsu": 11, "month": "2001-01-01", "et_mm": 40.0},
+        {"lsu": 51, "month": "2001-01-01", "et_mm": 60.0},
+    ]
+    with pytest.raises(ValueError, match=r"no rows for LSUs \(gis_id\) \[31\]"):
+        make_extractor(graph, RunOutputs(gauges=(3,), et_lsus=(31,)))(worker)
     bfi = simulated_bfi(graph, outputs, tables["flow"], tables["aquifer"])
     # gauge 5: aquifer 5 only, 300 mm over 300 ha = 9e5 m3/yr against 5 m3/s
     assert bfi[5] == pytest.approx(300 * 300 * 10 / (5 * 86400 * 365))

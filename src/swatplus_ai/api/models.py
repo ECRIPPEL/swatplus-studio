@@ -622,6 +622,92 @@ class LaiCurvesVM(BaseModel):
     land_uses: tuple[LaiLandUseVM, ...]
 
 
+# ---- Evapotranspiration by landscape unit (Module 3) ----
+
+
+class EtImportVM(BaseModel):
+    """The observed ET imported into the project (``GET /api/observed/et``)."""
+
+    model_config = _vm_config()
+
+    file: str  # the file imported
+    source: str  # the dataset kept: modis, openet, et (a plain et_mm column)
+    value_column: str
+    coverage_column: str | None
+    sources: tuple[str, ...]  # every dataset the file has
+    lsus: int  # LSUs of the file that the project has
+    project_lsus: int
+    unmatched: tuple[int, ...]  # LSUIDs of the file the project lacks (the first ones)
+    unmatched_count: int
+    months: int  # LSU-months kept
+    first_month: str
+    last_month: str
+    imported: str
+
+
+class EtLsuVM(BaseModel):
+    """One LSU: its mean ET of each calendar month (Jan to Dec, mm) and the bias of the simulated one.
+
+    The means are over the months both series have (``paired_months``),
+    or over each series' own months when there are none; ``bias`` is
+    ``(sim - obs) / obs`` of the mean month over the paired months.
+    """
+
+    model_config = _vm_config()
+
+    lsu: int  # the LSUID, rout_unit.con gis_id
+    name: str
+    channel: int | None
+    subbasin: int | None
+    landscape: Literal["floodplain", "upslope", "whole", "unknown"]
+    area_km2: float | None
+    seasonal_sim: tuple[float | None, ...]
+    seasonal_obs: tuple[float | None, ...] | None
+    mean_sim: float | None
+    mean_obs: float | None
+    paired_months: int
+    bias: float | None
+
+
+class EtComparisonVM(BaseModel):
+    """Simulated against observed monthly ET by LSU (``GET /api/et``), LSUs with observed ET first."""
+
+    model_config = _vm_config()
+
+    source: Literal["lsunit_wb_mon"]
+    listed_in_files_out: bool | None
+    sim_first_month: str
+    sim_last_month: str
+    observed: EtImportVM | None
+    common_first_month: str | None
+    common_last_month: str | None
+    median_abs_bias: float | None  # the calibration's e_ET
+    lsus: tuple[EtLsuVM, ...]
+
+
+class EtPointVM(BaseModel):
+    model_config = _vm_config()
+
+    date: str  # the month's first day
+    sim: float | None
+    obs: float | None
+
+
+class EtSeriesVM(BaseModel):
+    model_config = _vm_config()
+
+    lsu: int
+    points: tuple[EtPointVM, ...]
+
+
+class EtSeriesListVM(BaseModel):
+    """Month by month, the ET of some LSUs (``GET /api/et/series?lsus=11,12``)."""
+
+    model_config = _vm_config()
+
+    series: tuple[EtSeriesVM, ...]
+
+
 __all__ = [
     "AquiferBalanceVM",
     "AssistantInfoVM",
@@ -646,6 +732,12 @@ __all__ = [
     "CalibrationWindowVM",
     "CarbonBalanceVM",
     "Citation",
+    "EtComparisonVM",
+    "EtImportVM",
+    "EtLsuVM",
+    "EtPointVM",
+    "EtSeriesListVM",
+    "EtSeriesVM",
     "FindingVM",
     "GaugeFitVM",
     "LaiCurvesVM",

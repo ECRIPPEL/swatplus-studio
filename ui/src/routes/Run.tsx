@@ -82,10 +82,11 @@ function describe(name: string): string {
 }
 
 // What SWAT+ai reads from a run: gauge fits, balances, the Editor-check
-// rules, LAI curves, crop and management logs.
+// rules, ET by landscape unit, LAI curves, crop and management logs.
 const SWATAI_READS: Record<string, Step[]> = {
   channel_sd: ["daily", "monthly", "avann"],
   aquifer: ["daily", "avann"],
+  lsunit_wb: ["monthly"],
   hru_wb: ["avann"],
   hru_nb: ["avann"],
   hru_ls: ["avann"],
