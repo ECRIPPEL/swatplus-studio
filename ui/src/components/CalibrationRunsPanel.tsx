@@ -82,7 +82,7 @@ function Dotty({ block }: { block: Block }) {
         state={state}
         label="Dotty plots"
         className="h-[260px]"
-        skeleton={<Skeleton className="h-[260px] w-full rounded-xl" />}
+        skeleton={<Skeleton className="h-[260px] w-full rounded-none" />}
       />
     );
   }
@@ -133,7 +133,7 @@ function DottyGrid({
           const kept = runs.runs.filter((r) => r.accepted && r.values[p.key] !== undefined).map((r) => points(r, p.key));
           const range = narrowed.get(p.key);
           return (
-            <div key={p.key} className="rounded-lg border px-2 pb-1 pt-1.5">
+            <div key={p.key} className="border px-2 pb-1 pt-1.5">
               <div className="px-1 font-mono text-[11.5px]">{p.key}</div>
               <div className="h-[150px]">
                 <ResponsiveContainer width="100%" height="100%">
@@ -181,7 +181,7 @@ function AcceptedHydrograph({ block }: { block: Block }) {
         state={state}
         label="Hydrograph of the accepted runs"
         className="h-[300px]"
-        skeleton={<Skeleton className="h-[300px] w-full rounded-xl" />}
+        skeleton={<Skeleton className="h-[300px] w-full rounded-none" />}
       />
     );
   }

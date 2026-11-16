@@ -9,7 +9,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import OpenProjectDialog from "@/components/OpenProjectDialog";
-import { getProject, openProject, pickProjectFolder } from "@/lib/client";
+import ProjectNameDialog from "@/components/ProjectNameDialog";
+import { getProject, openProject, pickProjectFolder, setProjectName } from "@/lib/client";
 import type { ProjectMeta } from "@/lib/types";
 
 export type OpenStep =
@@ -33,6 +34,8 @@ interface ProjectContextValue {
   openStep: OpenStep;
   /** Start the flow: confirm, choose the folder, read it. */
   requestOpen: () => void;
+  /** Keep the name the user gives the open project. */
+  rename: (name: string) => Promise<void>;
 }
 
 const ProjectContext = createContext<ProjectContextValue | null>(null);
@@ -51,6 +54,10 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const requestOpen = useCallback(() => setOpenStep({ step: "confirm" }), []);
+  const rename = useCallback(async (name: string) => {
+    const project = await setProjectName(name);
+    setState({ status: "open", project });
+  }, []);
   const cancel = useCallback(() => setOpenStep({ step: "closed" }), []);
 
   const chooseFolder = useCallback(async () => {
@@ -84,8 +91,9 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
       version,
       openStep,
       requestOpen,
+      rename,
     }),
-    [state, version, openStep, requestOpen]
+    [state, version, openStep, requestOpen, rename]
   );
 
   return (
@@ -97,6 +105,10 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
         onChooseFolder={() => void chooseFolder()}
         onCancel={cancel}
       />
+      {/* The first time a project opens, its name (the folder is often just TxtInOut). */}
+      {state.status === "open" && state.project.named === false && openStep.step === "closed" ? (
+        <ProjectNameDialog key={state.project.path} project={state.project} onSave={rename} />
+      ) : null}
     </ProjectContext.Provider>
   );
 }

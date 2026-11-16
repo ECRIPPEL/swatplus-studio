@@ -180,13 +180,13 @@ export default function Evaluation() {
               label="Gauge metrics"
               className="col-span-2 h-[130px] md:col-span-4"
               skeleton={Array.from({ length: 4 }).map((_, i) => (
-                <Skeleton key={i} className="h-[130px] w-full rounded-xl" />
+                <Skeleton key={i} className="h-[130px] w-full rounded-none" />
               ))}
             />
           )}
         </div>
 
-        <Card className="shadow-card">
+        <Card result className="shadow-card">
           <CardHeader className="pb-2">
             <CardTitle className="text-[14px] font-semibold">
               Observed vs simulated
@@ -301,7 +301,7 @@ export default function Evaluation() {
           </CardContent>
         </Card>
 
-        <Card className="shadow-card">
+        <Card result className="shadow-card">
           <CardHeader className="pb-2">
             <CardTitle className="text-[14px] font-semibold">
               Gauges · {STEP_LABEL[timestep].toLowerCase()}
@@ -417,7 +417,7 @@ function MoriasiMetricCard({
   display: string;
 }) {
   return (
-    <Card className="shadow-card">
+    <Card result className="shadow-card">
       <CardContent className="p-4">
         <div className="text-[10.5px] font-medium uppercase tracking-[0.14em] text-muted-foreground">
           {label}

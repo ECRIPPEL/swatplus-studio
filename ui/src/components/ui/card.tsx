@@ -1,14 +1,18 @@
 import * as React from "react";
 import { cn } from "@/lib/utils";
 
+// A card that holds results (values, charts, tables a run or a check
+// produced) has square corners (``result``); cards of controls and forms
+// keep rounded ones.
 const Card = React.forwardRef<
   HTMLDivElement,
-  React.HTMLAttributes<HTMLDivElement>
->(({ className, ...props }, ref) => (
+  React.HTMLAttributes<HTMLDivElement> & { result?: boolean }
+>(({ className, result = false, ...props }, ref) => (
   <div
     ref={ref}
     className={cn(
       "rounded-xl border bg-card text-card-foreground shadow-sm",
+      result && "rounded-none",
       className
     )}
     {...props}

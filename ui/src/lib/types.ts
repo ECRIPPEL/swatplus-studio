@@ -146,6 +146,8 @@ export type {
 // is compared with (GET /api/observed and the import / channel routes).
 export type StationMatch =
   | "area"
+  // paired by drainage area with a channel farther than 2 km (large rivers): check it
+  | "area_far"
   | "distance"
   | "unmatched"
   | "manual"
@@ -195,6 +197,8 @@ export interface ObservedDataset {
   key: string;
   label: string;
   stations: number;
+  // the stations within the project's channels (with a margin): the ones an import reads
+  near?: number | null;
   // A daily mean, or continuous readings averaged by day.
   comparable: boolean;
 }

@@ -288,3 +288,92 @@ def test_an_api_key_given_in_the_app_is_kept_and_used(
         client.post("/api/assistant/key", json={"provider": "other", "key": "x" * 20}).status_code
         == 422
     )
+
+
+# --- ANA HidroWeb downloads ------------------------------------------------------------------
+
+_HIDROWEB_INDEX = (
+    "site_id,code,name,station_type,latitude,longitude,altitude_m,drainage_km2,river,"
+    "municipality,state,sub_basin,operator,responsible,operating,discharge_days,"
+    "stage_days,precipitation_days,first_date,last_date\n"
+    "ANA-100,100,PASSO PERTO,Discharge,-26.66,-51.93,600,1650,RIO A,X,SC,71,ANA,ANA,yes,9,0,0,"
+    "1/1/2001,1/10/2001\n"
+    "ANA-200,200,LONGE,Discharge,-20.0,-45.0,600,1600,RIO B,Y,MG,40,ANA,ANA,yes,10,0,0,"
+    "1/1/2001,1/10/2001\n"
+    "ANA-300,300,CHUVA,Precitpitation,-26.6,-51.9,600,,,X,SC,71,ANA,ANA,yes,0,0,10,"
+    "1/1/2001,1/10/2001\n"
+)
+
+
+def _hidroweb(root: Path) -> Path:
+    """An ANA HidroWeb download: a gauge about 4 km from cha001, one far away, a rain gauge."""
+    folder = root / "hidroweb_data"
+    (folder / "daily").mkdir(parents=True)
+    (folder / "README.txt").write_text(
+        "HidroWeb data (ANA) retrieved with Weather Extractor\n"
+        "Data accessed: 2026-11-11\nPeriod: 2001-01-01 through 2001-01-10\n",
+        encoding="utf-8",
+    )
+    (folder / "available_data.csv").write_text(
+        "site_id,code,site_name,station_type,variable,first_date,last_date,selected\n"
+        "ANA-100,100,NEAR,Streamflow station,discharge,2001-01-01,,True\n"
+        "ANA-200,200,FAR,Streamflow station,discharge,2001-01-01,,True\n"
+        "ANA-300,300,RAIN,Rain gauge,precipitation,2001-01-01,,True\n",
+        encoding="utf-8",
+    )
+    (folder / "hidroweb_index.csv").write_text(_HIDROWEB_INDEX, encoding="utf-8")
+    days = pd.date_range("2001-01-01", periods=10, freq="D").strftime("%Y-%m-%d")
+    flows = [10.0, 11.0, -99, 12.0, 13.0, 14.0, 15.0, 16.0, 17.0, 18.0]
+    pd.DataFrame({"date": days, "discharge_m3s": flows}).to_csv(
+        folder / "daily" / "ana_100_discharge.csv", index=False
+    )
+    pd.DataFrame({"date": days, "discharge_m3s": 5.0}).to_csv(
+        folder / "daily" / "ana_200_discharge.csv", index=False
+    )
+    pd.DataFrame({"date": days, "precipitation_mm": 1.0}).to_csv(
+        folder / "daily" / "ana_300_precipitation.csv", index=False
+    )
+    return folder
+
+
+def test_an_ana_download_lists_its_daily_discharge(tmp_path: Path) -> None:
+    folder = _hidroweb(tmp_path)
+    (download,) = find_downloads(tmp_path)
+    assert download.path == folder and download.source == "ana"
+    assert (download.accessed, download.period) == ("2026-11-11", "2001-01-01 through 2001-01-10")
+    (dataset,) = download.datasets  # the rain gauge is not streamflow
+    assert dataset.key == "discharge:daily:mean" and dataset.comparable
+    assert dataset.label == "Discharge (ANA HidroWeb), daily"
+    assert dataset.stations == ("ANA-100", "ANA-200")
+
+
+def test_an_ana_download_reads_the_stations_near_the_basin(tmp_path: Path) -> None:
+    folder = _hidroweb(tmp_path)
+    choice: list[tuple[Path, list[str]]] = [(folder, ["discharge:daily:mean"])]
+    both = read_downloads(choice)
+    assert [s.code for s in both.stations] == ["ANA-100", "ANA-200"]
+    near = both.stations[0]
+    assert (near.name, near.lat, near.lon, near.area_km2) == ("PASSO PERTO", -26.66, -51.93, 1650.0)
+    assert near.n_days == 9  # -99 is a day without a value
+    flow = both.daily[both.daily["station"] == "ANA-100"]["flow"]
+    assert flow.min() == 10.0 and len(flow) == 9
+    only = read_downloads(choice, keep=lambda lat, lon: lat is None or lat < -25)
+    assert [s.code for s in only.stations] == ["ANA-100"]
+
+
+def test_an_ana_download_is_found_and_imported_through_the_api(tmp_path: Path) -> None:
+    project = Path(shutil.copytree(FIXTURE, tmp_path / "TxtInOut"))
+    folder = _hidroweb(tmp_path / "downloads")
+    client = TestClient(server.create_app(project))
+    found = client.get("/api/observed/find", params={"folder": str(tmp_path / "downloads")})
+    (download,) = found.json()["downloads"]
+    assert download["source"] == "ana"
+    assert [(d["stations"], d["near"]) for d in download["datasets"]] == [(2, 1)]
+    res = client.post(
+        "/api/observed/import",
+        json={"downloads": [{"path": str(folder), "datasets": ["discharge:daily:mean"]}]},
+    )
+    assert res.status_code == 200, res.text
+    (station,) = res.json()["stations"]  # the far one is not read
+    assert station["code"] == "ANA-100" and station["channelName"] == "cha001"
+    assert station["match"] == "area_far"  # 4 km from cha001's centroid, 2 % off its area

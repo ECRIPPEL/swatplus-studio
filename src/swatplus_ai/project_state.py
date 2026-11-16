@@ -5,7 +5,9 @@ Everything SWAT+ai keeps for a project lives inside that project, in one
 directory the command happened to be launched from:
 
 * ``<state>/project.json``: what SWAT+ai knows about the project (name,
-  folder, version that wrote it, first and last opening);
+  folder, version that wrote it, first and last opening). The name is the
+  user's once they give one (``named``); until then it is the project's
+  folder name, the folder above it for a ``TxtInOut`` folder;
 * ``<state>/setup_check.json``: the last setup check the UI ran;
 * ``<state>/logs/session-<uuid>.jsonl``: telemetry session logs;
 * ``<state>/chats/``: saved assistant transcripts;
@@ -149,6 +151,57 @@ def project_setup_check_file(path: Path) -> Path:
     return project_state_dir(path) / "setup_check.json"
 
 
+def default_project_name(path: Path) -> str:
+    """The name a project shows until the user gives one.
+
+    The TxtInOut folder's name, unless it is ``TxtInOut`` (every project's):
+    then the SWAT+ Editor project's folder, else the folder above it.
+    """
+    txtinout = _absolute(resolve_txtinout_dir(path))
+    if txtinout.name.lower() != _TXTINOUT_DIR.lower():
+        return txtinout.name
+    root = editor_project_root(txtinout)
+    if root is not None:
+        return root.name
+    return txtinout.parent.name or txtinout.name
+
+
+def _manifest(path: Path) -> dict[str, object]:
+    try:
+        known = json.loads(
+            (project_state_dir(path) / PROJECT_FILE_NAME).read_text(encoding="utf-8")
+        )
+    except (OSError, ValueError):
+        return {}
+    return known if isinstance(known, dict) else {}
+
+
+def read_project_name(path: Path) -> tuple[str, bool]:
+    """The project's name and whether the user gave it (else the default)."""
+    known = _manifest(path)
+    name = known.get("name")
+    if known.get("named") and isinstance(name, str) and name.strip():
+        return name.strip(), True
+    return default_project_name(path), False
+
+
+def write_project_name(path: Path, name: str) -> str:
+    """Keep ``name`` as the project's name (``project.json``); returns it, trimmed."""
+    name = " ".join(name.split())
+    if not name:
+        raise ValueError("give the project a name")
+    if len(name) > _MAX_NAME:
+        raise ValueError(f"a project name has at most {_MAX_NAME} characters")
+    state = project_state_dir(path)
+    state.mkdir(parents=True, exist_ok=True)
+    record = _manifest(path) | {"name": name, "named": True}
+    (state / PROJECT_FILE_NAME).write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
+    return name
+
+
+_MAX_NAME: Final = 80
+
+
 def open_project_state(path: Path, *, version: str) -> Path:
     """Create the project's ``swatplusai/`` folder if needed and record this opening.
 
@@ -172,8 +225,10 @@ def open_project_state(path: Path, *, version: str) -> Path:
     if not isinstance(known, dict):
         known = {}
     now = datetime.datetime.now().isoformat(timespec="seconds")
+    named = bool(known.get("named")) and isinstance(known.get("name"), str)
     record = {
-        "name": state.parent.name,
+        "name": known["name"] if named else default_project_name(state.parent),
+        "named": named,
         "txtinout": str(state.parent),
         "first_opened": known.get("first_opened", now),
         "last_opened": now,

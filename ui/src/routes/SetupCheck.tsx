@@ -190,7 +190,7 @@ export default function SetupCheck() {
           </div>
 
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-            <Card className="shadow-card lg:col-span-5">
+            <Card result className="shadow-card lg:col-span-5">
               <CardContent className="p-0">
                 <ScrollArea className="h-[620px]">
                   {filtered ? (
@@ -219,7 +219,7 @@ export default function SetupCheck() {
               </CardContent>
             </Card>
 
-            <Card className="shadow-card lg:col-span-7">
+            <Card result className="shadow-card lg:col-span-7">
               <CardContent className="p-0">
                 {selected && findings ? (
                   <FindingDetail
@@ -383,7 +383,7 @@ function FilterKpi({
       onClick={onClick}
       aria-pressed={active}
       className={cn(
-        "group relative rounded-xl border bg-card p-4 text-left shadow-card transition-all hover:border-foreground/20",
+        "group relative border bg-card p-4 text-left shadow-card transition-all hover:border-foreground/20",
         active && `border-transparent ring-2 ${a.ringActive}`
       )}
     >
@@ -496,7 +496,7 @@ function FindingDetail({
       <ScrollArea className="flex-1">
         <div className="space-y-5 p-5 text-[13px]">
           <Section label="Evidence">
-            <pre className="whitespace-pre-wrap rounded-md border bg-muted/40 p-3 font-mono text-[11.5px] leading-relaxed">
+            <pre className="whitespace-pre-wrap border bg-muted/40 p-3 font-mono text-[11.5px] leading-relaxed">
               {finding.evidence}
             </pre>
           </Section>
@@ -586,7 +586,7 @@ function FindingAi({ finding, available }: { finding: Finding; available: boolea
           ) : null}
         </div>
       ) : (
-        <div className="rounded-md border bg-muted/30 p-3">
+        <div className="border bg-muted/30 p-3">
           <div className="prose prose-sm max-w-none text-[13px] leading-relaxed text-foreground dark:prose-invert prose-p:my-1.5 prose-ul:my-1.5 prose-li:my-0.5 prose-strong:font-semibold">
             {answer ? (
               <ReactMarkdown remarkPlugins={[remarkGfm]}>{answer}</ReactMarkdown>

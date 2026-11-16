@@ -82,6 +82,8 @@ def to_project_meta(
     project: TxtInOutProject,
     *,
     ready_to_run: bool,
+    name: str | None = None,
+    named: bool = False,
 ) -> ProjectMeta:
     """Build a :class:`ProjectMeta` from a parsed project.
 
@@ -104,7 +106,8 @@ def to_project_meta(
     lat, lon = _outfall_lat_lon(project, outfall_name)
 
     return ProjectMeta(
-        name=folder.name,
+        name=name or folder.name,
+        named=named,
         path=str(folder),
         simulation_start=_julian_to_iso(time_sim.yrc_start, time_sim.day_start),
         simulation_end=_julian_to_iso(time_sim.yrc_end, time_sim.day_end),

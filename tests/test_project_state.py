@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from swatplus_ai.project_state import (
+    default_project_name,
     editor_project_root,
     open_project_state,
     project_logs_dir,
@@ -15,7 +16,9 @@ from swatplus_ai.project_state import (
     project_retrieval_cache_dir,
     project_setup_check_file,
     project_state_dir,
+    read_project_name,
     resolve_txtinout_dir,
+    write_project_name,
 )
 
 
@@ -96,6 +99,36 @@ def test_opening_creates_the_folder_and_project_json(tmp_path: Path) -> None:
     again = json.loads((open_project_state(txtinout, version="9.9") / "project.json").read_text())
     assert again["first_opened"] == "2026-01-01T00:00:00"
     assert again["observed"] == "C:/obs"
+
+
+def test_a_txtinout_folder_is_named_after_the_folder_above_it(tmp_path: Path) -> None:
+    plain = tmp_path / "Mobile18" / "TxtInOut"
+    plain.mkdir(parents=True)
+    assert default_project_name(plain) == "Mobile18"
+    editor = _editor_project(tmp_path)  # MyBasin/Scenarios/Default/TxtInOut
+    assert default_project_name(editor) == "MyBasin"
+    assert default_project_name(editor / "Scenarios" / "Default" / "TxtInOut") == "MyBasin"
+    named = tmp_path / "URU"
+    named.mkdir()
+    assert default_project_name(named) == "URU"
+
+
+def test_the_name_the_user_gives_stays_across_openings(tmp_path: Path) -> None:
+    txtinout = tmp_path / "Mobile18" / "TxtInOut"
+    txtinout.mkdir(parents=True)
+    state = open_project_state(txtinout, version="9.9")
+    first = json.loads((state / "project.json").read_text(encoding="utf-8"))
+    assert (first["name"], first["named"]) == ("Mobile18", False)
+    assert read_project_name(txtinout) == ("Mobile18", False)
+    assert write_project_name(txtinout, "  Mobile   Bay, 2018  ") == "Mobile Bay, 2018"
+    open_project_state(txtinout, version="9.9")  # a later opening keeps it
+    assert read_project_name(txtinout) == ("Mobile Bay, 2018", True)
+    again = json.loads((state / "project.json").read_text(encoding="utf-8"))
+    assert again["first_opened"] == first["first_opened"] and again["named"] is True
+    with pytest.raises(ValueError, match="give the project a name"):
+        write_project_name(txtinout, "   ")
+    with pytest.raises(ValueError, match="at most 80"):
+        write_project_name(txtinout, "x" * 81)
 
 
 def test_opening_moves_an_older_state_folder_in(tmp_path: Path) -> None:

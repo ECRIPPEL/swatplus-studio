@@ -82,7 +82,7 @@ export default function OutputPlotsCard({ suggested = [] }: { suggested?: string
   };
 
   return (
-    <Card className="shadow-card">
+    <Card result className="shadow-card">
       <CardHeader className="pb-2">
         <CardTitle className="text-[14px] font-semibold">Model outputs</CardTitle>
         <div className="text-[11.5px] text-muted-foreground">
@@ -111,7 +111,7 @@ export default function OutputPlotsCard({ suggested = [] }: { suggested?: string
                 }
               />
             ))
-          : !error && <div className="h-[280px] animate-pulse rounded-lg bg-muted/40" />}
+          : !error && <div className="h-[280px] animate-pulse bg-muted/40" />}
         {files && files.length ? (
           <Button size="sm" variant="outline" className="gap-1.5" onClick={addPlot}>
             <Plus className="h-3.5 w-3.5" />
@@ -205,7 +205,7 @@ function OutputPlot({
   const shown = useMemo(() => rows ?? [], [rows]);
 
   return (
-    <div className="space-y-3 rounded-lg border border-border/70 p-3">
+    <div className="space-y-3 border border-border/70 p-3">
       <div className="flex flex-wrap items-end gap-2">
         <label className="space-y-1">
           <span className="block text-[11px] text-muted-foreground">Output</span>
@@ -325,11 +325,11 @@ function OutputPlot({
       {problem ? <p className="text-[12px] text-destructive">{problem}</p> : null}
 
       {plot.objects.length === 0 ? (
-        <div className="flex h-[200px] items-center justify-center rounded-md border border-dashed text-[12.5px] text-muted-foreground">
+        <div className="flex h-[200px] items-center justify-center border border-dashed text-[12.5px] text-muted-foreground">
           Add an object to plot its {variable?.name}.
         </div>
       ) : table ? (
-        <div className="max-h-[300px] overflow-auto rounded-md border">
+        <div className="max-h-[300px] overflow-auto border">
           <table className="w-full text-[12px]">
             <thead className="sticky top-0 bg-card">
               <tr className="border-b text-left text-[10.5px] uppercase tracking-[0.1em] text-muted-foreground">

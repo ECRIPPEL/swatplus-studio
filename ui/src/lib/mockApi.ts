@@ -58,10 +58,38 @@ function storedProjectPath(): string | null {
   }
 }
 
+// The name the user gave the mock project, kept like the open project; none: not named yet.
+const MOCK_NAME_KEY = "swatplus-ai.mock.project-name";
+
+function storedProjectName(): string | null {
+  try {
+    return localStorage.getItem(MOCK_NAME_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function mockProject(path: string): ProjectMeta {
+  const name = storedProjectName();
+  return { ...(projectData as ProjectMeta), path, name: name ?? projectData.name, named: name !== null };
+}
+
 export async function getProject(): Promise<ProjectMeta | null> {
   await sleep(200);
   const path = storedProjectPath();
-  return path ? ({ ...projectData, path } as ProjectMeta) : null;
+  return path ? mockProject(path) : null;
+}
+
+export async function setProjectName(name: string): Promise<ProjectMeta> {
+  await sleep(250);
+  const clean = name.split(/\s+/).filter(Boolean).join(" ");
+  if (!clean) throw new Error("give the project a name");
+  try {
+    localStorage.setItem(MOCK_NAME_KEY, clean);
+  } catch {
+    // Private window: the name stays until the next reload.
+  }
+  return mockProject(storedProjectPath() ?? "C:\\SWAT\\URU");
 }
 
 export async function pickProjectFolder(): Promise<string | null> {
@@ -413,7 +441,7 @@ export async function openProject(path: string): Promise<ProjectMeta> {
   } catch {
     // Private window: the project stays open until the next reload.
   }
-  return { ...projectData, path } as ProjectMeta;
+  return mockProject(path);
 }
 
 export async function getFindings(): Promise<Finding[]> {

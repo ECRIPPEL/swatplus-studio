@@ -153,7 +153,13 @@ from swatplus_ai.observed.stations import (
     write_gauge_index,
     write_pairings,
 )
-from swatplus_ai.observed.weather_extractor import Download, find_downloads, read_downloads
+from swatplus_ai.observed.weather_extractor import (
+    Download,
+    Keep,
+    find_downloads,
+    read_downloads,
+    station_places,
+)
 from swatplus_ai.parser.basin_graph import BasinGraph
 from swatplus_ai.parser.txtinout import Progress, TxtInOutProject
 from swatplus_ai.project_state import (
@@ -162,7 +168,9 @@ from swatplus_ai.project_state import (
     project_observed_dir,
     project_retrieval_cache_dir,
     project_setup_check_file,
+    read_project_name,
     resolve_txtinout_dir,
+    write_project_name,
 )
 from swatplus_ai.prompts import ProjectSummary, build_grounded_finding_detail_prompt
 from swatplus_ai.runner.project_run import (
@@ -444,7 +452,8 @@ def create_app(
             ask = _ObservedImportRequest.model_validate(await request.json())
             if ask.downloads:
                 choices = [(Path(c.path), tuple(c.datasets)) for c in ask.downloads]
-                flow = await asyncio.to_thread(read_downloads, choices)
+                keep = _near_channels(current.app.state.base_project)
+                flow = await asyncio.to_thread(read_downloads, choices, keep=keep)
             elif ask.path:
                 flow = await asyncio.to_thread(read_station_flow, Path(ask.path))
             else:
@@ -477,11 +486,12 @@ def create_app(
             detail = f"cannot read the observed data in {where}: {exc}"
             return JSONResponse(status_code=422, content={"detail": detail})
         _remember_search(own, where)
+        keep = _near_channels(current.app.state.base_project)
         return JSONResponse(
             content={
                 "folder": str(where),
                 "projectFolder": str(own),
-                "downloads": [_download_view(d) for d in downloads],
+                "downloads": [_download_view(d, keep) for d in downloads],
             }
         )
 
@@ -987,11 +997,49 @@ class _AssistantKeyRequest(BaseModel):
     key: str | None = Field(default=None, min_length=8, max_length=500)
 
 
-def _download_view(download: Download) -> dict[str, Any]:
-    """A Weather Extractor download and its flow datasets, for the find dialog."""
+def _near_channels(project: TxtInOutProject) -> Keep | None:
+    """Whether a station lies within the project's channels, with a margin of about 10 km.
+
+    A regional download holds hundreds of stations far from the basin; only
+    those near its channels can be paired with one (by hand or not).
+    """
+    rows = project.chandeg_con.rows if project.chandeg_con is not None else ()
+    if not rows:
+        return None
+    margin = _NEAR_DEGREES
+    south, north = min(r.lat for r in rows) - margin, max(r.lat for r in rows) + margin
+    west, east = min(r.lon for r in rows) - margin, max(r.lon for r in rows) + margin
+
+    def keep(lat: float | None, lon: float | None) -> bool:
+        if lat is None or lon is None:
+            return True
+        return south <= lat <= north and west <= lon <= east
+
+    return keep
+
+
+def _download_view(download: Download, keep: Keep | None = None) -> dict[str, Any]:
+    """A Weather Extractor download and its flow datasets, for the find dialog.
+
+    ``near`` counts a dataset's stations that ``keep`` takes (the ones an
+    import reads); None without ``keep``.
+    """
+    nearby: set[str] | None = None
+    if keep is not None:
+        try:
+            places = station_places(download.path)
+        except (OSError, ValueError):
+            places = {}
+        nearby = {
+            code
+            for d in download.datasets
+            for code in d.stations
+            if code not in places or keep(places[code][0], places[code][1])
+        }
     return {
         "path": str(download.path),
         "name": download.path.name,
+        "source": download.source,
         "accessed": download.accessed,
         "period": download.period,
         "datasets": [
@@ -999,11 +1047,16 @@ def _download_view(download: Download) -> dict[str, Any]:
                 "key": d.key,
                 "label": d.label,
                 "stations": len(d.stations),
+                "near": None if nearby is None else len(set(d.stations) & nearby),
                 "comparable": d.comparable,
             }
             for d in download.datasets
         ],
     }
+
+
+# The margin around the project's channels within which stations are read (about 11 km).
+_NEAR_DEGREES = 0.1
 
 
 class _PrintObjectBody(BaseModel):
@@ -1453,7 +1506,8 @@ def _project_app(
             raise ProjectLoadError(f"cannot read the calibration {calibration}: {exc}") from exc
 
     app = FastAPI(title="swatplus-ai project", version=__version__)
-    app.state.project_meta = to_project_meta(project, ready_to_run=ready)
+    name, named = read_project_name(project_path)
+    app.state.project_meta = to_project_meta(project, ready_to_run=ready, name=name, named=named)
     app.state.findings = findings
     app.state.base_project = base
     app.state.project = project
@@ -1461,6 +1515,28 @@ def _project_app(
 
     @app.get("/api/project")
     def _project() -> JSONResponse:
+        return JSONResponse(content=app.state.project_meta.model_dump(by_alias=True))
+
+    @app.post("/api/project/name")
+    async def _name_project(request: Request) -> JSONResponse:
+        """Keep the name the user gives the project (its folder is often just TxtInOut)."""
+        refused = _json_only(request)
+        if refused is not None:
+            return refused
+        try:
+            body = await request.json()
+            given = body.get("name") if isinstance(body, dict) else None
+            if not isinstance(given, str):
+                raise ValueError("give the project a name")
+            name = await asyncio.to_thread(write_project_name, project_path, given)
+        except ValueError as exc:
+            return JSONResponse(status_code=422, content={"detail": str(exc)})
+        except OSError as exc:
+            detail = f"cannot keep the name in the project's swatplusai folder: {exc}"
+            return JSONResponse(status_code=503, content={"detail": detail})
+        app.state.project_meta = app.state.project_meta.model_copy(
+            update={"name": name, "named": True}
+        )
         return JSONResponse(content=app.state.project_meta.model_dump(by_alias=True))
 
     @app.get("/api/findings")

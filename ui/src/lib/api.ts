@@ -105,6 +105,11 @@ export async function pickProjectFolder(): Promise<string | null> {
   return (await postJson<{ path: string | null }>("/api/project/pick", {})).path;
 }
 
+/** Keep the name the user gives the open project; returns the project with it. */
+export async function setProjectName(name: string): Promise<ProjectMeta> {
+  return postJson<ProjectMeta>("/api/project/name", { name });
+}
+
 /** The setup check of the open project: idle until run, then its progress or result. */
 export async function getSetupCheck(): Promise<SetupCheckStatus> {
   return fetchJson<SetupCheckStatus>("/api/setup-check");

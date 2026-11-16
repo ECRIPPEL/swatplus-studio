@@ -918,7 +918,7 @@ function BlockCard({
   const scaleName = SCALE_TITLE[block.scale].toLowerCase();
 
   return (
-    <Card className={cn("shadow-card", isNext && "border-primary/40")}>
+    <Card result className={cn("shadow-card", isNext && "border-primary/40")}>
       <CardHeader className="space-y-2 pb-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <CardTitle className="text-[15px] font-semibold">
@@ -1256,7 +1256,7 @@ function NarrowedBar({ parameter: p }: { parameter: BlockParameter }) {
 function ValidationCard({ view }: { view: CalibrationView }) {
   const v = view.validation!;
   return (
-    <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 rounded-lg border px-4 py-3 text-[12.5px]">
+    <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 border px-4 py-3 text-[12.5px]">
       <span className="font-semibold">Validation</span>
       <span className="text-muted-foreground">
         after block {view.blocks.length}, over {v.firstYear + v.warmupYears} to {v.lastYear} ({v.warmupYears} warm-up years before)

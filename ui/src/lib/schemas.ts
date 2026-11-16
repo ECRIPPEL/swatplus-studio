@@ -579,6 +579,7 @@ export interface ProjectMeta {
   hrus: number;
   modelVersion: string;
   name: string;
+  named?: boolean;
   outfallChannel: string;
   outletLat: number;
   outletLon: number;

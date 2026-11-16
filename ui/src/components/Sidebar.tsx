@@ -4,14 +4,17 @@ import {
   ChevronRight,
   Droplets,
   Folder,
+  Moon,
   Play,
   Settings,
   Sliders,
+  Sun,
   Terminal,
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import AboutDialog, { LogoMark, versionLabel } from "@/components/AboutDialog";
 import AssistantKeyDialog from "@/components/AssistantKeyDialog";
+import { useTheme } from "@/components/ThemeProvider";
 import { refreshAssistantInfo, useAssistantInfo } from "@/lib/assistant";
 import { useProject } from "@/lib/project";
 import { getAbout } from "@/lib/resources";
@@ -37,6 +40,24 @@ const RESOURCES: NavItem[] = [
   { to: "/rules", label: "Rule catalog", icon: Terminal },
   { to: "/settings", label: "Settings", icon: Settings },
 ];
+
+/** Light or dark, next to Settings: one click switches. */
+function ThemeItem() {
+  const { resolvedTheme, setTheme } = useTheme();
+  const dark = resolvedTheme === "dark";
+  const Icon = dark ? Sun : Moon;
+  return (
+    <button
+      type="button"
+      onClick={() => setTheme(dark ? "light" : "dark")}
+      className={navClass(false)}
+      title={dark ? "Switch to the light theme" : "Switch to the dark theme"}
+    >
+      <Icon className="h-[15px] w-[15px]" strokeWidth={1.75} />
+      <span className="flex-1 text-left">{dark ? "Light theme" : "Dark theme"}</span>
+    </button>
+  );
+}
 
 function navClass(isActive: boolean): string {
   return cn(
@@ -173,6 +194,7 @@ export default function Sidebar() {
             <span className="flex-1 text-left">{label}</span>
           </NavLink>
         ))}
+        <ThemeItem />
       </nav>
 
       {/* No endpoint reports the configured provider, model or usage

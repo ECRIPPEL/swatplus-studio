@@ -4,7 +4,6 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import Sidebar from "@/components/Sidebar";
-import TopBar from "@/components/TopBar";
 import AskBar from "@/components/AskBar";
 import { aiAvailable, useAssistantInfo } from "@/lib/assistant";
 import { ProjectProvider, useProject } from "@/lib/project";
@@ -16,8 +15,9 @@ export default function Layout() {
         <div className="flex h-screen w-screen overflow-hidden bg-background text-foreground">
           <Sidebar />
           <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-            <TopBar />
-            <main className="min-w-0 flex-1 overflow-auto px-8 pb-24 pt-7">
+            {/* No top bar: each screen's own header names it, and the theme
+                and Settings are in the sidebar. */}
+            <main className="min-w-0 flex-1 overflow-auto px-8 pb-24 pt-8">
               <Workspace />
             </main>
           </div>

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { ArrowRight, ChevronLeft, ChevronRight, FolderOpen } from "lucide-react";
+import { ArrowRight, Check, ChevronLeft, ChevronRight, FolderOpen, Pencil, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -24,7 +24,7 @@ import type { EndpointState } from "@/lib/useEndpoint";
 import { formatNumber } from "@/lib/utils";
 
 export default function Home() {
-  const { requestOpen } = useProject();
+  const { requestOpen, project: opened, rename } = useProject();
   const projectState = useEndpoint(getProject);
   const landuseState = useEndpoint(getLanduse);
   const soilsState = useEndpoint(getSoils);
@@ -52,8 +52,12 @@ export default function Home() {
       <PageHeader
         overline="Project overview"
         title={
-          project?.name ??
-          (projectLoading ? <Skeleton className="h-8 w-48" /> : "Project unavailable")
+          opened ? (
+            <ProjectTitle name={opened.name} onRename={rename} />
+          ) : (
+            project?.name ??
+            (projectLoading ? <Skeleton className="h-8 w-48" /> : "Project unavailable")
+          )
         }
         desc={
           project ? (
@@ -180,6 +184,69 @@ export default function Home() {
         />
       </section>
     </div>
+  );
+}
+
+/** The project's name, with a pencil to change it. */
+function ProjectTitle({ name, onRename }: { name: string; onRename: (name: string) => Promise<void> }) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(name);
+  const [error, setError] = useState<string | null>(null);
+  const save = async () => {
+    setError(null);
+    try {
+      await onRename(draft);
+      setEditing(false);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  };
+  if (!editing) {
+    return (
+      <span className="group inline-flex items-center gap-2">
+        {name}
+        <button
+          type="button"
+          onClick={() => {
+            setDraft(name);
+            setEditing(true);
+          }}
+          title="Rename the project"
+          aria-label="Rename the project"
+          className="rounded-md p-1 text-muted-foreground opacity-60 transition-opacity hover:bg-muted hover:text-foreground group-hover:opacity-100"
+        >
+          <Pencil className="h-4 w-4" />
+        </button>
+      </span>
+    );
+  }
+  return (
+    <form
+      className="flex flex-wrap items-center gap-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (draft.trim()) void save();
+      }}
+    >
+      <input
+        autoFocus
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") setEditing(false);
+        }}
+        maxLength={80}
+        aria-label="Project name"
+        className="h-10 w-[min(420px,70vw)] rounded-md border border-input bg-background px-2.5 text-[22px] font-semibold tracking-tight outline-none focus:border-primary/50 focus:ring-2 focus:ring-primary/20"
+      />
+      <Button type="submit" size="icon" className="h-9 w-9" title="Save the name" disabled={!draft.trim()}>
+        <Check className="h-4 w-4" />
+      </Button>
+      <Button type="button" size="icon" variant="outline" className="h-9 w-9" title="Cancel" onClick={() => setEditing(false)}>
+        <X className="h-4 w-4" />
+      </Button>
+      {error ? <span className="text-[12px] font-normal text-destructive">{error}</span> : null}
+    </form>
   );
 }
 

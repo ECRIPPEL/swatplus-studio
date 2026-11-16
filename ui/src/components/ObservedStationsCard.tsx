@@ -26,6 +26,7 @@ const MATCH: Record<
   { label: string; variant: "success" | "warning" | "secondary" | "destructive" | "outline" }
 > = {
   area: { label: "auto · area", variant: "success" },
+  area_far: { label: "auto · area, farther", variant: "warning" },
   distance: { label: "auto · distance", variant: "warning" },
   manual: { label: "by hand", variant: "secondary" },
   unmatched: { label: "no channel", variant: "outline" },
@@ -107,7 +108,7 @@ export default function ObservedStationsCard({
               ? `${paired} of ${kept.length} stations paired with a channel${
                   leftOut.length ? ` (${leftOut.length} left out)` : ""
                 } · ${observed.source}`
-              : "Import the observed streamflow once for the project: the Evaluation and Calibration screens use it. Point at the folder of a Weather Extractor download (USGS water data), or import a flow CSV."}
+              : "Import the observed streamflow once for the project: the Evaluation and Calibration screens use it. Point at the folder of a Weather Extractor download (USGS water data or ANA HidroWeb), or import a flow CSV."}
           </div>
         </div>
         <div className="flex shrink-0 gap-2">
@@ -167,7 +168,9 @@ export default function ObservedStationsCard({
                 <p className="max-w-[760px]">
                   Automatic pairing: the channel within 2 km whose drainage area (chandeg.con) is
                   within 25 % of the station&apos;s, or the nearest one when the station has no
-                  drainage area. Type another channel number to compare the station with it, and
+                  drainage area; failing that, a channel within 10 km whose drainage area is within
+                  10 % (on a large river a channel&apos;s coordinates can lie kilometres from a gauge
+                  on it: check these). Type another channel number to compare the station with it, and
                   set where the station sits along the channel: its start reads the
                   channel&apos;s flo_in, its middle the mean of flo_in and flo_out, its end flo_out.
                   Untick a station to leave it out.
@@ -198,7 +201,8 @@ function shortSeries(series: string | null): string {
   return series
     .replace("Streamflow (00060), ", "")
     .replace("Streamflow, tide-filtered (72137), ", "tide-filtered, ")
-    .replace("continuous, averaged by day", "continuous → daily");
+    .replace("continuous, averaged by day", "continuous → daily")
+    .replace("Discharge (ANA HidroWeb), daily", "ANA daily");
 }
 
 function StationRow({

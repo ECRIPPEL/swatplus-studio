@@ -43,7 +43,7 @@ export default function LaiCurvesCard() {
   const state = useEndpoint(getLaiCurves);
   const curves = dataOf(state);
   return (
-    <Card className="shadow-card">
+    <Card result className="shadow-card">
       <CardHeader className="pb-2">
         <CardTitle className="text-[15px] font-semibold">Plant growth: LAI by land use</CardTitle>
         <div className="text-[12px] text-muted-foreground">
@@ -59,7 +59,7 @@ export default function LaiCurvesCard() {
             state={state}
             label="LAI curves"
             className="h-[360px]"
-            skeleton={<Skeleton className="h-[360px] w-full rounded-xl" />}
+            skeleton={<Skeleton className="h-[360px] w-full rounded-none" />}
           />
         )}
       </CardContent>

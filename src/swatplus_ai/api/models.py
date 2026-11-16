@@ -79,6 +79,8 @@ class ProjectMeta(BaseModel):
     model_config = _vm_config()
 
     name: str
+    # Whether the user named the project (else ``name`` is its folder's).
+    named: bool = False
     path: str
     simulation_start: str
     simulation_end: str

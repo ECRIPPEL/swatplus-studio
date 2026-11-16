@@ -210,11 +210,12 @@ export default function FindObservedDialog({
           ) : downloads.length === 0 && search ? (
             <div className="rounded-lg border border-dashed px-3 py-4 text-[12.5px] leading-relaxed text-muted-foreground">
               No Weather Extractor download in this folder or the three levels below it. A
-              download folder holds{" "}
+              USGS download folder holds{" "}
               <span className="font-mono text-[11.5px]">available_data.csv</span> and a{" "}
-              <span className="font-mono text-[11.5px]">quantity</span> folder (with{" "}
-              <span className="font-mono text-[11.5px]">README.txt</span> and a .gpkg file).
-              Choose it with Browse…, or type or paste its path above.
+              <span className="font-mono text-[11.5px]">quantity</span> folder; an ANA HidroWeb
+              one holds <span className="font-mono text-[11.5px]">hidroweb_index.csv</span> and a{" "}
+              <span className="font-mono text-[11.5px]">daily</span> folder. Choose it with
+              Browse…, or type or paste its path above.
             </div>
           ) : (
             downloads.map((d) => (
@@ -242,6 +243,9 @@ export default function FindObservedDialog({
                           <span className="text-muted-foreground">
                             {" "}
                             · {ds.stations} station{ds.stations === 1 ? "" : "s"}
+                            {ds.near != null && ds.near < ds.stations
+                              ? `, ${ds.near} near the project's channels (the ones read)`
+                              : ""}
                           </span>
                           {ds.comparable ? null : (
                             <span className="block text-[11px] text-muted-foreground">
@@ -259,9 +263,10 @@ export default function FindObservedDialog({
           {downloads.length && busy !== "searching" ? (
             <p className="text-[11px] text-muted-foreground">
               Each station keeps one series: its daily mean first, then tide-filtered values,
-              then continuous readings averaged by local day. The stations are then paired with
-              the channels by their coordinates and drainage area, and their series are saved in
-              the project, so the download folder can stay where it is.
+              then continuous readings averaged by local day. Only the stations near the
+              project&apos;s channels are read; they are then paired with the channels by their
+              coordinates and drainage area, and their series are saved in the project, so the
+              download folder can stay where it is.
             </p>
           ) : null}
         </div>

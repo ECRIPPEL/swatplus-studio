@@ -1,4 +1,4 @@
-"""Observed streamflow from a Weather Extractor download of USGS water data.
+"""Observed streamflow from a Weather Extractor download: USGS water data or ANA HidroWeb.
 
 Weather Extractor saves a USGS water-data download as one folder (its
 ``README.txt`` lists the files)::
@@ -7,6 +7,17 @@ Weather Extractor saves a USGS water-data download as one folder (its
     quantity/daily/<site>_daily.csv         date, <var>_cfs, <var>_m3s, <var>_status, ..., site_id
     quantity/continuous/<site>_<var>.csv    site_id, datetime_utc, value, unit, value_metric, ...
     usgs_<folder>.gpkg                      layer quantity_stations: site_id, name, drain_km2, point
+
+and a download of the Brazilian network of ANA (HidroWeb) as::
+
+    available_data.csv                      every dataset found; ``selected`` = downloaded
+    hidroweb_index.csv                      site_id, code, name, latitude, longitude, drainage_km2, ...
+    daily/ana_<code>_discharge.csv          date, discharge_m3s (-99: no value that day)
+    daily/ana_<code>_precipitation.csv      rain gauges (not streamflow: not read here)
+
+An ANA download holds one flow dataset, the daily discharge (consisted
+data where ANA has them, raw data otherwise, as the download's README
+says), already a daily value comparable with the simulated daily flow.
 
 :func:`find_downloads` finds such folders in a folder the user chooses
 (by default the project's ``swatplusai/observed/``), up to three levels
@@ -51,10 +62,18 @@ __all__ = [
     "find_downloads",
     "read_download",
     "read_downloads",
+    "station_places",
 ]
 
+# Whether to read a station, from its latitude and longitude (None when unknown).
+Keep = Callable[[float | None, float | None], bool]
+
 AVAILABLE_FILENAME = "available_data.csv"
+HIDROWEB_INDEX = "hidroweb_index.csv"
 MAX_FOLDERS_SEARCHED = 5000
+_ANA_MISSING = -99.0
+_ANA_DISCHARGE = "discharge:daily:mean"
+_ANA_FILE = re.compile(r"^ana_(\d+)_discharge\.csv$", re.IGNORECASE)
 _STATIONS_LAYER = "quantity_stations"
 _CFS_TO_M3S = 0.0283168466
 
@@ -100,6 +119,7 @@ class Download(BaseModel):
     accessed: str | None  # README "Data accessed"
     period: str | None  # README "Period"
     datasets: tuple[FlowDataset, ...]
+    source: str = "usgs"  # usgs | ana
 
 
 def find_downloads(folder: Path, *, depth: int = 3) -> tuple[Download, ...]:
@@ -133,11 +153,21 @@ def find_downloads(folder: Path, *, depth: int = 3) -> tuple[Download, ...]:
 
 
 def _is_download(path: Path) -> bool:
+    return _is_usgs(path) or _is_hidroweb(path)
+
+
+def _is_usgs(path: Path) -> bool:
     return (path / AVAILABLE_FILENAME).is_file() and (path / "quantity").is_dir()
+
+
+def _is_hidroweb(path: Path) -> bool:
+    return (path / HIDROWEB_INDEX).is_file() and (path / "daily").is_dir()
 
 
 def read_download(path: Path) -> Download:
     """The flow datasets of one download (``available_data.csv`` rows marked selected)."""
+    if _is_hidroweb(path) and not _is_usgs(path):
+        return _read_hidroweb(path)
     rows = _selected_rows(path)
     groups: dict[tuple[str, str, str], set[str]] = {}
     for row in rows:
@@ -162,6 +192,30 @@ def read_download(path: Path) -> Download:
         period=period,
         datasets=tuple(sorted(datasets, key=_priority)),
     )
+
+
+def _read_hidroweb(path: Path) -> Download:
+    """An ANA HidroWeb download: its daily discharge files, one per station with values."""
+    sites = []
+    for file in (path / "daily").iterdir():
+        found = _ANA_FILE.match(file.name)
+        if found:
+            sites.append(f"ANA-{found.group(1)}")
+    datasets: tuple[FlowDataset, ...] = ()
+    if sites:
+        datasets = (
+            FlowDataset(
+                key=_ANA_DISCHARGE,
+                variable="discharge",
+                format="daily",
+                statistic="mean",
+                label="Discharge (ANA HidroWeb), daily",
+                stations=tuple(sorted(sites)),
+                comparable=True,
+            ),
+        )
+    accessed, period = _readme(path)
+    return Download(path=path, accessed=accessed, period=period, datasets=datasets, source="ana")
 
 
 def _selected_rows(path: Path) -> list[dict[str, str]]:
@@ -212,11 +266,16 @@ def _readme(path: Path) -> tuple[str | None, str | None]:
     return line("Data accessed"), line("Period")
 
 
-def read_downloads(choices: Sequence[tuple[Path, Sequence[str]]]) -> StationFlow:
+def read_downloads(
+    choices: Sequence[tuple[Path, Sequence[str]]], *, keep: Keep | None = None
+) -> StationFlow:
     """Read the kept datasets (``FlowDataset.key``) of each download into one StationFlow.
 
     A station found in two downloads keeps the first. Stations without a
-    value in their kept datasets are left out. Raises
+    value in their kept datasets are left out, and so are those ``keep``
+    turns down (a regional download holds hundreds of stations far from the
+    basin: they cannot be paired with its channels); a station without
+    coordinates is read. Raises
     :class:`~swatplus_ai.observed._csv.ObservedDataError` when nothing is left.
     """
     if not choices:
@@ -230,13 +289,15 @@ def read_downloads(choices: Sequence[tuple[Path, Sequence[str]]]) -> StationFlow
         unknown = set(keys) - {d.key for d in download.datasets}
         if unknown:
             raise ValueError(f"{path.name} has no dataset {sorted(unknown)[0]!r}")
-        places = _station_places(path)
-        names = _station_names(path)
+        places = station_places(path)
+        names = _station_names(path) if download.source == "usgs" else {}
         for code in sorted({site for d in kept for site in d.stations}):
             if code in seen:
                 continue
             place = places.get(code)
             lon = None if place is None else place[1]
+            if keep is not None and not keep(None if place is None else place[0], lon):
+                continue
             for dataset in kept:
                 if code not in dataset.stations:
                     continue
@@ -264,7 +325,8 @@ def read_downloads(choices: Sequence[tuple[Path, Sequence[str]]]) -> StationFlow
                 break
     if not stations:
         first = choices[0][0]
-        raise ObservedDataError(first, 0, "no flow values in the chosen datasets")
+        where = " near the project's channels" if keep is not None else ""
+        raise ObservedDataError(first, 0, f"no flow values in the chosen datasets{where}")
     daily = pd.concat(frames, ignore_index=True).sort_values(["station", "date"])
     source = choices[0][0] if len(choices) == 1 else choices[0][0].parent
     return StationFlow(
@@ -282,6 +344,8 @@ def _site_stem(code: str) -> str:
 def _read_series(
     path: Path, code: str, dataset: FlowDataset, lon: float | None
 ) -> pd.Series | None:
+    if dataset.key == _ANA_DISCHARGE and dataset.variable == "discharge":
+        return _read_ana_daily(path / "daily" / f"ana_{code.removeprefix('ANA-')}_discharge.csv")
     if dataset.format == "daily":
         return _read_daily(path / "quantity" / "daily" / f"{_site_stem(code)}_daily.csv", dataset)
     file = path / "quantity" / "continuous" / f"{_site_stem(code)}_{dataset.variable}.csv"
@@ -302,6 +366,19 @@ def _read_daily(file: Path, dataset: FlowDataset) -> pd.Series | None:
     frame = pd.read_csv(file, usecols=["date", column])
     dates = pd.to_datetime(frame["date"], errors="coerce")
     flow = pd.to_numeric(frame[column], errors="coerce") * factor
+    series = pd.Series(flow.values, index=dates).dropna()
+    series = series[series.index.notna()]
+    return series[~series.index.duplicated()].sort_index()
+
+
+def _read_ana_daily(file: Path) -> pd.Series | None:
+    """An ANA daily discharge file (``date,discharge_m3s``); -99 marks a day without a value."""
+    if not file.is_file():
+        return None
+    frame = pd.read_csv(file, usecols=["date", "discharge_m3s"])
+    dates = pd.to_datetime(frame["date"], errors="coerce", format="ISO8601")
+    flow = pd.to_numeric(frame["discharge_m3s"], errors="coerce")
+    flow = flow.mask(flow <= _ANA_MISSING + 1e-9).mask(flow < 0)
     series = pd.Series(flow.values, index=dates).dropna()
     series = series[series.index.notna()]
     return series[~series.index.duplicated()].sort_index()
@@ -342,7 +419,46 @@ def _station_names(path: Path) -> dict[str, str]:
     return names
 
 
-def _station_places(path: Path) -> dict[str, _Place]:
+def station_places(path: Path) -> dict[str, _Place]:
+    """``site_id`` -> (lat, lon, drainage area km², name) of a download's stations.
+
+    From ``hidroweb_index.csv`` in an ANA download, else from the
+    download's geopackage.
+    """
+    if _is_hidroweb(path) and not _is_usgs(path):
+        return _hidroweb_places(path)
+    return _gpkg_places(path)
+
+
+def _hidroweb_places(path: Path) -> dict[str, _Place]:
+    places: dict[str, _Place] = {}
+    with (path / HIDROWEB_INDEX).open(newline="", encoding="utf-8-sig") as fh:
+        for row in csv.DictReader(fh):
+            site = (row.get("site_id") or "").strip()
+            if not site:
+                continue
+            area = _number(row.get("drainage_km2"))
+            places.setdefault(
+                site,
+                (
+                    _number(row.get("latitude")),
+                    _number(row.get("longitude")),
+                    area if area is not None and area > 0 else None,
+                    (row.get("name") or "").strip() or None,
+                ),
+            )
+    return places
+
+
+def _number(text: str | None) -> float | None:
+    try:
+        value = float((text or "").strip())
+    except ValueError:
+        return None
+    return value if math.isfinite(value) else None
+
+
+def _gpkg_places(path: Path) -> dict[str, _Place]:
     """``site_id`` -> (lat, lon, drainage area km², name) from the download's geopackage."""
     places: dict[str, _Place] = {}
     for gpkg in sorted(path.glob("*.gpkg")):

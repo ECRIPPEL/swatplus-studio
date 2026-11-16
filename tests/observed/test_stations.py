@@ -110,6 +110,26 @@ def test_pairing_by_distance_and_drainage_area() -> None:
     assert (none.channel_id, none.status) == (None, "unmatched")
 
 
+def test_a_gauge_on_a_large_river_pairs_with_a_farther_channel_of_its_area() -> None:
+    from swatplus_ai.observed.stations import Station
+
+    st = Station(
+        code="S", name=None, lat=0.0, lon=0.0, area_km2=60000.0,
+        first_date="2001-01-01", last_date="2001-01-02", n_days=2,
+    )  # fmt: skip
+    channels = _channels(
+        (1, 0.0, 0.005, 200.0 * 100),  # 0.6 km away, a tributary
+        (2, 0.0, 0.075, 61000.0 * 100),  # 8.3 km away, the main river: 1.7 % off
+        (3, 0.0, 0.12, 60000.0 * 100),  # 13 km away: beyond 10 km
+    )
+    (pair,) = pair_stations([st], channels)
+    assert (pair.channel_id, pair.status) == (2, "area_far")
+    assert pair.distance_km == pytest.approx(8.3, abs=0.1)
+    loose = _channels((1, 0.0, 0.075, 70000.0 * 100))  # 17 % off: too loose that far
+    (none,) = pair_stations([st], loose)
+    assert none.status == "unmatched"
+
+
 def test_the_paired_stations_read_back_as_a_gauge_index(tmp_path: Path) -> None:
     flow = read_station_flow(_two_stations(tmp_path))
     channels = _channels((1, -26.62453, -51.93257, 161781.1328))

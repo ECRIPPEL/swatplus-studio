@@ -51,7 +51,7 @@ function ValueBox({
   return (
     <g transform={`translate(${x - width / 2},${y - height / 2})`}>
       <title>{variable}</title>
-      <rect width={width} height={height} rx={6} fill="#ffffff" fillOpacity={0.96} stroke="#334155" strokeWidth={1} />
+      <rect width={width} height={height} fill="#ffffff" fillOpacity={0.96} stroke="#334155" strokeWidth={1} />
       <text x={width / 2} y={13} textAnchor="middle" fontSize={10.5} fill="#475569">
         {label}
       </text>

@@ -11,7 +11,11 @@ Each station is paired with a channel of ``chandeg.con`` by its
 coordinates and, when the file gives it, its drainage area: among the
 channels within ``max_km`` the one whose ``area`` (the drainage area,
 hectares) is closest to the station's, within ``area_tol``; with no
-drainage area, the nearest channel. The pairing can be changed by hand.
+drainage area, the nearest channel. When no channel that close fits, a
+channel within ``far_km`` whose drainage area is within ``far_area_tol``
+(tighter) is taken and marked ``area_far``: on a large river the channel's
+coordinates (its centroid) can lie several kilometres from a gauge on it.
+The pairing can be changed by hand.
 
 :func:`write_gauge_index` writes the paired stations in the multisite
 layout :func:`~swatplus_ai.observed.read_gauge_index` reads
@@ -39,7 +43,7 @@ from pydantic import BaseModel, ConfigDict
 
 from swatplus_ai.observed._csv import ObservedDataError
 from swatplus_ai.observed.gauges import INDEX_FILENAME, ChannelPosition
-from swatplus_ai.parser.inputs.chandeg_con import ChandegCon
+from swatplus_ai.parser.inputs.chandeg_con import ChandegCon, ChandegConRow
 
 __all__ = [
     "Pairing",
@@ -69,13 +73,19 @@ _REQUIRED = ("station", "date", "flow")
 # 2 km of the station whose drainage area is within 25 % of the station's.
 DEFAULT_MAX_KM = 2.0
 DEFAULT_AREA_TOL = 0.25
+# Farther channels, for gauges on large rivers: within 10 km, area within 10 %.
+DEFAULT_FAR_KM = 10.0
+DEFAULT_FAR_AREA_TOL = 0.10
 
 PAIRINGS_FILENAME = "stations.json"
 SAVED_FLOW_FILENAME = "stations_daily.csv"
 
 # "duplicate": the channel went to another station (one station per channel);
 # "excluded": the user left the station out.
-MatchStatus = Literal["area", "distance", "unmatched", "manual", "duplicate", "excluded"]
+# "area_far": paired by drainage area with a channel beyond max_km (check it).
+MatchStatus = Literal[
+    "area", "area_far", "distance", "unmatched", "manual", "duplicate", "excluded"
+]
 
 
 class Station(BaseModel):
@@ -202,6 +212,8 @@ def pair_stations(
     *,
     max_km: float = DEFAULT_MAX_KM,
     area_tol: float = DEFAULT_AREA_TOL,
+    far_km: float = DEFAULT_FAR_KM,
+    far_area_tol: float = DEFAULT_FAR_AREA_TOL,
     manual: dict[str, int] | None = None,
     positions: dict[str, ChannelPosition] | None = None,
     excluded: Iterable[str] = (),
@@ -246,19 +258,22 @@ def pair_stations(
                 )
             )
             continue
-        near = [
+        around = [
             (_distance_km(station.lat, station.lon, row.lat, row.lon), row) for row in chandeg.rows
         ]
-        near = [(d, row) for d, row in near if d <= max_km]
+        near = [(d, row) for d, row in around if d <= max_km]
         if station.area_km2 and station.area_km2 > 0:
-            fits = [
-                (abs(math.log(row.area / 100.0 / station.area_km2)), d, row)
-                for d, row in near
-                if row.area > 0 and abs(row.area / 100.0 / station.area_km2 - 1) <= area_tol
-            ]
+            area = station.area_km2
+            fits = _fitting(near, area, area_tol)
             if fits:
                 _, _, row = min(fits, key=lambda item: (item[0], item[1]))
                 pairs.append(_pair(station, row, "area"))
+                continue
+            beyond = [(d, row) for d, row in around if max_km < d <= far_km]
+            farther = _fitting(beyond, area, far_area_tol)
+            if farther:
+                _, _, row = min(farther, key=lambda item: (item[0], item[1]))
+                pairs.append(_pair(station, row, "area_far"))
                 continue
             pairs.append(
                 Pairing(
@@ -290,6 +305,17 @@ def pair_stations(
         pair.model_copy(update={"position": where[pair.station]}) if pair.station in where else pair
         for pair in _one_per_channel(pairs)
     )
+
+
+def _fitting(
+    candidates: Sequence[tuple[float, ChandegConRow]], area_km2: float, tol: float
+) -> list[tuple[float, float, ChandegConRow]]:
+    """The channels whose drainage area is within ``tol`` of ``area_km2``: (log ratio, km, row)."""
+    return [
+        (abs(math.log(row.area / 100.0 / area_km2)), d, row)
+        for d, row in candidates
+        if row.area > 0 and abs(row.area / 100.0 / area_km2 - 1) <= tol
+    ]
 
 
 def _one_per_channel(pairs: Sequence[Pairing]) -> tuple[Pairing, ...]:

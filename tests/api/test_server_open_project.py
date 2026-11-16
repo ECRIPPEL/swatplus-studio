@@ -95,3 +95,23 @@ def test_the_soils_route_answers_slices(tmp_path: Path) -> None:
     assert res.status_code == 200
     rows = res.json()
     assert rows and {"className", "name", "pct", "areaKm2"} <= set(rows[0])
+
+
+def test_the_open_project_is_named_by_the_user(tmp_path: Path) -> None:
+    project = Path(shutil.copytree(_FIXTURE_FOR_NAME, tmp_path / "Basin" / "TxtInOut"))
+    client = TestClient(server.create_app(project))
+    meta = client.get("/api/project").json()
+    assert (meta["name"], meta["named"]) == ("Basin", False)  # not "TxtInOut"
+    named = client.post("/api/project/name", json={"name": "Rio Uruguai"})
+    assert named.status_code == 200, named.text
+    assert (named.json()["name"], named.json()["named"]) == ("Rio Uruguai", True)
+    assert client.get("/api/project").json()["name"] == "Rio Uruguai"
+    again = TestClient(server.create_app(project)).get("/api/project").json()
+    assert (again["name"], again["named"]) == ("Rio Uruguai", True)  # kept in project.json
+    bad = client.post("/api/project/name", json={"name": "  "})
+    assert bad.status_code == 422
+    refused = client.post("/api/project/name", content='{"name": "x"}')
+    assert refused.status_code == 415  # JSON only
+
+
+_FIXTURE_FOR_NAME = Path(__file__).parents[1] / "fixtures" / "txtinout_minimal"

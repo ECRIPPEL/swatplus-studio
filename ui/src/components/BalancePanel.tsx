@@ -72,7 +72,7 @@ export default function BalancePanel() {
   const unit = CYCLES.find((c) => c.key === cycle)?.unit ?? "";
 
   return (
-    <Card className="shadow-card">
+    <Card result className="shadow-card">
       <CardHeader className="space-y-3 pb-2">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
@@ -164,7 +164,7 @@ export default function BalancePanel() {
             state={optionsState.status === "ready" ? viewState : optionsState}
             label="Water and nutrient balance"
             className="h-[420px]"
-            skeleton={<Skeleton className="h-[420px] w-full rounded-xl" />}
+            skeleton={<Skeleton className="h-[420px] w-full rounded-none" />}
           />
         )}
       </CardContent>
