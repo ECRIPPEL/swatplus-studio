@@ -58,10 +58,11 @@ def clean_setup_project(minimal_project: Path) -> TxtInOutProject:
     keep pinning the exact bytes they were written against:
 
     * **Period and counts:** a 1-year warm-up (``nyskip=1``) on a 2-year run;
-      ``object.cnt.res=0`` but ``reservoir.con`` lists one row.
+      ``object.cnt.res=0`` but ``reservoir.con`` lists one row; the
+      ``chandeg.con`` channel is counted in ``cha`` instead of ``lcha``.
     * **Cross-file references:** ``codes.bsn.pet=1`` (Penman-Monteith)
       would fire ``setup.pet_method_vs_climate`` because every station has
-      ``slr/hmd/wnd = sim``; the two HRU rows reference ``soil=soil1``
+      ``tmp/slr/hmd/wnd = sim``; the two HRU rows reference ``soil=soil1``
       which isn't in ``soils.sol``; the single ``chandeg.con`` row is a
       self-loop (``cha001 → cha001``) with ``out_tot=1`` and no outfall;
       ``pcp.cli`` lists filenames that don't exist on disk.
@@ -73,10 +74,17 @@ def clean_setup_project(minimal_project: Path) -> TxtInOutProject:
     fixed_time = project.time_sim.model_copy(update={"yrc_end": 2009})
     fixed_print = project.print_prt.model_copy(update={"nyskip": 3})
     assert project.object_cnt is not None
-    fixed_cnt = project.object_cnt.model_copy(update={"res": 1})
-    # pet=3 (Hargreaves) only needs temperature, so the PET-vs-climate
-    # rule treats it as vacuously satisfied and emits nothing.
-    fixed_codes = project.codes_bsn.model_copy(update={"pet": 3})
+    # The fixture counts its SWAT-DEG channel in cha; SWAT+ counts chandeg.con in lcha.
+    fixed_cnt = project.object_cnt.model_copy(update={"res": 1, "cha": 0, "lcha": 1})
+    # pet=2 (Hargreaves) reads the temperature only; sta001 observes it, so
+    # the PET-vs-climate rule emits nothing.
+    fixed_codes = project.codes_bsn.model_copy(update={"pet": 2})
+    assert project.weather_sta is not None
+    sta_rows = (
+        project.weather_sta.rows[0].model_copy(update={"tmp": "sta001.tmp"}),
+        *project.weather_sta.rows[1:],
+    )
+    fixed_sta = project.weather_sta.model_copy(update={"rows": sta_rows})
     # Point both HRU rows at a soil name that actually exists in soils.sol.
     fixed_hru_rows = tuple(
         r.model_copy(update={"soil": "sandy_loam"}) for r in project.hru_data.rows
@@ -94,6 +102,7 @@ def clean_setup_project(minimal_project: Path) -> TxtInOutProject:
             "print_prt": fixed_print,
             "object_cnt": fixed_cnt,
             "codes_bsn": fixed_codes,
+            "weather_sta": fixed_sta,
             "hru_data": fixed_hru_data,
             "chandeg_con": fixed_chandeg,
             # pcp.cli lists station filenames (sta001.pcp, sta002.pcp,

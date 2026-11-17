@@ -98,7 +98,7 @@ class ProjectSummary(BaseModel):
             sim_end_year=project.time_sim.yrc_end,
             warmup_years=project.print_prt.nyskip,
             n_hrus=obj.hru if obj is not None else None,
-            n_channels=obj.cha if obj is not None else None,
+            n_channels=obj.cha + obj.lcha if obj is not None else None,
             n_aquifers=obj.aqu if obj is not None else None,
             n_subbasins=obj.rtu if obj is not None else None,
             pet_method=project.codes_bsn.pet,

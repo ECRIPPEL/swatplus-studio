@@ -18,58 +18,65 @@ def _findings(project: TxtInOutProject) -> list[Finding]:
     ]
 
 
-def test_pet_hargreaves_emits_nothing(clean_setup_project: TxtInOutProject) -> None:
-    # clean_setup_project pins pet=3 (Hargreaves) specifically so every
-    # rule except this one stays quiet. The rule itself should also be
-    # vacuous because Hargreaves needs only temperature.
+def _with(project: TxtInOutProject, pet: int, **station: str) -> TxtInOutProject:
+    """``project`` with codes.bsn ``pet`` and the first station's weather columns changed."""
+    codes = project.codes_bsn.model_copy(update={"pet": pet})
+    sta = project.weather_sta
+    assert sta is not None
+    rows = (sta.rows[0].model_copy(update=station), *sta.rows[1:])
+    return project.model_copy(
+        update={"codes_bsn": codes, "weather_sta": sta.model_copy(update={"rows": rows})}
+    )
+
+
+def test_hargreaves_with_observed_temperature_emits_nothing(
+    clean_setup_project: TxtInOutProject,
+) -> None:
+    # The clean project: pet=2 (Hargreaves, temperature only), sta001 observes tmp.
+    assert clean_setup_project.codes_bsn.pet == 2
     assert _findings(clean_setup_project) == []
 
 
-def test_pet_penman_monteith_all_sim_flags_three_vars(
+def test_hargreaves_with_generated_temperature_warns(
     clean_setup_project: TxtInOutProject,
 ) -> None:
-    fixed = clean_setup_project.codes_bsn.model_copy(update={"pet": 1})
-    project = clean_setup_project.model_copy(update={"codes_bsn": fixed})
-    findings = _findings(project)
-    vars_flagged = sorted(f.evidence["variable"] for f in findings)
-    assert vars_flagged == ["hmd", "slr", "wnd"]
-    assert {f.severity for f in findings} == {"warning"}
+    [finding] = _findings(_with(clean_setup_project, 2, tmp="sim"))
+    assert finding.evidence["method"] == "Hargreaves"
+    assert finding.evidence["generated"] == ["tmp"]
 
 
-def test_pet_priestley_taylor_all_sim_flags_two_vars(
+def test_penman_monteith_names_every_generated_variable_in_one_finding(
     clean_setup_project: TxtInOutProject,
 ) -> None:
-    fixed = clean_setup_project.codes_bsn.model_copy(update={"pet": 2})
-    project = clean_setup_project.model_copy(update={"codes_bsn": fixed})
-    findings = _findings(project)
-    vars_flagged = sorted(f.evidence["variable"] for f in findings)
-    assert vars_flagged == ["hmd", "slr"]
+    [finding] = _findings(_with(clean_setup_project, 1, tmp="sim"))
+    assert finding.severity == "warning"
+    assert finding.evidence["method"] == "Penman-Monteith"
+    assert finding.evidence["needs"] == ["tmp", "slr", "hmd", "wnd"]
+    assert finding.evidence["generated"] == ["tmp", "slr", "hmd", "wnd"]
+    assert finding.evidence["observed"] == ["pcp"]
+    assert "generates tmp, slr, hmd, wnd" in finding.message
 
 
-def test_pet_penman_monteith_with_one_observed_station_silences_variable(
+def test_priestley_taylor_is_code_0_and_reads_no_wind(
     clean_setup_project: TxtInOutProject,
 ) -> None:
-    # Observed slr on even one station silences the slr finding; hmd and
-    # wnd are still all-sim so they remain flagged.
-    sta = clean_setup_project.weather_sta
-    rows = (sta.rows[0].model_copy(update={"slr": "sta001.slr"}), sta.rows[1])
-    fixed_sta = sta.model_copy(update={"rows": rows})
-    fixed_codes = clean_setup_project.codes_bsn.model_copy(update={"pet": 1})
-    project = clean_setup_project.model_copy(
-        update={"codes_bsn": fixed_codes, "weather_sta": fixed_sta}
-    )
-    findings = _findings(project)
-    assert sorted(f.evidence["variable"] for f in findings) == ["hmd", "wnd"]
+    [finding] = _findings(_with(clean_setup_project, 0))
+    assert finding.evidence["method"] == "Priestley-Taylor"
+    assert finding.evidence["generated"] == ["slr", "hmd"]  # sta001 observes tmp
 
 
-def test_pet_read_from_file_flags_stations_missing_pet_file(
+def test_one_observing_station_takes_a_variable_off_the_list(
     clean_setup_project: TxtInOutProject,
 ) -> None:
-    # Fixture has pet=null on every row; switching codes.bsn.pet to 4
-    # requires every station to name a pet file.
-    fixed = clean_setup_project.codes_bsn.model_copy(update={"pet": 4})
-    project = clean_setup_project.model_copy(update={"codes_bsn": fixed})
-    findings = _findings(project)
-    assert len(findings) == 1
-    assert findings[0].evidence["pet"] == 4
-    assert set(findings[0].evidence["stations"]) == {"sta001", "sta002"}
+    [finding] = _findings(_with(clean_setup_project, 1, slr="sta001.slr"))
+    assert finding.evidence["generated"] == ["hmd", "wnd"]
+    assert finding.evidence["observed"] == ["pcp", "tmp", "slr"]
+
+
+def test_pet_read_from_files_is_code_3_and_names_stations_without_a_file(
+    clean_setup_project: TxtInOutProject,
+) -> None:
+    # Fixture has pet=null on every row; pet=3 needs a pet file on every station.
+    [finding] = _findings(_with(clean_setup_project, 3))
+    assert finding.evidence["pet"] == 3
+    assert set(finding.evidence["stations"]) == {"sta001", "sta002"}

@@ -108,8 +108,14 @@ def hru_can_max_uniform(project: TxtInOutProject) -> CheckResult | None:
     for lum in project.landuse_lum.rows:
         community_by_lum.setdefault(lum.name, lum.plnt_com)
 
+    # HRU areas from hru.con (by name); without it each HRU weighs 1.
+    area_by_hru: dict[str, float] = {}
+    if project.hru_con is not None:
+        for con in project.hru_con.rows:
+            area_by_hru.setdefault(con.name, con.area)
+
     values: set[float] = set()
-    communities: set[str] = set()
+    weight: dict[str, float] = {}
     hru_count = 0
     for hru in project.hru_data.rows:
         if hru.hydro is None or hru.hydro not in can_max_by_hydro:
@@ -118,17 +124,22 @@ def hru_can_max_uniform(project: TxtInOutProject) -> CheckResult | None:
         values.add(can_max_by_hydro[hru.hydro])
         community = community_by_lum.get(hru.lu_mgt) if hru.lu_mgt is not None else None
         if community is not None:
-            communities.add(community)
-    if len(values) != 1 or len(communities) < 2:
+            weight[community] = weight.get(community, 0.0) + area_by_hru.get(hru.name, 1.0)
+    if len(values) != 1 or len(weight) < 2:
         return None
     (can_max,) = values
+    total = sum(weight.values()) or 1.0
+    largest = sorted(weight.items(), key=lambda item: (-item[1], item[0]))[:_COMMUNITY_SAMPLE]
     return CheckResult(
         location="hydrology.hyd",
         evidence={
             "can_max": can_max,
             "hru_count": hru_count,
-            "community_count": len(communities),
-            "communities_sample": tuple(sorted(communities)[:_COMMUNITY_SAMPLE]),
+            "community_count": len(weight),
+            # The largest communities, by HRU area (hru.con) when known, with their share in %.
+            "largest_communities": tuple(
+                (name, round(100 * share / total, 1)) for name, share in largest
+            ),
         },
     )
 

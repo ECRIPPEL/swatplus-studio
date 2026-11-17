@@ -13,11 +13,8 @@ message: >-
   and 0 for bare or urban land. A single value underestimates forest ET, and
   calibration then tends to push esco, epco, pet_co or soil awc to unphysical
   values to compensate; neither absval nor pctchg changes can restore
-  per-community differences from a uniform baseline. A likely cause is
-  land-use codes that the SWAT+ Editor did not recognise when it wrote
-  hydrology.hyd (for example remapped MapBiomas classes), which leaves one
-  default value for every HRU. Restore per-community can_max values before
-  calibrating.
+  per-community differences from a uniform baseline. Restore per-community
+  can_max values before calibrating.
 references: []
 sources:
   - https://github.com/swat-model/swatplus/blob/61.0.2.61/src/sq_canopyint.f90

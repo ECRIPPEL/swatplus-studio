@@ -57,7 +57,8 @@ def test_uniform_can_max_across_communities_warns(
         "can_max": 1.0,
         "hru_count": 2,
         "community_count": 2,
-        "communities_sample": ("corn_comm", "frse_comm"),
+        # largest first, by HRU area in hru.con (9699.5 and 8539.8 ha)
+        "largest_communities": (("corn_comm", 53.2), ("frse_comm", 46.8)),
     }
     assert f.message.startswith(
         "All 2 HRUs share can_max = 1.00 mm in hydrology.hyd, "
@@ -67,8 +68,8 @@ def test_uniform_can_max_across_communities_warns(
     assert "underestimates forest ET" in f.message
     assert "neither absval nor pctchg" in f.message
     assert "before calibrating" in f.message
-    # ... and names the Editor cause as likely, not certain.
-    assert "A likely cause is land-use codes that the SWAT+ Editor did not recognise" in f.message
+    # ... and claims no cause: stock and remapped codes alike can share one value.
+    assert "cause" not in f.message
 
 
 def test_uniform_zero_can_max_also_warns(clean_setup_project: TxtInOutProject) -> None:

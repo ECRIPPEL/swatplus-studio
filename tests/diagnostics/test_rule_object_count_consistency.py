@@ -36,20 +36,33 @@ def test_object_count_consistency_declared_too_low(
     f = findings[0]
     assert f.severity == "error"
     assert f.location == "object.cnt"
-    assert f.evidence == {"object": "hru", "declared": 0, "actual": 2}
-    assert "0 hru objects" in f.message
-    assert "has 2" in f.message
+    assert f.evidence == {"object": "hru", "file": "hru.con", "declared": 0, "actual": 2}
+    assert f.message == "object.cnt declares 0 hru objects but hru.con has 2 rows"
 
 
 def test_object_count_consistency_declared_too_high(
     clean_setup_project: TxtInOutProject,
 ) -> None:
     assert clean_setup_project.object_cnt is not None
-    fixed_cnt = clean_setup_project.object_cnt.model_copy(update={"cha": 5})
+    fixed_cnt = clean_setup_project.object_cnt.model_copy(update={"lcha": 5})
     project = clean_setup_project.model_copy(update={"object_cnt": fixed_cnt})
     findings = _count_findings(project)
     assert len(findings) == 1
-    assert findings[0].evidence == {"object": "cha", "declared": 5, "actual": 1}
+    assert findings[0].evidence == {
+        "object": "lcha",
+        "file": "chandeg.con",
+        "declared": 5,
+        "actual": 1,
+    }
+
+
+def test_swat_deg_channels_count_in_lcha_not_cha(
+    clean_setup_project: TxtInOutProject,
+) -> None:
+    # A QSWAT+ project: cha = 0 (no channel.con), its SWAT-DEG channels in lcha.
+    assert clean_setup_project.object_cnt is not None
+    assert (clean_setup_project.object_cnt.cha, clean_setup_project.object_cnt.lcha) == (0, 1)
+    assert _count_findings(clean_setup_project) == []
 
 
 def test_object_count_consistency_skips_absent_con(
@@ -58,7 +71,7 @@ def test_object_count_consistency_skips_absent_con(
     # Dropping chandeg_con removes it from the comparison entirely; the
     # other pairs remain consistent so no findings fire.
     assert clean_setup_project.object_cnt is not None
-    fixed_cnt = clean_setup_project.object_cnt.model_copy(update={"cha": 99})
+    fixed_cnt = clean_setup_project.object_cnt.model_copy(update={"lcha": 99})
     project = clean_setup_project.model_copy(update={"chandeg_con": None, "object_cnt": fixed_cnt})
     assert _count_findings(project) == []
 

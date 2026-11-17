@@ -302,12 +302,16 @@ def setup_mgt_date_order(project: TxtInOutProject) -> list[CheckResult]:
     return results
 
 
+# object.cnt column, project attribute of the .con file, its file name. The
+# SWAT-DEG channels of chandeg.con are counted in lcha (``sp_ob%chandeg``,
+# the 16th count of ``spatial_objects`` in hydrograph_module.f90); cha counts
+# the channels of channel.con, which SWAT+ai does not read.
 _OBJECT_CON_PAIRS: tuple[tuple[str, str, str], ...] = (
-    ("hru", "hru_con", "hru"),
-    ("cha", "chandeg_con", "cha"),
-    ("aqu", "aquifer_con", "aqu"),
-    ("res", "reservoir_con", "res"),
-    ("rtu", "rout_unit_con", "rtu"),
+    ("hru", "hru_con", "hru.con"),
+    ("lcha", "chandeg_con", "chandeg.con"),
+    ("aqu", "aquifer_con", "aquifer.con"),
+    ("res", "reservoir_con", "reservoir.con"),
+    ("rtu", "rout_unit_con", "rout_unit.con"),
 )
 
 
@@ -329,11 +333,11 @@ def setup_object_count_consistency(project: TxtInOutProject) -> list[CheckResult
     object_cnt = project.object_cnt
     assert object_cnt is not None  # guaranteed by rule.requires gate
     results: list[CheckResult] = []
-    for obj, con_attr, obj_cnt_attr in _OBJECT_CON_PAIRS:
+    for obj, con_attr, con_file in _OBJECT_CON_PAIRS:
         con = getattr(project, con_attr)
         if con is None:
             continue
-        declared = getattr(object_cnt, obj_cnt_attr)
+        declared = getattr(object_cnt, obj)
         actual = len(con.rows)
         if declared != actual:
             results.append(
@@ -341,6 +345,7 @@ def setup_object_count_consistency(project: TxtInOutProject) -> list[CheckResult
                     location="object.cnt",
                     evidence={
                         "object": obj,
+                        "file": con_file,
                         "declared": declared,
                         "actual": actual,
                     },
@@ -349,22 +354,25 @@ def setup_object_count_consistency(project: TxtInOutProject) -> list[CheckResult
     return results
 
 
+# codes.bsn pet (basin_module.f90, SWAT+ 61.0.2.61).
 _PET_METHOD_NAME: dict[int, str] = {
+    0: "Priestley-Taylor",
     1: "Penman-Monteith",
-    2: "Priestley-Taylor",
-    3: "Hargreaves",
-    4: "read-from-file",
+    2: "Hargreaves",
+    3: "read from files",
 }
+_PET_FROM_FILES = 3
 
+# The weather each method reads (et_pot.f90): Priestley-Taylor the net
+# radiation (solar radiation, humidity for the long-wave term) and the
+# temperature, Penman-Monteith those and the wind, Hargreaves the
+# temperature only. pet=3 reads each station's pet file instead.
 _PET_REQUIRED_VARS: dict[int, tuple[str, ...]] = {
-    1: ("slr", "hmd", "wnd"),
-    2: ("slr", "hmd"),
-    # pet=3 (Hargreaves) needs temperature only — always available — so the rule
-    # is vacuously satisfied and the check emits nothing.
-    3: (),
-    # pet=4 handled separately: every station must point at a per-station pet file.
-    4: (),
+    0: ("tmp", "slr", "hmd"),
+    1: ("tmp", "slr", "hmd", "wnd"),
+    2: ("tmp",),
 }
+_WEATHER_VARS = ("pcp", "tmp", "slr", "hmd", "wnd")
 
 
 def _pet_var_is_simulated(value: str | None) -> bool:
@@ -374,13 +382,12 @@ def _pet_var_is_simulated(value: str | None) -> bool:
 
 @register_check("setup_pet_method_vs_climate")
 def setup_pet_method_vs_climate(project: TxtInOutProject) -> list[CheckResult]:
-    """Warn when the chosen PET method has no observed inputs to feed it.
+    """Warn when the weather the PET method reads is generated at every station.
 
-    PM / Priestley-Taylor need solar / humidity / wind and degrade to
-    pure WGN-driven output if every station reports ``sim`` for those
-    variables. Hargreaves needs only temperature (always present in
-    SWAT+ projects), so it's vacuously satisfied. ``pet=4`` (read-from-
-    file) needs an explicit per-station pet file on every station.
+    One finding names every variable of the method (``_PET_REQUIRED_VARS``)
+    that all stations take from the weather generator (``sim`` in
+    ``weather-sta.cli``), and the variables some station observes.
+    ``pet=3`` (read from files) needs a pet file on every station.
     """
     codes = project.codes_bsn
     sta = project.weather_sta
@@ -391,7 +398,7 @@ def setup_pet_method_vs_climate(project: TxtInOutProject) -> list[CheckResult]:
     location = "codes.bsn"
     results: list[CheckResult] = []
 
-    if pet == 4:
+    if pet == _PET_FROM_FILES:
         missing = [r.name for r in sta.rows if r.pet is None or _pet_var_is_simulated(r.pet)]
         if missing:
             reason = (
@@ -411,23 +418,40 @@ def setup_pet_method_vs_climate(project: TxtInOutProject) -> list[CheckResult]:
             )
         return results
 
-    for var in _PET_REQUIRED_VARS.get(pet, ()):
-        if all(_pet_var_is_simulated(getattr(row, var)) for row in sta.rows):
-            reason = (
-                f"codes.bsn pet={pet} ({method}) needs observed {var}, but every weather "
-                f"station reports {var}='sim'"
-            )
-            results.append(
-                CheckResult(
-                    location=location,
-                    evidence={
-                        "reason": reason,
-                        "pet": pet,
-                        "method": method,
-                        "variable": var,
-                    },
-                ),
-            )
+    needed = _PET_REQUIRED_VARS.get(pet, ())
+    generated = [
+        var for var in needed if all(_pet_var_is_simulated(getattr(row, var)) for row in sta.rows)
+    ]
+    if not generated:
+        return results
+    observed = [
+        var
+        for var in _WEATHER_VARS
+        if any(
+            getattr(row, var) is not None and not _pet_var_is_simulated(getattr(row, var))
+            for row in sta.rows
+        )
+    ]
+    reason = (
+        f"codes.bsn pet={pet} ({method}) uses {', '.join(needed)}; every weather station "
+        f"({len(sta.rows)}) generates {', '.join(generated)} (weather-sta.cli 'sim'), so the "
+        "potential ET comes from the weather generator"
+        + (f"; observed: {', '.join(observed)}" if observed else "; no variable is observed")
+    )
+    results.append(
+        CheckResult(
+            location=location,
+            evidence={
+                "reason": reason,
+                "pet": pet,
+                "method": method,
+                "needs": list(needed),
+                "generated": generated,
+                "observed": observed,
+                "stations": len(sta.rows),
+            },
+        ),
+    )
     return results
 
 
