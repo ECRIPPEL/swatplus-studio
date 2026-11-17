@@ -98,9 +98,9 @@ function navClass(isActive: boolean, small = false): string {
 /** A part of the open module: indented under it, on a guide line. */
 function partClass(isActive: boolean): string {
   return cn(
-    "relative flex h-8 w-full items-center rounded-md pl-3 pr-2 text-[12.5px] transition-colors",
+    "relative flex h-7 w-full items-center rounded-md pl-3 pr-2 text-[11.5px] transition-colors",
     isActive
-      ? "bg-accent font-medium text-foreground before:absolute before:-left-[9px] before:top-1.5 before:h-5 before:w-[2px] before:rounded-full before:bg-primary"
+      ? "bg-accent font-medium text-foreground before:absolute before:-left-[9px] before:top-1 before:h-5 before:w-[2px] before:rounded-full before:bg-primary"
       : "text-muted-foreground hover:bg-accent/60 hover:text-foreground"
   );
 }

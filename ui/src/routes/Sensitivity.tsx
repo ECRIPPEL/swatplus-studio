@@ -18,9 +18,10 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import PageHeader from "@/components/PageHeader";
+import NumberField from "@/components/NumberField";
 import ParameterPickerDialog from "@/components/ParameterPickerDialog";
 import type { ChangeType } from "@/lib/calibrationSetup";
-import { CHANGE_LABEL, compact, objectLabel, PARAMETER_NOTE } from "@/lib/parameterNotes";
+import { CHANGE_LABEL, compact, legalRangeNote, objectLabel, PARAMETER_NOTE } from "@/lib/parameterNotes";
 import {
   fromCatalog,
   getSensitivity,
@@ -51,9 +52,6 @@ const CLASSES = [
   { group: HIGH, label: "High importance", color: "hsl(var(--morris-high))", shape: "circle" as const },
   { group: LOW, label: "Low importance", color: "hsl(var(--muted-foreground))", shape: "circle" as const },
 ];
-
-const inputClass =
-  "h-7 rounded-md border bg-background px-2 font-mono text-[12px] tabular-nums outline-none focus:ring-1 focus:ring-primary";
 
 export default function Sensitivity() {
   const [view, setView] = useState<ScreeningView | null>(null);
@@ -209,28 +207,27 @@ export default function Sensitivity() {
             <CardContent className="space-y-3 text-[12.5px]">
               <label className="flex items-center justify-between gap-3">
                 <span>Trajectories (r)</span>
-                <input
-                  type="number"
-                  min={2}
-                  max={1000}
-                  step={1}
+                <NumberField
+                  integer
                   value={setup.trajectories}
                   disabled={running}
-                  onChange={(e) => e.target.value !== "" && setSetup({ ...setup, trajectories: Number(e.target.value) })}
-                  className={cn(inputClass, "w-[84px] border-input")}
+                  label="Trajectories"
+                  title="A whole number from 2 to 1000"
+                  invalid={!(setup.trajectories >= 2 && setup.trajectories <= 1000)}
+                  onChange={(trajectories) => setSetup({ ...setup, trajectories })}
+                  className="w-[84px]"
                 />
               </label>
               <label className="flex items-center justify-between gap-3">
                 <span title="How far each move goes, as a fraction of the parameter's range">Step (fraction of the range)</span>
-                <input
-                  type="number"
-                  min={0.05}
-                  max={0.95}
-                  step={0.05}
+                <NumberField
                   value={setup.delta}
                   disabled={running}
-                  onChange={(e) => e.target.value !== "" && setSetup({ ...setup, delta: Number(e.target.value) })}
-                  className={cn(inputClass, "w-[84px] border-input")}
+                  label="Step"
+                  title="A fraction between 0 and 1 (0.2: a fifth of the range)"
+                  invalid={!(setup.delta > 0 && setup.delta < 1)}
+                  onChange={(delta) => setSetup({ ...setup, delta })}
+                  className="w-[84px]"
                 />
               </label>
               <div className="space-y-1.5 border-t pt-3">
@@ -325,6 +322,7 @@ function ParameterRow({
   const invalid = !(p.min < p.max);
   const outside =
     p.change === "absval" && p.absMin !== null && p.absMax !== null && (p.min < p.absMin || p.max > p.absMax);
+  const legal = legalRangeNote(p);
   return (
     <tr className="border-b last:border-0">
       <td className="py-1.5 pr-3">
@@ -358,24 +356,24 @@ function ParameterRow({
       </td>
       <td className="py-1.5 pr-3">
         <div className="flex items-center gap-1.5 whitespace-nowrap">
-          <input
-            type="number"
-            step="any"
+          <NumberField
             value={p.min}
             disabled={disabled}
-            aria-label={`Lowest ${p.key}`}
-            onChange={(e) => e.target.value !== "" && onPatch({ min: Number(e.target.value) })}
-            className={cn(inputClass, "w-[84px]", invalid ? "border-red-500" : "border-input")}
+            label={`Lowest ${p.key}`}
+            title={legal}
+            invalid={invalid}
+            onChange={(min) => onPatch({ min })}
+            className="w-[84px]"
           />
           <span className="text-muted-foreground">to</span>
-          <input
-            type="number"
-            step="any"
+          <NumberField
             value={p.max}
             disabled={disabled}
-            aria-label={`Highest ${p.key}`}
-            onChange={(e) => e.target.value !== "" && onPatch({ max: Number(e.target.value) })}
-            className={cn(inputClass, "w-[84px]", invalid ? "border-red-500" : "border-input")}
+            label={`Highest ${p.key}`}
+            title={legal}
+            invalid={invalid}
+            onChange={(max) => onPatch({ max })}
+            className="w-[84px]"
           />
           <span className="w-3 text-[11.5px] text-muted-foreground">{p.change === "pctchg" ? "%" : ""}</span>
         </div>
