@@ -313,6 +313,11 @@ def _inputs_fingerprint(txtinout: Path) -> tuple[str, int]:
     return digest.hexdigest(), total
 
 
+def inputs_fingerprint(txtinout: Path) -> str:
+    """The hash a batch keeps of the project's input files (names, sizes and times)."""
+    return _inputs_fingerprint(Path(txtinout).resolve())[0]
+
+
 def _check_disk(batch_dir: Path, needed: int) -> None:
     probe = batch_dir
     while not probe.exists():
@@ -450,6 +455,7 @@ __all__ = [
     "Status",
     "default_runs_root",
     "default_workers",
+    "inputs_fingerprint",
     "keep_awake",
     "next_batch_dir",
     "run_batch",

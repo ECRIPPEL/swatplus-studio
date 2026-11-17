@@ -85,6 +85,7 @@ __all__ = [
     "read_setup",
     "setup_issues",
     "setup_view",
+    "standard_range",
     "used_gauges",
     "write_flow_file",
     "write_setup",
@@ -453,6 +454,15 @@ def parameter_catalog(project: TxtInOutProject) -> list[dict[str, object]]:
         }
         for r in table.rows
     ]
+
+
+def standard_range(name: str) -> tuple[ChangeType, float, float, str | None] | None:
+    """How a standard parameter of any scale changes, its starting range and label; else None."""
+    for rows in _STANDARD.values():
+        for row_name, change, low, high, label in rows:
+            if row_name == name:
+                return change, low, high, label
+    return None
 
 
 def _standard_scales(project: TxtInOutProject) -> dict[Scale, ScaleSetup]:

@@ -536,6 +536,16 @@ The Calibration screen of the app runs the same engine without a YAML file, one 
 - The calibration lives in `swatplusai/runs/app_v<N>`, with its `calibration.json`, the observed flow of its stations (`observed_flow.csv`) and, with the ET criterion on, the observed ET (`observed_et.csv`), so `swatplus-ai runs` and `swatplus-ai review` read it like any other. "Set up a new calibration" keeps that folder and starts the next one in `app_v<N+1>`.
 - Not in the app yet: the split-sample validation, `morris: null` iterations and automatic parameter dropping.
 
+## From the app: a sensitivity analysis on its own
+
+The Run step's Sensitivity Analysis screen runs one Morris screening (the LH-OAT design of [`morris`](#morris)) outside a calibration, to see which parameters move the model before calibrating it:
+
+- The parameters start as ten standard ones (`cn2`, `awc`, `esco`, `epco`, `perco`, `latq_co`, `alpha` as `alpha_bf`, `flo_min`, `revap_co`, `surlag`, with the calibration's starting ranges); any other parameter of the project's `cal_parms.cal` can be added, and each one's change type and range edited. The design is the trajectories `r` and the step (a fraction of each range); the seed is 123. SWAT+ runs `r (p + 1)` times.
+- The runs use the executable, period and warm-up of the Run SWAT+ screen and as many workers as a calibration (logical cores minus one); a calibration block or a single run waits while the analysis runs.
+- Each run is read for the basin's average annual water yield, ET, surface runoff, lateral flow and percolation (`basin_wb_aa`), and at each observed station paired on Home for its mean daily flow and, with observed daily flow, the NSE and KGE of the daily flows and of their monthly means and the PBIAS, over the days both series have. mu*, sigma and the Morris class (as in a calibration: above the means of the parameters) are computed for each of these responses.
+- The analysis lives in `swatplusai/runs/sensitivity_v<N>`: `sensitivity.json` (the analysis, a hash of the input files and of the observed flow), `runs.sqlite`, and once it ends `parameters.csv`, `design.csv` (the trajectories in the unit hypercube), `runs.csv` (each run's trajectory, step, status, parameter values and responses), `effects.csv` (each elementary effect), `morris.csv` (mu*, sigma, the number of effects and the class per parameter and response) and `observed_flow.csv`. Running the same analysis on the same input files and observed flow resumes, or reopens, the same folder; anything else starts `sensitivity_v<N+1>`. The worker folders are shared in `swatplusai/runs/sensitivity_workers`.
+- In Python: `swatplus_ai.calibration.sensitivity.run_sensitivity(SensitivityConfig(...))`.
+
 ## Evaluation: ET by landscape unit
 
 Observed ET is imported on Home, once per project: one CSV with the mean ET of each LSU polygon by month (the format of `observed.et` above), such as the Weather Extractor's polygon download over the QSWAT+ LSU shapefile, from MODIS or OpenET. A file with several datasets (`modis_et_mm`, `openet_et_mm`) keeps one, chosen on Home; months its `<dataset>_valid_fraction` puts below 0.5 are left out, and LSUs the project does not have are listed and left out. The import is kept in `swatplusai/observed/et_lsu.csv` (`lsu,date,et_mm`) with `et_lsu.json`.

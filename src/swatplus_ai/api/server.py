@@ -138,6 +138,12 @@ from swatplus_ai.api.models import (
 )
 from swatplus_ai.api.network import basin_network
 from swatplus_ai.api.outputs import output_files, output_series
+from swatplus_ai.api.sensitivity import (
+    ScreeningRequest,
+    SensitivityJob,
+    sensitivity_view,
+)
+from swatplus_ai.api.sensitivity import plan as sensitivity_plan
 from swatplus_ai.calibration.config import CalibrationConfig
 from swatplus_ai.calibration.driver import CONFIG_NAME, step_names
 from swatplus_ai.calibration.results import read_calibration, read_stored_config
@@ -386,6 +392,12 @@ def create_app(
             detail = (
                 "a calibration block is running in the open project: stop it on the Calibration "
                 "screen before opening another"
+            )
+            return JSONResponse(status_code=409, content={"detail": detail})
+        if current.sensitivity.running():
+            detail = (
+                "a sensitivity analysis is running in the open project: stop it on the "
+                "Sensitivity Analysis screen before opening another"
             )
             return JSONResponse(status_code=409, content={"detail": detail})
         try:
@@ -659,6 +671,12 @@ def create_app(
                 "Calibration screen, before running SWAT+ here"
             )
             return JSONResponse(status_code=409, content={"detail": detail})
+        if current.sensitivity.running():
+            detail = (
+                "a sensitivity analysis is running in this project: wait for it, or stop it on "
+                "the Sensitivity Analysis screen, before running SWAT+ here"
+            )
+            return JSONResponse(status_code=409, content={"detail": detail})
         try:
             ask = _RunRequest.model_validate(await request.json())
         except ValueError as exc:
@@ -735,6 +753,9 @@ def create_app(
         if current.run.running():
             detail = "SWAT+ is running in this project (Run screen): wait for it to end"
             return JSONResponse(status_code=409, content={"detail": detail})
+        if current.sensitivity.running():
+            detail = "a sensitivity analysis is running in this project: wait for it to end"
+            return JSONResponse(status_code=409, content={"detail": detail})
         try:
             ask = _CalibrationStartRequest.model_validate(await request.json())
             source: _ProjectSource = started.state.source
@@ -760,6 +781,72 @@ def create_app(
         if refused is not None:
             return refused
         return JSONResponse(content=current.calibration.stop().model_dump(by_alias=True))
+
+    def _sensitivity_view() -> dict[str, Any]:
+        started = current.app
+        assert started is not None
+        source: _ProjectSource = started.state.source
+        view = sensitivity_view(
+            started.state.project,
+            source.path,
+            current.sensitivity,
+            executable=_calibration_executable(source.path),
+            graph=started.state.basin_graph(),
+        )
+        return view.model_dump(by_alias=True, mode="json")
+
+    @app.get("/api/sensitivity")
+    async def _sensitivity() -> JSONResponse:
+        """The Sensitivity Analysis screen: its setup, gauges, job and newest result."""
+        if current.app is None:
+            return _no_project_open("/api/sensitivity")
+        return JSONResponse(content=await asyncio.to_thread(_sensitivity_view))
+
+    @app.post("/api/sensitivity/start")
+    async def _start_sensitivity(request: Request) -> JSONResponse:
+        """Run a Morris screening of the parameters on the screen, in the background."""
+        refused = _json_only(request)
+        if refused is not None:
+            return refused
+        started = current.app
+        if started is None:
+            return _no_project_open("/api/sensitivity/start")
+        busy = None
+        if current.sensitivity.running():
+            busy = "a sensitivity analysis is running already"
+        elif current.run.running():
+            busy = "SWAT+ is running in this project (Run SWAT+ screen): wait for it to end"
+        elif current.calibration.running():
+            busy = "a calibration block is running in this project: wait for it to end"
+        if busy is not None:
+            return JSONResponse(status_code=409, content={"detail": busy})
+        source: _ProjectSource = started.state.source
+        try:
+            ask = ScreeningRequest.model_validate(await request.json())
+            config = await asyncio.to_thread(
+                sensitivity_plan,
+                started.state.project,
+                source.path,
+                ask,
+                executable=_calibration_executable(source.path),
+                graph=started.state.basin_graph(),
+            )
+        except ValueError as exc:
+            return JSONResponse(status_code=422, content={"detail": str(exc)})
+        if not current.sensitivity.start(config):
+            detail = "a sensitivity analysis is running already"
+            return JSONResponse(status_code=409, content={"detail": detail})
+        return JSONResponse(status_code=202, content=await asyncio.to_thread(_sensitivity_view))
+
+    @app.post("/api/sensitivity/stop")
+    async def _stop_sensitivity(request: Request) -> JSONResponse:
+        refused = _json_only(request)
+        if refused is not None:
+            return refused
+        current.sensitivity.stop()
+        if current.app is None:
+            return _no_project_open("/api/sensitivity/stop")
+        return JSONResponse(content=await asyncio.to_thread(_sensitivity_view))
 
     @app.get("/api/about")
     def _about() -> JSONResponse:
@@ -840,6 +927,7 @@ class _OpenProject:
         self.check = _SetupCheck()
         self.run = ProjectRun()  # one SWAT+ run at a time, in the open project
         self.calibration = CalibrationJob()  # one calibration block at a time
+        self.sensitivity = SensitivityJob()  # one sensitivity analysis at a time
 
 
 @dataclasses.dataclass(frozen=True)
@@ -982,6 +1070,9 @@ _SERVER_PATHS = frozenset(
         "/api/calibration/job",
         "/api/calibration/start",
         "/api/calibration/stop",
+        "/api/sensitivity",
+        "/api/sensitivity/start",
+        "/api/sensitivity/stop",
     }
 )
 

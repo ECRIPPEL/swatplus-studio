@@ -1,4 +1,4 @@
-import { Link, NavLink } from "react-router-dom";
+import { Link, NavLink, useLocation } from "react-router-dom";
 import {
   BarChart3,
   ChevronRight,
@@ -25,14 +25,34 @@ type NavItem = {
   label: string;
   icon: typeof Droplets;
   badge?: string | number | null;
+  // the parts of the module, listed below it while it is open
+  parts?: { to: string; label: string; end?: boolean }[];
 };
 
 // No badge until a count comes from the open project.
 const NAV: NavItem[] = [
   { to: "/setup", label: "Setup Check", icon: Droplets, badge: null },
-  { to: "/run", label: "Run", icon: Play, badge: null },
+  {
+    to: "/run",
+    label: "Run",
+    icon: Play,
+    badge: null,
+    parts: [
+      { to: "/run", label: "Run SWAT+", end: true },
+      { to: "/run/sensitivity", label: "Sensitivity Analysis" },
+    ],
+  },
   { to: "/calibration", label: "Calibration", icon: Sliders, badge: null },
-  { to: "/evaluation", label: "Evaluation", icon: BarChart3, badge: null },
+  {
+    to: "/evaluation",
+    label: "Evaluation",
+    icon: BarChart3,
+    badge: null,
+    parts: [
+      { to: "/evaluation/balance", label: "Water and Nutrient Balance" },
+      { to: "/evaluation/streamflow", label: "Streamflow" },
+    ],
+  },
 ];
 
 // Independent of the open project: they work before one is opened.
@@ -75,8 +95,19 @@ function navClass(isActive: boolean, small = false): string {
   );
 }
 
+/** A part of the open module: indented under it, on a guide line. */
+function partClass(isActive: boolean): string {
+  return cn(
+    "relative flex h-8 w-full items-center rounded-md pl-3 pr-2 text-[12.5px] transition-colors",
+    isActive
+      ? "bg-accent font-medium text-foreground before:absolute before:-left-[9px] before:top-1.5 before:h-5 before:w-[2px] before:rounded-full before:bg-primary"
+      : "text-muted-foreground hover:bg-accent/60 hover:text-foreground"
+  );
+}
+
 export default function Sidebar() {
   const { state, project } = useProject();
+  const { pathname } = useLocation();
   const boxTitle = project?.name ?? (state.status === "loading" ? "…" : "No project open");
   const boxDetail = project
     ? `TxtInOut · ${formatNumber(project.hrus, 0)} HRUs`
@@ -151,7 +182,7 @@ export default function Sidebar() {
         <div className="px-2 pb-1.5 pt-1 text-[10px] font-medium uppercase tracking-[0.14em] text-muted-foreground">
           Workspace
         </div>
-        {NAV.map(({ to, label, icon: Icon, badge }) =>
+        {NAV.map(({ to, label, icon: Icon, badge, parts }) =>
           !project ? (
             // The modules need a project; until one is open they only show.
             <div
@@ -164,8 +195,8 @@ export default function Sidebar() {
               <span className="flex-1 text-left">{label}</span>
             </div>
           ) : (
+          <div key={to}>
           <NavLink
-            key={to}
             to={to}
             className={({ isActive }) => navClass(isActive)}
           >
@@ -196,6 +227,21 @@ export default function Sidebar() {
               </>
             )}
           </NavLink>
+          {parts && (pathname === to || pathname.startsWith(`${to}/`)) ? (
+            <div className="mb-1 ml-[19px] mt-1 space-y-0.5 border-l border-border/80 pl-2">
+              {parts.map((part) => (
+                <NavLink
+                  key={part.to}
+                  to={part.to}
+                  end={part.end}
+                  className={({ isActive }) => partClass(isActive)}
+                >
+                  {part.label}
+                </NavLink>
+              ))}
+            </div>
+          ) : null}
+          </div>
           )
         )}
 

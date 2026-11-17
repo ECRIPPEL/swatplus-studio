@@ -290,6 +290,7 @@ export default function Run() {
               className="gap-1.5"
               onClick={() => void run()}
               disabled={!setup || !executable || periodProblem !== null}
+              title={periodProblem ?? (!executable ? "Choose a SWAT+ program first." : undefined)}
             >
               <Play className="h-3.5 w-3.5" />
               Run SWAT+
@@ -596,28 +597,6 @@ export default function Run() {
           ) : null}
         </CardContent>
       </Card>
-
-      {/* The same button as at the top, where the three choices end. */}
-      {!running ? (
-        <div className="flex flex-wrap items-center justify-end gap-3">
-          <span className="text-[12.5px] text-muted-foreground">
-            {periodProblem ??
-              (!executable
-                ? "Choose a SWAT+ program first."
-                : `Ready: ${years} year${years === 1 ? "" : "s"}, outputs printed from ${
-                    Number(start.slice(0, 4)) + warmup
-                  }.`)}
-          </span>
-          <Button
-            className="gap-1.5"
-            onClick={() => void run()}
-            disabled={!setup || !executable || periodProblem !== null}
-          >
-            <Play className="h-3.5 w-3.5" />
-            Run SWAT+
-          </Button>
-        </div>
-      ) : null}
     </div>
   );
 }
@@ -674,7 +653,7 @@ function RunProgress({ status }: { status: RunStatus }) {
             ) : null}
             {status.state === "done" ? (
               <Button asChild size="sm">
-                <Link to="/evaluation">Open Evaluation</Link>
+                <Link to="/evaluation/streamflow">Open Evaluation</Link>
               </Button>
             ) : null}
           </div>

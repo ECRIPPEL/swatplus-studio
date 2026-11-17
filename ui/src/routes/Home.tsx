@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { Link, useLocation } from "react-router-dom";
-import { ArrowRight, Check, ChevronLeft, ChevronRight, FolderOpen, Pencil, X } from "lucide-react";
+import { useLocation } from "react-router-dom";
+import { Check, ChevronLeft, ChevronRight, FolderOpen, Pencil, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -85,18 +85,10 @@ export default function Home() {
           )
         }
         actions={
-          <div className="flex gap-2">
-            <Button variant="outline" size="sm" className="gap-1.5" onClick={requestOpen}>
-              <FolderOpen className="h-3.5 w-3.5" />
-              Open new project
-            </Button>
-            <Button asChild size="sm" className="gap-1.5">
-              <Link to="/setup">
-                Check the setup
-                <ArrowRight className="h-3.5 w-3.5" />
-              </Link>
-            </Button>
-          </div>
+          <Button variant="outline" size="sm" className="gap-1.5" onClick={requestOpen}>
+            <FolderOpen className="h-3.5 w-3.5" />
+            Open new project
+          </Button>
         }
       />
 

@@ -23,7 +23,6 @@ import {
 import PageHeader from "@/components/PageHeader";
 import ChartTooltip from "@/components/ChartTooltip";
 import EndpointPlaceholder from "@/components/EndpointPlaceholder";
-import BalancePanel from "@/components/BalancePanel";
 import CollapsibleSection from "@/components/CollapsibleSection";
 import EtComparisonCard from "@/components/EtComparisonCard";
 import LaiCurvesCard from "@/components/LaiCurvesCard";
@@ -70,7 +69,7 @@ function rowClass(g: GaugeFit): MoriasiClass | null {
 
 const STEP_LABEL: Record<Timestep, string> = { daily: "Daily", monthly: "Monthly" };
 
-export default function Evaluation() {
+export default function EvaluationStreamflow() {
   // The observed stations are imported and paired on Home; this screen
   // reads them, and the gauges, each time it opens.
   const stations = dataOf(useEndpoint(getObservedStations));
@@ -125,8 +124,6 @@ export default function Evaluation() {
         title="Evaluation"
         desc="Evaluates the last run: water and nutrient balances, the fit to observed data and plant growth."
       />
-
-      <BalancePanel />
 
       <CollapsibleSection
         id="gauges"

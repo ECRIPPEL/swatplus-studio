@@ -28,6 +28,9 @@
     --chart-3: 197 90% 50%;
     --chart-4: 43 74% 55%;
     --chart-5: 27 87% 57%;
+    /* Morris classes: high importance with interaction, high importance (validated pair) */
+    --morris-interaction: 24 85% 46%;
+    --morris-high: 220 62% 46%;
     /* Categorical series (one per object on an output plot), validated for
        colour-vision deficiency on this surface; fixed order, never cycled. */
     --series-1: #2a78d6;
@@ -69,6 +72,8 @@
     --chart-3: 197 80% 62%;
     --chart-4: 43 74% 62%;
     --chart-5: 27 87% 65%;
+    --morris-interaction: 21 70% 51%;
+    --morris-high: 216 70% 62%;
     --series-1: #3987e5;
     --series-2: #d95926;
     --series-3: #199e70;

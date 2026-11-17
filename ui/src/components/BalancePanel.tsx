@@ -39,7 +39,8 @@ const MAX_HRUS_LISTED = 200;
 const selectClass =
   "h-8 rounded-md border border-input bg-background px-2 text-[12.5px] outline-none focus:ring-1 focus:ring-primary";
 
-export default function BalancePanel() {
+/** ``bare``: without the card around it, on a page of its own. */
+export default function BalancePanel({ bare = false }: { bare?: boolean }) {
   const optionsState = useEndpoint(getBalanceOptions);
   const options = dataOf(optionsState);
   const [scope, setScope] = useState<BalanceScope>("basin");
@@ -71,9 +72,8 @@ export default function BalancePanel() {
   const view = dataOf(viewState);
   const unit = CYCLES.find((c) => c.key === cycle)?.unit ?? "";
 
-  return (
-    <Card result className="shadow-card">
-      <CardHeader className="space-y-3 pb-2">
+  const header = (
+    <>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <CardTitle className="text-[15px] font-semibold">Water and nutrient balance</CardTitle>
@@ -144,8 +144,10 @@ export default function BalancePanel() {
             </button>
           ))}
         </div>
-      </CardHeader>
-      <CardContent className="space-y-3">
+    </>
+  );
+  const body = (
+    <>
         {view ? (
           <>
             <Summary view={view} />
@@ -167,7 +169,20 @@ export default function BalancePanel() {
             skeleton={<Skeleton className="h-[420px] w-full rounded-none" />}
           />
         )}
-      </CardContent>
+    </>
+  );
+  if (bare) {
+    return (
+      <section className="space-y-3">
+        <div className="space-y-3">{header}</div>
+        {body}
+      </section>
+    );
+  }
+  return (
+    <Card result className="shadow-card">
+      <CardHeader className="space-y-3 pb-2">{header}</CardHeader>
+      <CardContent className="space-y-3">{body}</CardContent>
     </Card>
   );
 }
