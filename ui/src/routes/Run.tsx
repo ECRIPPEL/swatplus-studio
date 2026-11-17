@@ -13,6 +13,15 @@ import {
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import PageHeader from "@/components/PageHeader";
+import ModelOptionsCard, {
+  optionIssues,
+  precipitationAtOtherSteps,
+  RequirementsDialog,
+  TIME_STEPS,
+  type Requirement,
+} from "@/components/ModelOptionsCard";
+import NumberField from "@/components/NumberField";
+import { useProject } from "@/lib/project";
 import { getRunSetup, getRunStatus, pickExecutable, startRun, stopRun } from "@/lib/client";
 import type {
   PrintObject,
@@ -142,6 +151,10 @@ export default function Run() {
   const [start, setStart] = useState("");
   const [end, setEnd] = useState("");
   const [warmup, setWarmup] = useState(0);
+  const [step, setStep] = useState(0);
+  const [modelValues, setModelValues] = useState<Record<string, string>>({});
+  const [stepNotice, setStepNotice] = useState<{ title: string; intro: string; items: Requirement[] } | null>(null);
+  const { project } = useProject();
   const [status, setStatus] = useState<RunStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [unfolded, setUnfolded] = useState<Record<string, boolean>>({});
@@ -166,6 +179,8 @@ export default function Run() {
         setStart(s.start);
         setEnd(s.end);
         setWarmup(s.warmupYears);
+        setStep(s.step);
+        setModelValues(Object.fromEntries(s.modelOptions.map((o) => [o.key, o.value])));
       },
       (err: unknown) => setError(err instanceof Error ? err.message : String(err))
     );
@@ -224,11 +239,63 @@ export default function Run() {
         ? `${warmup} warm-up year${warmup === 1 ? "" : "s"} leave no year to print.`
         : null;
 
+  const initialValues = useMemo(
+    () => Object.fromEntries((setup?.modelOptions ?? []).map((o) => [o.key, o.value])),
+    [setup]
+  );
+  const otherSteps = precipitationAtOtherSteps(setup?.precipitation ?? [], step);
+  const optionProblems = [
+    ...optionIssues(setup?.modelOptions ?? [], modelValues, step),
+    ...(otherSteps.length
+      ? [`${otherSteps.length} precipitation file${otherSteps.length === 1 ? " is" : "s are"} not at the chosen time step.`]
+      : []),
+  ];
+
+  // A sub-daily step needs every measured precipitation file at that step, and
+  // Green-Ampt needs a sub-daily step: the choice is not taken until they are.
+  const chooseStep = (next: number) => {
+    const others = precipitationAtOtherSteps(setup?.precipitation ?? [], next);
+    if (others.length) {
+      setStepNotice({
+        title: "A sub-daily time step needs sub-daily precipitation",
+        intro: `SWAT+ reads each precipitation file at the run's time step (tstep ${next} in the file's header). These files are not at that step, so the time step stays as it was:`,
+        items: [
+          ...others.slice(0, 8).map((f) => ({
+            file: f.file,
+            text: f.tstep === 0 ? "daily values (tstep 0)" : `tstep ${f.tstep}`,
+          })),
+          ...(others.length > 8 ? [{ text: `and ${others.length - 8} more` }] : []),
+        ],
+      });
+      return;
+    }
+    if (next <= 1 && modelValues.gampt === "1") {
+      setStepNotice({
+        title: "Green-Ampt needs a sub-daily time step",
+        intro: "Surface runoff is set to Green-Ampt in Model options, which reads the rainfall of each step of the day. Set it to Curve number first, then choose a daily step.",
+        items: [],
+      });
+      return;
+    }
+    setStep(next);
+  };
+
   const run = async () => {
-    if (!options || !executable || periodProblem) return;
+    if (!options || !executable || periodProblem || optionProblems.length) return;
     setError(null);
     try {
-      setStatus(await startRun({ executable, start, end, warmupYears: warmup, outputs, options }));
+      setStatus(
+        await startRun({
+          executable,
+          start,
+          end,
+          warmupYears: warmup,
+          step,
+          modelOptions: modelValues,
+          outputs,
+          options,
+        })
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     }
@@ -289,8 +356,12 @@ export default function Run() {
             <Button
               className="gap-1.5"
               onClick={() => void run()}
-              disabled={!setup || !executable || periodProblem !== null}
-              title={periodProblem ?? (!executable ? "Choose a SWAT+ program first." : undefined)}
+              disabled={!setup || !executable || periodProblem !== null || optionProblems.length > 0}
+              title={
+                periodProblem ??
+                optionProblems[0] ??
+                (!executable ? "Choose a SWAT+ program first." : undefined)
+              }
             >
               <Play className="h-3.5 w-3.5" />
               Run SWAT+
@@ -360,13 +431,14 @@ export default function Run() {
           <CardHeader className="pb-2">
             <StepTitle n={2}>Period</StepTitle>
             <div className="text-[11.5px] text-muted-foreground">
-              The warm-up years are simulated but not printed: they let the model settle.
+              The warm-up years are simulated but not printed: they let the model settle. The
+              time step is how often SWAT+ computes within a day.
             </div>
           </CardHeader>
           <CardContent className="space-y-2 text-[12.5px]">
             {setup ? (
               <>
-                <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_96px] gap-2">
+                <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_88px_minmax(0,0.9fr)] gap-2">
                   <label className="space-y-1">
                     <span className="text-[11px] text-muted-foreground">First day</span>
                     <input
@@ -389,22 +461,39 @@ export default function Run() {
                   </label>
                   <label className="space-y-1">
                     <span className="text-[11px] text-muted-foreground">Warm-up years</span>
-                    <input
-                      type="number"
-                      min={0}
-                      max={Math.max(0, years - 1)}
+                    <NumberField
+                      integer
                       value={warmup}
-                      onChange={(e) => setWarmup(Math.max(0, Math.floor(Number(e.target.value) || 0)))}
+                      onChange={(v) => setWarmup(Math.max(0, v))}
                       disabled={running}
-                      className="h-9 w-full rounded-md border border-input bg-background px-2 font-mono text-[12px]"
+                      label="Warm-up years"
+                      title="Years simulated before SWAT+ prints (print.prt nyskip)"
+                      className="h-9 w-full text-[12px]"
                     />
+                  </label>
+                  <label className="space-y-1">
+                    <span className="text-[11px] text-muted-foreground">Time step</span>
+                    <select
+                      value={step <= 1 ? 0 : step}
+                      onChange={(e) => chooseStep(Number(e.target.value))}
+                      disabled={running}
+                      title="time.sim step: the number of steps in a day"
+                      className="h-9 w-full rounded-md border border-input bg-background px-2 text-[12px]"
+                    >
+                      {[...TIME_STEPS, ...(TIME_STEPS.some((t) => t.value === step) || step <= 1 ? [] : [{ value: step, label: `${step} steps a day` }])].map((t) => (
+                        <option key={t.value} value={t.value}>
+                          {t.label}
+                        </option>
+                      ))}
+                    </select>
                   </label>
                 </div>
                 {periodProblem ? (
                   <div className="text-[12px] text-destructive">{periodProblem}</div>
                 ) : (
                   <div className="text-muted-foreground">
-                    {years} year{years === 1 ? "" : "s"} simulated; outputs printed from{" "}
+                    {years} year{years === 1 ? "" : "s"} simulated
+                    {step > 1 ? `, ${step} steps a day` : ", daily"}; outputs printed from{" "}
                     {Number(start.slice(0, 4)) + warmup}.
                   </div>
                 )}
@@ -418,7 +507,38 @@ export default function Run() {
 
       <Card className="shadow-card">
         <CardHeader className="pb-2">
-          <StepTitle n={3}>Outputs to print</StepTitle>
+          <StepTitle n={3}>Model options</StepTitle>
+          <div className="text-[11.5px] text-muted-foreground" title="The files as they were first are kept in swatplusai/run/original. The calibration and the sensitivity analysis run with the options as they are in the project.">
+            Written to codes.bsn, codes.sft and file.cio when SWAT+ runs. Hover a name for what it does.
+          </div>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          {setup ? (
+            <ModelOptionsCard
+              options={setup.modelOptions}
+              values={modelValues}
+              initial={initialValues}
+              step={step}
+              folder={project?.path ?? null}
+              disabled={running}
+              onChange={(key, value) => setModelValues((now) => ({ ...now, [key]: value }))}
+            />
+          ) : (
+            <div className="text-[12.5px] text-muted-foreground">…</div>
+          )}
+          {optionProblems.length ? (
+            <ul className="space-y-0.5 text-[12px] text-amber-700 dark:text-amber-300">
+              {optionProblems.map((p) => (
+                <li key={p}>{p}</li>
+              ))}
+            </ul>
+          ) : null}
+        </CardContent>
+      </Card>
+
+      <Card className="shadow-card">
+        <CardHeader className="pb-2">
+          <StepTitle n={4}>Outputs to print</StepTitle>
           <div className="text-[11.5px] text-muted-foreground">
             SWAT+ only writes the results you ask for. The recommended choice covers what the
             Evaluation screen, the balances and the plots of this app need.
@@ -597,6 +717,15 @@ export default function Run() {
           ) : null}
         </CardContent>
       </Card>
+      {stepNotice ? (
+        <RequirementsDialog
+          title={stepNotice.title}
+          intro={stepNotice.intro}
+          items={stepNotice.items}
+          folder={project?.path ?? null}
+          onClose={() => setStepNotice(null)}
+        />
+      ) : null}
     </div>
   );
 }

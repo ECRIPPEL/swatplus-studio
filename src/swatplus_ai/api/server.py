@@ -192,6 +192,13 @@ from swatplus_ai.project_state import (
     write_project_name,
 )
 from swatplus_ai.prompts import ProjectSummary, build_grounded_finding_detail_prompt
+from swatplus_ai.runner.model_options import (
+    option_views,
+    precipitation_steps,
+    read_model_options,
+    unmet,
+    write_model_options,
+)
 from swatplus_ai.runner.project_run import (
     ProjectRun,
     RunSetup,
@@ -653,7 +660,7 @@ def create_app(
         project: TxtInOutProject = current.app.state.base_project
         revision = project.file_cio.swatplus_version if project.file_cio else None
         executables = find_executables(txtinout)
-        return JSONResponse(content=_run_setup_view(setup, executables, revision))
+        return JSONResponse(content=_run_setup_view(setup, executables, revision, txtinout))
 
     @app.post("/api/run")
     async def _start_run(request: Request) -> JSONResponse:
@@ -694,7 +701,13 @@ def create_app(
                 warmup_years=ask.warmup_years,
                 outputs=[o.model_dump() for o in ask.outputs],
                 options=ask.options.model_dump(),
+                step=ask.step,
             )
+            chosen = read_model_options(source.path) | ask.model_options
+            missing = unmet(source.path, chosen, step=setup.step)
+            if missing:
+                raise ValueError(" ".join(missing))
+            write_model_options(source.path, ask.model_options)
             write_run_setup(source.path, setup)
             remember_executable(source.path, executable)
         except (OSError, ValueError) as exc:
@@ -1313,13 +1326,23 @@ class _RunRequest(BaseModel):
     warmup_years: int = Field(ge=0, le=100)
     outputs: list[_PrintObjectBody] = Field(max_length=500)
     options: _PrintOptionsBody
+    step: int | None = Field(default=None, ge=0, le=1440)  # no step: the one of time.sim
+    model_options: dict[str, str] = Field(default_factory=dict, max_length=50)
 
 
 def _run_setup_view(
-    setup: RunSetup, executables: Sequence[SwatExecutable], revision: str | None
+    setup: RunSetup,
+    executables: Sequence[SwatExecutable],
+    revision: str | None,
+    txtinout: Path | None = None,
 ) -> dict[str, Any]:
-    """The Run tab's starting point: executables, period, warm-up and prints."""
+    """The Run tab's starting point: executables, period, time step, model options, warm-up, prints."""
     return {
+        "step": setup.step,
+        "modelOptions": [] if txtinout is None else option_views(txtinout),
+        "precipitation": []
+        if txtinout is None
+        else [{"file": f, "tstep": s} for f, s in sorted(precipitation_steps(txtinout).items())],
         "executables": [
             {"path": str(e.path), "label": e.label, "revision": e.revision} for e in executables
         ],

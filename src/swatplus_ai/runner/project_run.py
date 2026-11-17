@@ -5,8 +5,8 @@
   folder), SWAT+ executables kept in the TxtInOut or the folder above it,
   ``swatplus`` on PATH, and the one chosen last for the project.
 * :func:`read_run_setup` reads what the run will do: the simulation period
-  (``time.sim``), the warm-up years (``print.prt`` ``nyskip``), and what
-  SWAT+ prints (the ``print.prt`` objects and options).
+  and time step (``time.sim``), the warm-up years (``print.prt``
+  ``nyskip``), and what SWAT+ prints (the ``print.prt`` objects and options).
 * :func:`write_run_setup` writes the user's choices back to those two
   files, keeping a copy of the originals in ``swatplusai/run/original/``
   the first time.
@@ -107,6 +107,7 @@ class RunSetup(BaseModel):
     warmup_years: int
     outputs: tuple[PrintObject, ...]
     options: PrintOptions
+    step: int = 0  # time.sim steps a day: 0 (or 1) daily, 24 hourly...
 
 
 class RunStatus(BaseModel):
@@ -234,6 +235,7 @@ def read_run_setup(txtinout: Path) -> RunSetup:
             hydcon=prints.hydcon,
             fdcout=prints.fdcout,
         ),
+        step=sim.step,
     )
 
 
@@ -253,7 +255,7 @@ def write_run_setup(txtinout: Path, setup: RunSetup) -> None:
 
     ``time.sim`` gets the start and end as day of year (0 for a whole first
     or last year, as the SWAT+ Editor writes it; ``time_control.f90``) and
-    keeps its time step. ``print.prt`` gets ``nyskip``, its own print
+    the time step (steps a day; SWAT+ reads 0 as 1, daily: ``time_read.f90``). ``print.prt`` gets ``nyskip``, its own print
     period at 0 (the whole run), the object flags (rows not in ``setup``
     are kept as they are, in their order) and the options; ``crop_yld``
     keeps its ``a`` / ``y`` / ``b`` value when it stays on. A copy of both
@@ -262,6 +264,8 @@ def write_run_setup(txtinout: Path, setup: RunSetup) -> None:
     if setup.end < setup.start:
         raise ValueError(f"the run ends ({setup.end}) before it starts ({setup.start})")
     years = setup.end.year - setup.start.year + 1
+    if not 0 <= setup.step <= 1440:
+        raise ValueError(f"the time step must be 0 to 1440 steps a day, got {setup.step}")
     if not 0 <= setup.warmup_years < years:
         raise ValueError(
             f"{setup.warmup_years} warm-up years leave no year to print in a {years}-year run"
@@ -277,8 +281,7 @@ def write_run_setup(txtinout: Path, setup: RunSetup) -> None:
     lines = sim.read_text(encoding="utf-8", errors="replace").splitlines()
     if len(lines) < 3:
         raise ValueError(f"{sim}: no value row")
-    values = lines[2].split()
-    step = values[4] if len(values) > 4 else "0"
+    step = setup.step
     lines[2] = f"{start_day:>8}{setup.start.year:>10}{end_day:>10}{setup.end.year:>10}{step:>10}"
     sim.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
@@ -470,8 +473,9 @@ def setup_from_choice(
     warmup_years: int,
     outputs: Sequence[Mapping[str, object]],
     options: Mapping[str, bool],
+    step: int | None = None,
 ) -> RunSetup:
-    """``current`` with the user's choices (unknown object names are ignored)."""
+    """``current`` with the user's choices (unknown object names are ignored; no ``step``: kept)."""
     known = {o.name for o in current.outputs}
     rows = tuple(PrintObject.model_validate(o) for o in outputs if o.get("name") in known)
     return RunSetup(
@@ -480,4 +484,5 @@ def setup_from_choice(
         warmup_years=warmup_years,
         outputs=rows,
         options=PrintOptions.model_validate(options),
+        step=current.step if step is None else step,
     )

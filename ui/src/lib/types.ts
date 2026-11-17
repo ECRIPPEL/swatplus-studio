@@ -263,6 +263,35 @@ export interface PrintOptions {
   fdcout: boolean;
 }
 
+// What a model option's choice needs: a file of the TxtInOut, a condition
+// (weather stations that name a file), a sub-daily time step, or a note.
+export interface ModelOptionNeed {
+  kind: "file" | "condition" | "subdaily" | "note";
+  text: string;
+  file: string | null;
+  // whether the project meets it (always true for notes and the sub-daily step)
+  met: boolean;
+}
+
+export interface ModelOptionChoice {
+  value: string;
+  label: string;
+  needs: ModelOptionNeed[];
+}
+
+// One SWAT+ switch of codes.bsn, codes.sft or file.cio.
+export interface ModelOption {
+  key: string;
+  group: string;
+  label: string;
+  // what it does
+  text: string;
+  // the file and value it writes, "codes.bsn carbon"
+  where: string;
+  value: string;
+  choices: ModelOptionChoice[];
+}
+
 export interface RunSetup {
   executables: SwatExecutable[];
   executable: string | null;
@@ -271,6 +300,11 @@ export interface RunSetup {
   start: string;
   end: string;
   warmupYears: number;
+  // time.sim steps a day: 0 (or 1) daily, 24 hourly...
+  step: number;
+  modelOptions: ModelOption[];
+  // the measured precipitation files the stations use, with their time step (0: daily)
+  precipitation: { file: string; tstep: number }[];
   outputs: PrintObject[];
   options: PrintOptions;
 }
@@ -280,6 +314,9 @@ export interface RunChoice {
   start: string;
   end: string;
   warmupYears: number;
+  step: number;
+  // option key to value; the server writes the ones that changed
+  modelOptions: Record<string, string>;
   outputs: PrintObject[];
   options: PrintOptions;
 }

@@ -1,3 +1,4 @@
+import modelOptionsData from "@/mock/model_options.json";
 import projectData from "@/mock/project.json";
 import findingsData from "@/mock/findings.json";
 import hydrographData from "@/mock/hydrograph.json";
@@ -330,6 +331,10 @@ const MOCK_RUN_SETUP: RunSetup = {
   start: "2020-01-01",
   end: "2021-12-31",
   warmupYears: 1,
+  step: 0,
+  // read from the URU project's codes.bsn, codes.sft and file.cio
+  modelOptions: modelOptionsData.modelOptions as RunSetup["modelOptions"],
+  precipitation: modelOptionsData.precipitation,
   outputs: MOCK_PRINT_ROWS.map(([name, flags]) => ({
     name,
     daily: flags[0] === "y",
