@@ -43,7 +43,11 @@ You can also give the folder on the command line:
 
 If Windows shows "Windows protected your PC", click "More info" and "Run
 anyway". To avoid the message, right-click the downloaded zip before
-extracting it, choose Properties, tick "Unblock" and click OK.
+extracting it, choose Properties, tick "Unblock" and click OK. When the
+message offers only "Don't run" (a computer whose policy allows no
+exception), unblock the extracted folder from PowerShell, with the
+folder's own path:
+    Get-ChildItem -Path "C:\\SWAT\\SWATplus-ai" -Recurse | Unblock-File
 
 SWAT+ai keeps everything it writes for a project (project.json, the last
 setup check, logs, caches, calibrations) in a swatplusai folder inside the

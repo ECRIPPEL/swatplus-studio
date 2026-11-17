@@ -6,11 +6,14 @@ import { formatNumber } from "@/lib/utils";
 // centroid to the centroid of the channel it drains to, wider as its
 // drainage area grows (square root, so the small headwaters still show).
 // No GIS file is read; thousands of channels stay light. The outlet, the
-// reservoirs that get water and the observed stations (black triangles on
-// top, the ones imported on Home) are marked; the channel nearest the pointer
-// is named in a tooltip.
+// reservoirs that get water and the observed stations (bright red triangles
+// with a black border, on top, the ones imported on Home) are marked; the
+// channel nearest the pointer is named in a tooltip.
 
 const WIDTH = 1000;
+// The same in both themes: a vivid red stands out from the blue rivers.
+const GAUGE_FILL = "#ff1a1a";
+const GAUGE_STROKE = "#000000";
 const PAD = 24;
 const MIN_STROKE = 0.6;
 const MAX_STROKE = 5;
@@ -235,7 +238,8 @@ export default function BasinNetwork({ network }: { network: Network }) {
             <path
               key={g.code}
               d={triangle(p[0], p[1], 22 * u)}
-              className="fill-foreground stroke-background"
+              fill={GAUGE_FILL}
+              stroke={GAUGE_STROKE}
               strokeWidth={1.5}
               strokeLinejoin="round"
               vectorEffect="non-scaling-stroke"
@@ -297,7 +301,7 @@ export default function BasinNetwork({ network }: { network: Network }) {
         {network.gauges.length ? (
           <span className="flex items-center gap-1.5">
             <svg width="11" height="10" viewBox="0 0 11 10" aria-hidden="true">
-              <path d="M5.5 0.5 L10.5 9.5 L0.5 9.5 Z" className="fill-foreground" />
+              <path d="M5.5 0.8 L10.2 9.3 L0.8 9.3 Z" fill={GAUGE_FILL} stroke={GAUGE_STROKE} strokeWidth="1" strokeLinejoin="round" />
             </svg>
             observed station ({network.gauges.length})
           </span>
