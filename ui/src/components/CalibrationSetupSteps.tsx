@@ -18,7 +18,8 @@ import {
   type ScaleRow,
   type SetupParameter,
 } from "@/lib/calibrationSetup";
-import { CHANGE_LABEL, compact, objectLabel, PARAMETER_NOTE } from "@/lib/parameterNotes";
+import { CHANGE_LABEL, compact, legalRangeNote, objectLabel, PARAMETER_NOTE } from "@/lib/parameterNotes";
+import NumberField from "@/components/NumberField";
 import type { CalibrationScale } from "@/lib/types";
 import { cn, formatNumber } from "@/lib/utils";
 import { sourceLabel } from "@/lib/et";
@@ -699,9 +700,9 @@ function ParameterRow({
         ) : (
           <div>
             <div className="flex items-center gap-1.5 whitespace-nowrap">
-              <RangeField value={p.min} invalid={invalid} disabled={!editable} onChange={(min) => onPatch?.({ min })} label={`Lowest ${p.key}`} />
+              <NumberField value={p.min} invalid={invalid} disabled={!editable} onChange={(min) => onPatch?.({ min })} label={`Lowest ${p.key}`} title={legalRangeNote(p)} className="w-[84px]" />
               <span className="text-muted-foreground">to</span>
-              <RangeField value={p.max} invalid={invalid} disabled={!editable} onChange={(max) => onPatch?.({ max })} label={`Highest ${p.key}`} />
+              <NumberField value={p.max} invalid={invalid} disabled={!editable} onChange={(max) => onPatch?.({ max })} label={`Highest ${p.key}`} title={legalRangeNote(p)} className="w-[84px]" />
               <span className="w-3 text-[11.5px] text-muted-foreground">{p.change === "pctchg" ? "%" : ""}</span>
             </div>
             {outside ? (
@@ -726,36 +727,5 @@ function ParameterRow({
         ) : null}
       </td>
     </tr>
-  );
-}
-
-function RangeField({
-  value,
-  invalid,
-  disabled,
-  label,
-  onChange,
-}: {
-  value: number;
-  invalid: boolean;
-  disabled: boolean;
-  label: string;
-  onChange: (value: number) => void;
-}) {
-  return (
-    <input
-      type="number"
-      step="any"
-      value={value}
-      disabled={disabled}
-      aria-label={label}
-      onChange={(e) => {
-        if (e.target.value !== "") onChange(Number(e.target.value));
-      }}
-      className={cn(
-        "h-7 w-[84px] rounded-md border bg-background px-2 font-mono text-[12px] tabular-nums outline-none focus:ring-1 focus:ring-primary disabled:cursor-default disabled:border-transparent disabled:bg-transparent",
-        invalid ? "border-red-500" : "border-input"
-      )}
-    />
   );
 }

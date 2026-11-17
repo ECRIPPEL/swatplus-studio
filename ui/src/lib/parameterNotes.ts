@@ -102,3 +102,23 @@ export const CHANGE_LABEL: Record<string, string> = {
   pctchg: "change by a percentage",
   abschg: "add a value",
 };
+
+/**
+ * The hover note of a range box: the limits of cal_parms.cal (abs_min,
+ * abs_max). SWAT+ keeps every changed value inside them (chg_par.f90), so
+ * with pctchg or abschg they bound each object's changed value.
+ */
+export function legalRangeNote(p: {
+  name: string;
+  change: string;
+  absMin: number | null;
+  absMax: number | null;
+  units: string | null;
+}): string {
+  if (p.absMin === null || p.absMax === null) return `cal_parms.cal gives no limits for ${p.name}.`;
+  const units = p.units && !["null", "none"].includes(p.units.toLowerCase()) ? ` ${p.units}` : "";
+  const limits = `${p.name} in cal_parms.cal: ${compact(p.absMin)} to ${compact(p.absMax)}${units}.`;
+  if (p.change === "absval") return `${limits} The range sets the value itself, so keep it inside these limits.`;
+  const how = p.change === "pctchg" ? "a percent change of" : "added to";
+  return `${limits} This range is ${how} each object's own value; SWAT+ keeps the changed value inside these limits.`;
+}

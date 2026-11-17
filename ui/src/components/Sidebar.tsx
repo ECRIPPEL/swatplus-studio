@@ -90,7 +90,7 @@ function navClass(isActive: boolean, small = false): string {
     "group relative flex w-full items-center gap-2.5 rounded-lg px-2.5 font-medium transition-all",
     small ? "h-8 text-[12px]" : "h-9 text-[13px]",
     isActive
-      ? "bg-foreground text-background shadow-card"
+      ? "bg-zinc-700 text-white shadow-card dark:bg-zinc-600"
       : "text-muted-foreground hover:bg-accent/70 hover:text-foreground"
   );
 }
@@ -206,7 +206,7 @@ export default function Sidebar() {
                   className={cn(
                     "h-[15px] w-[15px]",
                     isActive
-                      ? "text-background"
+                      ? "text-white"
                       : "text-muted-foreground group-hover:text-foreground"
                   )}
                   strokeWidth={isActive ? 2 : 1.75}
@@ -217,7 +217,7 @@ export default function Sidebar() {
                     className={cn(
                       "rounded-md px-1.5 py-0.5 font-mono text-[10px] tabular-nums",
                       isActive
-                        ? "bg-background/20 text-background"
+                        ? "bg-white/20 text-white"
                         : "bg-muted text-muted-foreground"
                     )}
                   >
