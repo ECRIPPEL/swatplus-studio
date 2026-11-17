@@ -37,13 +37,13 @@ def _cio(project: Path, label: str) -> list[str]:
     raise AssertionError(label)
 
 
-def test_reads_codes_bsn_by_position_and_codes_sft(project: Path) -> None:
+def test_reads_codes_bsn_by_position(project: Path) -> None:
     values = read_model_options(project)
     assert values["pet"] == "1" and values["carbon"] == "0"
     assert values["qual2e"] == "1"  # the 24th value, which this header calls i_fpwet
     assert values["atmodep"] == "off"
-    assert (values["soft_hyd"], values["soft_plt"]) == ("b", "n")  # y: SWAT+ does b
     assert set(values) == {o.key for o in OPTIONS}
+    assert not any(o.key.startswith("soft") for o in OPTIONS)  # HMSCal calibrates, not codes.sft
 
 
 def test_writes_only_what_changed_and_keeps_the_originals(project: Path) -> None:
@@ -60,11 +60,8 @@ def test_writes_only_what_changed_and_keeps_the_originals(project: Path) -> None
     assert _values(original / "codes.bsn")[13] == "0"  # the first version stays
 
 
-def test_soft_calibration_and_deposition_write_codes_sft_and_file_cio(project: Path) -> None:
-    write_model_options(project, {"soft_hyd": "n", "soft_plt": "y"})
-    assert _values(project / "codes.sft")[:3] == ["n", "n", "y"]
-    chg = _cio(project, "chg")
-    assert (chg[2], chg[7], chg[8]) == ("codes.sft", "plant_parms.sft", "plant_gro.sft")
+def test_deposition_writes_file_cio(project: Path) -> None:
+    sft = (project / "codes.sft").read_text(encoding="utf-8")
     (project / "atmodep.cli").write_text(
         "atmodep.cli\nnum_sta timestep mo_init yr_init num\n", "utf-8"
     )
@@ -75,16 +72,7 @@ def test_soft_calibration_and_deposition_write_codes_sft_and_file_cio(project: P
     assert read_model_options(project)["atmodep"] == "on"
     write_model_options(project, {"atmodep": "off"})
     assert _cio(project, "climate")[8] == "null"
-
-
-def test_a_missing_codes_sft_is_written_and_named_in_file_cio(project: Path) -> None:
-    (project / "codes.sft").unlink()
-    cio = project / "file.cio"
-    cio.write_text(cio.read_text(encoding="utf-8").replace("codes.sft   ", "null        "), "utf-8")
-    assert read_model_options(project)["soft_hyd"] == "n"
-    write_model_options(project, {"soft_hyd": "b"})
-    assert _values(project / "codes.sft") == ["b", "n", "n", "n", "n", "n", "n", "n"]
-    assert _cio(project, "chg")[2:5] == ["codes.sft", "wb_parms.sft", "water_balance.sft"]
+    assert (project / "codes.sft").read_text(encoding="utf-8") == sft  # never touched
 
 
 def test_unmet_needs_are_named_and_refused(project: Path) -> None:
@@ -113,8 +101,11 @@ def test_the_views_say_which_needs_the_project_meets(project: Path) -> None:
     views = {v["key"]: v for v in option_views(project)}
     deposition = {c["value"]: c for c in views["atmodep"]["choices"]}  # type: ignore[union-attr]
     assert [n["met"] for n in deposition["on"]["needs"]] == [False, False]
-    soft = {c["value"]: c for c in views["soft_plt"]["choices"]}  # type: ignore[union-attr]
-    assert all(n["met"] for n in soft["y"]["needs"])  # the fixture has both plant files
+    pet = {c["value"]: c for c in views["pet"]["choices"]}  # type: ignore[union-attr]
+    assert [n["met"] for n in pet["3"]["needs"]] == [
+        False,
+        False,
+    ]  # no pet.cli, no station names one
 
 
 def test_the_time_step_is_read_and_written(project: Path) -> None:
@@ -137,7 +128,7 @@ def test_the_run_writes_the_options_or_says_what_is_missing(project: Path, tmp_p
     setup = client.get("/api/run").json()
     assert setup["step"] == 0
     keys = [o["key"] for o in setup["modelOptions"]]
-    assert keys[:2] == ["gampt", "pet"] and "soft_sed" in keys
+    assert keys[:2] == ["gampt", "pet"] and keys[-1] == "atmodep"
     exe = _fake_swat(tmp_path / "bin", [*_DAYS, " Execution successfully completed "])
     body = {
         "executable": str(exe),

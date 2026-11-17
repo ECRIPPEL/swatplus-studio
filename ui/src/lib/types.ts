@@ -279,7 +279,7 @@ export interface ModelOptionChoice {
   needs: ModelOptionNeed[];
 }
 
-// One SWAT+ switch of codes.bsn, codes.sft or file.cio.
+// One SWAT+ switch of codes.bsn or file.cio.
 export interface ModelOption {
   key: string;
   group: string;

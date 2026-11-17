@@ -332,7 +332,7 @@ const MOCK_RUN_SETUP: RunSetup = {
   end: "2021-12-31",
   warmupYears: 1,
   step: 0,
-  // read from the URU project's codes.bsn, codes.sft and file.cio
+  // read from the URU project's codes.bsn and file.cio
   modelOptions: modelOptionsData.modelOptions as RunSetup["modelOptions"],
   precipitation: modelOptionsData.precipitation,
   outputs: MOCK_PRINT_ROWS.map(([name, flags]) => ({

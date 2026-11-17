@@ -1,4 +1,4 @@
-"""The model options of the Run screen: SWAT+ switches of ``codes.bsn``, ``codes.sft`` and ``file.cio``.
+"""The model options of the Run screen: SWAT+ switches of ``codes.bsn`` and ``file.cio``.
 
 Checked against the SWAT+ 61.0.2.61 source:
 
@@ -7,13 +7,12 @@ Checked against the SWAT+ 61.0.2.61 source:
   calls it (the SWAT+ Toolbox labels position 24, ``qual2e``, as
   ``i_fpwet``). The positions used here are the ones of the
   ``basin_control_codes`` type (``basin_module.f90``).
-* ``codes.sft`` (``calsoft_read_codes.f90``): soft calibration of the
-  water balance (``a`` every component, ``b`` baseflow and total runoff),
-  plant growth and upland sediment (``calsoft_control.f90``); its other
-  codes are left as they are.
 * ``file.cio``: the atmospheric deposition file (``climate`` line, read by
-  ``cli_read_atmodep.f90``, nothing when ``null``), the PET file list
-  (``pet.cli``) and the soft calibration files (``chg`` line).
+  ``cli_read_atmodep.f90``, nothing when ``null``) and the PET file list
+  (``pet.cli``).
+
+SWAT+ soft calibration (``codes.sft``) is left out on purpose: the
+calibration of SWAT+ai is HMSCal's (user, 2026-11-17).
 
 :func:`option_views` gives each option's value and choices, with what a
 choice needs that the project lacks; :func:`unmet` lists those needs for
@@ -88,24 +87,9 @@ _BSN: Final = {
     "gampt": 20,
     "qual2e": 23,
 }
-# codes.sft value positions (soft_calibration_codes, calibration_data_module.f90).
-_SFT: Final = {"soft_hyd": 0, "soft_plt": 2, "soft_sed": 3}
-_SFT_HEADER: Final = ("hyd", "landscape", "plnt", "sed", "nut", "ch_sed", "ch_nut", "res")
 # file.cio slots after the line's label (input_file_module.f90).
 _CLIMATE_PET: Final = 2
 _CLIMATE_ATMO: Final = 8
-_CHG: Final = {
-    "codes.sft": 2,
-    "wb_parms.sft": 3,
-    "water_balance.sft": 4,
-    "plant_parms.sft": 7,
-    "plant_gro.sft": 8,
-}
-_SOFT_FILES: Final = {
-    "soft_hyd": ("water_balance.sft", "wb_parms.sft"),
-    "soft_sed": ("water_balance.sft", "wb_parms.sft"),
-    "soft_plt": ("plant_parms.sft", "plant_gro.sft"),
-}
 _RUN_DIR: Final = "run"
 
 _OFF_ON = (Choice("0", "Off"), Choice("1", "On"))
@@ -287,85 +271,6 @@ OPTIONS: Final[tuple[Option, ...]] = (
         ),
         default="off",
     ),
-    Option(
-        "soft_hyd",
-        "Soft calibration",
-        "Water balance",
-        "SWAT+ adjusts the HRU parameters to the water balance targets of each land use.",
-        "codes.sft hyd",
-        (
-            Choice("n", "Off"),
-            Choice(
-                "a",
-                "All components",
-                (
-                    Need(
-                        "file",
-                        "the water balance targets by region and land use",
-                        "water_balance.sft",
-                    ),
-                    Need("file", "the parameters soft calibration may change", "wb_parms.sft"),
-                ),
-            ),
-            Choice(
-                "b",
-                "Baseflow and total runoff",
-                (
-                    Need(
-                        "file",
-                        "the water balance targets by region and land use",
-                        "water_balance.sft",
-                    ),
-                    Need("file", "the parameters soft calibration may change", "wb_parms.sft"),
-                ),
-            ),
-        ),
-        default="n",
-    ),
-    Option(
-        "soft_plt",
-        "Soft calibration",
-        "Plant growth",
-        "SWAT+ adjusts plant parameters to the plant growth targets.",
-        "codes.sft plnt",
-        (
-            Choice("n", "Off"),
-            Choice(
-                "y",
-                "On",
-                (
-                    Need(
-                        "file",
-                        "the plant parameters soft calibration may change",
-                        "plant_parms.sft",
-                    ),
-                    Need("file", "the plant growth targets by region", "plant_gro.sft"),
-                ),
-            ),
-        ),
-        default="n",
-    ),
-    Option(
-        "soft_sed",
-        "Soft calibration",
-        "Upland sediment",
-        "SWAT+ adjusts the HRU parameters to the sediment yield targets of each land use.",
-        "codes.sft sed",
-        (
-            Choice("n", "Off"),
-            Choice(
-                "y",
-                "On",
-                (
-                    Need(
-                        "file", "the sediment targets by region and land use", "water_balance.sft"
-                    ),
-                    Need("file", "the parameters soft calibration may change", "wb_parms.sft"),
-                ),
-            ),
-        ),
-        default="n",
-    ),
 )
 _BY_KEY: Final = {o.key: o for o in OPTIONS}
 
@@ -406,14 +311,6 @@ def read_model_options(txtinout: Path) -> dict[str, str]:
     climate = _cio_line(txtinout, "climate") or []
     atmo = climate[_CLIMATE_ATMO] if len(climate) > _CLIMATE_ATMO else "null"
     values["atmodep"] = "off" if atmo.lower() == "null" else "on"
-    chg = _cio_line(txtinout, "chg") or []
-    sft_name = chg[_CHG["codes.sft"]] if len(chg) > _CHG["codes.sft"] else "null"
-    sft = None if sft_name.lower() == "null" else _value_line(txtinout / sft_name)
-    for key, position in _SFT.items():
-        if sft is not None and position < len(sft):
-            values[key] = sft[position].lower()
-    if values["soft_hyd"] == "y":  # SWAT+ does baseflow and total runoff for any value but a
-        values["soft_hyd"] = "b"
     return values
 
 
@@ -586,9 +483,7 @@ def _write_cio(txtinout: Path, label: str, slots: Mapping[int, str]) -> None:
 @dataclass
 class _Plan:
     bsn: dict[int, str] = field(default_factory=dict)
-    sft: dict[int, str] = field(default_factory=dict)
     climate: dict[int, str] = field(default_factory=dict)
-    chg: dict[int, str] = field(default_factory=dict)
 
 
 def write_model_options(txtinout: Path, chosen: Mapping[str, str]) -> None:
@@ -611,11 +506,6 @@ def write_model_options(txtinout: Path, chosen: Mapping[str, str]) -> None:
             plan.bsn[_BSN[key]] = value
             if key == "pet" and value == "3":
                 plan.climate[_CLIMATE_PET] = "pet.cli"
-        elif key in _SFT:
-            plan.sft[_SFT[key]] = value
-            if value != "n":
-                for name in _SOFT_FILES[key]:
-                    plan.chg[_CHG[name]] = name
         elif key == "atmodep":
             plan.climate[_CLIMATE_ATMO] = "atmodep.cli" if value == "on" else "null"
     if plan.bsn:
@@ -626,26 +516,6 @@ def write_model_options(txtinout: Path, chosen: Mapping[str, str]) -> None:
             raise ValueError(f"{path}: no value line")
         lines[2] = _replace_tokens(lines[2], plan.bsn)
         path.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    if plan.sft:
-        chg = _cio_line(txtinout, "chg") or []
-        named = chg[_CHG["codes.sft"]] if len(chg) > _CHG["codes.sft"] else "null"
-        name = "codes.sft" if named.lower() == "null" else named
-        plan.chg[_CHG["codes.sft"]] = name
-        _keep_original(txtinout, name)
-        path = txtinout / name
-        if path.is_file():
-            lines = _lines(path)
-        else:
-            lines = [
-                "codes.sft: written by SWAT+ai",
-                "".join(f"{h:<14}" for h in _SFT_HEADER).rstrip(),
-                "".join(f"{'n':<14}" for _ in _SFT_HEADER).rstrip(),
-            ]
-        lines[2] = _replace_tokens(lines[2], plan.sft)
-        path.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    if plan.climate or plan.chg:
+    if plan.climate:
         _keep_original(txtinout, "file.cio")
-        if plan.climate:
-            _write_cio(txtinout, "climate", plan.climate)
-        if plan.chg:
-            _write_cio(txtinout, "chg", plan.chg)
+        _write_cio(txtinout, "climate", plan.climate)

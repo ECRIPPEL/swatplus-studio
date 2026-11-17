@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import type { ModelOption, ModelOptionChoice, ModelOptionNeed } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-// Run SWAT+, step 3: the SWAT+ switches of codes.bsn, codes.sft and file.cio,
+// Run SWAT+, step 3: the SWAT+ switches of codes.bsn and file.cio,
 // grouped as the model's parts, each a name and its switch or list. Hovering
 // the name says what it does, what the choice notes and what it writes. Choosing a value whose files the project lacks opens a
 // window that names them (the option stays as it was); a choice with an
@@ -22,8 +22,12 @@ const GROUP_TEXT: Record<string, string> = {
   "Plants and soil": "Plant growth, soil carbon and phosphorus",
   Channels: "Routing and water quality in the channels",
   Climate: "Inputs from the atmosphere",
-  "Soft calibration": "SWAT+ adjusts parameters to targets during the run (codes.sft)",
 };
+
+// The boxes in three columns of about the same height: Water (six options),
+// Plants and soil (three), Channels and Climate (three); a group not listed
+// joins the last column.
+const COLUMNS: string[][] = [["Water"], ["Plants and soil"], ["Channels", "Climate"]];
 
 const daily = (step: number) => step <= 1;
 
@@ -192,11 +196,25 @@ export default function ModelOptionsCard({
   };
 
   const groups = [...new Set(options.map((o) => o.group))];
+  const placed = new Set(COLUMNS.flat());
+  const columns = COLUMNS.map((c, i) =>
+    (i === COLUMNS.length - 1 ? [...c, ...groups.filter((g) => !placed.has(g))] : c).filter((g) =>
+      groups.includes(g)
+    )
+  ).filter((c) => c.length);
   return (
     <>
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
-        {groups.map((group) => (
-          <section key={group} className="min-w-0 rounded-lg border border-border/70 px-3 pb-1.5 pt-2">
+        {columns.map((column) => (
+          <div key={column.join("|")} className="flex min-w-0 flex-col gap-3">
+        {column.map((group, index) => (
+          <section
+            key={group}
+            className={cn(
+              "min-w-0 rounded-lg border border-border/70 px-3 pb-1.5 pt-2",
+              index === column.length - 1 && "flex-1"
+            )}
+          >
             <div
               className="mb-0.5 text-[10.5px] font-medium uppercase tracking-[0.12em] text-muted-foreground"
               title={GROUP_TEXT[group]}
@@ -218,6 +236,8 @@ export default function ModelOptionsCard({
                 ))}
             </div>
           </section>
+        ))}
+          </div>
         ))}
       </div>
       {pending ? (
@@ -311,7 +331,7 @@ function OptionRow({
           aria-label={option.label}
           title={note}
           className={cn(
-            "h-7 w-[170px] shrink-0 rounded-md border border-input bg-background px-1.5 text-[12px]",
+            "h-7 w-[48%] min-w-[110px] max-w-[170px] shrink-0 rounded-md border border-input bg-background px-1.5 text-[12px]",
             changed && "border-primary/60"
           )}
         >
