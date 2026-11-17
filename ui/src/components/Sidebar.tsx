@@ -12,7 +12,7 @@ import {
   Terminal,
 } from "lucide-react";
 import { useEffect, useState } from "react";
-import AboutDialog, { LogoMark, versionLabel } from "@/components/AboutDialog";
+import AboutDialog, { LogoMark } from "@/components/AboutDialog";
 import AssistantKeyDialog from "@/components/AssistantKeyDialog";
 import { useTheme } from "@/components/ThemeProvider";
 import { refreshAssistantInfo, useAssistantInfo } from "@/lib/assistant";
@@ -50,7 +50,7 @@ function ThemeItem() {
     <button
       type="button"
       onClick={() => setTheme(dark ? "light" : "dark")}
-      className={navClass(false)}
+      className={navClass(false, true)}
       title={dark ? "Switch to the light theme" : "Switch to the dark theme"}
     >
       <Icon className="h-[15px] w-[15px]" strokeWidth={1.75} />
@@ -59,9 +59,16 @@ function ThemeItem() {
   );
 }
 
-function navClass(isActive: boolean): string {
+/** "v0.3.0" of "0.3.0a0": the release number, for the sidebar's first line. */
+function shortVersion(version: string | null | undefined): string | null {
+  const match = version ? /^\d+\.\d+\.\d+/.exec(version) : null;
+  return match ? `v${match[0]}` : null;
+}
+
+function navClass(isActive: boolean, small = false): string {
   return cn(
-    "group relative flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-[13px] font-medium transition-all",
+    "group relative flex w-full items-center gap-2.5 rounded-lg px-2.5 font-medium transition-all",
+    small ? "h-8 text-[12px]" : "h-9 text-[13px]",
     isActive
       ? "bg-foreground text-background shadow-card"
       : "text-muted-foreground hover:bg-accent/70 hover:text-foreground"
@@ -80,7 +87,7 @@ export default function Sidebar() {
   const [version, setVersion] = useState<string | null>(null);
   useEffect(() => {
     getAbout().then(
-      (about) => setVersion(versionLabel(about.version)),
+      (about) => setVersion(shortVersion(about.version)),
       () => setVersion(null)
     );
   }, []);
@@ -108,9 +115,16 @@ export default function Sidebar() {
       >
         <LogoMark />
         <div className="leading-tight">
-          <div className="text-[13.5px] font-semibold tracking-tight">SWAT+ai</div>
+          <div className="flex items-baseline gap-1.5">
+            <span className="text-[13.5px] font-semibold tracking-tight">SWAT+ai</span>
+            {version ? (
+              <span className="font-mono text-[9.5px] uppercase tracking-[0.14em] text-muted-foreground">
+                {version}
+              </span>
+            ) : null}
+          </div>
           <div className="font-mono text-[9.5px] uppercase tracking-[0.14em] text-muted-foreground">
-            {version ?? "about"}
+            About
           </div>
         </div>
       </button>
@@ -189,8 +203,8 @@ export default function Sidebar() {
           Resources
         </div>
         {RESOURCES.map(({ to, label, icon: Icon }) => (
-          <NavLink key={to} to={to} className={({ isActive }) => navClass(isActive)}>
-            <Icon className="h-[15px] w-[15px]" strokeWidth={1.75} />
+          <NavLink key={to} to={to} className={({ isActive }) => navClass(isActive, true)}>
+            <Icon className="h-[14px] w-[14px]" strokeWidth={1.75} />
             <span className="flex-1 text-left">{label}</span>
           </NavLink>
         ))}

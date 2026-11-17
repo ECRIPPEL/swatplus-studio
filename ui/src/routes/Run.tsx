@@ -276,9 +276,9 @@ export default function Run() {
   return (
     <div className="mx-auto max-w-[1280px] space-y-6">
       <PageHeader
-        overline="Step 2 of 4 · Run SWAT+"
+        overline="Step 2 of 4"
         title="Run SWAT+"
-        desc="Run the model from here in three choices: the SWAT+ program, the period and what to print. The results go to the project's TxtInOut folder, as in a run from the SWAT+ Editor."
+        desc="Runs the model simulation one time."
         actions={
           running ? (
             <Button variant="outline" className="gap-1.5" onClick={() => void stop()}>

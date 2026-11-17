@@ -192,6 +192,7 @@ def main(argv: list[str]) -> int:
         width=1440,
         height=900,
         min_size=(1024, 680),
+        maximized=True,  # opens over the whole screen; the size above is for "Restore"
     )
     try:
         webview.start(gui="edgechromium")

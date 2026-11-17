@@ -101,9 +101,9 @@ export default function SetupCheck() {
   return (
     <div className="mx-auto max-w-[1280px] space-y-6">
       <PageHeader
-        overline="Step 1 of 4 · Check the setup"
+        overline="Step 1 of 4"
         title="Setup Check"
-        desc="Reads the project's input files and lists what looks wrong before you run SWAT+. It only reads: your files are never changed."
+        desc="Reads the project's input files and lists what looks wrong before you run SWAT+."
         status={
           findings ? (
             <div className="flex items-center gap-2">

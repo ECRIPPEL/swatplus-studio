@@ -101,8 +101,8 @@ export default function Home() {
       />
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
-        <Card className="shadow-card lg:col-span-2">
-          <CardContent className="p-5">
+        <Card className="flex flex-col shadow-card lg:col-span-2">
+          <CardContent className="flex flex-1 flex-col p-5">
             <div className="mb-3 flex items-center justify-between gap-2">
               <div className="text-[10.5px] font-medium uppercase tracking-[0.14em] text-muted-foreground">
                 {showNetwork ? "River network" : "Basin location"}

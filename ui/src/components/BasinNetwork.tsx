@@ -174,14 +174,14 @@ export default function BasinNetwork({ network }: { network: Network }) {
   const gauge = hover ? gaugeAt.get(hover.channel.id) : undefined;
 
   return (
-    <div className="relative w-full">
+    <div className="relative flex min-h-0 w-full flex-1 flex-col">
       <svg
         ref={svg}
         viewBox={`${view.x} ${view.y} ${view.w} ${view.h}`}
-        className={`h-[300px] w-full touch-none select-none ${dragging ? "cursor-grabbing" : zoomed ? "cursor-grab" : ""}`}
+        className={`min-h-[300px] w-full flex-1 touch-none select-none ${dragging ? "cursor-grabbing" : zoomed ? "cursor-grab" : ""}`}
         preserveAspectRatio="xMidYMid meet"
         role="img"
-        aria-label={`River network of ${network.channels.length} channels`}
+        aria-label={`River network of ${network.channels.length} channels: scroll to zoom, drag to move, double-click to see it whole`}
         onPointerDown={onPointerDown}
         onPointerMove={onMove}
         onPointerUp={onPointerUp}
@@ -280,7 +280,7 @@ export default function BasinNetwork({ network }: { network: Network }) {
           ) : null}
         </div>
       ) : null}
-      <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-muted-foreground">
+      <div className="mt-3 flex flex-wrap items-center justify-center gap-x-5 gap-y-1 text-[11px] text-muted-foreground">
         <span className="flex items-center gap-1.5">
           <svg width="26" height="8" aria-hidden="true">
             <line x1="1" y1="4" x2="25" y2="4" className="stroke-sky-600 dark:stroke-sky-400" strokeWidth="1" />
@@ -306,12 +306,6 @@ export default function BasinNetwork({ network }: { network: Network }) {
             observed station ({network.gauges.length})
           </span>
         ) : null}
-        <span className="ml-auto">
-          scroll to zoom, drag to move ·{" "}
-          <span className="font-mono">
-            {network.channels.length} channels · {network.subbasins} subbasins
-          </span>
-        </span>
       </div>
     </div>
   );

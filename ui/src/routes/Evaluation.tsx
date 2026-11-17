@@ -121,9 +121,9 @@ export default function Evaluation() {
   return (
     <div className="mx-auto max-w-[1280px] space-y-6">
       <PageHeader
-        overline="Module 3 · Evaluation"
+        overline="Step 4 of 4"
         title="Evaluation"
-        desc="The basin's water and nutrient balance first; open a section below for the gauges, the evapotranspiration, other model outputs or plant growth."
+        desc="Evaluates the last run: water and nutrient balances, the fit to observed data and plant growth."
       />
 
       <BalancePanel />
