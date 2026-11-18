@@ -7,7 +7,7 @@ SWAT+ai is software for the calibration and analysis of SWAT+ models. The progra
 > **Alpha version.**
 
 ![Home](docs/images/home.png)
-*Home: the project's river network with the observed stations, and its land use and soil distribution.*
+*Fig. 01 - Home: the project's river network with the observed stations, and its land use and soil distribution.*
 
 ## Workflow
 
@@ -20,28 +20,34 @@ Observed streamflow and evapotranspiration are imported once, on Home, and paire
 Reads the SWAT+ input files and lists what looks wrong before you run: errors that stop or distort a run, and warnings worth a look. The rules follow the SWAT+ source code and the SWAT+ Editor's model check; the Rule catalog lists each one with its sources.
 
 ![Setup Check](docs/images/setup_check.png)
+*Fig. 02 - Setup Check: errors and warnings found in the input files, with the evidence of each finding.*
 
 ### 2. Run
 
 *Run SWAT+* sets the period, time step, model options and outputs to print, and runs the model. *Sensitivity Analysis* runs a Morris screening (LH-OAT) of the parameters you choose and plots μ* against σ for the targets chosen in *Run SWAT+*.
 
 ![Sensitivity Analysis](docs/images/sensitivity.png)
+*Fig. 03 - Sensitivity Analysis: the parameters to screen, their ranges and the Morris design.*
 
 ### 3. Calibration
 
 SWAT+ai offers the HMSCal method, a hierarchical multiscale calibration that starts with the annual water balance (runoff coefficient, multisite baseflow index and/or evapotranspiration targets) and then progresses to monthly and daily streamflow targets (NSE, KGE). The method also runs the Morris screening at each scale. The calibration also includes a standard hard calibration approach, with streamflow targets chosen by the user.
 
 ![Calibration](docs/images/calibration.png)
+*Fig. 04 - Calibration: the six HMSCal blocks, from the annual water balance to monthly and daily streamflow.*
 
 ### 4. Evaluation
 
 Water, nitrogen, phosphorus and carbon balance diagrams for the basin, a subbasin or an HRU; observed against simulated streamflow with NSE, KGE, PBIAS, R² and the Moriasi et al. (2015) ratings; ET by landscape unit against MODIS or OpenET; plots of any printed output; LAI curves by land use.
 
 ![Water and Nutrient balance](docs/images/water_balance.png)
+*Fig. 05 - Water and Nutrient balance: average annual water balance of the whole basin (mm/yr).*
 
 ![Streamflow](docs/images/streamflow.png)
+*Fig. 06 - Streamflow: observed against simulated monthly flow at a gauge, with the goodness-of-fit metrics and their Moriasi et al. (2015) ratings.*
 
 ![Model outputs](docs/images/model_outputs.png)
+*Fig. 07 - Model outputs: monthly flow of four SWAT-DEG channels.*
 
 ## AI assistant (optional)
 
