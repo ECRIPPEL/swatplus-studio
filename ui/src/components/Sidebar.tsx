@@ -79,7 +79,7 @@ function ThemeItem() {
   );
 }
 
-/** "v0.3.0" of "0.3.0a0": the release number, for the sidebar's first line. */
+/** "v0.5.0" of "0.5.0" (or of "0.5.0a0"): the release number, for the sidebar's first line. */
 function shortVersion(version: string | null | undefined): string | null {
   const match = version ? /^\d+\.\d+\.\d+/.exec(version) : null;
   return match ? `v${match[0]}` : null;

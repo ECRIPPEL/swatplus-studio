@@ -36,8 +36,10 @@ def about() -> dict[str, Any]:
     return {
         "name": "SWAT+ai",
         "version": None if __version__ == _UNKNOWN_VERSION else __version__,
-        "description": ("Open-source assistant for SWAT+ model setup, calibration and evaluation."),
-        "status": "Early alpha: expect changes between versions.",
+        "description": (
+            "Calibration and analysis of SWAT+ models: setup check, sensitivity analysis, calibration and evaluation."
+        ),
+        "status": "Alpha: expect changes between versions.",
         "author": "Elzon Rippel",
         "license": "MIT",
         "repository": REPOSITORY,

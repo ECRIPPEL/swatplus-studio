@@ -34,7 +34,7 @@ from swatplus_ai.telemetry.sinks import JsonlFileSink, NullSink, Sink
 
 app = typer.Typer(
     name="swatplus-ai",
-    help="AI assistant for SWAT+ model setup, calibration, and evaluation.",
+    help="Calibration and analysis of SWAT+ models: setup check, sensitivity analysis, calibration and evaluation.",
     no_args_is_help=True,
 )
 app.add_typer(telemetry_app, name="telemetry")

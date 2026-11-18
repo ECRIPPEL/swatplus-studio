@@ -114,7 +114,7 @@ export default function AboutDialog({ onClose }: { onClose: () => void }) {
 
         <p className="mt-4 text-[13px] leading-relaxed">
           {info?.description ??
-            "Open-source assistant for SWAT+ model setup, calibration and evaluation."}
+            "Calibration and analysis of SWAT+ models: setup check, sensitivity analysis, calibration and evaluation."}
         </p>
         <p className="mt-2 text-[12.5px] leading-relaxed text-muted-foreground">
           It checks a project&apos;s input files, runs SWAT+, follows a calibration and compares

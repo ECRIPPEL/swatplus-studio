@@ -1,4 +1,4 @@
-"""SWAT+ai — open-source AI assistant for SWAT+ modelers."""
+"""SWAT+ai: calibration and analysis of SWAT+ models."""
 
 from importlib import metadata as _metadata
 
