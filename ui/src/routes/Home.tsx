@@ -159,11 +159,6 @@ export default function Home() {
             loading={projectLoading}
             wide
           />
-          <Stat
-            label="Warmup"
-            value={project ? `${project.warmupYears} yr` : undefined}
-            loading={projectLoading}
-          />
         </CardContent>
       </Card>
 
@@ -246,8 +241,8 @@ function ProjectTitle({ name, onRename }: { name: string; onRename: (name: strin
 
 // The basin's area by land use or by soil; the arrows flip between them.
 const COMPOSITIONS = [
-  { title: "Land use composition", label: "Land use" },
-  { title: "Soil composition", label: "Soil" },
+  { title: "Land use distribution", label: "Land use" },
+  { title: "Soil distribution", label: "Soil" },
 ] as const;
 
 function CompositionCard({
