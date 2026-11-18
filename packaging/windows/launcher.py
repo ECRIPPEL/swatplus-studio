@@ -76,6 +76,21 @@ def _last_project() -> Path | None:
     return folder if folder is not None and folder.is_dir() else None
 
 
+def _exports_dir() -> Path | None:
+    """``swatplusai/exports`` of the project open now (the one used last), created; else None."""
+    folder = _last_project()
+    if folder is None:
+        return None
+    from swatplus_ai.project_state import project_state_dir
+
+    exports = project_state_dir(folder) / "exports"
+    try:
+        exports.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        return None
+    return exports
+
+
 def _free_port() -> int:
     for port in (_PREFERRED_PORT, 0):
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
@@ -112,6 +127,30 @@ class _WindowApi:
             webview.FileDialog.OPEN, file_types=("Programs (*.exe)", "All files (*.*)")
         )
         return str(chosen[0]) if chosen else None
+
+    def save_csv(self, filename: str, content: str) -> str | None:
+        """Ask where to save ``content`` and write it; the dialog opens in the project's exports.
+
+        The default folder is ``swatplusai/exports`` of the open project
+        (created when missing). Returns the path written, or None when the
+        dialog was closed.
+        """
+        import webview
+
+        folder = _exports_dir()
+        chosen = self._window.create_file_dialog(
+            webview.FileDialog.SAVE,
+            directory=str(folder) if folder is not None else "",
+            save_filename=filename,
+            file_types=("CSV files (*.csv)", "All files (*.*)"),
+        )
+        if not chosen:
+            return None
+        path = Path(chosen[0] if isinstance(chosen, list | tuple) else chosen)
+        if not path.suffix:
+            path = path.with_suffix(".csv")
+        path.write_text(content, encoding="utf-8")
+        return str(path)
 
     def pick_csv(self) -> str | None:
         import webview

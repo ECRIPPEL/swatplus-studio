@@ -17,6 +17,7 @@ interface Window {
       pick_folder?: (directory?: string) => Promise<string | null>;
       pick_csv?: () => Promise<string | null>;
       pick_exe?: () => Promise<string | null>;
+      save_csv?: (filename: string, content: string) => Promise<string | null>;
     };
   };
 }

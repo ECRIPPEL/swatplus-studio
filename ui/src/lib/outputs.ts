@@ -146,3 +146,59 @@ async function mockSeries(file: string, variable: string, objects: string[]): Pr
   }
   return rows;
 }
+
+/**
+ * Save a CSV: the desktop app asks where, in a Windows dialog that opens in
+ * the project's swatplusai/exports folder, and returns the path written (null
+ * when the dialog is closed); in a browser it is downloaded under ``filename``.
+ */
+export async function saveCsv(filename: string, content: string): Promise<string | null> {
+  const bridge = window.pywebview?.api;
+  if (bridge?.save_csv) return (await bridge.save_csv(filename, content)) ?? null;
+  const url = URL.createObjectURL(new Blob([content], { type: "text/csv;charset=utf-8" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(url);
+  return filename;
+}
+
+// Short names of the output files for the CSV file name ("cha" + "mon").
+const OUTPUT_CODE: Record<string, string> = {
+  channel_sdmorph: "cha",
+  channel_sd: "chasd",
+  aquifer: "aqu",
+  reservoir: "res",
+  basin_wb: "bsnwb",
+  basin_nb: "bsnnb",
+  basin_ls: "bsnls",
+  basin_pw: "bsnpw",
+  lsunit_wb: "lsuwb",
+  lsunit_nb: "lsunb",
+  lsunit_ls: "lsuls",
+  lsunit_pw: "lsupw",
+  hru_wb: "hruwb",
+  hru_nb: "hrunb",
+  hru_ls: "hruls",
+  hru_pw: "hrupw",
+};
+
+/** "mobile18_chamon_floout.csv": the project, the output file and the variable. */
+export function exportFilename(project: string, file: string, variable: string): string {
+  const cut = file.lastIndexOf("_");
+  const kind = cut > 0 ? file.slice(0, cut) : file;
+  const step = cut > 0 ? file.slice(cut + 1) : "";
+  const output = `${OUTPUT_CODE[kind] ?? kind.replace(/_/g, "")}${step}`;
+  const name = project.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "") || "project";
+  return `${name}_${output}_${variable.replace(/[^A-Za-z0-9]/g, "").toLowerCase()}.csv`;
+}
+
+/** One ``Date`` column, then one column per object, in the order given; empty cells for no value. */
+export function rowsToCsv(rows: OutputRow[], objects: string[]): string {
+  const cell = (v: number | string | null | undefined) =>
+    v === null || v === undefined ? "" : String(v);
+  const lines = [["Date", ...objects].join(",")];
+  for (const row of rows) lines.push([row.date, ...objects.map((o) => cell(row[o]))].join(","));
+  return `${lines.join("\n")}\n`;
+}

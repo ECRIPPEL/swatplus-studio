@@ -26,7 +26,7 @@ if TYPE_CHECKING:
 
 __all__ = ["MAX_OBJECTS", "output_files", "output_series"]
 
-MAX_OBJECTS: Final = 6
+MAX_OBJECTS: Final = 12
 
 # Output file kind -> its label and the connection file naming its objects
 # (None: read them from the output file, one object for the basin).

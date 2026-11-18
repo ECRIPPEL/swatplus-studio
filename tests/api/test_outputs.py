@@ -46,7 +46,7 @@ def test_one_variable_of_some_objects_by_date(project: TxtInOutProject) -> None:
         ("sd_chanbud_day", "flo_out", ["cha001"], "unknown output"),
         ("channel_sdmorph_mon", "flo_out", ["cha001"], "printed no"),
         ("channel_sdmorph_day", "flo_out", [], "at least one object"),
-        ("channel_sdmorph_day", "flo_out", [f"cha{i:03d}" for i in range(1, 8)], "at most 6"),
+        ("channel_sdmorph_day", "flo_out", [f"cha{i:03d}" for i in range(1, 14)], "at most 12"),
         ("channel_sdmorph_day", "yr", ["cha001"], "not a variable"),
         ("channel_sdmorph_day", "nope", ["cha001"], "unknown variable"),
         ("channel_sdmorph_day", "flo_out", ["cha999"], "unknown object"),

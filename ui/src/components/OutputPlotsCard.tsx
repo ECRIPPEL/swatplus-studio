@@ -8,20 +8,31 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { Loader2, Plus, Table2, X } from "lucide-react";
+import { Download, Loader2, Plus, Table2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import ChartTooltip from "@/components/ChartTooltip";
-import { getOutputFiles, getOutputSeries } from "@/lib/outputs";
+import { exportFilename, getOutputFiles, getOutputSeries, rowsToCsv, saveCsv } from "@/lib/outputs";
+import { useProject } from "@/lib/project";
 import type { OutputFile, OutputRow } from "@/lib/outputs";
 import { formatNumber } from "@/lib/utils";
 
-// Outputs the user picks to plot: one variable of up to six objects per
+// Outputs the user picks to plot: one variable of up to twelve objects per
 // plot (one axis per plot), and more plots for other variables. Each
 // object keeps its colour while others are added or removed.
 
-const MAX_OBJECTS = 6;
-const SLOTS = [1, 2, 3, 4, 5, 6];
+const MAX_OBJECTS = 12;
+const SLOTS = Array.from({ length: MAX_OBJECTS }, (_, i) => i + 1);
+// Six colours checked for colour-vision deficiency; objects 7 to 12 take them again, dashed.
+const COLOURS = 6;
+
+function seriesColor(slot: number): string {
+  return `var(--series-${((slot - 1) % COLOURS) + 1})`;
+}
+
+function seriesDash(slot: number): string | undefined {
+  return slot > COLOURS ? "6 3" : undefined;
+}
 
 interface Picked {
   name: string;
@@ -87,7 +98,7 @@ export default function OutputPlotsCard({ suggested = [] }: { suggested?: string
         <CardTitle className="text-[14px] font-semibold">Model outputs</CardTitle>
         <div className="text-[11.5px] text-muted-foreground">
           Plot any variable of the channel, aquifer and HRU outputs SWAT+ printed by day or
-          month: pick the output, the variable and up to six objects.
+          month: pick the output, the variable and up to twelve objects.
         </div>
       </CardHeader>
       <CardContent className="space-y-6">
@@ -143,6 +154,8 @@ function OutputPlot({
   const [loading, setLoading] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [table, setTable] = useState(false);
+  const [saved, setSaved] = useState<string | null>(null);
+  const { project } = useProject();
   const names = plot.objects.map((o) => o.name);
   const key = `${file.name}|${variable?.name}|${names.join(",")}`;
 
@@ -181,6 +194,20 @@ function OutputPlot({
     onChange({ ...plot, objects: [...plot.objects, { name: clean, slot }] });
     setDraft("");
     setProblem(null);
+  };
+
+  const exportCsv = async () => {
+    if (!rows || !variable) return;
+    setProblem(null);
+    try {
+      const path = await saveCsv(
+        exportFilename(project?.name ?? "project", file.name, variable.name),
+        rowsToCsv(rows, names)
+      );
+      setSaved(path);
+    } catch (err) {
+      setProblem(err instanceof Error ? err.message : String(err));
+    }
   };
 
   const remove = (name: string) =>
@@ -279,6 +306,17 @@ function OutputPlot({
             <Table2 className="h-3.5 w-3.5" />
             Table
           </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            className="h-8 gap-1.5"
+            onClick={() => void exportCsv()}
+            disabled={!rows || names.length === 0}
+            title="Save the series of this plot as CSV: Date, then one column per object"
+          >
+            <Download className="h-3.5 w-3.5" />
+            Export CSV
+          </Button>
           {onRemove ? (
             <Button size="sm" variant="outline" className="h-8" onClick={onRemove} title="Remove this plot">
               <X className="h-3.5 w-3.5" />
@@ -287,13 +325,22 @@ function OutputPlot({
         </div>
       </div>
 
+      {saved ? (
+        <div className="text-[11.5px] text-muted-foreground">
+          Saved <span className="break-all font-mono">{saved}</span>
+        </div>
+      ) : null}
+
       <div className="flex flex-wrap items-center gap-1.5 text-[12px]">
         {plot.objects.map((o) => (
           <span
             key={o.name}
             className="inline-flex items-center gap-1.5 rounded-md border border-border/70 bg-card px-2 py-0.5 font-mono"
           >
-            <span className="h-2 w-3 rounded-sm" style={{ background: `var(--series-${o.slot})` }} />
+            <span
+              className="h-0 w-3.5 border-t-2"
+              style={{ borderColor: seriesColor(o.slot), borderTopStyle: seriesDash(o.slot) ? "dashed" : "solid" }}
+            />
             {o.name}
             <button
               type="button"
@@ -389,7 +436,8 @@ function OutputPlot({
                     type="monotone"
                     dataKey={o.name}
                     name={o.name}
-                    stroke={`var(--series-${o.slot})`}
+                    stroke={seriesColor(o.slot)}
+                    strokeDasharray={seriesDash(o.slot)}
                     strokeWidth={2}
                     dot={false}
                     activeDot={{ r: 4, strokeWidth: 2, stroke: "hsl(var(--card))" }}
