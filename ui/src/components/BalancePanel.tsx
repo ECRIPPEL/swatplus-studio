@@ -39,8 +39,17 @@ const MAX_HRUS_LISTED = 200;
 const selectClass =
   "h-8 rounded-md border border-input bg-background px-2 text-[12.5px] outline-none focus:ring-1 focus:ring-primary";
 
-/** ``bare``: without the card around it, on a page of its own. */
-export default function BalancePanel({ bare = false }: { bare?: boolean }) {
+/**
+ * ``bare``: on a page of its own, without the card around it; its title is
+ * then the page's header, under ``overline``.
+ */
+export default function BalancePanel({
+  bare = false,
+  overline,
+}: {
+  bare?: boolean;
+  overline?: string;
+}) {
   const optionsState = useEndpoint(getBalanceOptions);
   const options = dataOf(optionsState);
   const [scope, setScope] = useState<BalanceScope>("basin");
@@ -75,12 +84,28 @@ export default function BalancePanel({ bare = false }: { bare?: boolean }) {
   const header = (
     <>
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <CardTitle className="text-[15px] font-semibold">Water and nutrient balance</CardTitle>
-            <div className="text-[12px] text-muted-foreground">
-              Average annual, from the SWAT+ outputs, in {unit}. Hover a box for the output column behind it.
+          {bare ? (
+            <div className="min-w-0">
+              {overline ? (
+                <div className="mb-1.5 text-[10.5px] font-medium uppercase tracking-[0.14em] text-muted-foreground">
+                  {overline}
+                </div>
+              ) : null}
+              <h1 className="text-[26px] font-semibold leading-[1.15] tracking-[-0.02em]">
+                Water and Nutrient balance
+              </h1>
+              <p className="mt-1.5 max-w-2xl text-[13px] leading-relaxed text-muted-foreground">
+                Evaluates the annual average balances from SWAT+ outputs in {unit}.
+              </p>
             </div>
-          </div>
+          ) : (
+            <div>
+              <CardTitle className="text-[15px] font-semibold">Water and nutrient balance</CardTitle>
+              <div className="text-[12px] text-muted-foreground">
+                Evaluates the annual average balances from SWAT+ outputs in {unit}.
+              </div>
+            </div>
+          )}
           <div className="flex flex-wrap items-center gap-2">
             <div className="flex gap-1">
               {SCOPES.map((s) => (
