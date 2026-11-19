@@ -1,13 +1,15 @@
 """Launcher of the portable SWAT+ai app for Windows (``SWATplus-ai.exe``).
 
-A desktop window, with no browser and no console. The app opens with the
-project used last (or the folder given on the command line), or with
-none; the project box in the sidebar opens another one through the
-Windows folder dialog, which this window provides to the UI
+A desktop window, with no browser and no console. A small splash window
+(the name and the version) shows at once, while the app loads behind it:
+the project used last (or the folder given on the command line), or
+none. The splash closes when the main window is ready. The project box
+in the sidebar opens another project through the Windows folder dialog,
+which the main window provides to the UI
 (``window.pywebview.api.pick_folder``). The API runs on a free local
 port in a background thread, and the UI shows in the app's own window:
 pywebview on the Microsoft Edge WebView2 runtime that ships with Windows
-10 and 11. Closing the window stops SWAT+ai.
+10 and 11. Closing the main window stops SWAT+ai.
 
 What a console would show goes to
 ``%LOCALAPPDATA%\\SWATplus-ai\\SWATplus-ai.log``, and the last project
@@ -16,6 +18,7 @@ to ``last_project.txt`` next to it; errors are shown in a message box.
 
 from __future__ import annotations
 
+import base64
 import ctypes
 import multiprocessing
 import os
@@ -33,6 +36,10 @@ if TYPE_CHECKING:
 _TITLE = "SWAT+ai"
 _PREFERRED_PORT = 8765
 _START_TIMEOUT_S = 60.0
+# The splash window, width by height in pixels.
+_SPLASH_SIZE = (405, 250)
+# Shown anyway after this long if the main window never reports it loaded.
+_SPLASH_MAX_S = 120.0
 # MessageBoxW flags.
 _MB_ICONERROR = 0x10
 
@@ -195,46 +202,140 @@ def _start_server(app: FastAPI, port: int) -> tuple[uvicorn.Server, threading.Th
     return server, thread
 
 
+def _square_corners(window: Any) -> None:
+    """Ask Windows 11 not to round the window's corners (no effect on Windows 10)."""
+    try:
+        hwnd = int(window.native.Handle.ToInt64())
+        preference = ctypes.c_int(1)  # DWMWCP_DONOTROUND
+        ctypes.windll.dwmapi.DwmSetWindowAttribute(
+            hwnd, 33, ctypes.byref(preference), ctypes.sizeof(preference)
+        )
+    except Exception as exc:  # an older Windows, or no native handle
+        print(f"square corners: {exc!r}")
+
+
+def _font_face(weight: int) -> str:
+    """An ``@font-face`` for the app's Geist at ``weight``, from the bundled UI ('' if absent)."""
+    found = sorted((_bundle_dir() / "ui" / "assets").glob(f"geist-latin-{weight}-normal-*.woff2"))
+    if not found:
+        return ""
+    data = base64.b64encode(found[0].read_bytes()).decode("ascii")
+    return (
+        f"@font-face {{ font-family: Geist; font-weight: {weight}; "
+        f"src: url(data:font/woff2;base64,{data}) format('woff2'); }}"
+    )
+
+
+def _splash_html() -> str:
+    """The splash page: SWAT+ai in the app's font and colours, and the version."""
+    from swatplus_ai import __version__
+
+    version = __version__.split("+")[0]
+    return _SPLASH_HTML.replace("/*FONTS*/", _font_face(700) + _font_face(400)).replace(
+        "VERSION", f"v{version}"
+    )
+
+
+class _Startup:
+    """Loads the app behind the splash, then swaps the splash for the main window."""
+
+    def __init__(self, given: Path | None, splash: Any) -> None:
+        self._given = given
+        self._splash = splash
+        self._server: uvicorn.Server | None = None
+        self._thread: threading.Thread | None = None
+        self.code = 0
+
+    def run(self) -> None:
+        """Called by pywebview in a thread of its own once the splash is up."""
+        try:
+            self._run()
+        except Exception as exc:  # whatever fails, the splash must not stay forever
+            print(f"startup failed: {exc!r}")
+            _error(f"SWAT+ai could not start. See the log:\n{_log_path()}\n\n{exc}")
+            self.code = 1
+            self._splash.destroy()
+
+    def _run(self) -> None:
+        import webview
+
+        from swatplus_ai.api.server import ProjectLoadError
+
+        folder = self._given or _last_project()
+        window_api = _WindowApi()
+        try:
+            app = _build_app(folder, window_api)
+        except (ValueError, ProjectLoadError) as exc:
+            print(f"cannot open {folder}: {exc}")
+            if self._given is not None:
+                _error(f"SWAT+ai cannot open\n{folder}\n\n{exc}")
+            folder = None  # start with no project; the sidebar opens another one
+            app = _build_app(None, window_api)
+        else:
+            if folder is not None:
+                _last_project_file().write_text(str(folder), encoding="utf-8")
+
+        port = _free_port()
+        self._server, self._thread = _start_server(app, port)
+        if not self._server.started:
+            _error(f"The SWAT+ai server did not start. See the log:\n{_log_path()}")
+            self.code = 1
+            self._splash.destroy()
+            return
+
+        main = webview.create_window(
+            _TITLE if folder is None else f"{_TITLE}: {folder.name}",
+            f"http://127.0.0.1:{port}/",
+            js_api=window_api,
+            width=1440,
+            height=900,
+            min_size=(1024, 680),
+            maximized=True,  # opens over the whole screen; the size above is for "Restore"
+            hidden=True,  # shown when its page has loaded, in place of the splash
+        )
+        assert main is not None
+        window_api._window = main
+        swapped = threading.Lock()
+
+        def swap() -> None:
+            if not swapped.acquire(blocking=False):
+                return
+            main.show()
+            self._splash.destroy()
+
+        main.events.loaded += swap
+        timer = threading.Timer(_SPLASH_MAX_S, swap)
+        timer.daemon = True
+        timer.start()
+
+    def stop(self) -> None:
+        if self._server is not None:
+            self._server.should_exit = True
+        if self._thread is not None:
+            self._thread.join(timeout=10)
+
+
 def main(argv: list[str]) -> int:
     multiprocessing.freeze_support()
     if getattr(sys, "frozen", False):
         _redirect_output()
-    from swatplus_ai.api.server import ProjectLoadError
-
-    given = Path(argv[0]) if argv else None
-    folder = given or _last_project()
-    window_api = _WindowApi()
-    try:
-        app = _build_app(folder, window_api)
-    except (ValueError, ProjectLoadError) as exc:
-        print(f"cannot open {folder}: {exc}")
-        if given is not None:
-            _error(f"SWAT+ai cannot open\n{folder}\n\n{exc}")
-        folder = None  # start with no project; the sidebar opens another one
-        app = _build_app(None, window_api)
-    else:
-        if folder is not None:
-            _last_project_file().write_text(str(folder), encoding="utf-8")
-
-    port = _free_port()
-    server, thread = _start_server(app, port)
-    if not server.started:
-        _error(f"The SWAT+ai server did not start. See the log:\n{_log_path()}")
-        return 1
-
     import webview
 
-    window_api._window = webview.create_window(
-        _TITLE if folder is None else f"{_TITLE}: {folder.name}",
-        f"http://127.0.0.1:{port}/",
-        js_api=window_api,
-        width=1440,
-        height=900,
-        min_size=(1024, 680),
-        maximized=True,  # opens over the whole screen; the size above is for "Restore"
+    width, height = _SPLASH_SIZE
+    splash = webview.create_window(
+        _TITLE,
+        html=_splash_html(),
+        width=width,
+        height=height,
+        resizable=False,
+        frameless=True,
+        easy_drag=True,
     )
+    assert splash is not None
+    splash.events.shown += lambda: _square_corners(splash)
+    startup = _Startup(Path(argv[0]) if argv else None, splash)
     try:
-        webview.start(gui="edgechromium")
+        webview.start(startup.run, gui="edgechromium")
     except Exception as exc:  # no WebView2 runtime, or it failed to start
         print(f"window failed: {exc!r}")
         _error(
@@ -243,9 +344,28 @@ def main(argv: list[str]) -> int:
         )
         return 1
     finally:
-        server.should_exit = True
-        thread.join(timeout=10)
-    return 0
+        startup.stop()
+    return startup.code
+
+
+# The splash: the name, with "ai" in the app's blue, and the version; nothing else.
+_SPLASH_HTML = """<!doctype html>
+<html><head><meta charset="utf-8"><style>
+/*FONTS*/
+html, body { height: 100%; margin: 0; }
+body { display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 6px; padding-bottom: 22px; box-sizing: border-box; background: #fff;
+  border: 1px solid hsl(240 5.9% 90%); user-select: none; overflow: hidden;
+  font-family: Geist, "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; }
+.name { font-size: 64px; font-weight: 700; letter-spacing: -0.035em; line-height: 1;
+  color: hsl(240 10% 9%); }
+.ai { color: hsl(222 68% 30%); }
+.version { font-size: 21px; font-weight: 400; color: hsl(240 3.8% 52%); }
+</style></head><body>
+<div class="name">SWAT+<span class="ai">ai</span></div>
+<div class="version">VERSION</div>
+</body></html>
+"""
 
 
 if __name__ == "__main__":
