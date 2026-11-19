@@ -1,6 +1,6 @@
 # SWAT+ai
 
-**Version 0.5.0 (alpha)**
+**Version 0.6.0 (alpha)**
 
 SWAT+ai is software for the calibration and analysis of SWAT+ models. The program offers a complete setup, sensitivity analysis, calibration based on a soft/hard approach and a complete evaluation of model outputs. You can also include your own AI API key to explore all the model outputs for a better and faster understanding of warnings and errors faced during the modeling process.
 
@@ -58,7 +58,7 @@ To add your key, click the *AI assistant* box at the bottom of the sidebar (or o
 
 ## Installation
 
-**Portable app (Windows 10 and 11).** Download `SWATplus-ai-0.5.0-win64.zip` from [Releases](https://github.com/ECRIPPEL/swatplus-ai/releases), unzip it and run `SWATplus-ai.exe`. The app is not signed yet; if Windows blocks it, run in PowerShell:
+**Portable app (Windows 10 and 11).** Download `SWATplus-ai-0.6.0-win64.zip` from [Releases](https://github.com/ECRIPPEL/swatplus-ai/releases), unzip it and run `SWATplus-ai.exe`. The app is not signed yet; if Windows blocks it, run in PowerShell:
 
 ```powershell
 Get-ChildItem -Path "C:\path\to\SWATplus-ai" -Recurse | Unblock-File
@@ -74,7 +74,7 @@ Get-ChildItem -Path "C:\path\to\SWATplus-ai" -Recurse | Unblock-File
 
 If you use SWAT+ai, please cite:
 
-> Rippel, E. C. (2026). *SWAT+ai* (version 0.5.0) [Computer software]. https://github.com/ECRIPPEL/swatplus-ai
+> Rippel, E. C. (2026). *SWAT+ai* (version 0.6.0) [Computer software]. https://github.com/ECRIPPEL/swatplus-ai
 
 The HMSCal calibration method:
 

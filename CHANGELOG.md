@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-11-19
+
 ### Added
 - **No project open: one button over the dimmed home.** Before a project is opened, the screen shows the home's place faint under a dimmed background and only the Open a new project button at its centre, as Evaluation starts on its button (it was a card with a title and a text).
 - **A splash window while the app opens.** `SWATplus-ai.exe` shows a small window at once, centred on the screen the mouse is on (506 by 313, square corners, no frame) with SWAT+ai in the app's font and colours and the version, while the app loads the last project behind it; it closes when the main window is ready. Before, nothing showed for the 10 to 15 seconds the loading takes.
