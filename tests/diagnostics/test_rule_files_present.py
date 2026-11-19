@@ -178,3 +178,30 @@ def test_path_lines_are_folders_not_files(clean_setup_project: TxtInOutProject, 
         pytest.skip(f"the fixture's file.cio has no {name} line")
     project = _with_slot(clean_setup_project, name, 1, "some_folder/")
     assert _findings(project) == []
+
+
+def test_a_named_file_nothing_switched_on_uses_is_a_warning(
+    minimal_project: Path, tmp_path: Path
+) -> None:
+    # The fixture's codes.bsn computes PET (pet != 3), so pet.cli is not needed, and the
+    # plant soft-calibration files are read only for calibration.
+    staging = _stage(minimal_project, tmp_path, "plant_parms.sft")
+    cio = staging / "file.cio"
+    text = cio.read_text(encoding="utf-8")
+    climate = next(line for line in text.splitlines() if line.startswith("climate"))
+    tokens = climate.split()
+    tokens[3] = "pet.cli"  # climate slot 3
+    cio.write_text(text.replace(climate, " ".join(tokens)), encoding="utf-8")
+    project = TxtInOutProject.read(staging)
+    assert project.codes_bsn.pet != 3
+    (f,) = _findings(project)
+    assert f.severity == "warning"
+    assert (
+        "pet.cli (named in file.cio, not in the project folder): not needed as the project is "
+        f"set up, it is read only with codes.bsn pet = 3 (pet = {project.codes_bsn.pet})"
+        in f.message
+    )
+    assert (
+        "plant_parms.sft (named in file.cio, not in the project folder): not needed as the "
+        "project is set up, it is read only for calibration" in f.message
+    )

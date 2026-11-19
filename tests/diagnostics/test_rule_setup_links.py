@@ -4,6 +4,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
 from swatplus_ai.diagnostics import DiagnosticEngine, Finding
@@ -192,3 +194,14 @@ def test_switched_off_reservoirs_are_checked_too(clean_setup_project: TxtInOutPr
     )
     (f,) = _findings(project, "setup.reservoir_connections")
     assert "res001 (no channel flows into it)" in f.message
+
+
+def test_salt_hru_ini_is_not_listed(clean_setup_project: TxtInOutProject, tmp_path: Path) -> None:
+    # The SWAT+ Editor writes salt_hru.ini in every project, with its slot null.
+    import shutil
+
+    folder = tmp_path / "TxtInOut"
+    shutil.copytree(clean_setup_project.folder, folder)
+    (folder / "salt_hru.ini").write_text("salt_hru.ini: written by the Editor\n", encoding="utf-8")
+    project = clean_setup_project.model_copy(update={"folder": folder})
+    assert _findings(project, "setup.unused_inputs") == []

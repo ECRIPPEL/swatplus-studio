@@ -107,89 +107,109 @@ def _path_hint(declared: str) -> str:
     return ""
 
 
-def _missing_series(
-    project: TxtInOutProject, var: str, cli_name: str, fname: str
-) -> CheckResult | None:
-    """Reverse-gap result for index entry ``fname``, or None when SWAT+ will find it."""
+_NAMED = 8  # file and station names listed in a finding; the rest are counted
+
+
+def _listed(items: list[str]) -> str:
+    hidden = len(items) - _NAMED
+    return ", ".join(items[:_NAMED]) + (f" (+{hidden} more)" if hidden > 0 else "")
+
+
+def _missing_series(project: TxtInOutProject, var: str, cli_name: str) -> CheckResult | None:
+    """Reverse gaps of one index: the files it lists that SWAT+ will not find, in one result."""
+    cli = getattr(project, f"{var}_cli")
     declared = _declared_path(project, var)
-    opened = _opened_name(declared, fname)
-    if (project.folder / opened).is_file():
+    files = list(cli.filenames)
+    missing = [f for f in files if not (project.folder / _opened_name(declared, f)).is_file()]
+    if not missing:
         return None
-    evidence: dict[str, Any] = {"index": cli_name, "filename": fname}
-    effect = (
-        f". SWAT+ does not stop: opening a missing file creates it empty, the read of "
-        f"{cli_name} ends there, and this file and the ones listed after it give no data "
-        "(their stations take the variable from the weather generator)"
-    )
+    first = missing[0]
+    position = files.index(first) + 1
+    lost = len(files) - position + 1
+    opened = _opened_name(declared, first)
     if declared is None:
-        reason = (
-            f"{cli_name} references {fname!r}, but the file is not present in the project "
-            f"folder{effect}"
-        )
+        where = f"{len(missing)} of the {len(files)} files {cli_name} lists are not in the project folder"
     else:
-        reason = (
-            f"{cli_name} references {fname!r}; file.cio sets {var}_path to {declared!r}, "
-            f"so SWAT+ opens {opened!r}, which does not exist{_path_hint(declared)}{effect}"
+        where = (
+            f"{len(missing)} of the {len(files)} files {cli_name} lists are not where SWAT+ "
+            f"opens them: file.cio sets {var}_path to {declared!r}, so SWAT+ opens {opened!r}, "
+            f"which does not exist{_path_hint(declared)}"
         )
-        evidence.update({"path_line": f"{var}_path", "declared_path": declared, "opened": opened})
-    return CheckResult(location=f"{cli_name}:{fname}", evidence={"reason": reason, **evidence})
+    reason = (
+        f"{where}. Missing: {_listed(missing)}. SWAT+ does not stop: opening a missing file "
+        f"creates it empty and the read of {cli_name} ends there, so from {first} (file "
+        f"{position} of {len(files)}) on, {lost} file(s) give no data and their stations take "
+        f"{var} from the weather generator"
+    )
+    evidence: dict[str, Any] = {
+        "reason": reason,
+        "index": cli_name,
+        "missing": missing,
+        "first_missing": first,
+        "opened": opened,
+        "files_without_data": lost,
+    }
+    if declared is not None:
+        evidence.update({"path_line": f"{var}_path", "declared_path": declared})
+    return CheckResult(location=cli_name, evidence=evidence)
+
+
+def _unlisted(project: TxtInOutProject, var: str, cli_name: str) -> CheckResult | None:
+    """Forward gaps of one variable: stations naming a file the index does not list."""
+    assert project.weather_sta is not None
+    index = set(getattr(project, f"{var}_cli").filenames)
+    rows = [
+        (row.name, getattr(row, var))
+        for row in project.weather_sta.rows
+        if getattr(row, var) not in (None, "sim") and getattr(row, var) not in index
+    ]
+    if not rows:
+        return None
+    reason = (
+        f"{len(rows)} weather station(s) of weather-sta.cli name a {var} file that {cli_name} "
+        f"does not list: {_listed([f'{name} ({value})' for name, value in rows])}. SWAT+ does "
+        f"not find those files, so the stations take {var} from the weather generator (only "
+        "diagnostics.out notes it)"
+    )
+    return CheckResult(
+        location="weather-sta.cli",
+        evidence={
+            "reason": reason,
+            "variable": var,
+            "index": cli_name,
+            "stations": [name for name, _ in rows],
+        },
+    )
 
 
 @register_check("wx_source_consistency")
 def wx_source_consistency(project: TxtInOutProject) -> list[CheckResult]:
     """Cross-check ``weather-sta.cli`` against each per-variable index.
 
-    Two failure modes, both reported as distinct findings:
+    Two failure modes, one finding per variable for each:
 
-    * **Forward gap** — station row names an observed filename for a
-      variable, but that filename is absent from the per-variable index.
-      SWAT+ silently treats the station as WGN-simulated for that
-      variable, making runs look healthy while the observed record
-      never reaches the simulator.
-    * **Reverse gap** — a filename listed in a ``*.cli`` index file is
-      not where SWAT+ will open it: the project folder, or the
-      directory the variable's ``file.cio`` path line declares. SWAT+
-      creates it empty (``open`` without a status), the read of the
-      index stops there, and that file and the ones after it give no
-      data, so their stations take the variable from the generator.
+    * **Forward gap**: stations name an observed file for a variable that
+      the variable's index does not list. SWAT+ treats those stations as
+      generated for that variable, so the observed record never reaches
+      the model.
+    * **Reverse gap**: files a ``*.cli`` index lists are not where SWAT+
+      will open them (the project folder, or the folder the variable's
+      ``file.cio`` path line declares). SWAT+ creates the first one empty
+      (``open`` without a status), the read of the index stops there, and
+      that file and every one listed after it give no data.
 
-    Variables whose index file is ``None`` are skipped entirely — that
+    Variables whose index file is ``None`` are skipped entirely: that
     ``.cli`` file is optional at the project level.
     """
     results: list[CheckResult] = []
     if project.weather_sta is None:
         return results
     for var, cli_attr, cli_name in _WX_VAR_FILES:
-        cli = getattr(project, cli_attr)
-        if cli is None:
+        if getattr(project, cli_attr) is None:
             continue
-        index = set(cli.filenames)
-        for row in project.weather_sta.rows:
-            value = getattr(row, var)
-            if value is None or value == "sim":
-                continue
-            if value not in index:
-                reason = (
-                    f"weather-sta.cli row {row.name!r}: {var}={value!r} is not listed in "
-                    f"{cli_name}. SWAT+ does not find the file, so the station takes {var} "
-                    "from the weather generator (only diagnostics.out notes it)"
-                )
-                results.append(
-                    CheckResult(
-                        location=f"weather-sta.cli:{row.name}:{var}",
-                        evidence={
-                            "reason": reason,
-                            "station": row.name,
-                            "variable": var,
-                            "filename": value,
-                            "index": cli_name,
-                        },
-                    ),
-                )
-        for fname in cli.filenames:
-            missing = _missing_series(project, var, cli_name, fname)
-            if missing is not None:
-                results.append(missing)
+        for result in (_unlisted(project, var, cli_name), _missing_series(project, var, cli_name)):
+            if result is not None:
+                results.append(result)
     return results
 
 

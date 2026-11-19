@@ -93,11 +93,162 @@ def _slot_default(section: str, index: int) -> str:
     return names[index - 1] if 0 < index <= len(names) else f"{section} slot {index}"
 
 
-def _named_but_absent(project: TxtInOutProject) -> list[str]:
-    """Case 2: files file.cio names that are not in the project folder (errors)."""
+# The .con file of each object type object.cnt counts.
+_CON_COUNTS: dict[str, str] = {
+    "hru.con": "hru",
+    "hru-lte.con": "lhru",
+    "rout_unit.con": "rtu",
+    "gwflow.con": "gwfl",
+    "aquifer.con": "aqu",
+    "aquifer2d.con": "aqu2d",
+    "channel.con": "cha",
+    "reservoir.con": "res",
+    "recall.con": "rec",
+    "exco.con": "exco",
+    "delratio.con": "dlr",
+    "outlet.con": "out",
+    "chandeg.con": "lcha",
+}
+# Data files of counted objects: the object.cnt counts that use each one.
+_DATA_COUNTS: dict[str, tuple[str, ...]] = {
+    "initial.cha": ("cha", "lcha"),
+    "nutrients.cha": ("cha", "lcha"),
+    "temperature.cha": ("cha", "lcha"),
+    "channel.cha": ("cha",),
+    "hydrology.cha": ("cha",),
+    "sediment.cha": ("cha",),
+    "channel-lte.cha": ("lcha",),
+    "hyd-sed-lte.cha": ("lcha",),
+    "initial.res": ("res",),
+    "reservoir.res": ("res",),
+    "hydrology.res": ("res",),
+    "sediment.res": ("res",),
+    "nutrients.res": ("res",),
+    "weir.res": ("res",),
+    "res_rel.dtl": ("res",),
+    "rout_unit.def": ("rtu",),
+    "rout_unit.ele": ("rtu",),
+    "rout_unit.rtu": ("rtu",),
+    "rout_unit.dr": ("rtu",),
+    "hru-lte.hru": ("lhru",),
+    "soils_lte.sol": ("lhru",),
+    "initial.aqu": ("aqu",),
+    "aquifer.aqu": ("aqu",),
+    "exco.exc": ("exco",),
+    "exco_om.exc": ("exco",),
+    "recall.rec": ("rec",),
+    "delratio.del": ("dlr",),
+    "dr_om.del": ("dlr",),
+    "animal.hrd": ("hrd",),
+    "herd.hrd": ("hrd",),
+    "ranch.hrd": ("hrd",),
+}
+# Files only the optional constituents (pesticides, pathogens, metals, salts) read.
+_CONSTITUENT_FILES = frozenset(
+    {
+        "constituents.cs",
+        "exco_pest.exc",
+        "exco_path.exc",
+        "exco_hmet.exc",
+        "exco_salt.exc",
+        "dr_pest.del",
+        "dr_path.del",
+        "dr_hmet.del",
+        "dr_salt.del",
+        "pathogens.pth",
+        "metals.mtl",
+        "salt.slt",
+        "pest_hru.ini",
+        "pest_water.ini",
+        "path_hru.ini",
+        "path_water.ini",
+        "hmet_hru.ini",
+        "hmet_water.ini",
+        "salt_hru.ini",
+        "salt_water.ini",
+    }
+)
+# landuse.lum column -> the structural or database file its names point to.
+_LANDUSE_FILES: dict[str, str] = {
+    "tiledrain.str": "tile",
+    "septic.str": "sep",
+    "filterstrip.str": "vfs",
+    "grassedww.str": "grww",
+    "bmpuser.str": "bmp",
+    "urban.urb": "urban",
+}
+
+
+def _used_land_uses(project: TxtInOutProject) -> list[object]:
+    used = {r.lu_mgt for r in project.hru_data.rows}
+    return [r for r in project.landuse_lum.rows if r.name in used]
+
+
+def _why_not_needed(project: TxtInOutProject, section: str, default: str) -> str | None:
+    """Why nothing switched on uses a file (a missing one is then a warning), else None.
+
+    SWAT+ opens every file file.cio names and reads a missing one as
+    empty; that stops the run as set up only when something switched on
+    uses the file: objects object.cnt counts, codes.bsn options, weather
+    stations, land uses or HRUs that name its rows.
+    """
+    cnt = project.object_cnt
+
+    def counted(*fields: str) -> bool:
+        return cnt is not None and any(getattr(cnt, f, 0) > 0 for f in fields)
+
+    sta = project.weather_sta.rows if project.weather_sta is not None else ()
+    if section == "chg":
+        return "it is read only for calibration"
+    if section == "regions":
+        return "it only groups the outputs"
+    if default in _CONSTITUENT_FILES:
+        return "it is read only for pesticides, pathogens, metals or salts"
+    if default == "pet.cli" and project.codes_bsn.pet != 3:
+        return f"it is read only with codes.bsn pet = 3 (pet = {project.codes_bsn.pet})"
+    if default == "atmodep.cli" and not any(r.atmo_dep for r in sta):
+        return "no weather station names a deposition station"
+    if section == "climate" and default[:3] in ("pcp", "tmp", "slr", "hmd", "wnd"):
+        var = default[:3]
+        if not any(getattr(r, var) not in (None, "sim") for r in sta):
+            return f"every weather station generates {var}"
+    if default in _CON_COUNTS and not counted(_CON_COUNTS[default]):
+        return f"object.cnt counts no {_CON_COUNTS[default]} objects"
+    if default in _DATA_COUNTS and not counted(*_DATA_COUNTS[default]):
+        return f"object.cnt counts no {' or '.join(_DATA_COUNTS[default])} objects"
+    lums = _used_land_uses(project)
+    if default == "management.sch" and not any(getattr(r, "mgt", None) for r in lums):
+        return "no land use names a management schedule"
+    if default in _LANDUSE_FILES and not any(
+        getattr(r, _LANDUSE_FILES[default], None) for r in lums
+    ):
+        return f"no land use names one ({_LANDUSE_FILES[default]})"
+    hrus = project.hru_data.rows
+    if default in ("wetland.wet", "hydrology.wet") and not any(r.surf_stor for r in hrus):
+        return "no HRU names a wetland (surf_stor)"
+    if default == "snow.sno" and not any(r.snow for r in hrus):
+        return "no HRU names a snow parameter set"
+    if default == "field.fld" and not any(r.field for r in hrus):
+        return "no HRU names a field"
+    if default == "soil_plant.ini" and not any(r.soil_plant_init for r in hrus):
+        return "no HRU names one (soil_plant_init)"
+    if default == "lum.dtl":
+        mgts = {getattr(r, "mgt", None) for r in lums}
+        if not any(s.autos for s in project.management_sch.schedules if s.name in mgts):
+            return "no schedule names a decision table"
+    return None
+
+
+def _named_but_absent(project: TxtInOutProject) -> tuple[list[str], list[str]]:
+    """Case 2: files file.cio names that are not in the project folder.
+
+    An error when something switched on uses the file; a warning, saying
+    why, when nothing does (SWAT+ then runs as set up).
+    """
     from swatplus_ai.parser.defaults import CIO_SLOT_DEFAULTS
 
     items: list[str] = []
+    unneeded: list[str] = []
     for section in CIO_SLOT_DEFAULTS:
         line = project.file_cio.section(section)
         if line is None:
@@ -108,6 +259,13 @@ def _named_but_absent(project: TxtInOutProject) -> list[str]:
             if section == "climate" and index == 1 and name.lower().endswith(".ncw"):
                 continue  # netCDF station table: not a text file SWAT+ai reads
             default = _slot_default(section, index)
+            why = None if default in _MISSING_ERRORS else _why_not_needed(project, section, default)
+            if why is not None:
+                unneeded.append(
+                    f"{name} (named in file.cio, not in the project folder): not needed as the "
+                    f"project is set up, {why}"
+                )
+                continue
             effect = (
                 _MISSING_ERRORS.get(default)
                 or _MISSING_WARNINGS.get(default)
@@ -115,7 +273,7 @@ def _named_but_absent(project: TxtInOutProject) -> list[str]:
                 or "SWAT+ finds no file and reads it as empty"
             )
             items.append(f"{name} (named in file.cio, not in the project folder): {effect}")
-    return items
+    return items, unneeded
 
 
 def _null_required(project: TxtInOutProject) -> tuple[list[str], list[str]]:
@@ -216,9 +374,11 @@ def _missing_items(project: TxtInOutProject) -> list[tuple[str, str]]:
         name = project.file_cio.file_for(CioSlot("simulation", 4, "object.cnt"))
         if name is None:
             errors.append("object.cnt (null in file.cio): SWAT+ stops at startup")
-    errors.extend(_named_but_absent(project))
+    absent, unneeded = _named_but_absent(project)
+    errors.extend(absent)
     null_errors, warnings = _null_required(project)
     errors.extend(null_errors)
+    warnings.extend(unneeded)
     errors.extend(_codes_need_files(project))
     warnings.extend(_counted_objects(project))
     warnings.extend(_weather_items(project))
@@ -230,7 +390,8 @@ def setup_files_present(project: TxtInOutProject) -> CheckResult | None:
     """List the input files and data the project is missing, in one finding.
 
     Errors (the model cannot run as set up): a file ``file.cio`` names
-    that is not in the folder; ``object.cnt`` switched off; a required
+    that is not in the folder and that something switched on uses (a
+    warning when nothing does); ``object.cnt`` switched off; a required
     file the model cannot simulate without (period, output, HRUs, soils,
     land use, plants, hydrology, topography, weather stations) switched
     off; a ``codes.bsn`` option whose file ``file.cio`` does not list

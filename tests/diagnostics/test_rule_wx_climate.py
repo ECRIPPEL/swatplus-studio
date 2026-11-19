@@ -205,3 +205,18 @@ def test_lapse_rates_with_a_gauge_at_zero(
     (f,) = _findings(project.model_copy(update={"codes_bsn": codes}), rule)
     assert "sta001 pcp from sta001.pcp at 0 m" in f.message
     assert "codes.bsn lapse = 1" in f.message
+
+
+def test_one_item_per_precipitation_file(
+    clean_setup_project: TxtInOutProject, raw: TxtInOutProject, tmp_path: Path
+) -> None:
+    # Both stations read sta001.pcp, with different generators: one item lists both.
+    _write(tmp_path, "sta001.pcp", value=1.0)
+    project = _climate(clean_setup_project, raw, tmp_path, pcp="sta001.pcp")
+    sta = project.weather_sta
+    assert sta is not None
+    rows = tuple(r.model_copy(update={"pcp": "sta001.pcp"}) for r in sta.rows)
+    project = project.model_copy(update={"weather_sta": sta.model_copy(update={"rows": rows})})
+    (f,) = _findings(project, "wx.observed_vs_wgn")
+    assert f.evidence["count"] == 1
+    assert "sta001.pcp 365 mm/yr vs wgn001" in f.message and ", wgn002" in f.message

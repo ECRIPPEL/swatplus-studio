@@ -9,11 +9,16 @@ relative humidity conversion of ``cli_initwgn.f90`` and ``cli_rhgen.f90``.
 from __future__ import annotations
 
 import math
+from dataclasses import dataclass
+from functools import lru_cache
+from pathlib import Path
 from typing import TYPE_CHECKING
+
+import numpy as np
 
 from swatplus_ai.diagnostics.checks.setup import run_days
 from swatplus_ai.diagnostics.checks.wx import _declared_path, _opened_name
-from swatplus_ai.parser.inputs.weather_series import WeatherSeries, read_weather_series
+from swatplus_ai.parser.inputs.weather_series import SLOTS, parse_weather_series
 
 if TYPE_CHECKING:
     from swatplus_ai.parser.inputs.weather_wgn_cli import WgnStation
@@ -64,10 +69,89 @@ def observed_files(project: TxtInOutProject, var: str) -> dict[str, list[str]]:
     return files
 
 
-def series(project: TxtInOutProject, var: str, filename: str) -> WeatherSeries | None:
-    """The observed file as SWAT+ opens it (through file.cio's path line), or None."""
-    opened = _opened_name(_declared_path(project, var), filename)
-    return read_weather_series(project.folder / opened)
+@dataclass(frozen=True)
+class SeriesSummary:
+    """What the climate checks need from one observed file, read once.
+
+    A project can have thousands of weather files; keeping their days in
+    memory would take hundreds of MB, so each file is reduced to this as
+    soon as it is read (a few hundred bytes).
+    """
+
+    name: str
+    lat: float
+    lon: float
+    elev: float
+    years_with_data: frozenset[int]  # years with at least one observed day
+    missing_share: dict[int, float]  # simulated year -> share of its days missing
+    impossible_days: int  # days no station can measure (see IMPOSSIBLE)
+    valid_days: int  # days observed in every column
+    valid_sum: float  # sum of the first column over those days
+
+
+# What an impossible day is, per variable (wx.observed_ranges).
+IMPOSSIBLE: dict[str, str] = {
+    "pcp": "negative",
+    "tmp": "maximum below the minimum",
+    "slr": "above the radiation at the top of the atmosphere (a unit other than MJ/m²)",
+    "hmd": "outside 0-1 (SWAT+ reads a fraction; 75 means 75 %)",
+    "wnd": "negative",
+}
+
+
+@lru_cache(maxsize=256)
+def _top_by_day(lat: float) -> np.ndarray:
+    return np.array([0.0, *(top_of_atmosphere(lat, day) for day in range(1, SLOTS))])
+
+
+@lru_cache(maxsize=16384)
+def _summarize(
+    path: str, mtime_ns: int, size: int, var: str, years: tuple[tuple[int, int, int], ...]
+) -> SeriesSummary | None:
+    del mtime_ns, size  # part of the cache key only
+    data = parse_weather_series(Path(path))
+    if data is None:
+        return None
+    valid = data.valid()
+    first = data.columns[0]
+    with_data = frozenset(data.first_year + int(r) for r in np.nonzero(valid.any(axis=1))[0])
+    shares: dict[int, float] = {}
+    for year, start, end in years:
+        index = year - data.first_year
+        if 0 <= index < valid.shape[0]:
+            shares[year] = 1.0 - float(valid[index, start : end + 1].sum()) / (end - start + 1)
+        else:
+            shares[year] = 1.0
+    if var == "tmp":
+        bad = valid & (first < data.columns[1]) if len(data.columns) > 1 else valid & False
+    elif var == "slr":
+        bad = valid & (first > _top_by_day(data.lat))
+    elif var == "hmd":
+        bad = valid & ((first < 0.0) | (first > 1.0))
+    else:
+        bad = valid & (first < 0.0)
+    return SeriesSummary(
+        name=data.name,
+        lat=data.lat,
+        lon=data.lon,
+        elev=data.elev,
+        years_with_data=with_data,
+        missing_share=shares,
+        impossible_days=int(bad.sum()),
+        valid_days=int(valid.sum()),
+        valid_sum=float(first[valid].sum()),
+    )
+
+
+def summary(project: TxtInOutProject, var: str, filename: str) -> SeriesSummary | None:
+    """The summary of an observed file as SWAT+ opens it (file.cio's path line), or None."""
+    path = project.folder / _opened_name(_declared_path(project, var), filename)
+    try:
+        stat = path.stat()
+    except OSError:
+        return None
+    years = tuple(simulated_years(project))
+    return _summarize(str(path), stat.st_mtime_ns, stat.st_size, var, years)
 
 
 def days_in_year(year: int) -> int:
@@ -196,9 +280,9 @@ __all__ = [
     "named",
     "observed_files",
     "reads_as_humidity",
-    "series",
     "simulated_years",
     "solar_max",
+    "summary",
     "top_of_atmosphere",
     "used_generators",
     "wgn_stations",

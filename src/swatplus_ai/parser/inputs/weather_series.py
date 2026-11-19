@@ -14,7 +14,8 @@ The files are not part of :class:`~swatplus_ai.parser.txtinout.TxtInOutProject`
 they need through :func:`read_weather_series`, which keeps each file
 read once per change on disk. Each column is a ``(years, 367)`` array
 by day of year (slot 0 unused), NaN where the file has no row: about
-3 kB per station-year.
+3 kB per station-year. :func:`read_weather_series` keeps the last few
+files read; :func:`parse_weather_series` keeps none.
 """
 
 from __future__ import annotations
@@ -107,11 +108,10 @@ class WeatherSeries:
         return self.first_year + int(index[-1]), int(day[-1])
 
 
-def _header(path: Path) -> tuple[int, int, float, float, float] | None:
-    try:
-        with path.open(encoding="utf-8", errors="replace") as handle:
-            lines = [handle.readline() for _ in range(3)]
-    except OSError:
+def _header(text: str) -> tuple[int, int, float, float, float] | None:
+    """``nbyr tstep lat lon elev`` from the third line of the file."""
+    lines = text.split("\n", 3)
+    if len(lines) < 3:
         return None
     head = lines[2].split()
     try:
@@ -126,14 +126,25 @@ def _header(path: Path) -> tuple[int, int, float, float, float] | None:
         return None
 
 
-def _parse(path: Path) -> WeatherSeries | None:
-    head = _header(path)
-    if head is None:
-        return None
-    nbyr, tstep, lat, lon, elev = head
-    sub_daily = tstep > 0
-    width = 2 if path.suffix.lower() == ".tmp" else 1
-    value_cols = [5] if sub_daily else list(range(2, 2 + width))
+def _table(path: Path, text: str, value_cols: list[int]) -> np.ndarray | None:
+    """The data rows as a float array of columns ``[year, day, *value_cols]``.
+
+    Fast path: every row has the same number of values, so the body is
+    one whitespace-separated array (about 3 ms for a 40-year file). A
+    file with uneven or non-numeric rows goes through pandas, which skips
+    the bad rows.
+    """
+    body = text.split("\n", 3)[3] if text.count("\n") >= 3 else ""
+    first = body.split("\n", 1)[0].split()
+    width = len(first)
+    if width > max(value_cols):
+        try:
+            values = np.array(body.split(), dtype=float)
+        except ValueError:
+            values = np.empty(0)
+        if values.size and values.size % width == 0:
+            table: np.ndarray = values.reshape(-1, width)[:, [0, 1, *value_cols]]
+            return table
     try:
         frame = pd.read_csv(
             path,
@@ -145,20 +156,38 @@ def _parse(path: Path) -> WeatherSeries | None:
             engine="c",
         )
     except (OSError, ValueError, pd.errors.EmptyDataError):
-        frame = pd.DataFrame(columns=[0, 1, *value_cols])
+        return None
     frame = frame.apply(pd.to_numeric, errors="coerce").dropna()
-    frame = frame[(frame[1] > 0) & (frame[1] < SLOTS)]
-    if frame.empty:
+    fallback: np.ndarray = frame.to_numpy(dtype=float)
+    return fallback
+
+
+def _parse(path: Path) -> WeatherSeries | None:
+    try:
+        text = path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+    head = _header(text)
+    if head is None:
+        return None
+    nbyr, tstep, lat, lon, elev = head
+    sub_daily = tstep > 0
+    width = 2 if path.suffix.lower() == ".tmp" else 1
+    value_cols = [5] if sub_daily else list(range(2, 2 + width))
+    table = _table(path, text, value_cols)
+    if table is not None and table.size:
+        table = table[(table[:, 1] > 0) & (table[:, 1] < SLOTS)]
+    if table is None or not table.size:
         blank = tuple(np.full((0, SLOTS), np.nan) for _ in value_cols)
         return WeatherSeries(path.name, nbyr, tstep, lat, lon, elev, 0, blank)
-    years = frame[0].astype(int).to_numpy()
-    days = frame[1].astype(int).to_numpy()
+    years = table[:, 0].astype(int)
+    days = table[:, 1].astype(int)
     first_year = int(years.min())
     shape = (int(years.max()) - first_year + 1, SLOTS)
     rows = years - first_year
     columns: list[np.ndarray] = []
-    for col in value_cols:
-        values = frame[col].to_numpy(dtype=float)
+    for position in range(len(value_cols)):
+        values = table[:, 2 + position]
         grid = np.full(shape, np.nan)
         if sub_daily:
             # Sum the steps of a day; one missing step makes the day missing.
@@ -176,7 +205,14 @@ def _parse(path: Path) -> WeatherSeries | None:
     return WeatherSeries(path.name, nbyr, tstep, lat, lon, elev, first_year, tuple(columns))
 
 
-@lru_cache(maxsize=1024)
+def parse_weather_series(path: Path) -> WeatherSeries | None:
+    """Read an observed weather file without keeping it (None when unreadable)."""
+    return _parse(path)
+
+
+# A few files only: a project can have thousands, and the climate checks keep
+# a small summary of each instead (diagnostics/checks/_climate.py).
+@lru_cache(maxsize=64)
 def _cached(path: str, mtime_ns: int, size: int) -> WeatherSeries | None:
     del mtime_ns, size  # part of the cache key only
     return _parse(Path(path))
@@ -191,4 +227,11 @@ def read_weather_series(path: Path) -> WeatherSeries | None:
     return _cached(str(path), stat.st_mtime_ns, stat.st_size)
 
 
-__all__ = ["MISSING_AT_OR_BELOW", "SLOTS", "WeatherSeries", "is_missing", "read_weather_series"]
+__all__ = [
+    "MISSING_AT_OR_BELOW",
+    "SLOTS",
+    "WeatherSeries",
+    "is_missing",
+    "parse_weather_series",
+    "read_weather_series",
+]

@@ -271,6 +271,8 @@ _CON_SLOTS: dict[str, tuple[str, str, int, str]] = {
     "chandeg.con": ("lcha", "connect", 13, "sdc"),
 }
 _CON_ATTRS = ("hru_con", "rout_unit_con", "aquifer_con", "chandeg_con", "reservoir_con")
+# Written by the SWAT+ Editor in every project, with its file.cio slot null.
+_EDITOR_ALWAYS_WRITES = frozenset({"salt_hru.ini"})
 
 
 def _data_rows(path: Path) -> int:
@@ -303,7 +305,8 @@ def setup_unused_inputs(project: TxtInOutProject) -> CheckResult | None:
     file's objects are not simulated when ``object.cnt`` counts 0 of them.
     That can be on purpose (the SWAT+ Editor switches reservoirs off this
     way). Objects ``object.cnt`` counts are left out: their files being
-    off is ``setup.files_present``'s to report.
+    off is ``setup.files_present``'s to report, and ``salt_hru.ini``,
+    which the SWAT+ Editor writes in every project, is not listed.
     """
     from swatplus_ai.parser.defaults import CIO_SLOT_DEFAULTS
 
@@ -317,7 +320,7 @@ def setup_unused_inputs(project: TxtInOutProject) -> CheckResult | None:
             named = line.files[index - 1] if line is not None and len(line.files) >= index else None
             if named is not None and named.lower() == default.lower():
                 continue
-            if not (project.folder / default).is_file():
+            if default in _EDITOR_ALWAYS_WRITES or not (project.folder / default).is_file():
                 continue
             con = _CON_SLOTS.get(default)
             if con is not None:

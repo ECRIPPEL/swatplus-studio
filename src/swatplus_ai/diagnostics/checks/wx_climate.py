@@ -13,9 +13,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-import numpy as np
-
 from swatplus_ai.diagnostics.checks._climate import (
+    IMPOSSIBLE,
     MONTHS,
     VARIABLE_NAMES,
     WEATHER_VARS,
@@ -26,17 +25,14 @@ from swatplus_ai.diagnostics.checks._climate import (
     named,
     observed_files,
     reads_as_humidity,
-    series,
     simulated_years,
-    top_of_atmosphere,
+    summary,
     used_generators,
     wgn_stations,
 )
 from swatplus_ai.diagnostics.registry import CheckResult, register_check
-from swatplus_ai.parser.inputs.weather_series import SLOTS
 
 if TYPE_CHECKING:
-    from swatplus_ai.parser.inputs.weather_series import WeatherSeries
     from swatplus_ai.parser.txtinout import TxtInOutProject
 
 
@@ -46,14 +42,6 @@ if TYPE_CHECKING:
 
 MISSING_SHARE_LIMIT = 0.10  # modelling practice; the SWAT+ I/O docs give no limit
 _YEARS_NAMED = 6
-
-
-def _missing_share(valid: np.ndarray, first_year: int, year: int, first: int, last: int) -> float:
-    """Share of days ``first``..``last`` of ``year`` with no observed value."""
-    index = year - first_year
-    if not 0 <= index < valid.shape[0]:
-        return 1.0
-    return 1.0 - float(valid[index, first : last + 1].sum()) / (last - first + 1)
 
 
 def _years_text(years: list[tuple[int, float]]) -> str:
@@ -81,15 +69,13 @@ def wx_missing_data(project: TxtInOutProject) -> list[CheckResult]:
         flagged: list[str] = []
         detail: dict[str, list[tuple[int, float]]] = {}
         for filename in sorted(observed_files(project, var)):
-            data = series(project, var, filename)
+            data = summary(project, var, filename)
             if data is None:
                 continue  # wx.source_consistency reports a file SWAT+ cannot open
-            valid = data.valid()
             bad = [
                 (year, share)
-                for year, first, last in years
-                if (share := _missing_share(valid, data.first_year, year, first, last))
-                > MISSING_SHARE_LIMIT
+                for year, _, _ in years
+                if (share := data.missing_share.get(year, 1.0)) > MISSING_SHARE_LIMIT
             ]
             if bad:
                 detail[filename] = bad
@@ -163,12 +149,11 @@ def _rain_years(project: TxtInOutProject) -> set[int] | None:
     years: set[int] = set()
     read = False
     for filename in observed_files(project, "pcp"):
-        data = series(project, "pcp", filename)
+        data = summary(project, "pcp", filename)
         if data is None:
             continue  # wx.source_consistency reports it
         read = True
-        rows = np.nonzero(data.valid().any(axis=1))[0]
-        years.update(data.first_year + int(r) for r in rows)
+        years.update(data.years_with_data)
     return years if read else None
 
 
@@ -427,28 +412,6 @@ def wx_wgn_solar(project: TxtInOutProject) -> CheckResult | None:
 # ---------------------------------------------------------------------------
 
 
-def _impossible_days(var: str, data: WeatherSeries) -> tuple[int, str]:
-    """Days of ``data`` with a value no station can measure, and what is wrong with them."""
-    valid = data.valid()
-    first = data.columns[0]
-    if var == "tmp":
-        if len(data.columns) < 2:
-            return 0, "maximum below the minimum"
-        bad = valid & (first < data.columns[1])
-        return int(bad.sum()), "maximum below the minimum"
-    if var == "slr":
-        top = np.array([0.0, *(top_of_atmosphere(data.lat, day) for day in range(1, SLOTS))])
-        bad = valid & (first > top)
-        return int(bad.sum()), (
-            "above the radiation at the top of the atmosphere (a unit other than MJ/m²)"
-        )
-    if var == "hmd":
-        bad = valid & ((first < 0.0) | (first > 1.0))
-        return int(bad.sum()), "outside 0-1 (SWAT+ reads a fraction; 75 means 75 %)"
-    bad = valid & (first < 0.0)
-    return int(bad.sum()), "negative"
-
-
 @register_check("wx_observed_ranges")
 def wx_observed_ranges(project: TxtInOutProject) -> list[CheckResult]:
     """Warn about observed daily values that no station can measure.
@@ -464,16 +427,15 @@ def wx_observed_ranges(project: TxtInOutProject) -> list[CheckResult]:
     results: list[CheckResult] = []
     for var in WEATHER_VARS:
         files: list[str] = []
-        what = ""
+        what = IMPOSSIBLE[var]
         total = 0
         for filename in sorted(observed_files(project, var)):
-            data = series(project, var, filename)
+            data = summary(project, var, filename)
             if data is None:
                 continue
-            count, what = _impossible_days(var, data)
-            if count:
-                files.append(f"{filename} ({count} days)")
-                total += count
+            if data.impossible_days:
+                files.append(f"{filename} ({data.impossible_days} days)")
+                total += data.impossible_days
         if not files:
             continue
         results.append(
@@ -513,27 +475,29 @@ def wx_observed_vs_wgn(project: TxtInOutProject) -> CheckResult | None:
         return None
     generators = {s.name: s for s in wgn_stations(project)}
     files = observed_files(project, "pcp")
-    details: list[str] = []
+    # One item per precipitation file, with every generator it is compared with.
+    by_file: dict[str, tuple[float, list[str]]] = {}
     seen: set[tuple[str, str]] = set()
     for row in sta.rows:
         wgn = generators.get(row.wgn) if row.wgn is not None else None
         if wgn is None or row.pcp not in files or (row.pcp, wgn.name) in seen:
             continue
         seen.add((row.pcp, wgn.name))
-        data = series(project, "pcp", row.pcp)
+        data = summary(project, "pcp", row.pcp)
         if data is None:
             continue
-        valid = data.columns[0][data.valid()]
         expected = sum(m.pcp_ave for m in wgn.months)
-        if valid.size < _MIN_VALID_DAYS or expected <= 0.0:
+        if data.valid_days < _MIN_VALID_DAYS or expected <= 0.0:
             continue
-        observed = float(valid.mean()) * 365.25
+        observed = data.valid_sum / data.valid_days * 365.25
         diff = (observed - expected) / expected
         if abs(diff) > ANNUAL_PRECIP_DIFF:
-            details.append(
-                f"{row.pcp} {observed:.0f} mm/yr vs {wgn.name} {expected:.0f} mm/yr "
-                f"({diff * 100:+.0f}%)"
-            )
+            entry = by_file.setdefault(row.pcp, (observed, []))
+            entry[1].append(f"{wgn.name} {expected:.0f} mm/yr ({diff * 100:+.0f}%)")
+    details = [
+        f"{name} {observed:.0f} mm/yr vs {', '.join(wgns)}"
+        for name, (observed, wgns) in sorted(by_file.items())
+    ]
     if not details:
         return None
     return CheckResult(
@@ -587,7 +551,7 @@ def wx_lapse_elevations(project: TxtInOutProject) -> CheckResult | None:
                 wgn = generators.get(row.wgn) if row.wgn is not None else None
                 gauge, elev = (wgn.name, wgn.elev) if wgn is not None else (None, None)
             else:
-                data = series(project, var, value)
+                data = summary(project, var, value)
                 gauge, elev = (value, data.elev) if data is not None else (None, None)
             if gauge is None or elev is None or elev != 0.0:
                 continue

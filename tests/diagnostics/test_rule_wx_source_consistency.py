@@ -25,9 +25,16 @@ def _findings(project: TxtInOutProject) -> list[Finding]:
     ]
 
 
-def _missing_series(project: TxtInOutProject) -> list[Finding]:
-    """Reverse-gap findings: pcp.cli entries SWAT+ would not find."""
-    return [f for f in _findings(project) if (f.location or "").startswith("pcp.cli:")]
+def _missing_series(project: TxtInOutProject) -> list[str]:
+    """Reverse gaps: the pcp.cli entries SWAT+ would not find (one finding lists them)."""
+    found = [f for f in _findings(project) if f.location == "pcp.cli"]
+    assert len(found) <= 1
+    return list(found[0].evidence["missing"]) if found else []
+
+
+def _reverse(project: TxtInOutProject) -> Finding:
+    (finding,) = [f for f in _findings(project) if f.location == "pcp.cli"]
+    return finding
 
 
 def _pcp_index(path: Path, filenames: tuple[str, ...]) -> WeatherCli:
@@ -88,10 +95,10 @@ def test_wx_declared_path_ignores_copies_in_the_project_folder(
     folder = _project_with_pcp_path(minimal_project, tmp_path, "'../weather/'")
     (tmp_path / "weather").mkdir()
     _write_series(folder)
-    findings = _missing_series(TxtInOutProject.read(folder))
-    assert [f.evidence["filename"] for f in findings] == list(_PCP_SERIES)
-    first = findings[0]
-    assert first.location == "pcp.cli:sta001.pcp"
+    project = TxtInOutProject.read(folder)
+    assert _missing_series(project) == list(_PCP_SERIES)
+    first = _reverse(project)
+    assert first.location == "pcp.cli"
     assert first.evidence["path_line"] == "pcp_path"
     assert first.evidence["declared_path"] == "'../weather/'"
     assert first.evidence["opened"] == "../weather/sta001.pcp"
@@ -104,10 +111,10 @@ def test_wx_unquoted_slash_path_is_cut_like_fortran(minimal_project: Path, tmp_p
     # ``wx`` and opens ``wxsta001.pcp``; the files under wx/ are not found.
     folder = _project_with_pcp_path(minimal_project, tmp_path, "wx/")
     _write_series(folder, "wx/")
-    findings = _missing_series(TxtInOutProject.read(folder))
-    assert len(findings) == len(_PCP_SERIES)
-    assert findings[0].evidence["opened"] == "wxsta001.pcp"
-    assert "stops reading the path at the first '/' or ','" in findings[0].message
+    project = TxtInOutProject.read(folder)
+    assert len(_missing_series(project)) == len(_PCP_SERIES)
+    assert _reverse(project).evidence["opened"] == "wxsta001.pcp"
+    assert "stops reading the path at the first '/' or ','" in _reverse(project).message
 
 
 def test_wx_path_without_trailing_separator_gets_a_hint(
@@ -116,10 +123,10 @@ def test_wx_path_without_trailing_separator_gets_a_hint(
     # Path and name are joined without a separator: ``../weathersta001.pcp``.
     folder = _project_with_pcp_path(minimal_project, tmp_path, "'../weather'")
     _write_series(folder, "../weather/")
-    findings = _missing_series(TxtInOutProject.read(folder))
-    assert len(findings) == len(_PCP_SERIES)
-    assert findings[0].evidence["opened"] == "../weathersta001.pcp"
-    assert "without a separator" in findings[0].message
+    project = TxtInOutProject.read(folder)
+    assert len(_missing_series(project)) == len(_PCP_SERIES)
+    assert _reverse(project).evidence["opened"] == "../weathersta001.pcp"
+    assert "without a separator" in _reverse(project).message
 
 
 def test_wx_path_longer_than_80_characters_is_truncated(
@@ -129,10 +136,10 @@ def test_wx_path_longer_than_80_characters_is_truncated(
     long_dir = "../" + "w" * 90 + "/"
     folder = _project_with_pcp_path(minimal_project, tmp_path, f"'{long_dir}'")
     _write_series(folder, long_dir)
-    findings = _missing_series(TxtInOutProject.read(folder))
-    assert len(findings) == len(_PCP_SERIES)
-    assert findings[0].evidence["opened"] == long_dir[:80] + "sta001.pcp"
-    assert "first 80 characters" in findings[0].message
+    project = TxtInOutProject.read(folder)
+    assert len(_missing_series(project)) == len(_PCP_SERIES)
+    assert _reverse(project).evidence["opened"] == long_dir[:80] + "sta001.pcp"
+    assert "first 80 characters" in _reverse(project).message
 
 
 def test_wx_source_consistency_clean_project(clean_setup_project: TxtInOutProject) -> None:
@@ -150,16 +157,19 @@ def test_wx_source_consistency_forward_gap(
     (tmp_path / "unrelated.pcp").write_text("stub", encoding="utf-8")
     project = clean_setup_project.model_copy(update={"folder": tmp_path, "pcp_cli": pcp})
     findings = _findings(project)
-    forward = [f for f in findings if "not listed" in f.evidence.get("reason", "")]
+    forward = [f for f in findings if "does not list" in f.evidence.get("reason", "")]
     assert len(forward) == 1
     assert forward[0].evidence == {
         "reason": forward[0].evidence["reason"],
-        "station": "sta001",
         "variable": "pcp",
-        "filename": "sta001.pcp",
         "index": "pcp.cli",
+        "stations": ["sta001"],
     }
-    assert forward[0].location == "weather-sta.cli:sta001:pcp"
+    assert forward[0].location == "weather-sta.cli"
+    assert (
+        "1 weather station(s) of weather-sta.cli name a pcp file that pcp.cli does not list: "
+        in (forward[0].message)
+    )
 
 
 def test_wx_source_consistency_reverse_gap_flags_missing_file(
@@ -171,10 +181,23 @@ def test_wx_source_consistency_reverse_gap_flags_missing_file(
     pcp = _pcp_index(tmp_path / "pcp.cli", filenames=("sta001.pcp", "sta999.pcp"))
     project = clean_setup_project.model_copy(update={"folder": tmp_path, "pcp_cli": pcp})
     findings = _findings(project)
-    reverse = [f for f in findings if "not present" in f.evidence.get("reason", "")]
+    reverse = [f for f in findings if f.location == "pcp.cli"]
     assert len(reverse) == 1
-    assert reverse[0].evidence["filename"] == "sta999.pcp"
-    assert reverse[0].location == "pcp.cli:sta999.pcp"
+    assert reverse[0].evidence["missing"] == ["sta999.pcp"]
+    assert "from sta999.pcp (file 2 of 2) on, 1 file(s) give no data" in reverse[0].message
+
+
+def test_one_finding_per_index_however_many_files_are_missing(
+    clean_setup_project: TxtInOutProject, tmp_path: Path
+) -> None:
+    names = tuple(f"sta{i:03d}.pcp" for i in range(1, 41))
+    (tmp_path / "sta001.pcp").write_text("stub", encoding="utf-8")
+    pcp = _pcp_index(tmp_path / "pcp.cli", filenames=names)
+    project = clean_setup_project.model_copy(update={"folder": tmp_path, "pcp_cli": pcp})
+    (finding,) = [f for f in _findings(project) if f.location == "pcp.cli"]
+    assert len(finding.evidence["missing"]) == 39
+    assert "39 of the 40 files pcp.cli lists are not in the project folder" in finding.message
+    assert "(+31 more)" in finding.message
 
 
 def test_wx_source_consistency_skips_sim_and_null(
