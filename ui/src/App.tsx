@@ -1,4 +1,5 @@
 import { Navigate, Route, Routes } from "react-router-dom";
+import EvaluationGate from "@/components/EvaluationGate";
 import Layout from "@/components/Layout";
 import Home from "@/routes/Home";
 import SetupCheck from "@/routes/SetupCheck";
@@ -22,8 +23,30 @@ export default function App() {
         <Route path="/run/sensitivity" element={<Sensitivity />} />
         <Route path="/calibration" element={<Calibration />} />
         <Route path="/evaluation" element={<Navigate to="/evaluation/balance" replace />} />
-        <Route path="/evaluation/balance" element={<EvaluationBalance />} />
-        <Route path="/evaluation/streamflow" element={<EvaluationStreamflow />} />
+        <Route
+          path="/evaluation/balance"
+          element={
+            <EvaluationGate
+              overline="Step 4 of 4"
+              title="Water and Nutrient balance"
+              desc="Evaluates the annual average balances from SWAT+ outputs."
+            >
+              <EvaluationBalance />
+            </EvaluationGate>
+          }
+        />
+        <Route
+          path="/evaluation/streamflow"
+          element={
+            <EvaluationGate
+              overline="Step 4 of 4"
+              title="Evaluation"
+              desc="Evaluates the last run: water and nutrient balances, the fit to observed data and plant growth."
+            >
+              <EvaluationStreamflow />
+            </EvaluationGate>
+          }
+        />
         <Route path="/rules" element={<Rules />} />
         <Route path="/settings" element={<Settings />} />
         <Route path="*" element={<Navigate to="/" replace />} />
