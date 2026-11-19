@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import LoadingDots from "@/components/LoadingDots";
 import PageHeader from "@/components/PageHeader";
 import CitePop from "@/components/CitePop";
 import { aiAvailable, useAssistantInfo } from "@/lib/assistant";
@@ -317,7 +318,10 @@ function CheckProgress({ status }: { status: SetupCheckStatus }) {
       ) : (
         <>
           <div className="flex items-center justify-between gap-3 text-[12.5px]">
-            <span className="font-medium">{step}</span>
+            <span className="font-medium">
+              {step}
+              <LoadingDots />
+            </span>
             <span className="font-mono tabular-nums text-muted-foreground">{Math.round(fraction * 100)}%</span>
           </div>
           <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted">

@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { MinusCircle, Play } from "lucide-react";
+import LoadingDots from "@/components/LoadingDots";
 import PageHeader from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
 import {
@@ -158,7 +159,10 @@ function PlatingProgress({ done }: { done: number }) {
       className="w-[440px] max-w-[calc(100%-32px)] rounded-xl border border-border/70 bg-card px-4 py-3 shadow-card"
     >
       <div className="flex items-center justify-between gap-3 text-[12.5px]">
-        <span className="font-medium">Plating the project outputs</span>
+        <span className="font-medium">
+          Plating the project outputs
+          <LoadingDots />
+        </span>
         <span className="font-mono tabular-nums text-muted-foreground">
           {Math.round(fraction * 100)}%
         </span>
