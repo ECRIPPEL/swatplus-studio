@@ -299,10 +299,8 @@ function CheckProgress({ status }: { status: SetupCheckStatus }) {
   const total = status.total ?? 0;
   const part = total > 0 ? done / total : 0;
   const fraction = status.stage === "rules" ? READ_SHARE + (1 - READ_SHARE) * part : READ_SHARE * part;
-  const step =
-    status.stage === "rules"
-      ? `Running the rules · ${done + 1} of ${total}`
-      : `Reading the project files · ${done + 1} of ${total}`;
+  // The line under the bar names the file read or the rule run.
+  const step = "Chewing the project inputs";
   return (
     <div
       role="status"
