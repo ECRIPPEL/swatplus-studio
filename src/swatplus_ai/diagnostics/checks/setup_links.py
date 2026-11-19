@@ -64,8 +64,8 @@ def setup_weather_links(project: TxtInOutProject) -> list[CheckResult]:
     no statistics behind it.
     """
     sta = project.weather_sta
-    if sta is None:
-        return []
+    if sta is None or "weather-sta.cli" in {m.default for m in project.missing_inputs}:
+        return []  # no station table: setup.files_present reports it
     stations = {r.name for r in sta.rows}
     results: list[CheckResult] = []
     for attr, file in _WST_FILES:
@@ -94,7 +94,7 @@ def setup_weather_links(project: TxtInOutProject) -> list[CheckResult]:
             ),
         )
     generators = {s.name for s in project.weather_wgn.stations} if project.weather_wgn else set()
-    # Without any generator station, wx.wgn_missing asks for the data instead.
+    # Without any generator station, setup.files_present asks for the data instead.
     no_wgn = [
         r.name for r in sta.rows if generators and r.wgn is not None and r.wgn not in generators
     ]
@@ -171,7 +171,10 @@ def setup_landuse_references(project: TxtInOutProject) -> list[CheckResult]:
         ),
     )
     results: list[CheckResult] = []
+    missing = frozenset(m.default for m in project.missing_inputs)
     for field, target, known, effect in targets:
+        if target in missing:
+            continue  # setup.files_present reports the missing file
         broken: dict[str, list[str]] = {}
         hrus = 0
         for lum_name, n in sorted(used.items()):
@@ -311,6 +314,8 @@ def setup_objects_switched_off(project: TxtInOutProject) -> list[CheckResult]:
             continue  # the gwflow module replaces aquifer.con on purpose
         named = project.file_cio.file_for(CioSlot(section, index, default))
         if named is None:
+            if object_cnt is not None and getattr(object_cnt, obj) > 0:
+                continue  # counted but not read: setup.files_present reports it
             rows = _data_rows(project.folder / default)
             why = f"file.cio has null in its slot (the {section} line), so SWAT+ does not open it"
             file = default

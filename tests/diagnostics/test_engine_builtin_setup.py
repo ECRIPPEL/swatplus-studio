@@ -102,10 +102,8 @@ _EXPECTED_RULE_IDS = {
     "wx.observed_ranges",
     "wx.observed_vs_wgn",
     "wx.precipitation_density",
-    "wx.precipitation_generated",
     "wx.source_consistency",
     "wx.wgn_dew_point",
-    "wx.wgn_missing",
     "wx.wgn_ranges",
     "wx.wgn_solar",
 }

@@ -1,8 +1,7 @@
 """Pre-run ``wx.*`` checks of the climate data itself, and the printed years against it.
 
 ``wx.source_consistency`` checks that the weather files are wired up;
-these checks look at what the files hold: precipitation generated
-everywhere, missing days, the density of the rain gauges, weather
+these checks look at what the files hold: missing days, the density of the rain gauges, weather
 generator statistics that are out of range or unrealistic (dew point,
 solar radiation), impossible daily values, an observed record far from its generator, and
 station elevations the elevation lapse rates rely on. The printed years
@@ -39,27 +38,6 @@ from swatplus_ai.parser.inputs.weather_series import SLOTS
 if TYPE_CHECKING:
     from swatplus_ai.parser.inputs.weather_series import WeatherSeries
     from swatplus_ai.parser.txtinout import TxtInOutProject
-
-
-# ---------------------------------------------------------------------------
-# wx.precipitation_generated
-# ---------------------------------------------------------------------------
-
-
-@register_check("wx_precipitation_generated")
-def wx_precipitation_generated(project: TxtInOutProject) -> CheckResult | None:
-    """Warn when every weather station generates its precipitation.
-
-    A station whose ``weather-sta.cli`` ``pcp`` is ``sim`` (or null)
-    takes its daily rainfall from the ``weather-wgn.cli`` statistics. If
-    all stations do, no observed storm reaches the model.
-    """
-    sta = project.weather_sta
-    if sta is None or not sta.rows:
-        return None
-    if not all(is_generated(r.pcp) for r in sta.rows):
-        return None
-    return CheckResult(location="weather-sta.cli", evidence={"stations": len(sta.rows)})
 
 
 # ---------------------------------------------------------------------------
@@ -210,6 +188,8 @@ def setup_printed_years_vs_observed(project: TxtInOutProject) -> CheckResult | N
     are those imported on Home; without them only the rainfall is
     compared.
     """
+    if {m.default for m in project.missing_inputs} & {"time.sim", "print.prt"}:
+        return None  # setup.files_present reports the missing period or print settings
     ts = project.time_sim
     first = ts.yrc_start + project.print_prt.nyskip
     if first > ts.yrc_end:
@@ -262,8 +242,8 @@ def wx_precipitation_density(project: TxtInOutProject) -> CheckResult | None:
     """Warn when the basin has more than 250 km² per observed precipitation station.
 
     The stations are the distinct observed precipitation files of
-    ``weather-sta.cli`` (``sim`` does not count; with none, the rule
-    ``wx.precipitation_generated`` applies). 250 km² is the smallest of
+    ``weather-sta.cli`` (``sim`` does not count; with none,
+    ``setup.files_present`` reports it). 250 km² is the smallest of
     the WMO-No. 168 minimum network densities for non-recording gauges
     (mountains); the message gives the interior plains, hilly and
     coastal values too, and leaves the choice to the modeller.
@@ -439,51 +419,6 @@ def wx_wgn_solar(project: TxtInOutProject) -> CheckResult | None:
     return CheckResult(
         location="weather-wgn.cli",
         evidence={"count": len(details), "stations": named(details)},
-    )
-
-
-# ---------------------------------------------------------------------------
-# wx.wgn_missing
-# ---------------------------------------------------------------------------
-
-
-@register_check("wx_wgn_missing")
-def wx_wgn_missing(project: TxtInOutProject) -> CheckResult | None:
-    """Warn when the project has no weather generator data, or stations without a generator.
-
-    The weather generator data (``weather-wgn.cli``) comes from the SWAT+
-    Editor when the user imports it. Reported when ``file.cio`` names no
-    ``weather-wgn.cli``, when the file is not in the project folder or
-    holds no station, and when stations of ``weather-sta.cli`` name no
-    generator (null). Without a generator, SWAT+ uses an empty one, all
-    zeros (``cli_wgnread.f90``). A station that names a generator the
-    file does not have is ``setup.weather_links``'s to report.
-    """
-    from swatplus_ai.parser.inputs.file_cio import CioSlot
-
-    sta = project.weather_sta
-    if sta is None or not sta.rows:
-        return None
-    if project.weather_wgn is None or not project.weather_wgn.stations:
-        wgn_file = project.file_cio.file_for(CioSlot("climate", 2, "weather-wgn.cli"))
-        if wgn_file is None:
-            reason = "file.cio names no weather generator file (weather-wgn.cli)"
-        elif project.weather_wgn is None:
-            reason = f"file.cio names {wgn_file}, which is not in the project folder"
-        else:
-            reason = f"{wgn_file} holds no weather generator station"
-        stations = [r.name for r in sta.rows]
-    else:
-        stations = [r.name for r in sta.rows if r.wgn is None]
-        if not stations:
-            return None
-        reason = (
-            f"{len(stations)} of the {len(sta.rows)} weather stations of weather-sta.cli name "
-            f"no weather generator: {named(stations)}"
-        )
-    return CheckResult(
-        location="weather-wgn.cli",
-        evidence={"reason": reason, "stations": stations},
     )
 
 
@@ -681,9 +616,7 @@ __all__ = [
     "wx_observed_ranges",
     "wx_observed_vs_wgn",
     "wx_precipitation_density",
-    "wx_precipitation_generated",
     "wx_wgn_dew_point",
-    "wx_wgn_missing",
     "wx_wgn_ranges",
     "wx_wgn_solar",
 ]

@@ -1,5 +1,5 @@
 """Tests for the climate data rules (``wx.*`` of ``checks/wx_climate.py``) and
-``setup.printed_years_vs_observed``."""
+``setup.printed_years_vs_observed``; missing weather data is in test_rule_files_present.py."""
 
 from __future__ import annotations
 
@@ -72,22 +72,6 @@ def _wgn(project: TxtInOutProject, month: int = 0, **fields: float) -> TxtInOutP
     months[month] = months[month].model_copy(update=fields)
     stations = (station.model_copy(update={"months": tuple(months)}), *wgn.stations[1:])
     return project.model_copy(update={"weather_wgn": wgn.model_copy(update={"stations": stations})})
-
-
-# --- wx.precipitation_generated ----------------------------------------------------------
-
-
-def test_generated_precipitation_everywhere(clean_setup_project: TxtInOutProject) -> None:
-    rule = "wx.precipitation_generated"
-    assert _findings(clean_setup_project, rule) == []
-    sta = clean_setup_project.weather_sta
-    assert sta is not None
-    rows = tuple(r.model_copy(update={"pcp": "sim"}) for r in sta.rows)
-    project = clean_setup_project.model_copy(
-        update={"weather_sta": sta.model_copy(update={"rows": rows})}
-    )
-    (f,) = _findings(project, rule)
-    assert f.message.startswith("Every weather station (2) generates its precipitation")
 
 
 # --- wx.missing_data ---------------------------------------------------------------------
@@ -177,33 +161,6 @@ def test_solar_radiation_above_the_maximum(clean_setup_project: TxtInOutProject)
     (f,) = _findings(_wgn(clean_setup_project, slr_ave=233.8), rule)
     assert "wgn001 (lat -26.9017): Jan 233.8 >" in f.message
     assert "11.6 times larger" in f.message
-
-
-def test_no_weather_generator_data(clean_setup_project: TxtInOutProject) -> None:
-    rule = "wx.wgn_missing"
-    assert _findings(clean_setup_project, rule) == []
-    (f,) = _findings(clean_setup_project.model_copy(update={"weather_wgn": None}), rule)
-    assert f.severity == "warning"
-    assert f.message == (
-        "file.cio names weather-wgn.cli, which is not in the project folder. "
-        "Import your weather generator data in the SWAT+ Editor."
-    )
-    # setup.weather_links leaves the generator names to this rule then.
-    no_wgn = clean_setup_project.model_copy(update={"weather_wgn": None})
-    assert _findings(no_wgn, "setup.weather_links") == []
-
-
-def test_stations_without_a_generator(clean_setup_project: TxtInOutProject) -> None:
-    sta = clean_setup_project.weather_sta
-    assert sta is not None
-    rows = (sta.rows[0].model_copy(update={"wgn": None}), *sta.rows[1:])
-    project = clean_setup_project.model_copy(
-        update={"weather_sta": sta.model_copy(update={"rows": rows})}
-    )
-    (f,) = _findings(project, "wx.wgn_missing")
-    assert f.message.startswith(
-        "1 of the 2 weather stations of weather-sta.cli name no weather generator: sta001."
-    )
 
 
 # --- observed values ---------------------------------------------------------------------

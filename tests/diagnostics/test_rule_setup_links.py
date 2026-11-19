@@ -120,7 +120,12 @@ def test_a_con_file_that_file_cio_switches_off(
         return None if slot.default == "reservoir.con" else original(self, slot)
 
     monkeypatch.setattr(FileCio, "file_for", file_for)
-    (f,) = _findings(clean_setup_project, "setup.objects_switched_off")
+    # Switched off as the SWAT+ Editor does it: null in file.cio and a count of 0
+    # (with a count above 0, setup.files_present reports a missing file instead).
+    assert clean_setup_project.object_cnt is not None
+    cnt = clean_setup_project.object_cnt.model_copy(update={"res": 0})
+    project = clean_setup_project.model_copy(update={"object_cnt": cnt})
+    (f,) = _findings(project, "setup.objects_switched_off")
     assert (f.severity, f.location) == ("warning", "reservoir.con")
     assert "reservoir.con holds 1 object(s) that SWAT+ will not simulate" in f.message
     assert "file.cio has null in its slot" in f.message

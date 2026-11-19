@@ -55,6 +55,7 @@ from __future__ import annotations
 
 import functools
 import os
+import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -65,6 +66,7 @@ from pydantic import BaseModel, ConfigDict
 from swatplus_ai import telemetry
 from swatplus_ai.diagnostics.drift import DriftRecord, DriftRegistry
 from swatplus_ai.parser._base import ParseError, timed_parse
+from swatplus_ai.parser.defaults import default_text
 from swatplus_ai.parser.inputs.aqu_catunit_ele import AquCatunitEle, parse_aqu_catunit_ele
 from swatplus_ai.parser.inputs.aquifer_aqu import AquiferAqu, parse_aquifer_aqu
 from swatplus_ai.parser.inputs.aquifer_con import AquiferCon, parse_aquifer_con
@@ -165,8 +167,11 @@ class _Input:
 # ``input_file_module.f90`` (identical for every slot below in tags 61.0.1,
 # 61.0.2, 61.0.2.61 and 62.0.1) and agree with the I/O docs page
 # "Master File (file.cio)". "Required" means the rest of this package
-# cannot work without the file; SWAT+ itself falls back to defaults for
-# some of them. Order is the parse order, which fixes drift-record order.
+# cannot work without the file: when it is missing, the parser reads what
+# SWAT+ falls back to (an empty table, or the control file's defaults, see
+# :mod:`swatplus_ai.parser.defaults`) and lists it in
+# ``TxtInOutProject.missing_inputs``. Order is the parse order, which fixes
+# drift-record order.
 _INPUTS: tuple[_Input, ...] = (
     _Input("time_sim", CioSlot("simulation", 1, "time.sim"), parse_time_sim, required=True),
     _Input("print_prt", CioSlot("simulation", 2, "print.prt"), parse_print_prt, required=True),
@@ -286,31 +291,42 @@ def _read_file_cio(folder: Path) -> FileCio:
             "file.cio",
             ParseError(path, 0, "file.cio not found; it lists the input files SWAT+ reads"),
         )
-    return timed_parse("file.cio", parse_file_cio, path)
+    file_cio = timed_parse("file.cio", parse_file_cio, path)
+    if not file_cio.sections:
+        # Missing input files are read as SWAT+'s stand-ins, but a file.cio
+        # that names none is not a SWAT+ project at all.
+        _fail("file.cio", ParseError(path, 0, "file.cio lists no input files"))
+    return file_cio
 
 
-def _missing_required(
-    folder: Path,
-    file_cio: FileCio,
-    slot: CioSlot,
-    name: str | None,
-) -> NoReturn:
-    where = f"slot {slot.index} of the {slot.section!r} line"
+class MissingInput(BaseModel):
+    """A required input file that SWAT+ will not find, and why."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    file: str  # the name file.cio gives, or the slot's default name
+    default: str  # the slot's default name (``time.sim``, ``soils.sol`` ...)
+    reason: str
+
+
+def _missing_reason(file_cio: FileCio, slot: CioSlot, name: str | None) -> str:
     if name is not None:
-        _fail(
-            name,
-            ParseError(folder / name, 0, f"required input file not found (file.cio {where})"),
-        )
-    section = file_cio.section(slot.section)
-    if section is None:
-        line_no = 0
-        reason = (
-            f"required input {slot.default!r} is not listed: file.cio has no {slot.section!r} line"
-        )
-    else:
-        line_no = section.line_no
-        reason = f"required input {slot.default!r} is switched off: {where} is null"
-    _fail(slot.default, ParseError(file_cio.source_path, line_no, reason))
+        return "not in the project folder"
+    if file_cio.section(slot.section) is None:
+        return f"file.cio has no {slot.section} line"
+    return f"null in file.cio ({slot.section} line, slot {slot.index})"
+
+
+def _read_default(folder: Path, name: str, entry: _Input) -> ParsedFile:
+    """Parse what SWAT+ reads in place of the missing ``name`` (an empty table or defaults)."""
+    text = default_text(entry.slot.default)
+    if text is None:  # pragma: no cover - every required input has a default text
+        raise ParseError(folder / name, 0, "required input file not found")
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / entry.slot.default
+        path.write_text(text, encoding="utf-8")
+        parsed = entry.parser(path)
+    return parsed.model_copy(update={"source_path": folder / name})
 
 
 def _read_input(
@@ -318,11 +334,13 @@ def _read_input(
     file_cio: FileCio,
     entry: _Input,
     ignored: list[str],
+    missing: list[MissingInput],
 ) -> ParsedFile | None:
     """Parse the file ``file.cio`` names for ``entry``.
 
     Returns ``None`` for an optional input whose slot is ``null`` or whose
-    named file is absent; raises :class:`ParseError` for a required one.
+    named file is absent. A required one that is missing is read from what
+    SWAT+ falls back to and added to ``missing``.
     """
     slot = entry.slot
     name = file_cio.file_for(slot)
@@ -334,7 +352,14 @@ def _read_input(
         return None
     if name is None or not (folder / name).is_file():
         if entry.required:
-            _missing_required(folder, file_cio, slot, name)
+            missing.append(
+                MissingInput(
+                    file=name or slot.default,
+                    default=slot.default,
+                    reason=_missing_reason(file_cio, slot, name),
+                )
+            )
+            return _read_default(folder, name or slot.default, entry)
         return None
     return timed_parse(name, entry.parser, folder / name)
 
@@ -530,6 +555,12 @@ class TxtInOutProject(BaseModel):
     # them, so neither do we; the names are kept for diagnostics.
     ignored_files: tuple[str, ...] = ()
 
+    # Required input files SWAT+ will not find (file.cio null, or not in the
+    # folder). The parser read what SWAT+ falls back to in their place (an
+    # empty table, or the control file's defaults); setup.files_present
+    # reports them.
+    missing_inputs: tuple[MissingInput, ...] = ()
+
     # Observed streamflow at gauges (a ``swatplus_ai.observed.GaugeIndex``),
     # attached with :meth:`with_observed`. It does not come from the
     # TxtInOut folder, so it is ``None`` after :meth:`read`, and the
@@ -620,10 +651,11 @@ class TxtInOutProject(BaseModel):
         report: Progress,
     ) -> TxtInOutProject:
         ignored: list[str] = []
+        missing: list[MissingInput] = []
         inputs: dict[str, Any] = {}
         for i, entry in enumerate(_INPUTS, start=1):
             report(i, _READ_STEPS, file_cio.file_for(entry.slot) or entry.slot.default)
-            inputs[entry.field] = _read_input(folder, file_cio, entry, ignored)
+            inputs[entry.field] = _read_input(folder, file_cio, entry, ignored, missing)
         report(_READ_STEPS - 1, _READ_STEPS, "output files")
         out_folder, out_error = _output_folder(folder, file_cio)
         outputs = (
@@ -637,6 +669,7 @@ class TxtInOutProject(BaseModel):
             outputs=outputs,
             drifts=drift_reg.all(),
             ignored_files=tuple(ignored),
+            missing_inputs=tuple(missing),
             **inputs,
         )
 

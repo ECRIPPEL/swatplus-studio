@@ -193,28 +193,43 @@ def test_read_missing_folder_raises(tmp_path: Path) -> None:
         TxtInOutProject.read(missing)
 
 
-def test_read_missing_required_file_raises(tmp_path: Path, minimal_project: Path) -> None:
-    # file.cio lists time.sim but the file is gone: fail loudly, naming the slot.
+def test_a_missing_required_file_reads_as_swatplus_defaults(
+    tmp_path: Path, minimal_project: Path
+) -> None:
+    # file.cio lists time.sim but the file is gone: SWAT+ keeps its default
+    # period (year 0), and so does the parser; the file is listed as missing.
     staging = _stage(tmp_path, minimal_project)
     (staging / "time.sim").unlink()
-    with pytest.raises(ParseError) as info:
-        TxtInOutProject.read(staging)
-    assert info.value.path == staging / "time.sim"
-    assert "required input file not found (file.cio slot 1 of the 'simulation' line)" in str(
-        info.value
-    )
+    p = TxtInOutProject.read(staging)
+    assert [(m.file, m.default, m.reason) for m in p.missing_inputs] == [
+        ("time.sim", "time.sim", "not in the project folder")
+    ]
+    assert (p.time_sim.yrc_start, p.time_sim.yrc_end) == (0, 0)
+    assert p.time_sim.source_path == staging / "time.sim"
 
 
-def test_read_null_required_slot_raises(tmp_path: Path, minimal_project: Path) -> None:
-    # A required file switched off in file.cio is as fatal as a missing one,
-    # even though time.sim is still on disk.
+def test_a_null_required_slot_is_listed_as_missing(tmp_path: Path, minimal_project: Path) -> None:
+    # time.sim is still on disk, but SWAT+ does not open it when its slot is null.
     staging = _stage(tmp_path, minimal_project)
     _set_slot(staging, "simulation", 1, "null")
-    with pytest.raises(ParseError) as info:
-        TxtInOutProject.read(staging)
-    assert info.value.path == staging / "file.cio"
-    assert info.value.line_no == 2
-    assert "required input 'time.sim' is switched off" in str(info.value)
+    p = TxtInOutProject.read(staging)
+    assert [(m.file, m.reason) for m in p.missing_inputs] == [
+        ("time.sim", "null in file.cio (simulation line, slot 1)")
+    ]
+
+
+def test_missing_tables_read_empty(tmp_path: Path, minimal_project: Path) -> None:
+    # SWAT+ allocates an empty table for each (hru_read.f90, soil_db_read.f90 ...).
+    staging = _stage(tmp_path, minimal_project)
+    names = ("hru-data.hru", "soils.sol", "management.sch", "weather-sta.cli", "codes.bsn")
+    for name in names:
+        (staging / name).unlink()
+    p = TxtInOutProject.read(staging)
+    assert sorted(m.default for m in p.missing_inputs) == sorted(names)
+    assert p.hru_data.rows == () and p.soils_sol.soils == ()
+    assert p.management_sch.schedules == ()
+    assert p.weather_sta is not None and p.weather_sta.rows == ()
+    assert (p.codes_bsn.pet, p.codes_bsn.uhyd) == (0, 1)  # basin_module.f90 defaults
 
 
 def test_read_missing_file_cio_raises(tmp_path: Path, minimal_project: Path) -> None:
@@ -430,7 +445,7 @@ def test_a_project_without_weather_generator_data_reads(
     minimal_project: Path, tmp_path: Path
 ) -> None:
     # The weather generator data comes from the Editor's import; without it the
-    # project still reads, and the Setup Check asks for it (wx.wgn_missing).
+    # project still reads, and the Setup Check asks for it (setup.files_present).
     staging = tmp_path / "TxtInOut"
     shutil.copytree(minimal_project, staging)
     (staging / "weather-wgn.cli").unlink()

@@ -25,30 +25,150 @@ if TYPE_CHECKING:
     from swatplus_ai.parser.txtinout import TxtInOutProject
 
 
-@register_check("setup_files_present")
-def setup_files_present(project: TxtInOutProject) -> CheckResult | None:
-    """Flag a project whose ``object.cnt`` SWAT+ will not find.
+# What happens without each required input (SWAT+ 61.0.2.61 reads an empty
+# table, or keeps its defaults for a control file: parser/defaults.py).
+# Error: the model runs but simulates nothing meaningful; warning: it runs
+# with defaults or without something complementary.
+_MISSING_ERRORS: dict[str, str] = {
+    "time.sim": "SWAT+ falls back to its default period, year 0, and simulates no real year",
+    "print.prt": "SWAT+ prints no output (no object is printed by default)",
+    "hru-data.hru": "the HRUs have no land use, soil, hydrology or topography",
+    "soils.sol": "the HRUs have no soil",
+    "landuse.lum": "the HRUs have no land use (no plants, management or curve numbers)",
+    "plant.ini": "the HRUs start with no plants",
+    "hydrology.hyd": "the HRUs have no hydrology parameters (all zero)",
+    "topography.hyd": "the HRUs have no slope or slope length",
+    "weather-sta.cli": (
+        "there is no weather station: no precipitation or temperature reaches the model"
+    ),
+}
+_MISSING_WARNINGS: dict[str, str] = {
+    "codes.bsn": "SWAT+ uses its default model options",
+    "parameters.bsn": "SWAT+ uses its default basin parameters",
+    "management.sch": "the HRUs run with no management schedule",
+}
+# object.cnt count, file.cio slot (section, index) and default name of the
+# connection files whose objects object.cnt counts.
+_COUNTED_CON_FILES: tuple[tuple[str, str, int, str], ...] = (
+    ("hru", "connect", 1, "hru.con"),
+    ("rtu", "connect", 3, "rout_unit.con"),
+    ("aqu", "connect", 5, "aquifer.con"),
+    ("res", "connect", 8, "reservoir.con"),
+    ("lcha", "connect", 13, "chandeg.con"),
+)
+_IMPORT_WGN = "import your weather generator data in the SWAT+ Editor"
 
-    The other control files (``time.sim``, ``print.prt``, ``file.cio``,
-    ``codes.bsn``, ``parameters.bsn``) are required by
-    :meth:`TxtInOutProject.read`, which raises when one is missing or
-    unparseable, so a parsed project always has them. ``object.cnt`` is
-    optional for the parser, yet SWAT+ stops at startup without it
-    (``basin_read_objs.f90``: "Cannot find object.cnt input file" when
-    the file is absent or its ``file.cio`` slot is ``null``).
-    """
-    if project.object_cnt is not None:
-        return None
+
+def missing_defaults(project: TxtInOutProject) -> frozenset[str]:
+    """Default names of the required inputs that are missing (read as SWAT+'s stand-ins)."""
+    return frozenset(m.default for m in project.missing_inputs)
+
+
+def _weather_items(project: TxtInOutProject) -> list[str]:
+    """Missing weather generator data and observed precipitation (warnings)."""
+    from swatplus_ai.parser.inputs.file_cio import CioSlot
+
+    sta = project.weather_sta
+    if sta is None or not sta.rows:
+        return []
+    items: list[str] = []
+    wgn = project.weather_wgn
+    if wgn is None or not wgn.stations:
+        name = project.file_cio.file_for(CioSlot("climate", 2, "weather-wgn.cli"))
+        if name is None:
+            where = "null in file.cio"
+        elif wgn is None:
+            where = "not in the project folder"
+        else:
+            where = "no station in it"
+        items.append(
+            f"{name or 'weather-wgn.cli'} ({where}): no weather generator data; {_IMPORT_WGN}"
+        )
+    else:
+        no_wgn = [r.name for r in sta.rows if r.wgn is None]
+        if no_wgn:
+            items.append(
+                f"weather generator: {len(no_wgn)} weather station(s) name none "
+                f"({_named(no_wgn)}); {_IMPORT_WGN}"
+            )
+    if all(r.pcp is None or r.pcp == "sim" for r in sta.rows):
+        items.append(
+            f"observed precipitation: none, every weather station ({len(sta.rows)}) "
+            "generates it (weather-sta.cli pcp = sim)"
+        )
+    return items
+
+
+def _missing_items(project: TxtInOutProject) -> list[tuple[str, str]]:
+    """``(severity, text)`` of every missing input file or data, errors first."""
     # Imported here: the parser package imports this one (drift records).
     from swatplus_ai.parser.inputs.file_cio import CioSlot
 
-    name = project.file_cio.file_for(CioSlot("simulation", 4, "object.cnt"))
-    if name is None:
-        reason = "file.cio switches it off (slot 4 of the 'simulation' line is null)"
-        name = "object.cnt"
-    else:
-        reason = f"file.cio names {name!r}, which is not in the project folder"
-    return CheckResult(location=name, evidence={"file": name, "reason": reason})
+    errors: list[str] = []
+    warnings: list[str] = []
+    if project.object_cnt is None:
+        name = project.file_cio.file_for(CioSlot("simulation", 4, "object.cnt"))
+        where = "null in file.cio" if name is None else "not in the project folder"
+        errors.append(f"{name or 'object.cnt'} ({where}): SWAT+ stops at startup")
+    for missing in project.missing_inputs:
+        effect = _MISSING_ERRORS.get(missing.default)
+        target = errors
+        if effect is None:
+            effect = _MISSING_WARNINGS.get(missing.default, "SWAT+ reads none")
+            target = warnings
+        target.append(f"{missing.file} ({missing.reason}): {effect}")
+    cnt = project.object_cnt
+    gwflow = getattr(project.codes_bsn, "gwflow", 0) == 1
+    if cnt is not None:
+        for count, section, index, default in _COUNTED_CON_FILES:
+            objects = getattr(cnt, count)
+            if objects == 0 or (count == "aqu" and gwflow):
+                continue
+            name = project.file_cio.file_for(CioSlot(section, index, default))
+            if name is not None and (project.folder / name).is_file():
+                continue
+            where = "null in file.cio" if name is None else "not in the project folder"
+            errors.append(
+                f"{name or default} ({where}): object.cnt counts {objects} {count} objects, "
+                "but SWAT+ has no file to read them from"
+            )
+    warnings.extend(_weather_items(project))
+    return [("error", e) for e in errors] + [("warning", w) for w in warnings]
+
+
+@register_check("setup_files_present")
+def setup_files_present(project: TxtInOutProject) -> CheckResult | None:
+    """List the input files and data the project is missing, in one finding.
+
+    SWAT+ stops only without ``object.cnt`` (``basin_read_objs.f90``). For
+    the other required files it reads an empty table, or keeps its
+    defaults for a control file, and runs: an error when it then
+    simulates nothing meaningful (no period, output, HRUs, soils, land
+    use, plants, hydrology, topography or weather stations, or no file
+    for objects ``object.cnt`` counts), a warning for the complementary
+    ones (model codes, basin parameters, management schedules, weather
+    generator data, observed precipitation). The finding is an error
+    when any item is.
+    """
+    items = _missing_items(project)
+    if not items:
+        return None
+    errors = [text for severity, text in items if severity == "error"]
+    warnings = [text for severity, text in items if severity == "warning"]
+    parts = []
+    if errors:
+        parts.append("Errors: " + "; ".join(errors) + ".")
+    if warnings:
+        parts.append(("Warnings: " if errors else "") + "; ".join(warnings) + ".")
+    return CheckResult(
+        location="file.cio",
+        evidence={
+            "count": len(items),
+            "details": " ".join(parts),
+            "items": [{"severity": sev, "text": text} for sev, text in items],
+        },
+        severity="error" if errors else "warning",
+    )
 
 
 def _days_in_year(year: int) -> int:
@@ -211,8 +331,8 @@ def setup_warmup_length(project: TxtInOutProject) -> CheckResult | None:
     prt = project.print_prt
     nyskip = prt.nyskip
     span = ts.yrc_end - ts.yrc_start + 1
-    if span <= 0:
-        return None
+    if span <= 0 or missing_defaults(project) & {"time.sim", "print.prt"}:
+        return None  # inverted years, or SWAT+'s default period: other rules report them
     evidence: dict[str, object] = {
         "nyskip": nyskip,
         "span": span,

@@ -83,11 +83,13 @@ def hru_fk_consistency(project: TxtInOutProject) -> list[CheckResult]:
     weather station lives on ``hru.con`` (``setup.weather_links``).
     """
     known = _known_names(project)
+    # A missing required file is setup.files_present's to report, once.
+    missing = frozenset(m.default for m in project.missing_inputs)
     broken: dict[tuple[str, str, str], list[str]] = {}
     for row in project.hru_data.rows:
         for field, target in _HRU_LINKS:
             value = getattr(row, field)
-            if value is None or value in known[target]:
+            if value is None or value in known[target] or target in missing:
                 continue
             broken.setdefault((field, value, target), []).append(row.name)
     results: list[CheckResult] = []
