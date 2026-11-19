@@ -4,10 +4,11 @@ stage: [setup]
 requires: [parameters_bsn]
 check: setup_bsn_day_lag_max_as_float
 message: >-
-  parameters.bsn column 'day_lag_max' was written as '{observed}' (float) but
-  the Fortran canonical type is integer. {upgrade_hint} and regenerate
-  parameters.bsn to fix it at the source. swatplus-ai tolerated the value for
-  this parse.
+  parameters.bsn has day_lag_max written as '{observed}', a decimal, where
+  SWAT+ reads an integer. The read of parameters.bsn stops at that value, so
+  day_lag_max and the value after it (igen, the code of the weather generator's
+  random numbers) keep SWAT+'s defaults instead of the file's. {upgrade_hint}
+  and write parameters.bsn again.
 references: []
 sources:
   - https://github.com/swat-model/swatplus-editor/blob/main/CHANGELOG.md

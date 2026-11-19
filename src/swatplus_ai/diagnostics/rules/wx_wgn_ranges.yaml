@@ -1,0 +1,13 @@
+id: wx.wgn_ranges
+severity: warning
+stage: [setup]
+requires: [weather_sta]
+check: wx_wgn_ranges
+message: >-
+  {count} value(s) of weather-wgn.cli are outside the ranges of the SWAT+
+  documentation, or have the mean minimum temperature above the maximum:
+  {values}. The weather generator draws every generated day from these
+  statistics; check the station's values and units.
+references: []
+sources:
+  - https://swatplus.gitbook.io/io-docs/introduction/climate/weather-wgn.cli

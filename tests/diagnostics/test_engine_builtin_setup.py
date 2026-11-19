@@ -78,14 +78,18 @@ _EXPECTED_RULE_IDS = {
     "setup.files_present",
     "setup.hru.data_ids",
     "setup.hru.few_per_subbasin",
-    "setup.hru.subbasins_with_few_hrus",
+    "setup.landuse_references",
     "setup.mgt_date_order",
+    "setup.mgt_decision_tables",
     "setup.object_count_consistency",
+    "setup.objects_switched_off",
     "setup.pet_method_vs_climate",
+    "setup.printed_years_vs_observed",
     "setup.sft.plant_layout",
     "setup.sim_period_sanity",
     "setup.sol.null_values",
     "setup.warmup_length",
+    "setup.weather_links",
     "wb.et_precip_ratio",
     "wb.gw_ratio",
     "wb.latq_vs_gw",
@@ -93,8 +97,17 @@ _EXPECTED_RULE_IDS = {
     "wb.surq_ratio",
     "wb.surq_vs_cn",
     "wb.water_yield_ratio",
-    "wx.netcdf_weather",
+    "wx.lapse_elevations",
+    "wx.missing_data",
+    "wx.observed_ranges",
+    "wx.observed_vs_wgn",
+    "wx.precipitation_density",
+    "wx.precipitation_generated",
     "wx.source_consistency",
+    "wx.wgn_dew_point",
+    "wx.wgn_missing",
+    "wx.wgn_ranges",
+    "wx.wgn_solar",
 }
 
 
@@ -153,7 +166,9 @@ def test_broken_project_fires_four_setup_rules(
         ),
         autos=(),
     )
-    bad_mgt = clean_setup_project.management_sch.model_copy(update={"schedules": (bad_schedule,)})
+    bad_mgt = clean_setup_project.management_sch.model_copy(
+        update={"schedules": (*clean_setup_project.management_sch.schedules, bad_schedule)}
+    )
     broken = clean_setup_project.model_copy(
         update={
             "time_sim": bad_time,

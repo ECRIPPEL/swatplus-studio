@@ -245,7 +245,7 @@ _INPUTS: tuple[_Input, ...] = (
     _Input("lum_dtl", CioSlot("decision_table", 1, "lum.dtl"), parse_lum_dtl),
     _Input("res_rel_dtl", CioSlot("decision_table", 2, "res_rel.dtl"), parse_res_rel_dtl),
     # SWAT+ Editor 3.2.0+ names its netCDF station table (``netcdf.ncw``)
-    # here; SWAT+ has no netCDF reader up to 62.0.1 (wx.netcdf_weather).
+    # here; SWAT+ has no netCDF reader up to 62.0.1.
     _Input(
         "weather_sta",
         CioSlot("climate", 1, "weather-sta.cli"),
@@ -257,7 +257,6 @@ _INPUTS: tuple[_Input, ...] = (
         "weather_wgn",
         CioSlot("climate", 2, "weather-wgn.cli"),
         parse_weather_wgn_cli,
-        required=True,
     ),
     # Climate slot 3 is ``pet.cli`` in the Fortran type (``wind-dir.cli``
     # in the docs); we have no parser for it.
@@ -501,7 +500,7 @@ class TxtInOutProject(BaseModel):
 
     # Weather wiring
     weather_sta: WeatherStaCli | None  # None for a netCDF weather setup
-    weather_wgn: WeatherWgnCli
+    weather_wgn: WeatherWgnCli | None  # None when the project has no weather generator
 
     # Per-variable observed-weather indices (only present when the project
     # ships real observations for that variable; absent when WGN or

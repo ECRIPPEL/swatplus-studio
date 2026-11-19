@@ -60,71 +60,61 @@ def test_mgt_date_order_clean_project(clean_setup_project: TxtInOutProject) -> N
     assert _mgt_findings(clean_setup_project) == []
 
 
-def test_mgt_date_order_detects_date_regression(
+def _with_bad(project: TxtInOutProject, *ops: ScheduledOp) -> list[Finding]:
+    bad = _schedule("bad", ops)
+    return _mgt_findings(
+        _with_schedules(project, (*project.management_sch.schedules, bad)),
+    )
+
+
+def test_a_date_earlier_in_the_year_waits_for_the_next_one(
     clean_setup_project: TxtInOutProject,
 ) -> None:
-    bad = _schedule(
-        "bad_date",
-        (
-            _date_op("plnt", 5, 10),
-            _date_op("hvkl", 3, 1),
-        ),
-    )
-    project = _with_schedules(
-        clean_setup_project,
-        (*clean_setup_project.management_sch.schedules, bad),
-    )
-    findings = _mgt_findings(project)
-    assert len(findings) == 1
-    f = findings[0]
-    assert f.severity == "warning"
-    assert f.location == "management.sch:bad_date"
-    assert f.evidence == {
-        "schedule": "bad_date",
-        "op_index": 1,
-        "prior": "05-10 (plnt)",
-        "current": "03-01 (hvkl)",
-    }
-    assert "out-of-order" in f.message
+    (f,) = _with_bad(clean_setup_project, _date_op("plnt", 5, 10), _date_op("hvkl", 3, 1))
+    assert (f.severity, f.location) == ("warning", "management.sch:bad")
+    assert (f.evidence["op_index"], f.evidence["prior"]) == (2, "#1 plnt (05-10)")
+    assert f.evidence["operation"] == "#2 hvkl (03-01)"
+    assert "runs it on 03-01 of the following year" in f.message
+    assert f.message.startswith("management.sch schedule bad: operation #2 hvkl (03-01) is earlier")
 
 
-def test_mgt_date_order_detects_hu_regression(
+def test_a_skip_starts_a_new_year(clean_setup_project: TxtInOutProject) -> None:
+    ops = (_date_op("plnt", 9, 15), _date_op("skip", 0, 0), _date_op("hvkl", 7, 1))
+    assert _with_bad(clean_setup_project, *ops) == []
+
+
+def test_an_operation_without_a_valid_date_stops_the_schedule(
     clean_setup_project: TxtInOutProject,
 ) -> None:
-    bad = _schedule(
-        "bad_hu",
-        (
-            _hu_op("plnt", 0.3),
-            _hu_op("hvkl", 0.1),
-        ),
-    )
-    project = _with_schedules(clean_setup_project, (bad,))
-    findings = _mgt_findings(project)
-    assert len(findings) == 1
-    f = findings[0]
-    assert f.evidence["op_index"] == 1
-    assert "hu_sch=0.3000" in f.evidence["prior"]
-    assert "hu_sch=0.1000" in f.evidence["current"]
+    (f,) = _with_bad(clean_setup_project, _date_op("plnt", 4, 1), _date_op("fert", 6, 31))
+    assert "has no valid date (month 6, day 31)" in f.message
+    assert "never run either" in f.message
 
 
-def test_mgt_date_order_skips_mixed_regime(
+def test_february_29_runs_only_in_leap_years(clean_setup_project: TxtInOutProject) -> None:
+    (f,) = _with_bad(clean_setup_project, _date_op("fert", 2, 29))
+    assert "only in leap years" in f.message
+
+
+def test_a_smaller_heat_unit_fraction_runs_right_after(
     clean_setup_project: TxtInOutProject,
 ) -> None:
-    mixed = _schedule(
-        "mixed",
-        (
-            _date_op("plnt", 5, 10),
-            _hu_op("hvkl", 0.2),
-        ),
-    )
-    project = _with_schedules(clean_setup_project, (mixed,))
-    assert _mgt_findings(project) == []
+    ops = (_hu_op("plnt", 0.15), _hu_op("fert", 0.5), _hu_op("irrm", 0.2))
+    (f,) = _with_bad(clean_setup_project, *ops)
+    assert (f.evidence["op_index"], f.evidence["prior"]) == (3, "#2 fert (hu 0.5)")
+    assert "runs it right after that operation" in f.message
 
 
-def test_mgt_date_order_skips_single_op_and_empty(
+def test_heat_units_restart_after_planting_and_kill(clean_setup_project: TxtInOutProject) -> None:
+    # Before planting the fraction is of the year's heat units, after it of the plant's.
+    ops = (_hu_op("till", 0.12), _hu_op("plnt", 0.15), _hu_op("fert", 0.1), _hu_op("hvkl", 1.2))
+    assert _with_bad(clean_setup_project, *ops) == []
+    ops = (_hu_op("hvkl", 1.2), _hu_op("till", 0.9))
+    assert _with_bad(clean_setup_project, *ops) == []
+
+
+def test_date_and_heat_unit_operations_are_compared_apart(
     clean_setup_project: TxtInOutProject,
 ) -> None:
-    empty = _schedule("empty", ())
-    one = _schedule("one", (_date_op("plnt", 4, 1),))
-    project = _with_schedules(clean_setup_project, (empty, one))
-    assert _mgt_findings(project) == []
+    ops = (_date_op("plnt", 5, 10), _hu_op("hvkl", 0.2), _date_op("till", 3, 1))
+    assert _with_bad(clean_setup_project, *ops) == []

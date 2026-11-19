@@ -50,6 +50,7 @@ def test_read_minimal(minimal_project: Path) -> None:
     assert len(p.soils_sol.soils) > 0
     assert len(p.management_sch.schedules) > 0
     assert len(p.weather_sta.rows) > 0
+    assert p.weather_wgn is not None
     assert len(p.weather_wgn.stations) > 0
 
     # Minimal fixture ships object.cnt; it should parse to a non-None model.
@@ -421,4 +422,16 @@ def test_read_absent_optional_inputs_is_ok(
     assert p.time_sim.yrc_start > 0
     assert len(p.hru_data.rows) > 0
     assert len(p.soils_sol.soils) > 0
+    assert p.weather_wgn is not None
     assert len(p.weather_wgn.stations) > 0
+
+
+def test_a_project_without_weather_generator_data_reads(
+    minimal_project: Path, tmp_path: Path
+) -> None:
+    # The weather generator data comes from the Editor's import; without it the
+    # project still reads, and the Setup Check asks for it (wx.wgn_missing).
+    staging = tmp_path / "TxtInOut"
+    shutil.copytree(minimal_project, staging)
+    (staging / "weather-wgn.cli").unlink()
+    assert TxtInOutProject.read(staging).weather_wgn is None

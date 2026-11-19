@@ -5,83 +5,98 @@ from __future__ import annotations
 from swatplus_ai.diagnostics import DiagnosticEngine, Finding
 from swatplus_ai.parser.txtinout import TxtInOutProject
 
-
-def _engine() -> DiagnosticEngine:
-    return DiagnosticEngine.from_builtin_rules()
-
-
-def _count_findings(project: TxtInOutProject) -> list[Finding]:
-    return [
-        f
-        for f in _engine().run(project, stage="setup")
-        if f.rule_ref == "setup.object_count_consistency"
-    ]
-
-
-def test_object_count_consistency_clean_project(
-    clean_setup_project: TxtInOutProject,
-) -> None:
-    assert _count_findings(clean_setup_project) == []
-
-
-def test_object_count_consistency_declared_too_low(
-    clean_setup_project: TxtInOutProject,
-) -> None:
-    # hru_con has 2 rows; bump object_cnt.hru down to 0 to force a mismatch.
-    assert clean_setup_project.object_cnt is not None
-    fixed_cnt = clean_setup_project.object_cnt.model_copy(update={"hru": 0})
-    project = clean_setup_project.model_copy(update={"object_cnt": fixed_cnt})
-    findings = _count_findings(project)
-    assert len(findings) == 1
-    f = findings[0]
-    assert f.severity == "error"
-    assert f.location == "object.cnt"
-    assert f.evidence == {"object": "hru", "file": "hru.con", "declared": 0, "actual": 2}
-    assert f.message == "object.cnt declares 0 hru objects but hru.con has 2 rows"
+_COUNTS = (
+    "hru",
+    "lhru",
+    "rtu",
+    "gwfl",
+    "aqu",
+    "cha",
+    "res",
+    "rec",
+    "exco",
+    "dlr",
+    "can",
+    "pmp",
+    "out",
+    "lcha",
+    "aqu2d",
+    "hrd",
+    "wro",
+)
 
 
-def test_object_count_consistency_declared_too_high(
-    clean_setup_project: TxtInOutProject,
-) -> None:
-    assert clean_setup_project.object_cnt is not None
-    fixed_cnt = clean_setup_project.object_cnt.model_copy(update={"lcha": 5})
-    project = clean_setup_project.model_copy(update={"object_cnt": fixed_cnt})
-    findings = _count_findings(project)
-    assert len(findings) == 1
-    assert findings[0].evidence == {
-        "object": "lcha",
-        "file": "chandeg.con",
+def _findings(
+    project: TxtInOutProject, rule: str = "setup.object_count_consistency"
+) -> list[Finding]:
+    engine = DiagnosticEngine.from_builtin_rules()
+    return [f for f in engine.run(project, stage="setup") if f.rule_ref == rule]
+
+
+def _counts(project: TxtInOutProject, *, keep_obj: bool = False, **counts: int) -> TxtInOutProject:
+    """Change object.cnt counts; ``obj`` follows their sum unless ``keep_obj``."""
+    assert project.object_cnt is not None
+    cnt = project.object_cnt.model_copy(update=counts)
+    if not keep_obj:
+        cnt = cnt.model_copy(update={"obj": sum(getattr(cnt, c) for c in _COUNTS)})
+    return project.model_copy(update={"object_cnt": cnt})
+
+
+def test_clean_project(clean_setup_project: TxtInOutProject) -> None:
+    assert _findings(clean_setup_project) == []
+
+
+def test_a_count_that_differs_from_the_con_file(clean_setup_project: TxtInOutProject) -> None:
+    (f,) = _findings(_counts(clean_setup_project, hru=5))
+    assert (f.severity, f.location) == ("error", "object.cnt")
+    assert {k: f.evidence[k] for k in ("object", "file", "declared", "actual")} == {
+        "object": "hru",
+        "file": "hru.con",
         "declared": 5,
-        "actual": 1,
+        "actual": 2,
     }
+    assert f.message == "object.cnt declares 5 hru objects but hru.con has 2 rows."
 
 
-def test_swat_deg_channels_count_in_lcha_not_cha(
-    clean_setup_project: TxtInOutProject,
-) -> None:
-    # A QSWAT+ project: cha = 0 (no channel.con), its SWAT-DEG channels in lcha.
+def test_swat_deg_channels_count_in_lcha_not_cha(clean_setup_project: TxtInOutProject) -> None:
+    # chandeg.con holds the SWAT-DEG channels, counted in lcha (sp_ob%chandeg).
+    (f,) = _findings(_counts(clean_setup_project, lcha=3))
+    assert (f.evidence["object"], f.evidence["file"]) == ("lcha", "chandeg.con")
+    assert _findings(_counts(clean_setup_project, cha=4)) == []
+
+
+def test_a_count_of_zero_switches_the_objects_off(clean_setup_project: TxtInOutProject) -> None:
+    project = _counts(clean_setup_project, res=0)
+    assert _findings(project) == []
+    (f,) = _findings(project, "setup.objects_switched_off")
+    assert f.severity == "warning"
+    assert "reservoir.con holds 1 object(s) that SWAT+ will not simulate" in f.message
+
+
+def test_obj_must_be_the_sum_of_the_counts(clean_setup_project: TxtInOutProject) -> None:
     assert clean_setup_project.object_cnt is not None
-    assert (clean_setup_project.object_cnt.cha, clean_setup_project.object_cnt.lcha) == (0, 1)
-    assert _count_findings(clean_setup_project) == []
+    total = clean_setup_project.object_cnt.obj
+    (f,) = _findings(_counts(clean_setup_project, keep_obj=True, obj=total + 4))
+    assert (f.evidence["object"], f.evidence["declared"], f.evidence["actual"]) == (
+        "obj",
+        total + 4,
+        total,
+    )
+    assert "SWAT+ sizes the object arrays with obj" in f.message
 
 
-def test_object_count_consistency_skips_absent_con(
-    clean_setup_project: TxtInOutProject,
-) -> None:
-    # Dropping chandeg_con removes it from the comparison entirely; the
-    # other pairs remain consistent so no findings fire.
-    assert clean_setup_project.object_cnt is not None
-    fixed_cnt = clean_setup_project.object_cnt.model_copy(update={"lcha": 99})
-    project = clean_setup_project.model_copy(update={"chandeg_con": None, "object_cnt": fixed_cnt})
-    assert _count_findings(project) == []
+def test_gwflow_replaces_the_aquifers(clean_setup_project: TxtInOutProject) -> None:
+    project = _counts(clean_setup_project, aqu=7)
+    assert [f.evidence["object"] for f in _findings(project)] == ["aqu"]
+    codes = project.codes_bsn.model_copy(update={"gwflow": 1})
+    assert _findings(project.model_copy(update={"codes_bsn": codes})) == []
 
 
-def test_object_count_consistency_reports_multiple_mismatches(
-    clean_setup_project: TxtInOutProject,
-) -> None:
-    assert clean_setup_project.object_cnt is not None
-    fixed_cnt = clean_setup_project.object_cnt.model_copy(update={"hru": 99, "aqu": 0})
-    project = clean_setup_project.model_copy(update={"object_cnt": fixed_cnt})
-    findings = _count_findings(project)
-    objects = sorted(f.evidence["object"] for f in findings)
-    assert objects == ["aqu", "hru"]
+def test_a_con_file_not_read_is_skipped(clean_setup_project: TxtInOutProject) -> None:
+    project = _counts(clean_setup_project, rtu=9).model_copy(update={"rout_unit_con": None})
+    assert _findings(project) == []
+
+
+def test_several_mismatches(clean_setup_project: TxtInOutProject) -> None:
+    findings = _findings(_counts(clean_setup_project, hru=3, aqu=4))
+    assert sorted(f.evidence["object"] for f in findings) == ["aqu", "hru"]

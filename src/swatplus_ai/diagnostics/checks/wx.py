@@ -7,7 +7,9 @@ per-variable index files (``pcp.cli`` ...) list every filename the
 simulator should open. Both must agree — a filename present on a
 station row but absent from the matching index is silently ignored by
 SWAT+ (the variable falls through to WGN), and a filename present in
-the index but missing from disk aborts the run partway.
+the index but missing from disk is created empty when SWAT+ opens it,
+which ends the read of that index: the stations of that file and of the
+files listed after it get no data.
 
 The series files an index lists are opened through the directory that
 ``file.cio`` declares for the variable: the ``pcp_path`` .. ``wnd_path``
@@ -114,14 +116,20 @@ def _missing_series(
     if (project.folder / opened).is_file():
         return None
     evidence: dict[str, Any] = {"index": cli_name, "filename": fname}
+    effect = (
+        f". SWAT+ does not stop: opening a missing file creates it empty, the read of "
+        f"{cli_name} ends there, and this file and the ones listed after it give no data "
+        "(their stations take the variable from the weather generator)"
+    )
     if declared is None:
         reason = (
-            f"{cli_name} references {fname!r}, but the file is not present in the project folder"
+            f"{cli_name} references {fname!r}, but the file is not present in the project "
+            f"folder{effect}"
         )
     else:
         reason = (
             f"{cli_name} references {fname!r}; file.cio sets {var}_path to {declared!r}, "
-            f"so SWAT+ opens {opened!r}, which does not exist{_path_hint(declared)}"
+            f"so SWAT+ opens {opened!r}, which does not exist{_path_hint(declared)}{effect}"
         )
         evidence.update({"path_line": f"{var}_path", "declared_path": declared, "opened": opened})
     return CheckResult(location=f"{cli_name}:{fname}", evidence={"reason": reason, **evidence})
@@ -141,8 +149,9 @@ def wx_source_consistency(project: TxtInOutProject) -> list[CheckResult]:
     * **Reverse gap** — a filename listed in a ``*.cli`` index file is
       not where SWAT+ will open it: the project folder, or the
       directory the variable's ``file.cio`` path line declares. SWAT+
-      aborts partway through the run after having already consumed
-      wall time.
+      creates it empty (``open`` without a status), the read of the
+      index stops there, and that file and the ones after it give no
+      data, so their stations take the variable from the generator.
 
     Variables whose index file is ``None`` are skipped entirely — that
     ``.cli`` file is optional at the project level.
@@ -161,7 +170,9 @@ def wx_source_consistency(project: TxtInOutProject) -> list[CheckResult]:
                 continue
             if value not in index:
                 reason = (
-                    f"weather-sta.cli row {row.name!r}: {var}={value!r} is not listed in {cli_name}"
+                    f"weather-sta.cli row {row.name!r}: {var}={value!r} is not listed in "
+                    f"{cli_name}. SWAT+ does not find the file, so the station takes {var} "
+                    "from the weather generator (only diagnostics.out notes it)"
                 )
                 results.append(
                     CheckResult(
@@ -183,40 +194,3 @@ def wx_source_consistency(project: TxtInOutProject) -> list[CheckResult]:
 
 
 __all__ = ["wx_source_consistency"]
-
-
-@register_check("wx_netcdf_weather")
-def wx_netcdf_weather(project: TxtInOutProject) -> CheckResult | None:
-    """Report a netCDF weather setup, which SWAT+ up to 62.0.1 does not read.
-
-    SWAT+ Editor 3.2.0 and newer (``File_cio.write`` in
-    ``src/api/fileio/config.py``) write, for netCDF weather, the station
-    table ``netcdf.ncw`` into climate slot 1 (where SWAT+ reads
-    ``weather-sta.cli``), null into the ``pcp.cli`` .. ``wnd.cli`` slots
-    and the ``.nc`` file name into the five ``<var>_path`` lines. The
-    SWAT+ source has no netCDF reader up to 62.0.1 (``cli_staread.f90``
-    reads climate slot 1 as ``weather-sta.cli``; the build links no
-    netCDF library), and the Editor changelog says netCDF weather needs
-    a later model version. The parser does not read ``netcdf.ncw`` as
-    ``weather-sta.cli``, so the weather rules are skipped.
-    """
-    # Climate slot 1, ``in_cli%weat_sta``. No runtime import of the parser
-    # here: the parser imports the diagnostics package (drift records).
-    climate = project.file_cio.section("climate")
-    stations = climate.files[0] if climate is not None and climate.files else None
-    if stations is None or not stations.lower().endswith(".ncw"):
-        return None
-    nc_files = sorted(
-        {
-            path
-            for var, _, _ in _WX_VAR_FILES
-            if (path := _declared_path(project, var)) is not None and path.lower().endswith(".nc")
-        }
-    )
-    return CheckResult(
-        location="file.cio",
-        evidence={
-            "stations": stations,
-            "nc_files": ", ".join(nc_files) if nc_files else "none named",
-        },
-    )

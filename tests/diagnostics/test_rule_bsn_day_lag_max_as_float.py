@@ -52,7 +52,7 @@ def test_warning_when_drift_present(clean_setup_project: TxtInOutProject) -> Non
     assert f.evidence["observed"] == "0.00000"
     assert f.evidence["fixed_in_version"] == "3.1.0"
     assert "Editor versions before v3.1.0" in f.message
-    assert "upgrade to Editor v3.1.0 or newer and regenerate parameters.bsn" in f.message
+    assert "upgrade to Editor v3.1.0 or newer and write parameters.bsn again" in f.message
     # The upstream links travel as sources (plain URLs), not as citation
     # references, so the prompt can still show them.
     assert f.references == ()
@@ -75,7 +75,7 @@ def test_warning_without_fixed_version_names_no_version(
     assert f.evidence["fixed_in_version"] is None
     assert "unknown" not in f.message
     assert "3.1.0" not in f.message
-    assert "upgrade the Editor and regenerate parameters.bsn" in f.message
+    assert "upgrade the Editor and write parameters.bsn again" in f.message
 
 
 def test_silent_on_unrelated_drift(clean_setup_project: TxtInOutProject) -> None:

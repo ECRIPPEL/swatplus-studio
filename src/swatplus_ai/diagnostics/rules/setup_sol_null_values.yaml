@@ -1,5 +1,5 @@
 id: setup.sol.null_values
-severity: warning
+severity: error
 stage: [setup]
 requires: [soils_sol]
 check: setup_sol_null_values

@@ -1,4 +1,4 @@
-"""Tests for ``setup.hru.few_per_subbasin`` and ``setup.hru.subbasins_with_few_hrus``.
+"""Tests for ``setup.hru.few_per_subbasin``.
 
 The HRU-to-subbasin mapping comes from the routing units and the basin
 graph; the tests set it directly so each case is explicit.
@@ -53,17 +53,6 @@ def test_enough_hrus_per_subbasin_is_silent(
 ) -> None:
     _map(monkeypatch, {1: 20, 2: 25})
     assert _findings(project, "setup.hru.few_per_subbasin") == []
-    assert _findings(project, "setup.hru.subbasins_with_few_hrus") == []
-
-
-def test_subbasins_with_one_or_two_hrus_are_named(
-    project: TxtInOutProject, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    _map(monkeypatch, {1: 30, 7: 1, 9: 2, 12: 3})
-    (f,) = _findings(project, "setup.hru.subbasins_with_few_hrus")
-    assert f.evidence["count"] == 2
-    assert f.evidence["subbasins"] == "7 (1 HRU), 9 (2 HRUs)"
-    assert "2 of the 4 subbasins have 2 HRUs or fewer" in f.message
 
 
 def test_no_subbasins_to_count_is_silent(
@@ -71,4 +60,3 @@ def test_no_subbasins_to_count_is_silent(
 ) -> None:
     monkeypatch.setattr(balance, "hru_subbasins", lambda project: {})
     assert _findings(project, "setup.hru.few_per_subbasin") == []
-    assert _findings(project, "setup.hru.subbasins_with_few_hrus") == []

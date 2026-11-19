@@ -2,7 +2,7 @@
 
 The minimal fixture has two HRUs: ``hru00001`` (``hyd00001``, can_max
 1.0, ``frse_lum`` -> ``frse_comm``) and ``hru00002`` (``hyd00002``,
-can_max 2.0, ``corn_lum`` -> ``corn_comm``), so it starts heterogeneous.
+can_max 2.0, ``corn_lum`` -> ``rotation_comm`` in the clean fixture), so it starts heterogeneous.
 """
 
 from __future__ import annotations
@@ -58,7 +58,8 @@ def test_uniform_can_max_across_communities_warns(
         "hru_count": 2,
         "community_count": 2,
         # largest first, by HRU area in hru.con (9699.5 and 8539.8 ha)
-        "largest_communities": (("corn_comm", 53.2), ("frse_comm", 46.8)),
+        "largest_communities": (("rotation_comm", 53.2), ("frse_comm", 46.8)),
+        "communities": "rotation_comm 53%, frse_comm 47%",
     }
     assert f.message.startswith(
         "All 2 HRUs share can_max = 1.00 mm in hydrology.hyd, "

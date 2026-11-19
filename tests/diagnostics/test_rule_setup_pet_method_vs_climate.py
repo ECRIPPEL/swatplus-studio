@@ -54,7 +54,7 @@ def test_penman_monteith_names_every_generated_variable_in_one_finding(
     assert finding.evidence["needs"] == ["tmp", "slr", "hmd", "wnd"]
     assert finding.evidence["generated"] == ["tmp", "slr", "hmd", "wnd"]
     assert finding.evidence["observed"] == ["pcp"]
-    assert "generates tmp, slr, hmd, wnd" in finding.message
+    assert "uses generated tmp, slr, hmd, wnd" in finding.message
 
 
 def test_priestley_taylor_is_code_0_and_reads_no_wind(

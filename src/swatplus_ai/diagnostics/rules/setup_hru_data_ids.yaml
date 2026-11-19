@@ -1,5 +1,5 @@
 id: setup.hru.data_ids
-severity: warning
+severity: error
 stage: [setup]
 requires: [hru_data]
 check: setup_hru_data_ids

@@ -3,5 +3,7 @@ severity: warning
 stage: [setup]
 requires: [management_sch]
 check: setup_mgt_date_order
-message: "Schedule {schedule} has out-of-order operation at index {op_index}: {current} follows {prior}"
+message: "management.sch schedule {schedule}: operation {operation} {reason}."
 references: []
+sources:
+  - https://github.com/swat-model/swatplus/blob/61.0.2.61/src/mgt_operatn.f90

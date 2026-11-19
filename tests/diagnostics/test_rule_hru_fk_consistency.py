@@ -27,12 +27,13 @@ def test_fk_consistency_flags_broken_soil(clean_setup_project: TxtInOutProject) 
     assert len(findings) == 1
     f = findings[0]
     assert f.severity == "error"
-    assert f.location == f"hru-data.hru:row={rows[0].id}"
+    assert f.location == f"hru-data.hru:{rows[0].name}"
     assert f.evidence == {
-        "row_id": rows[0].id,
         "field": "soil",
         "value": "nonexistent_soil",
         "target": "soils.sol",
+        "count": 1,
+        "hrus": rows[0].name,
     }
     assert "nonexistent_soil" in f.message
     assert "soils.sol" in f.message
@@ -71,4 +72,18 @@ def test_fk_consistency_reports_one_finding_per_broken_fk(
     findings = _fk_findings(project)
     fields = sorted(f.evidence["field"] for f in findings)
     assert fields == ["hydro", "soil", "topo"]
-    assert {f.location for f in findings} == {f"hru-data.hru:row={rows[0].id}"}
+    assert {f.location for f in findings} == {f"hru-data.hru:{rows[0].name}"}
+
+
+def test_one_finding_per_missing_name(clean_setup_project: TxtInOutProject) -> None:
+    rows = tuple(r.model_copy(update={"field": "fld_x"}) for r in clean_setup_project.hru_data.rows)
+    project = clean_setup_project.model_copy(
+        update={"hru_data": clean_setup_project.hru_data.model_copy(update={"rows": rows})}
+    )
+    (f,) = _fk_findings(project)
+    assert (f.evidence["field"], f.evidence["target"], f.evidence["count"]) == (
+        "field",
+        "field.fld",
+        2,
+    )
+    assert f.message.startswith("2 HRU(s) of hru-data.hru have field = 'fld_x'")

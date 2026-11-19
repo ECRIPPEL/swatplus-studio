@@ -60,31 +60,7 @@ def test_routing_topology_no_outfall(clean_setup_project: TxtInOutProject) -> No
     reasons = [f.evidence["reason"] for f in findings]
     # Both the outfall-missing finding and the cycle are expected.
     assert any("no outfall" in r for r in reasons)
-    assert any("cycle detected" in r for r in reasons)
-
-
-def test_routing_topology_out_tot_mismatch(clean_setup_project: TxtInOutProject) -> None:
-    assert clean_setup_project.chandeg_con is not None
-    base = clean_setup_project.chandeg_con.rows[0]
-    # out_tot says 2 but only one connection present — and to keep an outfall
-    # in the graph, append a second row with no channel edges.
-    r1 = _row(
-        id=1,
-        name="cha001",
-        out_tot=2,
-        connections=(ConConnection(obj_typ="sdc", obj_id=2, hyd_typ="tot", frac=1.0),),
-        base=base,
-    )
-    r2 = _row(id=2, name="cha002", out_tot=0, connections=(), base=base)
-    chandeg = clean_setup_project.chandeg_con.model_copy(update={"rows": (r1, r2)})
-    project = clean_setup_project.model_copy(update={"chandeg_con": chandeg})
-    findings = _findings(project)
-    mismatches = [f for f in findings if "out_tot" in f.evidence.get("reason", "")]
-    assert len(mismatches) == 1
-    f = mismatches[0]
-    assert f.severity == "error"
-    assert f.evidence["declared"] == 2
-    assert f.evidence["actual"] == 1
+    assert any("Routing loop" in r for r in reasons)
 
 
 def test_routing_topology_frac_sum_off(clean_setup_project: TxtInOutProject) -> None:
@@ -104,11 +80,31 @@ def test_routing_topology_frac_sum_off(clean_setup_project: TxtInOutProject) -> 
     chandeg = clean_setup_project.chandeg_con.model_copy(update={"rows": (r1, r2)})
     project = clean_setup_project.model_copy(update={"chandeg_con": chandeg})
     findings = _findings(project)
-    frac = [f for f in findings if "fractions sum" in f.evidence.get("reason", "")]
+    frac = [f for f in findings if "fractions of its 'tot' outflow" in f.evidence.get("reason", "")]
     assert len(frac) == 1
-    # Per-result severity override on the CheckResult wins over the rule's error severity.
-    assert frac[0].severity == "warning"
+    assert frac[0].severity == "error"
     assert frac[0].evidence["frac_sum"] == 0.8
+    assert "loses 20.0% of that water" in frac[0].message
+
+
+def test_fractions_sum_per_hydrograph_type(clean_setup_project: TxtInOutProject) -> None:
+    # tot 1.0 to a channel and rhg 1.0 to an aquifer is right: each type sums to 1.
+    assert clean_setup_project.chandeg_con is not None
+    base = clean_setup_project.chandeg_con.rows[0]
+    r1 = _row(
+        id=1,
+        name="cha001",
+        out_tot=2,
+        connections=(
+            ConConnection(obj_typ="sdc", obj_id=2, hyd_typ="tot", frac=1.0),
+            ConConnection(obj_typ="aqu", obj_id=1, hyd_typ="rhg", frac=1.0),
+        ),
+        base=base,
+    )
+    r2 = _row(id=2, name="cha002", out_tot=0, connections=(), base=base)
+    chandeg = clean_setup_project.chandeg_con.model_copy(update={"rows": (r1, r2)})
+    project = clean_setup_project.model_copy(update={"chandeg_con": chandeg})
+    assert [f for f in _findings(project) if "fractions" in f.message] == []
 
 
 def test_routing_topology_downstream_out_of_range(clean_setup_project: TxtInOutProject) -> None:
@@ -125,7 +121,7 @@ def test_routing_topology_downstream_out_of_range(clean_setup_project: TxtInOutP
     chandeg = clean_setup_project.chandeg_con.model_copy(update={"rows": (r1, r2)})
     project = clean_setup_project.model_copy(update={"chandeg_con": chandeg})
     findings = _findings(project)
-    out_of_range = [f for f in findings if "out of range" in f.evidence.get("reason", "")]
+    out_of_range = [f for f in findings if "has ids 1 to 2" in f.evidence.get("reason", "")]
     assert len(out_of_range) == 1
     assert out_of_range[0].evidence["obj_id"] == 99
 
@@ -160,6 +156,38 @@ def test_routing_topology_cycle(clean_setup_project: TxtInOutProject) -> None:
     chandeg = clean_setup_project.chandeg_con.model_copy(update={"rows": (r1, r2, r3, r4)})
     project = clean_setup_project.model_copy(update={"chandeg_con": chandeg})
     findings = _findings(project)
-    cycles = [f for f in findings if "cycle detected" in f.evidence.get("reason", "")]
+    cycles = [f for f in findings if "Routing loop" in f.evidence.get("reason", "")]
     assert len(cycles) == 1
-    assert cycles[0].evidence["cycle"] == "cha001 -> cha002 -> cha003 -> cha001"
+    assert cycles[0].evidence["cycle"] == (
+        "cha001 (chandeg.con) -> cha002 (chandeg.con) -> cha003 (chandeg.con) -> cha001 (chandeg.con)"
+    )
+
+
+def test_a_loop_across_files(clean_setup_project: TxtInOutProject) -> None:
+    # The channel sends its recharge to the aquifer and the aquifer drains back to it.
+    assert clean_setup_project.chandeg_con is not None
+    assert clean_setup_project.aquifer_con is not None
+    base = clean_setup_project.chandeg_con.rows[0]
+    cha = _row(
+        id=1,
+        name="cha001",
+        out_tot=1,
+        connections=(ConConnection(obj_typ="aqu", obj_id=1, hyd_typ="rhg", frac=1.0),),
+        base=base,
+    )
+    aqu_row = clean_setup_project.aquifer_con.rows[0].model_copy(
+        update={
+            "out_tot": 1,
+            "connections": (ConConnection(obj_typ="sdc", obj_id=1, hyd_typ="tot", frac=1.0),),
+        }
+    )
+    project = clean_setup_project.model_copy(
+        update={
+            "chandeg_con": clean_setup_project.chandeg_con.model_copy(update={"rows": (cha,)}),
+            "aquifer_con": clean_setup_project.aquifer_con.model_copy(update={"rows": (aqu_row,)}),
+        }
+    )
+    loops = [f for f in _findings(project) if "Routing loop" in f.message]
+    assert len(loops) == 1
+    assert "(aquifer.con)" in loops[0].evidence["cycle"]
+    assert "SWAT+ stops before the first day" in loops[0].message

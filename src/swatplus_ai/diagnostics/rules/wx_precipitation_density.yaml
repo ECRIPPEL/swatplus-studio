@@ -1,0 +1,12 @@
+id: wx.precipitation_density
+severity: warning
+stage: [setup]
+requires: [weather_sta]
+check: wx_precipitation_density
+message: >-
+  The basin has {km2_per_station} km² per observed precipitation station. WMO
+  (N° 168) minimum network guideline: at most 250 km² per station in mountains,
+  575 km² in interior plains and hilly areas, 900 km² in coastal areas.
+  Consider your study area's context for an adequate representation of
+  rainfall.
+references: []

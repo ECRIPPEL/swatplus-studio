@@ -3,5 +3,7 @@ severity: error
 stage: [setup]
 requires: [object_cnt]
 check: setup_object_count_consistency
-message: "object.cnt declares {declared} {object} objects but {file} has {actual} rows"
+message: "{reason}."
 references: []
+sources:
+  - https://github.com/swat-model/swatplus/blob/61.0.2.61/src/basin_read_objs.f90

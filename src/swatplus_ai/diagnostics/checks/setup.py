@@ -1,12 +1,10 @@
 """Pre-run ``setup.*`` diagnostic checks.
 
-These fourteen checks look only at parsed input files (they never require
-simulation output) and together cover the structural problems that
-cause SWAT+ to either refuse to start or to start and silently produce
-nonsense. The SWAT+ Fortran core performs no pre-run validation (per a
-review of existing SWAT+ tools in April 2026), so every finding here is
-a gap nothing else in the ecosystem catches before a run wastes wall
-time.
+These checks look only at parsed input files (they never require
+simulation output) and cover the structural problems that cause SWAT+
+to either refuse to start or to start and silently produce nonsense:
+SWAT+ notes some of them in ``diagnostics.out`` and passes over others
+without a word.
 
 Each check is bound to a YAML rule (``src/swatplus_ai/diagnostics/rules/
 setup_*.yaml``) via :func:`register_check`. The rule carries severity,
@@ -23,7 +21,7 @@ from typing import TYPE_CHECKING
 from swatplus_ai.diagnostics.registry import CheckResult, register_check
 
 if TYPE_CHECKING:
-    from swatplus_ai.parser.inputs.management_sch import ManagementSchedule, ScheduledOp
+    from swatplus_ai.parser.inputs.management_sch import ScheduledOp
     from swatplus_ai.parser.txtinout import TxtInOutProject
 
 
@@ -53,63 +51,56 @@ def setup_files_present(project: TxtInOutProject) -> CheckResult | None:
     return CheckResult(location=name, evidence={"file": name, "reason": reason})
 
 
-@register_check("setup_sim_period_sanity")
-def setup_sim_period_sanity(project: TxtInOutProject) -> list[CheckResult]:
-    """Catch inverted year ranges, zero-length single-year runs, and short spans.
+def _days_in_year(year: int) -> int:
+    leap = year % 4 == 0 and (year % 100 != 0 or year % 400 == 0)
+    return 366 if leap else 365
 
-    Three distinct branches with two severities — inversion and
-    zero-length are ``error``, short span is ``warning`` — the latter
-    overridden on the :class:`CheckResult` so the rule's declared
-    ``error`` severity doesn't incorrectly promote it.
+
+def run_days(project: TxtInOutProject) -> tuple[int, int]:
+    """First day of the first year and last day of the last year that SWAT+ runs.
+
+    ``time.sim`` day 0 means the first day of the start year
+    (``time_read.f90``: ``if (time%day_start <= 0) time%day_start = 1``)
+    and the last day of the end year (``time_control.f90`` takes the
+    year's last day unless ``day_end > 0``).
     """
     ts = project.time_sim
-    results: list[CheckResult] = []
-    location = "time.sim"
+    start = ts.day_start if ts.day_start > 0 else 1
+    end = ts.day_end if ts.day_end > 0 else _days_in_year(ts.yrc_end)
+    return start, min(end, _days_in_year(ts.yrc_end))
 
+
+@register_check("setup_sim_period_sanity")
+def setup_sim_period_sanity(project: TxtInOutProject) -> CheckResult | None:
+    """Catch an inverted year range, or a one-year run that ends before it starts.
+
+    Day 0 counts as the first day of the start year and the last day of
+    the end year, as SWAT+ reads it, so ``0 2010 0 2010`` runs all of
+    2010. A short run is not reported here: the warm-up rule covers it.
+    """
+    ts = project.time_sim
+    location = "time.sim"
     if ts.yrc_end < ts.yrc_start:
         reason = (
-            f"Simulation year range is inverted: yrc_start={ts.yrc_start}, yrc_end={ts.yrc_end}"
+            f"time.sim ends in {ts.yrc_end}, before it starts in {ts.yrc_start}: "
+            "SWAT+ runs no day. Swap yrc_start and yrc_end."
         )
-        results.append(
-            CheckResult(
-                location=location,
-                evidence={
-                    "reason": reason,
-                    "yrc_start": ts.yrc_start,
-                    "yrc_end": ts.yrc_end,
-                },
-            ),
+        return CheckResult(
+            location=location,
+            evidence={"reason": reason, "yrc_start": ts.yrc_start, "yrc_end": ts.yrc_end},
         )
-        return results
-
-    if ts.yrc_end == ts.yrc_start and ts.day_end <= ts.day_start:
+    start, end = run_days(project)
+    if ts.yrc_end == ts.yrc_start and end < start:
         reason = (
-            f"Single-year simulation ends at or before start: "
-            f"day_start={ts.day_start}, day_end={ts.day_end}"
+            f"time.sim runs one year ({ts.yrc_start}) but ends on day {end}, before it "
+            f"starts on day {start}: SWAT+ runs no day. Set day_end after day_start, "
+            "or 0 for the last day of the year."
         )
-        results.append(
-            CheckResult(
-                location=location,
-                evidence={
-                    "reason": reason,
-                    "day_start": ts.day_start,
-                    "day_end": ts.day_end,
-                },
-            ),
+        return CheckResult(
+            location=location,
+            evidence={"reason": reason, "day_start": ts.day_start, "day_end": ts.day_end},
         )
-        return results
-
-    span = ts.yrc_end - ts.yrc_start + 1
-    if span < 2:
-        reason = f"Simulation span of {span} year(s) may be too short for meaningful analysis"
-        results.append(
-            CheckResult(
-                location=location,
-                evidence={"reason": reason, "span": span},
-                severity="warning",
-            ),
-        )
-    return results
+    return None
 
 
 @register_check("setup_bsn_day_lag_max_as_float")
@@ -197,32 +188,36 @@ def setup_sft_plant_layout(project: TxtInOutProject) -> CheckResult | None:
     )
 
 
-WARMUP_MIN_YEARS = 3  # a modeller's rule of thumb: 3 to 5 warm-up years
+WARMUP_MIN_YEARS = 1  # SWAT+ I/O docs, sw_init: "a warm-up period of at least 1 year"
+WARMUP_RECOMMENDED_YEARS = 3  # modelling practice: 3 or more
 
 
 @register_check("setup_warmup_length")
 def setup_warmup_length(project: TxtInOutProject) -> CheckResult | None:
-    """Warn when the warm-up is shorter than 3 years; an error when it covers the whole run.
+    """Warn when the warm-up is under 3 years; an error when it covers the whole run.
 
     The warm-up is ``print.prt`` ``nyskip``: SWAT+ starts the soil water,
     aquifers and plants from the values of the input files and prints,
     and sums into the average annual outputs, only the years after it
     (``time_control.f90``: ``time%yrs > pco%nyskip``), so a ``nyskip``
-    of the run's length or more prints no year. Three to five warm-up
-    years are a modeller's rule of thumb for those stores to move away
-    from their initial values; the SWAT+ documentation gives no number.
-    A longer warm-up is not reported: it only costs run time. Skipped
-    when ``span <= 0``, which :func:`setup_sim_period_sanity` reports.
+    of the run's length or more prints no year. The SWAT+ I/O
+    documentation recommends at least 1 year (``sw_init``); 3 or more
+    are modelling practice. ``print.prt`` ``yrc_start`` delays the daily
+    outputs only, so it is named but does not replace the warm-up. A
+    longer warm-up is not reported: it only costs run time. Skipped when
+    the years are inverted, which ``setup.sim_period_sanity`` reports.
     """
     ts = project.time_sim
-    nyskip = project.print_prt.nyskip
+    prt = project.print_prt
+    nyskip = prt.nyskip
     span = ts.yrc_end - ts.yrc_start + 1
     if span <= 0:
         return None
     evidence: dict[str, object] = {
         "nyskip": nyskip,
         "span": span,
-        "recommended": f"{WARMUP_MIN_YEARS} to 5 years",
+        "minimum": WARMUP_MIN_YEARS,
+        "recommended": WARMUP_RECOMMENDED_YEARS,
     }
     if nyskip >= span:
         reason = (
@@ -235,70 +230,132 @@ def setup_warmup_length(project: TxtInOutProject) -> CheckResult | None:
             evidence={"reason": reason, **evidence},
             severity="error",
         )
-    if nyskip >= WARMUP_MIN_YEARS:
+    if nyskip >= WARMUP_RECOMMENDED_YEARS:
         return None
-    years = (
-        "no warm-up" if nyskip == 0 else f"a warm-up of {nyskip} year{'s' if nyskip > 1 else ''}"
+    first_printed = ts.yrc_start + nyskip
+    if nyskip == 0:
+        opening = (
+            "The run has no warm-up (print.prt nyskip = 0): the printed years start from the "
+            "initial soil water, aquifer storage and plant cover of the input files. The SWAT+ "
+            f"documentation recommends a warm-up of at least {WARMUP_MIN_YEARS} year, and "
+            f"{WARMUP_RECOMMENDED_YEARS} or more are modelling practice."
+        )
+    else:
+        years = f"{nyskip} year{'s' if nyskip > 1 else ''}"
+        opening = (
+            f"The run has a warm-up of {years} (print.prt nyskip = {nyskip}), the minimum the "
+            f"SWAT+ documentation recommends, but {WARMUP_RECOMMENDED_YEARS} or more are "
+            "modelling practice for the soil water, aquifers and plants to move away from "
+            "their initial values."
+        )
+    earlier = WARMUP_RECOMMENDED_YEARS - nyskip
+    advice = (
+        f" To keep the printed years, start the run {earlier} year{'s' if earlier > 1 else ''} "
+        f"earlier (time.sim) and set nyskip to {WARMUP_RECOMMENDED_YEARS}."
     )
-    earlier = WARMUP_MIN_YEARS - nyskip
-    reason = (
-        f"The run has {years} (print.prt nyskip = {nyskip}): the printed years start close to "
-        "the initial soil water, aquifer storage and plant cover of the input files. "
-        f"3 to 5 warm-up years are recommended; to keep the printed years, start the run "
-        f"{earlier} year{'s' if earlier > 1 else ''} earlier (time.sim) and set nyskip to "
-        f"{WARMUP_MIN_YEARS}."
+    daily = ""
+    if prt.yrc_start > first_printed:
+        daily = (
+            f" print.prt starts the daily outputs in {prt.yrc_start}, but the monthly, yearly "
+            f"and average annual outputs still start in {first_printed}."
+        )
+    return CheckResult(
+        location="print.prt",
+        evidence={"reason": opening + advice + daily, "first_printed": first_printed, **evidence},
     )
-    return CheckResult(location="print.prt", evidence={"reason": reason, **evidence})
 
 
-def _op_is_hu_scheduled(op: ScheduledOp) -> bool:
-    return op.hu_sch > 0.0
+# Days in each month, February with its leap day (a date op on Feb 29 is reported apart).
+_DAYS_IN_MONTH = (31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31)
+# Operations after which the heat units an operation waits for restart
+# (mgt_operatn.f90: the plant's accumulated heat units while it grows, the
+# base-zero heat units of the year otherwise).
+_HU_RESETS = frozenset({"plnt", "kill", "hvkl"})
 
 
-def _schedule_is_homogeneous(schedule: ManagementSchedule) -> bool:
-    if len(schedule.ops) <= 1:
-        return True
-    first = _op_is_hu_scheduled(schedule.ops[0])
-    return all(_op_is_hu_scheduled(op) is first for op in schedule.ops[1:])
+def _op_label(index: int, op: ScheduledOp) -> str:
+    when = f"hu {op.hu_sch:g}" if op.hu_sch > 0.0 else f"{op.mon:02d}-{op.day:02d}"
+    return f"#{index} {op.op_typ} ({when})"
+
+
+def _date_problem(op: ScheduledOp) -> str | None:
+    """Why a date operation never runs (or only in leap years), or None."""
+    if not 1 <= op.mon <= 12 or not 1 <= op.day <= _DAYS_IN_MONTH[op.mon - 1]:
+        return (
+            f"has no valid date (month {op.mon}, day {op.day}) and no heat-unit fraction: "
+            "SWAT+ never runs it, and the operations after it in the schedule never run either"
+        )
+    if (op.mon, op.day) == (2, 29):
+        return (
+            "is on February 29: SWAT+ runs it only in leap years, and the schedule waits "
+            "for the next one"
+        )
+    return None
 
 
 @register_check("setup_mgt_date_order")
 def setup_mgt_date_order(project: TxtInOutProject) -> list[CheckResult]:
-    """Flag management schedules whose operations are not in ascending order.
+    """Flag scheduled operations that run later than written, or never.
 
-    Mixed-regime schedules (some ops heat-unit-scheduled, others
-    date-scheduled) are skipped: SWAT+ resolves them at runtime in a
-    way that makes a purely-textual ordering check ambiguous. A one-op
-    or zero-op schedule is vacuously ordered.
+    SWAT+ runs a schedule's operations in order (``mgt_operatn.f90``): a
+    date operation waits for its month and day, a heat-unit operation for
+    its fraction. So a date earlier in the year than the one before it
+    waits for the following year, a smaller heat-unit fraction than the
+    one before it runs right after that one, and an operation with
+    neither a valid date nor a fraction stops the schedule there. The
+    comparison restarts after each ``skip`` (a new year) and, for heat
+    units, after planting and kill operations, where the heat units
+    restart.
     """
     results: list[CheckResult] = []
     for schedule in project.management_sch.schedules:
-        if len(schedule.ops) < 2 or not _schedule_is_homogeneous(schedule):
-            continue
-        hu_mode = _op_is_hu_scheduled(schedule.ops[0])
-        prev = schedule.ops[0]
-        for idx, op in enumerate(schedule.ops[1:], start=1):
-            if hu_mode:
-                in_order = op.hu_sch >= prev.hu_sch
-                prior_repr = f"hu_sch={prev.hu_sch:.4f} ({prev.op_typ})"
-                current_repr = f"hu_sch={op.hu_sch:.4f} ({op.op_typ})"
+        prev_date: tuple[int, ScheduledOp] | None = None
+        prev_hu: tuple[int, ScheduledOp] | None = None
+        for index, op in enumerate(schedule.ops, start=1):
+            if op.op_typ == "skip":
+                prev_date = prev_hu = None
+                continue
+            reason: str | None = None
+            prior: tuple[int, ScheduledOp] | None = None
+            if op.hu_sch > 0.0:
+                prev_date = None
+                if prev_hu is not None and op.hu_sch < prev_hu[1].hu_sch:
+                    prior = prev_hu
+                    reason = (
+                        f"has a smaller heat-unit fraction than {_op_label(*prior)}: SWAT+ "
+                        "runs it right after that operation, not at its own fraction"
+                    )
+                prev_hu = None if op.op_typ in _HU_RESETS else (index, op)
             else:
-                in_order = (op.mon, op.day) >= (prev.mon, prev.day)
-                prior_repr = f"{prev.mon:02d}-{prev.day:02d} ({prev.op_typ})"
-                current_repr = f"{op.mon:02d}-{op.day:02d} ({op.op_typ})"
-            if not in_order:
-                results.append(
-                    CheckResult(
-                        location=f"management.sch:{schedule.name}",
-                        evidence={
-                            "schedule": schedule.name,
-                            "op_index": idx,
-                            "prior": prior_repr,
-                            "current": current_repr,
-                        },
-                    ),
-                )
-            prev = op
+                reason = _date_problem(op)
+                if reason is None and prev_date is not None:
+                    before = prev_date[1]
+                    if (op.mon, op.day) < (before.mon, before.day):
+                        prior = prev_date
+                        reason = (
+                            f"is earlier in the year than {_op_label(*prior)}: SWAT+ runs it "
+                            f"on {op.mon:02d}-{op.day:02d} of the following year, and the "
+                            "operations after it follow from there. If the crop spans two "
+                            "years, a skip operation before it makes the year change explicit"
+                        )
+                if reason is None or prior is not None:
+                    prev_date = (index, op)
+                if op.op_typ in _HU_RESETS:
+                    prev_hu = None
+            if reason is None:
+                continue
+            results.append(
+                CheckResult(
+                    location=f"management.sch:{schedule.name}",
+                    evidence={
+                        "schedule": schedule.name,
+                        "op_index": index,
+                        "operation": _op_label(index, op),
+                        "prior": _op_label(*prior) if prior is not None else None,
+                        "reason": reason,
+                    },
+                ),
+            )
     return results
 
 
@@ -315,35 +372,63 @@ _OBJECT_CON_PAIRS: tuple[tuple[str, str, str], ...] = (
 )
 
 
+# object.cnt counts that add up to its ``obj`` total (spatial_objects in
+# hydrograph_module.f90); basin_read_objs.f90 allocates every object array
+# with that total.
+_OBJECT_COUNT_FIELDS: tuple[str, ...] = (
+    "hru",
+    "lhru",
+    "rtu",
+    "gwfl",
+    "aqu",
+    "cha",
+    "res",
+    "rec",
+    "exco",
+    "dlr",
+    "can",
+    "pmp",
+    "out",
+    "lcha",
+    "aqu2d",
+    "hrd",
+    "wro",
+)
+
+
 @register_check("setup_object_count_consistency")
 def setup_object_count_consistency(project: TxtInOutProject) -> list[CheckResult]:
-    """Compare ``object.cnt`` declared counts against ``*.con`` actual rows.
+    """Compare the ``object.cnt`` counts with the ``.con`` rows and with its ``obj`` total.
 
-    A mismatch means either ``object.cnt`` was hand-edited to the wrong
-    number (common when users delete rows from a ``.con`` without
-    regenerating the inventory) or the project is half-migrated between
-    watershed delineations. Either is a hard error: SWAT+ sizes arrays
-    off ``object.cnt`` and will index out-of-range on a low count or
-    leak uninitialised rows on a high one.
-
-    When the corresponding ``.con`` parser came back ``None`` (file
-    absent), we skip only that pair — the ``rule.requires`` check
-    already gated on ``object_cnt`` itself being present.
+    SWAT+ sizes its object arrays from ``object.cnt`` (``obj``, the
+    total, in ``basin_read_objs.f90``) and reads as many rows of each
+    ``.con`` file as its count says, so a count that differs from the
+    file leaves objects unread or reads past them, and an ``obj`` that
+    is not the sum of the counts misplaces every object after the first
+    type. With the gwflow module on, SWAT+ does not read ``aquifer.con``
+    (``aqu`` is set to 0), so the aquifers are not compared. When a
+    ``.con`` file was not read, only that pair is skipped, and a count of
+    0 switches the file's objects off (``setup.objects_switched_off``).
     """
     object_cnt = project.object_cnt
     assert object_cnt is not None  # guaranteed by rule.requires gate
+    gwflow = getattr(project.codes_bsn, "gwflow", 0) == 1
     results: list[CheckResult] = []
     for obj, con_attr, con_file in _OBJECT_CON_PAIRS:
         con = getattr(project, con_attr)
-        if con is None:
+        if con is None or (obj == "aqu" and gwflow):
             continue
         declared = getattr(object_cnt, obj)
         actual = len(con.rows)
-        if declared != actual:
+        if declared != actual and declared != 0:
+            reason = (
+                f"object.cnt declares {declared} {obj} objects but {con_file} has {actual} rows"
+            )
             results.append(
                 CheckResult(
                     location="object.cnt",
                     evidence={
+                        "reason": reason,
                         "object": obj,
                         "file": con_file,
                         "declared": declared,
@@ -351,6 +436,24 @@ def setup_object_count_consistency(project: TxtInOutProject) -> list[CheckResult
                     },
                 ),
             )
+    total = sum(getattr(object_cnt, name) for name in _OBJECT_COUNT_FIELDS)
+    if total != object_cnt.obj:
+        reason = (
+            f"object.cnt declares {object_cnt.obj} objects in all (obj), but its counts add up "
+            f"to {total}: SWAT+ sizes the object arrays with obj"
+        )
+        results.append(
+            CheckResult(
+                location="object.cnt",
+                evidence={
+                    "reason": reason,
+                    "object": "obj",
+                    "file": "object.cnt",
+                    "declared": object_cnt.obj,
+                    "actual": total,
+                },
+            ),
+        )
     return results
 
 
@@ -433,10 +536,10 @@ def setup_pet_method_vs_climate(project: TxtInOutProject) -> list[CheckResult]:
         )
     ]
     reason = (
-        f"codes.bsn pet={pet} ({method}) uses {', '.join(needed)}; every weather station "
-        f"({len(sta.rows)}) generates {', '.join(generated)} (weather-sta.cli 'sim'), so the "
-        "potential ET comes from the weather generator"
-        + (f"; observed: {', '.join(observed)}" if observed else "; no variable is observed")
+        f"PET ({method}, codes.bsn pet={pet}) uses generated {', '.join(generated)}: every "
+        f"weather station ({len(sta.rows)}) takes them from the weather generator "
+        "(weather-sta.cli 'sim'), so the potential ET follows the weather-wgn.cli statistics"
+        + (f". Observed: {', '.join(observed)}" if observed else ". No variable is observed")
     )
     results.append(
         CheckResult(
@@ -501,14 +604,16 @@ def setup_sol_null_values(project: TxtInOutProject) -> CheckResult | None:
 
 @register_check("setup_hru_data_ids")
 def setup_hru_data_ids(project: TxtInOutProject) -> CheckResult | None:
-    """Warn when ``hru-data.hru`` ids make SWAT+ skip, overwrite or leave out records.
+    """Report ``hru-data.hru`` ids that make SWAT+ skip, overwrite or leave out records.
 
     ``hru_read.f90`` takes the largest id as the record count
     (``imax = Max(imax,i)``), allocates ``hru_db(0:imax)``, reads ``imax``
     records and stores each at the index of its id. So with ids from 0
     the last record is not read, a repeated id overwrites the earlier
     record, and ids above the record count leave indices unfilled. SWAT+
-    Editor v3.2.1 and newer write sequential ids from 1.
+    Editor v3.2.1 and newer write sequential ids from 1. A record that
+    is not read or is overwritten is an error; ids that only leave gaps
+    are a warning.
     """
     rows = project.hru_data.rows
     ids = [r.id for r in rows]
@@ -541,6 +646,7 @@ def setup_hru_data_ids(project: TxtInOutProject) -> CheckResult | None:
             "largest": imax,
             "effects": "; ".join(effects),
         },
+        severity="error" if unread or overwritten else "warning",
     )
 
 
@@ -568,13 +674,10 @@ def setup_cha_min_width_depth(project: TxtInOutProject) -> CheckResult | None:
 
 
 # HRUs per subbasin below which the basin is flagged (mean over the
-# subbasins), and the count at or below which a subbasin is named. The
-# SWAT and QSWAT+ documentation gives no figure: QSWAT+'s dominant
-# options make one HRU per subbasin and its multiple-HRU thresholds more;
-# these are the modeller's rule of thumb (about 20 per subbasin is good,
-# 2 is too few).
+# subbasins). The SWAT and QSWAT+ documentation gives no figure: QSWAT+'s
+# dominant options make one HRU per subbasin and its multiple-HRU
+# thresholds more; this is the modeller's rule of thumb.
 _FEW_HRUS_PER_SUBBASIN = 10
-_SUBBASIN_FEW_HRUS = 2
 
 
 def _hrus_per_subbasin(project: TxtInOutProject) -> dict[int, int]:
@@ -622,23 +725,5 @@ def setup_hru_few_per_subbasin(project: TxtInOutProject) -> CheckResult | None:
             "threshold": _FEW_HRUS_PER_SUBBASIN,
             "area_km2": round(area, 1),
             "subbasin_km2": round(area / len(counts), 1),
-        },
-    )
-
-
-@register_check("setup_hru_subbasins_with_few_hrus")
-def setup_hru_subbasins_with_few_hrus(project: TxtInOutProject) -> CheckResult | None:
-    """Warn about subbasins with one or two HRUs (named, with their HRU count)."""
-    counts = _hrus_per_subbasin(project)
-    few = sorted((n, sub) for sub, n in counts.items() if n <= _SUBBASIN_FEW_HRUS)
-    if not few:
-        return None
-    return CheckResult(
-        location="hru-data.hru",
-        evidence={
-            "count": len(few),
-            "subbasins_total": len(counts),
-            "threshold": _SUBBASIN_FEW_HRUS,
-            "subbasins": _named([f"{sub} ({n} HRU{'s' if n > 1 else ''})" for n, sub in few]),
         },
     )

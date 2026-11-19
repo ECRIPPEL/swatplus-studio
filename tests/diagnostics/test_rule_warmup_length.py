@@ -33,7 +33,8 @@ def test_a_one_year_warm_up_is_too_short(clean_setup_project: TxtInOutProject) -
     assert (f.severity, f.location) == ("warning", "print.prt")
     assert (f.evidence["nyskip"], f.evidence["span"]) == (1, 2)
     assert "a warm-up of 1 year (print.prt nyskip = 1)" in f.message
-    assert "3 to 5 warm-up years are recommended" in f.message
+    assert "the minimum the SWAT+ documentation recommends" in f.message
+    assert "3 or more are modelling practice" in f.message
     assert "start the run 2 years earlier" in f.message
 
 
@@ -41,6 +42,15 @@ def test_no_warm_up(clean_setup_project: TxtInOutProject) -> None:
     (f,) = _warmup_findings(_with(clean_setup_project, nyskip=0))
     assert f.severity == "warning"
     assert "The run has no warm-up" in f.message and "3 years earlier" in f.message
+    assert "at least 1 year" in f.message
+
+
+def test_a_later_daily_print_start_is_named(clean_setup_project: TxtInOutProject) -> None:
+    project = _with(clean_setup_project, nyskip=1)
+    prt = project.print_prt.model_copy(update={"yrc_start": 2004})
+    (f,) = _warmup_findings(project.model_copy(update={"print_prt": prt}))
+    assert "print.prt starts the daily outputs in 2004" in f.message
+    assert "average annual outputs still start in 2001" in f.message
 
 
 def test_a_warm_up_that_covers_the_run_prints_nothing(clean_setup_project: TxtInOutProject) -> None:

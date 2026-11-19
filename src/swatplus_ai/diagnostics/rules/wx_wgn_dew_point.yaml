@@ -1,0 +1,16 @@
+id: wx.wgn_dew_point
+severity: warning
+stage: [setup]
+requires: [weather_sta]
+check: wx_wgn_dew_point
+message: >-
+  {count} weather generator station(s) of weather-wgn.cli give a doubtful
+  relative humidity, computed as SWAT+ does from dew_ave (the vapour pressure
+  at the dew point over that at the mean temperature): {stations}. SWAT+ uses
+  this humidity on every day it generates humidity, and the Penman-Monteith and
+  Priestley-Taylor potential ET rise as the air gets drier. Check dew_ave
+  against a nearby station or a climate dataset.
+references: []
+sources:
+  - https://github.com/swat-model/swatplus/blob/61.0.2.61/src/cli_rhgen.f90
+  - https://github.com/swat-model/swatplus/blob/61.0.2.61/src/cli_initwgn.f90

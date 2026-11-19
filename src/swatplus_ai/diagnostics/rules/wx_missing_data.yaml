@@ -1,0 +1,15 @@
+id: wx.missing_data
+severity: warning
+stage: [setup]
+requires: [weather_sta]
+check: wx_missing_data
+message: >-
+  {count} observed {variable} file(s) have years of the simulated period with
+  more than {limit} of the days missing (-99, or outside the file's record):
+  {files}. SWAT+ generates those days from the station's weather generator,
+  without a message. The SWAT+ documentation gives no limit; {limit} per year
+  is modelling practice. Fill the gaps from a nearby station, or keep those
+  years out of the printed period.
+references: []
+sources:
+  - https://github.com/swat-model/swatplus/blob/61.0.2.61/src/climate_control.f90

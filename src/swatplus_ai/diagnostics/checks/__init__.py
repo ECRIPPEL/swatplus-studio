@@ -28,5 +28,11 @@ from swatplus_ai.diagnostics.checks import psrc as _psrc  # noqa: F401  (side-ef
 from swatplus_ai.diagnostics.checks import pw as _pw  # noqa: F401  (side-effect import)
 from swatplus_ai.diagnostics.checks import res as _res  # noqa: F401  (side-effect import)
 from swatplus_ai.diagnostics.checks import setup as _setup  # noqa: F401 — side-effect import
+from swatplus_ai.diagnostics.checks import (
+    setup_links as _setup_links,  # noqa: F401  (side-effect import)
+)
 from swatplus_ai.diagnostics.checks import wb as _wb  # noqa: F401 — side-effect import
 from swatplus_ai.diagnostics.checks import wx as _wx  # noqa: F401 — side-effect import
+from swatplus_ai.diagnostics.checks import (
+    wx_climate as _wx_climate,  # noqa: F401  (side-effect import)
+)

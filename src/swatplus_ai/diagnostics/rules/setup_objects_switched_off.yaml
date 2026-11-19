@@ -1,0 +1,10 @@
+id: setup.objects_switched_off
+severity: warning
+stage: [setup]
+requires: []
+check: setup_objects_switched_off
+message: "{reason}."
+references: []
+sources:
+  - https://github.com/swat-model/swatplus/blob/61.0.2.61/src/basin_read_objs.f90
+  - https://github.com/swat-model/swatplus/blob/61.0.2.61/src/hyd_read_connect.f90

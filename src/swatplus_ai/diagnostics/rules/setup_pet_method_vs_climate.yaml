@@ -3,5 +3,7 @@ severity: warning
 stage: [setup]
 requires: [codes_bsn, weather_sta]
 check: setup_pet_method_vs_climate
-message: "{reason}"
+message: "{reason}."
 references: []
+sources:
+  - https://github.com/swat-model/swatplus/blob/61.0.2.61/src/et_pot.f90

@@ -5,3 +5,6 @@ requires: [time_sim]
 check: setup_sim_period_sanity
 message: "{reason}"
 references: []
+sources:
+  - https://github.com/swat-model/swatplus/blob/61.0.2.61/src/time_read.f90
+  - https://github.com/swat-model/swatplus/blob/61.0.2.61/src/time_control.f90

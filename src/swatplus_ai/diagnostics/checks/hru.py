@@ -17,63 +17,96 @@ from typing import TYPE_CHECKING
 from swatplus_ai.diagnostics.registry import CheckResult, register_check
 
 if TYPE_CHECKING:
-    from swatplus_ai.parser.inputs.hru_data import HruDataRow
+    from pathlib import Path
+
     from swatplus_ai.parser.txtinout import TxtInOutProject
 
 
-def _collect_broken_fks(
-    row: HruDataRow,
-    known: Mapping[str, frozenset[str]],
-) -> list[CheckResult]:
-    """Emit one :class:`CheckResult` per unresolved FK on a single HRU row.
-
-    Columns checked: ``lu_mgt`` → ``landuse.lum``, ``soil`` → ``soils.sol``,
-    ``topo`` → ``topography.hyd``, ``hydro`` → ``hydrology.hyd``. A
-    ``None`` on the row is a legal "unused slot" and is skipped.
-    The weather-station FK lives on ``hru.con`` rather than
-    ``hru-data.hru`` (the parser's :class:`HruDataRow` has no ``wst``
-    field), so checking it belongs to a different rule.
-    """
-    location = f"hru-data.hru:row={row.id}"
-    checks: tuple[tuple[str | None, str, str], ...] = (
-        (row.lu_mgt, "lu_mgt", "landuse.lum"),
-        (row.soil, "soil", "soils.sol"),
-        (row.topo, "topo", "topography.hyd"),
-        (row.hydro, "hydro", "hydrology.hyd"),
-    )
-    results: list[CheckResult] = []
-    for value, field, target in checks:
-        if value is None:
-            continue
-        if value not in known[target]:
-            results.append(
-                CheckResult(
-                    location=location,
-                    evidence={
-                        "row_id": row.id,
-                        "field": field,
-                        "value": value,
-                        "target": target,
-                    },
-                ),
-            )
-    return results
+# hru-data.hru column, the file it names a row of.
+_HRU_LINKS: tuple[tuple[str, str], ...] = (
+    ("lu_mgt", "landuse.lum"),
+    ("soil", "soils.sol"),
+    ("topo", "topography.hyd"),
+    ("hydro", "hydrology.hyd"),
+    ("soil_plant_init", "soil_plant.ini"),
+    ("snow", "snow.sno"),
+    ("field", "field.fld"),
+)
+_HRUS_NAMED = 5
 
 
-@register_check("hru_fk_consistency")
-def hru_fk_consistency(project: TxtInOutProject) -> list[CheckResult]:
-    """Flag every ``hru-data.hru`` reference (land use, soil, topography, hydrology...) with no match."""
+def _first_column(path: Path) -> frozenset[str]:
+    """Names in the first column of a SWAT+ table (after its title and header lines)."""
+    try:
+        lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return frozenset()
+    return frozenset(line.split()[0] for line in lines[2:] if line.strip())
+
+
+def _table_names(
+    project: TxtInOutProject, section: str, index: int, default: str
+) -> frozenset[str]:
+    """Row names of a table SWAT+ai does not parse (empty when file.cio has none)."""
+    from swatplus_ai.parser.inputs.file_cio import CioSlot
+
+    name = project.file_cio.file_for(CioSlot(section, index, default))
+    return _first_column(project.folder / name) if name is not None else frozenset()
+
+
+def _known_names(project: TxtInOutProject) -> Mapping[str, frozenset[str]]:
     # Name sets built once: a ``by_name`` scan per HRU made this check
     # quadratic (33 s on a 12,458-HRU project).
-    known = {
+    spi = project.soil_plant_ini
+    return {
         "landuse.lum": frozenset(r.name for r in project.landuse_lum.rows),
         "soils.sol": frozenset(s.name for s in project.soils_sol.soils),
         "topography.hyd": frozenset(r.name for r in project.topography_hyd.rows),
         "hydrology.hyd": frozenset(r.name for r in project.hydrology_hyd.rows),
+        "soil_plant.ini": frozenset(r.name for r in spi.rows) if spi is not None else frozenset(),
+        "snow.sno": _table_names(project, "hru_parm_db", 10, "snow.sno"),
+        "field.fld": _table_names(project, "hydrology", 3, "field.fld"),
     }
-    results: list[CheckResult] = []
+
+
+@register_check("hru_fk_consistency")
+def hru_fk_consistency(project: TxtInOutProject) -> list[CheckResult]:
+    """Flag ``hru-data.hru`` names (land use, soil, topography, hydrology...) with no match.
+
+    Columns checked: ``lu_mgt`` (``landuse.lum``), ``soil``
+    (``soils.sol``), ``topo`` (``topography.hyd``), ``hydro``
+    (``hydrology.hyd``), ``soil_plant_init`` (``soil_plant.ini``),
+    ``snow`` (``snow.sno``) and ``field`` (``field.fld``); ``null`` is a
+    legal empty slot. ``hru_read.f90`` leaves the index at 0 for a name
+    it does not find, so the HRU runs with empty data for it. One
+    finding per column and missing name, with the HRUs that use it. The
+    weather station lives on ``hru.con`` (``setup.weather_links``).
+    """
+    known = _known_names(project)
+    broken: dict[tuple[str, str, str], list[str]] = {}
     for row in project.hru_data.rows:
-        results.extend(_collect_broken_fks(row, known))
+        for field, target in _HRU_LINKS:
+            value = getattr(row, field)
+            if value is None or value in known[target]:
+                continue
+            broken.setdefault((field, value, target), []).append(row.name)
+    results: list[CheckResult] = []
+    for (field, value, target), hrus in broken.items():
+        shown = ", ".join(hrus[:_HRUS_NAMED]) + (
+            f" (+{len(hrus) - _HRUS_NAMED} more)" if len(hrus) > _HRUS_NAMED else ""
+        )
+        results.append(
+            CheckResult(
+                location=f"hru-data.hru:{hrus[0]}",
+                evidence={
+                    "field": field,
+                    "value": value,
+                    "target": target,
+                    "count": len(hrus),
+                    "hrus": shown,
+                },
+            ),
+        )
     return results
 
 
@@ -139,6 +172,9 @@ def hru_can_max_uniform(project: TxtInOutProject) -> CheckResult | None:
             # The largest communities, by HRU area (hru.con) when known, with their share in %.
             "largest_communities": tuple(
                 (name, round(100 * share / total, 1)) for name, share in largest
+            ),
+            "communities": ", ".join(
+                f"{name} {100 * share / total:.0f}%" for name, share in largest[:5]
             ),
         },
     )
