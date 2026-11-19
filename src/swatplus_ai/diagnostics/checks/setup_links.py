@@ -6,8 +6,8 @@ without stopping: ``landuse_read.f90`` for the plant community,
 schedule, curve number table and conservation practice of a land use,
 ``hyd_read_connect.f90`` for the weather station of each object,
 ``proc_cond.f90`` for the decision tables a schedule runs. These checks
-find those names before a run, and the objects a ``.con`` file holds
-that SWAT+ will not simulate.
+find those names before a run, the input files SWAT+ will not use, and
+reservoirs left without their channel connections.
 """
 
 from __future__ import annotations
@@ -258,22 +258,23 @@ def setup_mgt_decision_tables(project: TxtInOutProject) -> CheckResult | None:
 
 
 # ---------------------------------------------------------------------------
-# setup.objects_switched_off
+# setup.unused_inputs
 # ---------------------------------------------------------------------------
 
-# object.cnt column, project attribute, file.cio slot (section, index), file
-# name, connection type other objects use to reach it.
-_SWITCHABLE: tuple[tuple[str, str, str, int, str, str], ...] = (
-    ("hru", "hru_con", "connect", 1, "hru.con", "hru"),
-    ("rtu", "rout_unit_con", "connect", 3, "rout_unit.con", "ru"),
-    ("aqu", "aquifer_con", "connect", 5, "aquifer.con", "aqu"),
-    ("res", "reservoir_con", "connect", 8, "reservoir.con", "res"),
-    ("lcha", "chandeg_con", "connect", 13, "chandeg.con", "sdc"),
-)
+# object.cnt count, file.cio slot (section, index) and connection type of the
+# .con files whose objects other objects connect to.
+_CON_SLOTS: dict[str, tuple[str, str, int, str]] = {
+    "hru.con": ("hru", "connect", 1, "hru"),
+    "rout_unit.con": ("rtu", "connect", 3, "ru"),
+    "aquifer.con": ("aqu", "connect", 5, "aqu"),
+    "reservoir.con": ("res", "connect", 8, "res"),
+    "chandeg.con": ("lcha", "connect", 13, "sdc"),
+}
+_CON_ATTRS = ("hru_con", "rout_unit_con", "aquifer_con", "chandeg_con", "reservoir_con")
 
 
 def _data_rows(path: Path) -> int:
-    """Rows of a ``.con`` file after its title and header lines (0 when unreadable)."""
+    """Rows of a table after its title and header lines (0 when unreadable)."""
     try:
         lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
     except OSError:
@@ -283,7 +284,7 @@ def _data_rows(path: Path) -> int:
 
 def _connections_to(project: TxtInOutProject, obj_typ: str) -> int:
     count = 0
-    for _, attr, _, _, _, _ in _SWITCHABLE:
+    for attr in _CON_ATTRS:
         con = getattr(project, attr)
         if con is None:
             continue
@@ -293,68 +294,131 @@ def _connections_to(project: TxtInOutProject, obj_typ: str) -> int:
     return count
 
 
-@register_check("setup_objects_switched_off")
-def setup_objects_switched_off(project: TxtInOutProject) -> list[CheckResult]:
-    """Report objects of a ``.con`` file that SWAT+ will not simulate.
+@register_check("setup_unused_inputs")
+def setup_unused_inputs(project: TxtInOutProject) -> CheckResult | None:
+    """List the input files in the project folder that SWAT+ will not use, in one finding.
 
-    A ``.con`` file in the project folder is not simulated when its
-    ``file.cio`` slot is ``null`` (SWAT+ does not open it) or when
-    ``object.cnt`` counts 0 of its objects (SWAT+ reads none of its
-    rows). That can be on purpose (the SWAT+ Editor switches reservoirs
-    off this way), but the objects then hold or route no water, and the
-    connections of other objects to them lead nowhere.
+    A known input file (the default name of a ``file.cio`` slot) is not
+    used when its slot is ``null`` or names another file, and a ``.con``
+    file's objects are not simulated when ``object.cnt`` counts 0 of them.
+    That can be on purpose (the SWAT+ Editor switches reservoirs off this
+    way). Objects ``object.cnt`` counts are left out: their files being
+    off is ``setup.files_present``'s to report.
     """
-    from swatplus_ai.parser.inputs.file_cio import CioSlot
+    from swatplus_ai.parser.defaults import CIO_SLOT_DEFAULTS
 
-    object_cnt = project.object_cnt
+    cnt = project.object_cnt
     gwflow = getattr(project.codes_bsn, "gwflow", 0) == 1
-    results: list[CheckResult] = []
-    for obj, attr, section, index, default, obj_typ in _SWITCHABLE:
-        if obj == "aqu" and gwflow:
-            continue  # the gwflow module replaces aquifer.con on purpose
-        named = project.file_cio.file_for(CioSlot(section, index, default))
-        if named is None:
-            if object_cnt is not None and getattr(object_cnt, obj) > 0:
-                continue  # counted but not read: setup.files_present reports it
-            rows = _data_rows(project.folder / default)
-            why = f"file.cio has null in its slot (the {section} line), so SWAT+ does not open it"
-            file = default
-        else:
-            con = getattr(project, attr)
-            if con is None or object_cnt is None or getattr(object_cnt, obj) != 0:
+    items: list[str] = []
+    listed: set[str] = set()
+    for section, defaults in CIO_SLOT_DEFAULTS.items():
+        line = project.file_cio.section(section)
+        for index, default in enumerate(defaults, start=1):
+            named = line.files[index - 1] if line is not None and len(line.files) >= index else None
+            if named is not None and named.lower() == default.lower():
                 continue
-            rows = len(con.rows)
-            why = f"object.cnt counts 0 {obj} objects, so SWAT+ reads none of its rows"
-            file = named
-        if rows == 0:
-            continue
-        links = _connections_to(project, obj_typ)
-        tail = (
-            f"; {links} connection(s) of other objects point to them and lead nowhere"
-            if links
-            else ""
-        )
-        reason = (
-            f"{file} holds {rows} object(s) that SWAT+ will not simulate: {why}{tail}. "
-            "If that is not on purpose, switch them on in the SWAT+ Editor"
-        )
-        results.append(
-            CheckResult(
-                location=file,
-                evidence={
-                    "reason": reason,
-                    "file": file,
-                    "objects": rows,
-                    "connections": links,
-                },
-            ),
-        )
-    return results
+            if not (project.folder / default).is_file():
+                continue
+            con = _CON_SLOTS.get(default)
+            if con is not None:
+                if default == "aquifer.con" and gwflow:
+                    continue  # the gwflow module replaces aquifer.con on purpose
+                if cnt is not None and getattr(cnt, con[0]) > 0:
+                    continue  # counted objects: setup.files_present reports their files
+                rows = _data_rows(project.folder / default)
+                links = _connections_to(project, con[3])
+                detail = f"{rows} object(s)" + (
+                    f", {links} connection(s) of other objects lead to them" if links else ""
+                )
+                why = "null in file.cio" if named is None else f"file.cio names {named}"
+                items.append(f"{default} ({why}; {detail})")
+                listed.add(default)
+            else:
+                why = "null in file.cio" if named is None else f"file.cio names {named}"
+                items.append(f"{default} ({why})")
+    if cnt is not None:
+        for default, (count, _, _, obj_typ) in _CON_SLOTS.items():
+            attr = f"{default.split('.')[0]}_con"  # hru_con, rout_unit_con ...
+            con_file = getattr(project, attr, None)
+            if con_file is None or getattr(cnt, count) != 0 or not con_file.rows:
+                continue
+            if default in listed:
+                continue
+            links = _connections_to(project, obj_typ)
+            tail = f", {links} connection(s) of other objects lead to them" if links else ""
+            items.append(
+                f"{default} (object.cnt counts 0 {count} objects, so SWAT+ reads none of its "
+                f"{len(con_file.rows)} rows{tail})"
+            )
+    if not items:
+        return None
+    return CheckResult(
+        location="file.cio",
+        evidence={"count": len(items), "files": _named(items), "items": items},
+    )
+
+
+# ---------------------------------------------------------------------------
+# setup.reservoir_connections
+# ---------------------------------------------------------------------------
+
+
+def _reservoir_rows(project: TxtInOutProject) -> tuple[str, tuple[object, ...]] | None:
+    """The reservoirs of reservoir.con: the ones SWAT+ reads, else the file in the folder."""
+    if project.reservoir_con is not None:
+        return "reservoir.con", project.reservoir_con.rows
+    path = project.folder / "reservoir.con"
+    if not path.is_file():
+        return None
+    from swatplus_ai.parser.inputs.reservoir_con import parse_reservoir_con
+
+    try:
+        return "reservoir.con", parse_reservoir_con(path).rows
+    except Exception:  # a file SWAT+ does not read and the parser cannot either
+        return None
+
+
+@register_check("setup_reservoir_connections")
+def setup_reservoir_connections(project: TxtInOutProject) -> CheckResult | None:
+    """Warn about reservoirs that no channel flows into, or that have no channel as outlet.
+
+    A reservoir should receive the outlet of a channel (a ``chandeg.con``
+    connection to it) and send its own outlet to a channel (a
+    ``reservoir.con`` connection to a channel). Checked for every row of
+    ``reservoir.con``, simulated or not: reservoirs left in the project
+    with their connections removed by hand are reported too.
+    """
+    found = _reservoir_rows(project)
+    if found is None:
+        return None
+    file, rows = found
+    inflow: set[int] = set()
+    if project.chandeg_con is not None:
+        for channel in project.chandeg_con.rows:
+            for conn in channel.connections:
+                if conn.obj_typ == "res":
+                    inflow.add(conn.obj_id)
+    items: list[str] = []
+    for row in rows:
+        problems = []
+        if getattr(row, "id", None) not in inflow:
+            problems.append("no channel flows into it")
+        if not any(c.obj_typ in ("sdc", "cha") for c in getattr(row, "connections", ())):
+            problems.append("no channel as its outlet")
+        if problems:
+            items.append(f"{getattr(row, 'name', '?')} ({' and '.join(problems)})")
+    if not items:
+        return None
+    return CheckResult(
+        location=file,
+        evidence={"count": len(items), "reservoirs": _named(items), "total": len(rows)},
+    )
 
 
 __all__ = [
     "setup_landuse_references",
     "setup_mgt_decision_tables",
-    "setup_objects_switched_off",
+    "setup_reservoir_connections",
+    "setup_unused_inputs",
     "setup_weather_links",
 ]

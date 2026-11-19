@@ -59,7 +59,8 @@ def clean_setup_project(minimal_project: Path) -> TxtInOutProject:
 
     * **Period and counts:** a 1-year warm-up (``nyskip=1``) on a 2-year run;
       ``object.cnt.res=0`` but ``reservoir.con`` lists one row; the
-      ``chandeg.con`` channel is counted in ``cha`` instead of ``lcha``.
+      ``chandeg.con`` channel is counted in ``cha`` instead of ``lcha``; no channel
+      flows into the reservoir (a second channel, ``cha002``, does in the copy).
     * **Cross-file references:** ``codes.bsn.pet=1`` (Penman-Monteith)
       would fire ``setup.pet_method_vs_climate`` because every station has
       ``tmp/slr/hmd/wnd = sim``; the two HRU rows reference ``soil=soil1``
@@ -80,7 +81,7 @@ def clean_setup_project(minimal_project: Path) -> TxtInOutProject:
     fixed_print = project.print_prt.model_copy(update={"nyskip": 3})
     assert project.object_cnt is not None
     # The fixture counts its SWAT-DEG channel in cha; SWAT+ counts chandeg.con in lcha.
-    fixed_cnt = project.object_cnt.model_copy(update={"res": 1, "cha": 0, "lcha": 1})
+    fixed_cnt = project.object_cnt.model_copy(update={"res": 1, "cha": 0, "lcha": 2})
     # ...and its obj total is the sum of the counts again.
     counts = ("hru", "lhru", "rtu", "gwfl", "aqu", "cha", "res", "rec", "exco", "dlr")
     counts += ("can", "pmp", "out", "lcha", "aqu2d", "hrd", "wro")
@@ -105,7 +106,15 @@ def clean_setup_project(minimal_project: Path) -> TxtInOutProject:
     # cycle detection branch.
     assert project.chandeg_con is not None
     clean_cha_row = project.chandeg_con.rows[0].model_copy(update={"out_tot": 0, "connections": ()})
-    fixed_chandeg = project.chandeg_con.model_copy(update={"rows": (clean_cha_row,)})
+    # A second channel flows into the reservoir, which drains to cha001 (reservoir.con):
+    # cha002 -> res001 -> cha001, so the reservoir is connected both ways.
+    from swatplus_ai.parser.models import ConConnection
+
+    into_res = ConConnection(obj_typ="res", obj_id=1, hyd_typ="tot", frac=1.0)
+    upstream = clean_cha_row.model_copy(
+        update={"id": 2, "name": "cha002", "out_tot": 1, "connections": (into_res,)}
+    )
+    fixed_chandeg = project.chandeg_con.model_copy(update={"rows": (clean_cha_row, upstream)})
     # Land uses that name rows plant.ini and cntable.lum have, and an automatic
     # operation that names a decision table lum.dtl has.
     communities = {c.pcom_name for c in project.plant_ini.communities}

@@ -68,9 +68,11 @@ def test_swat_deg_channels_count_in_lcha_not_cha(clean_setup_project: TxtInOutPr
 def test_a_count_of_zero_switches_the_objects_off(clean_setup_project: TxtInOutProject) -> None:
     project = _counts(clean_setup_project, res=0)
     assert _findings(project) == []
-    (f,) = _findings(project, "setup.objects_switched_off")
+    (f,) = _findings(project, "setup.unused_inputs")
     assert f.severity == "warning"
-    assert "reservoir.con holds 1 object(s) that SWAT+ will not simulate" in f.message
+    assert "reservoir.con (object.cnt counts 0 res objects, so SWAT+ reads none of its 1 rows" in (
+        f.message
+    )
 
 
 def test_obj_must_be_the_sum_of_the_counts(clean_setup_project: TxtInOutProject) -> None:

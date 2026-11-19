@@ -27,8 +27,9 @@ if TYPE_CHECKING:
 
 # What happens without each required input (SWAT+ 61.0.2.61 reads an empty
 # table, or keeps its defaults for a control file: parser/defaults.py).
-# Error: the model runs but simulates nothing meaningful; warning: it runs
-# with defaults or without something complementary.
+# Error when the model cannot run; warning when it runs without something
+# complementary. A file file.cio names that is not in the folder is always
+# an error.
 _MISSING_ERRORS: dict[str, str] = {
     "time.sim": "SWAT+ falls back to its default period, year 0, and simulates no real year",
     "print.prt": "SWAT+ prints no output (no object is printed by default)",
@@ -47,16 +48,37 @@ _MISSING_WARNINGS: dict[str, str] = {
     "parameters.bsn": "SWAT+ uses its default basin parameters",
     "management.sch": "the HRUs run with no management schedule",
 }
-# object.cnt count, file.cio slot (section, index) and default name of the
-# connection files whose objects object.cnt counts.
-_COUNTED_CON_FILES: tuple[tuple[str, str, int, str], ...] = (
-    ("hru", "connect", 1, "hru.con"),
-    ("rtu", "connect", 3, "rout_unit.con"),
-    ("aqu", "connect", 5, "aquifer.con"),
-    ("res", "connect", 8, "reservoir.con"),
-    ("lcha", "connect", 13, "chandeg.con"),
-)
 _IMPORT_WGN = "import your weather generator data in the SWAT+ Editor"
+# Folders, not files.
+_PATH_SECTIONS = frozenset({"pcp_path", "tmp_path", "slr_path", "hmd_path", "wnd_path", "out_path"})
+# Objects object.cnt counts and the file.cio slots (section, index) of the
+# files they need: their .con file and their data files.
+_OBJECT_FILES: tuple[tuple[str, str, tuple[tuple[str, int], ...]], ...] = (
+    ("hru", "HRUs", (("connect", 1),)),
+    (
+        "rtu",
+        "routing units",
+        (("connect", 3), ("routing_unit", 1), ("routing_unit", 2), ("routing_unit", 3)),
+    ),
+    ("aqu", "aquifers", (("connect", 5), ("aquifer", 1), ("aquifer", 2))),
+    (
+        "res",
+        "reservoirs",
+        (
+            ("connect", 8),
+            ("reservoir", 1),
+            ("reservoir", 2),
+            ("reservoir", 3),
+            ("reservoir", 4),
+            ("reservoir", 5),
+        ),
+    ),
+    (
+        "lcha",
+        "SWAT-DEG channels",
+        (("connect", 13), ("channel", 1), ("channel", 5), ("channel", 6), ("channel", 7)),
+    ),
+)
 
 
 def missing_defaults(project: TxtInOutProject) -> frozenset[str]:
@@ -64,27 +86,112 @@ def missing_defaults(project: TxtInOutProject) -> frozenset[str]:
     return frozenset(m.default for m in project.missing_inputs)
 
 
+def _slot_default(section: str, index: int) -> str:
+    from swatplus_ai.parser.defaults import CIO_SLOT_DEFAULTS
+
+    names = CIO_SLOT_DEFAULTS.get(section, ())
+    return names[index - 1] if 0 < index <= len(names) else f"{section} slot {index}"
+
+
+def _named_but_absent(project: TxtInOutProject) -> list[str]:
+    """Case 2: files file.cio names that are not in the project folder (errors)."""
+    from swatplus_ai.parser.defaults import CIO_SLOT_DEFAULTS
+
+    items: list[str] = []
+    for section in CIO_SLOT_DEFAULTS:
+        line = project.file_cio.section(section)
+        if line is None:
+            continue
+        for index, name in enumerate(line.files, start=1):
+            if name is None or (project.folder / name).is_file():
+                continue
+            if section == "climate" and index == 1 and name.lower().endswith(".ncw"):
+                continue  # netCDF station table: not a text file SWAT+ai reads
+            default = _slot_default(section, index)
+            effect = (
+                _MISSING_ERRORS.get(default)
+                or _MISSING_WARNINGS.get(default)
+                or ("no weather generator data" if default == "weather-wgn.cli" else None)
+                or "SWAT+ finds no file and reads it as empty"
+            )
+            items.append(f"{name} (named in file.cio, not in the project folder): {effect}")
+    return items
+
+
+def _null_required(project: TxtInOutProject) -> tuple[list[str], list[str]]:
+    """Required inputs file.cio has null (or no line) for: errors and warnings."""
+    errors: list[str] = []
+    warnings: list[str] = []
+    for missing in project.missing_inputs:
+        if missing.reason == "not in the project folder":
+            continue  # case 2 lists it
+        if missing.default in _MISSING_ERRORS:
+            errors.append(f"{missing.file} ({missing.reason}): {_MISSING_ERRORS[missing.default]}")
+        else:
+            effect = _MISSING_WARNINGS.get(missing.default, "SWAT+ reads none")
+            warnings.append(f"{missing.file} ({missing.reason}): {effect}")
+    return errors, warnings
+
+
+def _codes_need_files(project: TxtInOutProject) -> list[str]:
+    """Case 1: a codes.bsn option on whose file file.cio does not list (errors).
+
+    In 61.0.2.61 the PET read from files (``pet = 3``) is the one codes.bsn
+    option that reads a file named in file.cio (``pet.cli``, climate slot 3).
+    """
+    if project.codes_bsn.pet != 3:
+        return []
+    line = project.file_cio.section("climate")
+    name = line.files[2] if line is not None and len(line.files) > 2 else None
+    if name is not None:
+        return []  # named: case 2 checks that it exists
+    return [
+        "pet.cli (null in file.cio, climate line, slot 3): codes.bsn pet = 3 reads the potential "
+        "ET from files, but file.cio lists none"
+    ]
+
+
+def _counted_objects(project: TxtInOutProject) -> list[str]:
+    """Case 4: objects object.cnt counts whose files file.cio has null (warnings)."""
+    cnt = project.object_cnt
+    if cnt is None:
+        return []
+    gwflow = getattr(project.codes_bsn, "gwflow", 0) == 1
+    items: list[str] = []
+    for count, label, slots in _OBJECT_FILES:
+        objects = getattr(cnt, count)
+        if objects == 0 or (count == "aqu" and gwflow):
+            continue
+        nulls = []
+        for section, index in slots:
+            line = project.file_cio.section(section)
+            name = line.files[index - 1] if line is not None and len(line.files) >= index else None
+            if name is None:
+                nulls.append(_slot_default(section, index))
+        if nulls:
+            items.append(
+                f"{label}: object.cnt counts {objects}, but file.cio has null for "
+                f"{', '.join(nulls)}"
+            )
+    return items
+
+
 def _weather_items(project: TxtInOutProject) -> list[str]:
     """Missing weather generator data and observed precipitation (warnings)."""
-    from swatplus_ai.parser.inputs.file_cio import CioSlot
-
     sta = project.weather_sta
     if sta is None or not sta.rows:
         return []
     items: list[str] = []
     wgn = project.weather_wgn
-    if wgn is None or not wgn.stations:
-        name = project.file_cio.file_for(CioSlot("climate", 2, "weather-wgn.cli"))
-        if name is None:
-            where = "null in file.cio"
-        elif wgn is None:
-            where = "not in the project folder"
-        else:
-            where = "no station in it"
+    line = project.file_cio.section("climate")
+    wgn_name = line.files[1] if line is not None and len(line.files) > 1 else None
+    if wgn_name is None:
         items.append(
-            f"{name or 'weather-wgn.cli'} ({where}): no weather generator data; {_IMPORT_WGN}"
+            f"weather-wgn.cli (null in file.cio): no weather generator data; {_IMPORT_WGN}"
         )
-    else:
+    elif wgn is not None and not wgn.stations:
+        items.append(f"{wgn_name} (no station in it): no weather generator data; {_IMPORT_WGN}")
+    elif wgn is not None:
         no_wgn = [r.name for r in sta.rows if r.wgn is None]
         if no_wgn:
             items.append(
@@ -105,33 +212,15 @@ def _missing_items(project: TxtInOutProject) -> list[tuple[str, str]]:
     from swatplus_ai.parser.inputs.file_cio import CioSlot
 
     errors: list[str] = []
-    warnings: list[str] = []
     if project.object_cnt is None:
         name = project.file_cio.file_for(CioSlot("simulation", 4, "object.cnt"))
-        where = "null in file.cio" if name is None else "not in the project folder"
-        errors.append(f"{name or 'object.cnt'} ({where}): SWAT+ stops at startup")
-    for missing in project.missing_inputs:
-        effect = _MISSING_ERRORS.get(missing.default)
-        target = errors
-        if effect is None:
-            effect = _MISSING_WARNINGS.get(missing.default, "SWAT+ reads none")
-            target = warnings
-        target.append(f"{missing.file} ({missing.reason}): {effect}")
-    cnt = project.object_cnt
-    gwflow = getattr(project.codes_bsn, "gwflow", 0) == 1
-    if cnt is not None:
-        for count, section, index, default in _COUNTED_CON_FILES:
-            objects = getattr(cnt, count)
-            if objects == 0 or (count == "aqu" and gwflow):
-                continue
-            name = project.file_cio.file_for(CioSlot(section, index, default))
-            if name is not None and (project.folder / name).is_file():
-                continue
-            where = "null in file.cio" if name is None else "not in the project folder"
-            errors.append(
-                f"{name or default} ({where}): object.cnt counts {objects} {count} objects, "
-                "but SWAT+ has no file to read them from"
-            )
+        if name is None:
+            errors.append("object.cnt (null in file.cio): SWAT+ stops at startup")
+    errors.extend(_named_but_absent(project))
+    null_errors, warnings = _null_required(project)
+    errors.extend(null_errors)
+    errors.extend(_codes_need_files(project))
+    warnings.extend(_counted_objects(project))
     warnings.extend(_weather_items(project))
     return [("error", e) for e in errors] + [("warning", w) for w in warnings]
 
@@ -140,15 +229,16 @@ def _missing_items(project: TxtInOutProject) -> list[tuple[str, str]]:
 def setup_files_present(project: TxtInOutProject) -> CheckResult | None:
     """List the input files and data the project is missing, in one finding.
 
-    SWAT+ stops only without ``object.cnt`` (``basin_read_objs.f90``). For
-    the other required files it reads an empty table, or keeps its
-    defaults for a control file, and runs: an error when it then
-    simulates nothing meaningful (no period, output, HRUs, soils, land
-    use, plants, hydrology, topography or weather stations, or no file
-    for objects ``object.cnt`` counts), a warning for the complementary
-    ones (model codes, basin parameters, management schedules, weather
-    generator data, observed precipitation). The finding is an error
-    when any item is.
+    Errors (the model cannot run as set up): a file ``file.cio`` names
+    that is not in the folder; ``object.cnt`` switched off; a required
+    file the model cannot simulate without (period, output, HRUs, soils,
+    land use, plants, hydrology, topography, weather stations) switched
+    off; a ``codes.bsn`` option whose file ``file.cio`` does not list
+    (``pet = 3`` without ``pet.cli``). Warnings: complementary files
+    switched off (model codes, basin parameters, management schedules),
+    objects ``object.cnt`` counts whose files are switched off, missing
+    weather generator data and no observed precipitation. The finding is
+    an error when any item is.
     """
     items = _missing_items(project)
     if not items:
@@ -528,7 +618,7 @@ def setup_object_count_consistency(project: TxtInOutProject) -> list[CheckResult
     type. With the gwflow module on, SWAT+ does not read ``aquifer.con``
     (``aqu`` is set to 0), so the aquifers are not compared. When a
     ``.con`` file was not read, only that pair is skipped, and a count of
-    0 switches the file's objects off (``setup.objects_switched_off``).
+    0 switches the file's objects off (``setup.unused_inputs``).
     """
     object_cnt = project.object_cnt
     assert object_cnt is not None  # guaranteed by rule.requires gate

@@ -1,12 +1,12 @@
 """Tests for the name-link rules: ``setup.weather_links``, ``setup.landuse_references``,
-``setup.mgt_decision_tables`` and ``setup.objects_switched_off``."""
+``setup.mgt_decision_tables``, ``setup.unused_inputs`` and
+``setup.reservoir_connections``."""
 
 from __future__ import annotations
 
 import pytest
 
 from swatplus_ai.diagnostics import DiagnosticEngine, Finding
-from swatplus_ai.parser.inputs.file_cio import CioSlot, FileCio
 from swatplus_ai.parser.txtinout import TxtInOutProject
 
 
@@ -21,7 +21,8 @@ def _findings(project: TxtInOutProject, rule: str) -> list[Finding]:
         "setup.weather_links",
         "setup.landuse_references",
         "setup.mgt_decision_tables",
-        "setup.objects_switched_off",
+        "setup.unused_inputs",
+        "setup.reservoir_connections",
     ],
 )
 def test_clean_project_is_silent(clean_setup_project: TxtInOutProject, rule: str) -> None:
@@ -108,24 +109,86 @@ def test_an_automatic_operation_on_a_missing_table(clean_setup_project: TxtInOut
     assert "lum.dtl (not read: file.cio has none)" in f.message
 
 
-# --- setup.objects_switched_off ----------------------------------------------------------
+# --- setup.unused_inputs ----------------------------------------------------------------
 
 
-def test_a_con_file_that_file_cio_switches_off(
-    clean_setup_project: TxtInOutProject, monkeypatch: pytest.MonkeyPatch
+def _with_slot(
+    project: TxtInOutProject, section: str, index: int, value: str | None
+) -> TxtInOutProject:
+    sections = list(project.file_cio.sections)
+    position = [s.name for s in sections].index(section)
+    files = list(sections[position].files)
+    files[index - 1] = value
+    sections[position] = sections[position].model_copy(update={"files": tuple(files)})
+    return project.model_copy(
+        update={"file_cio": project.file_cio.model_copy(update={"sections": tuple(sections)})}
+    )
+
+
+def test_files_in_the_folder_that_swatplus_will_not_use(
+    clean_setup_project: TxtInOutProject,
 ) -> None:
-    original = FileCio.file_for
-
-    def file_for(self: FileCio, slot: CioSlot) -> str | None:
-        return None if slot.default == "reservoir.con" else original(self, slot)
-
-    monkeypatch.setattr(FileCio, "file_for", file_for)
-    # Switched off as the SWAT+ Editor does it: null in file.cio and a count of 0
-    # (with a count above 0, setup.files_present reports a missing file instead).
+    # Switched off as the SWAT+ Editor does it: null in file.cio and a count of 0.
     assert clean_setup_project.object_cnt is not None
     cnt = clean_setup_project.object_cnt.model_copy(update={"res": 0})
-    project = clean_setup_project.model_copy(update={"object_cnt": cnt})
-    (f,) = _findings(project, "setup.objects_switched_off")
-    assert (f.severity, f.location) == ("warning", "reservoir.con")
-    assert "reservoir.con holds 1 object(s) that SWAT+ will not simulate" in f.message
-    assert "file.cio has null in its slot" in f.message
+    project = _with_slot(clean_setup_project, "connect", 8, None).model_copy(
+        update={"object_cnt": cnt}
+    )
+    project = _with_slot(project, "reservoir", 3, None)
+    (f,) = _findings(project, "setup.unused_inputs")
+    assert (f.severity, f.location) == ("warning", "file.cio")
+    assert f.message == (
+        "2 input file(s) in the project folder that SWAT+ will not use: reservoir.con (null in "
+        "file.cio; 1 object(s), 1 connection(s) of other objects lead to them), hydrology.res "
+        "(null in file.cio). If any should be used, switch it on in the SWAT+ Editor."
+    )
+
+
+def test_counted_objects_are_left_to_the_missing_files(
+    clean_setup_project: TxtInOutProject,
+) -> None:
+    # object.cnt counts the reservoir: its file being off is setup.files_present's.
+    project = _with_slot(clean_setup_project, "connect", 8, None)
+    assert _findings(project, "setup.unused_inputs") == []
+
+
+# --- setup.reservoir_connections ---------------------------------------------------------
+
+
+def test_a_reservoir_no_channel_flows_into(clean_setup_project: TxtInOutProject) -> None:
+    chandeg = clean_setup_project.chandeg_con
+    assert chandeg is not None
+    project = clean_setup_project.model_copy(
+        update={"chandeg_con": chandeg.model_copy(update={"rows": chandeg.rows[:1]})}
+    )
+    (f,) = _findings(project, "setup.reservoir_connections")
+    assert f.severity == "warning"
+    assert f.message.startswith(
+        "1 of the 1 reservoir(s) of reservoir.con are not connected: res001 (no channel flows "
+        "into it)."
+    )
+
+
+def test_a_reservoir_without_a_channel_outlet(clean_setup_project: TxtInOutProject) -> None:
+    res = clean_setup_project.reservoir_con
+    assert res is not None
+    rows = (res.rows[0].model_copy(update={"out_tot": 0, "connections": ()}),)
+    project = clean_setup_project.model_copy(
+        update={"reservoir_con": res.model_copy(update={"rows": rows})}
+    )
+    (f,) = _findings(project, "setup.reservoir_connections")
+    assert "res001 (no channel as its outlet)" in f.message
+
+
+def test_switched_off_reservoirs_are_checked_too(clean_setup_project: TxtInOutProject) -> None:
+    # As in a project whose reservoirs were disconnected by hand and switched off.
+    chandeg = clean_setup_project.chandeg_con
+    assert chandeg is not None
+    project = clean_setup_project.model_copy(
+        update={
+            "reservoir_con": None,
+            "chandeg_con": chandeg.model_copy(update={"rows": chandeg.rows[:1]}),
+        }
+    )
+    (f,) = _findings(project, "setup.reservoir_connections")
+    assert "res001 (no channel flows into it)" in f.message
