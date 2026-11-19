@@ -47,22 +47,50 @@ function Workspace() {
     return <Skeleton className="mx-auto h-[220px] w-full max-w-[1280px] rounded-xl" />;
   }
   if (state.status === "open") return <Outlet key={version} />;
+  if (state.status === "none") return <NoProject onOpen={requestOpen} />;
   return (
     <div className="mx-auto mt-16 max-w-[460px] rounded-xl border border-border/70 bg-card p-8 text-center shadow-card">
       <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-lg bg-gradient-to-br from-primary/80 to-primary/50 text-primary-foreground">
         <FolderOpen className="h-5 w-5" />
       </div>
-      <h1 className="mt-4 text-[17px] font-semibold tracking-tight">
-        {state.status === "none" ? "No project open" : "The project cannot be shown"}
-      </h1>
-      <p className="mt-2 text-[13px] text-muted-foreground">
-        {state.status === "none"
-          ? "Open a SWAT+ project to check its setup, calibrate it and evaluate its outputs. A SWAT+ Editor project folder or its TxtInOut folder both work."
-          : state.message}
-      </p>
+      <h1 className="mt-4 text-[17px] font-semibold tracking-tight">The project cannot be shown</h1>
+      <p className="mt-2 text-[13px] text-muted-foreground">{state.message}</p>
       <Button className="mt-5" size="sm" onClick={requestOpen}>
         Open a new project
       </Button>
+    </div>
+  );
+}
+
+// No project open yet: the home's place, faint under the dimmed screen, and
+// one button to open a project (as Evaluation starts on its button).
+function NoProject({ onOpen }: { onOpen: () => void }) {
+  const box = "rounded-xl border border-border/60 bg-card shadow-card";
+  return (
+    <div className="mx-auto max-w-[1280px]">
+      <div className="relative min-h-[640px]">
+        <div aria-hidden className="space-y-7">
+          <div className="space-y-2.5">
+            <div className="h-3 w-28 rounded bg-muted" />
+            <div className="h-7 w-64 rounded bg-muted" />
+            <div className="h-3.5 w-96 rounded bg-muted" />
+          </div>
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
+            <div className={`h-[360px] lg:col-span-2 ${box}`} />
+            <div className={`h-[360px] ${box}`} />
+          </div>
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+            <div className={`h-[180px] ${box}`} />
+            <div className={`h-[180px] ${box}`} />
+          </div>
+        </div>
+        <div className="absolute inset-0 z-10 flex items-center justify-center rounded-xl bg-background/60 backdrop-blur-[1.5px]">
+          <Button className="gap-1.5 shadow-card" onClick={onOpen}>
+            <FolderOpen className="h-4 w-4" />
+            Open a new project
+          </Button>
+        </div>
+      </div>
     </div>
   );
 }
