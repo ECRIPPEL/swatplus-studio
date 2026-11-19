@@ -37,7 +37,7 @@ _TITLE = "SWAT+ai"
 _PREFERRED_PORT = 8765
 _START_TIMEOUT_S = 60.0
 # The splash window, width by height in pixels.
-_SPLASH_SIZE = (405, 250)
+_SPLASH_SIZE = (506, 313)
 # Shown anyway after this long if the main window never reports it loaded.
 _SPLASH_MAX_S = 120.0
 # MessageBoxW flags.
@@ -214,6 +214,29 @@ def _square_corners(window: Any) -> None:
         print(f"square corners: {exc!r}")
 
 
+class _Point(ctypes.Structure):
+    _fields_ = (("x", ctypes.c_long), ("y", ctypes.c_long))
+
+
+def _screen_under_cursor() -> Any:
+    """The screen the mouse is on (where the app was started), else the first one."""
+    import webview
+
+    screens = list(webview.screens)
+    point = _Point()
+    try:
+        ctypes.windll.user32.GetCursorPos(ctypes.byref(point))
+    except Exception:
+        return screens[0] if screens else None
+    for screen in screens:
+        x0, y0 = screen.physical_x, screen.physical_y
+        x1 = x0 + int(screen.width * screen.scale)
+        y1 = y0 + int(screen.height * screen.scale)
+        if x0 <= point.x < x1 and y0 <= point.y < y1:
+            return screen
+    return screens[0] if screens else None
+
+
 def _font_face(weight: int) -> str:
     """An ``@font-face`` for the app's Geist at ``weight``, from the bundled UI ('' if absent)."""
     found = sorted((_bundle_dir() / "ui" / "assets").glob(f"geist-latin-{weight}-normal-*.woff2"))
@@ -327,6 +350,10 @@ def main(argv: list[str]) -> int:
         html=_splash_html(),
         width=width,
         height=height,
+        # Centred on that screen by pywebview itself, in its logical pixels; the
+        # Windows "centre screen" start lands off centre once the window is
+        # scaled for the display.
+        screen=_screen_under_cursor(),
         resizable=False,
         frameless=True,
         easy_drag=True,
@@ -354,13 +381,13 @@ _SPLASH_HTML = """<!doctype html>
 /*FONTS*/
 html, body { height: 100%; margin: 0; }
 body { display: flex; flex-direction: column; align-items: center; justify-content: center;
-  gap: 6px; padding-bottom: 22px; box-sizing: border-box; background: #fff;
+  gap: 6px; padding-bottom: 24px; box-sizing: border-box; background: #fff;
   border: 1px solid hsl(240 5.9% 90%); user-select: none; overflow: hidden;
   font-family: Geist, "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; }
-.name { font-size: 64px; font-weight: 700; letter-spacing: -0.035em; line-height: 1;
+.name { font-size: 58px; font-weight: 700; letter-spacing: -0.035em; line-height: 1;
   color: hsl(240 10% 9%); }
 .ai { color: hsl(222 68% 30%); }
-.version { font-size: 21px; font-weight: 400; color: hsl(240 3.8% 52%); }
+.version { font-size: 20px; font-weight: 400; color: hsl(240 3.8% 52%); }
 </style></head><body>
 <div class="name">SWAT+<span class="ai">ai</span></div>
 <div class="version">VERSION</div>
