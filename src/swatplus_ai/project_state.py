@@ -151,6 +151,11 @@ def project_setup_check_file(path: Path) -> Path:
     return project_state_dir(path) / "setup_check.json"
 
 
+def project_setup_findings_file(path: Path) -> Path:
+    """The findings of that last setup check, whole, read back when the project opens."""
+    return project_state_dir(path) / "setup_check_findings.json"
+
+
 def default_project_name(path: Path) -> str:
     """The name a project shows until the user gives one.
 

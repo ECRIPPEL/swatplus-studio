@@ -187,6 +187,7 @@ from swatplus_ai.project_state import (
     project_observed_dir,
     project_retrieval_cache_dir,
     project_setup_check_file,
+    project_setup_findings_file,
     read_project_name,
     resolve_txtinout_dir,
     write_project_name,
@@ -311,8 +312,9 @@ def create_app(
     Parameters
     ----------
     project_path:
-        TxtInOut folder to open first, parsed and checked with the setup
-        rules here; or ``None`` to start with no project open. Every
+        TxtInOut folder to open first, parsed here (the setup rules run
+        when the Setup Check asks; the findings of its last run are read
+        back from the project); or ``None`` to start with no project open. Every
         project route serves from that snapshot until another project is
         opened with ``POST /api/project/open`` (``{"path": ...}``), which
         parses the new folder and answers its project summary, or a 422
@@ -364,7 +366,12 @@ def create_app(
     llm = _Llm(backend=backend, model=model)
     if project_path is not None:
         current.app = _project_app(
-            project_path, observed=observed, backend=backend, model=model, calibration=calibration
+            project_path,
+            observed=observed,
+            backend=backend,
+            model=model,
+            calibration=calibration,
+            run_rules=False,
         )
         current.check = _SetupCheck.restored(project_path)
         _open_state(project_path)
@@ -417,6 +424,7 @@ def create_app(
                 backend=llm.backend,
                 model=llm.model,
                 calibration=None,
+                run_rules=False,
             )
         except (ValueError, ProjectLoadError) as exc:
             return JSONResponse(status_code=422, content={"detail": str(exc)})
@@ -721,6 +729,7 @@ def create_app(
                 backend=llm.backend,
                 model=llm.model,
                 calibration=source.calibration,
+                run_rules=False,
             )
             if current.app is started:
                 current.app = fresh
@@ -985,8 +994,19 @@ class _SetupCheck:
         with self._lock:
             self._status = self._status.model_copy(update=fields)
 
-    def finish(self, findings: Sequence[Finding], *, save_to: Path | None = None) -> None:
-        """Mark the check done with ``findings``; keep the result in ``save_to`` too."""
+    def finish(
+        self,
+        findings: Sequence[Finding],
+        *,
+        save_to: Path | None = None,
+        findings_to: Path | None = None,
+    ) -> None:
+        """Mark the check done with ``findings``; keep the result in ``save_to`` too.
+
+        ``findings_to`` keeps the findings whole (evidence, references and
+        sources), so a project opened later has them without running the
+        rules again (:func:`_saved_findings`).
+        """
         checked_at = datetime.datetime.now().isoformat(timespec="seconds")
         done = SetupCheckStatusVM(
             state="done", findings=[to_finding_vm(f) for f in findings], checked_at=checked_at
@@ -998,6 +1018,9 @@ class _SetupCheck:
         try:  # the screen still shows the result if the project folder is read-only
             save_to.parent.mkdir(parents=True, exist_ok=True)
             save_to.write_text(done.model_dump_json(by_alias=True), encoding="utf-8")
+            if findings_to is not None:
+                whole = [f.model_dump(mode="json") for f in findings]
+                findings_to.write_text(json.dumps(whole), encoding="utf-8")
         except OSError:
             _LOG.warning("cannot save the setup check to %s", save_to, exc_info=True)
 
@@ -1043,7 +1066,11 @@ def _run_setup_check(
         return
     if current.app is started:
         current.app = fresh
-    check.finish(fresh.state.findings, save_to=project_setup_check_file(source.path))
+    check.finish(
+        fresh.state.findings,
+        save_to=project_setup_check_file(source.path),
+        findings_to=project_setup_findings_file(source.path),
+    )
 
 
 def _open_state(txtinout: Path) -> None:
@@ -1606,6 +1633,15 @@ def _assistant_info_response(backend: LLMBackend | None, model: str | None) -> J
     return JSONResponse(content=info.model_dump(by_alias=True))
 
 
+def _saved_findings(txtinout: Path) -> tuple[Finding, ...]:
+    """The findings of the project's last setup check, as it saved them (none when absent)."""
+    try:
+        raw = json.loads(project_setup_findings_file(txtinout).read_text(encoding="utf-8"))
+        return tuple(Finding.model_validate(item) for item in raw)
+    except (OSError, ValueError, TypeError):
+        return ()
+
+
 def _project_app(
     project_path: Path,
     *,
@@ -1616,6 +1652,7 @@ def _project_app(
     read_progress: Progress | None = None,
     rule_progress: Progress | None = None,
     reuse: FastAPI | None = None,
+    run_rules: bool = True,
 ) -> FastAPI:
     """The ``/api/*`` routes of one project, parsed and checked here.
 
@@ -1626,7 +1663,10 @@ def _project_app(
     project app (to attach other observed data without reading the
     project again). Without ``observed``, the stations imported into the
     project's ``swatplusai/observed/`` are attached when there are any.
-    Raises :class:`ProjectLoadError`.
+    Without ``run_rules`` the setup rules do not run: the findings are
+    those the project's last setup check saved (none before the first),
+    so opening a project costs only its reading. Raises
+    :class:`ProjectLoadError`.
     """
     if observed is None and (project_observed_dir(project_path) / INDEX_FILENAME).is_file():
         observed = project_observed_dir(project_path)
@@ -1638,10 +1678,14 @@ def _project_app(
             base = TxtInOutProject.read(project_path, progress=read_progress)
         project = base.with_observed(read_gauge_index(observed)) if observed is not None else base
         if reuse is None:
-            findings = tuple(
-                DiagnosticEngine.from_builtin_rules().run(
-                    project, stage="setup", progress=rule_progress
+            findings = (
+                tuple(
+                    DiagnosticEngine.from_builtin_rules().run(
+                        project, stage="setup", progress=rule_progress
+                    )
                 )
+                if run_rules
+                else _saved_findings(project_path)
             )
     except Exception as exc:
         # Parser and rule failures come in several types (ParseError,

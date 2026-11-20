@@ -165,3 +165,33 @@ def test_the_detail_prompt_is_one_fixed_question() -> None:
     assert user.content == "Detail this error of the setup check for my project."
     assert "object.cnt is missing" in system.content
     assert "What to check or change" in system.content
+
+
+def test_opening_a_project_does_not_run_the_setup_rules(tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    # The rules run when the Setup Check asks: opening only reads the project.
+    def refuse(*_: object, **__: object) -> list[object]:
+        raise AssertionError("the setup rules ran while the project opened")
+
+    monkeypatch.setattr(DiagnosticEngine, "run", refuse)
+    client = TestClient(server.create_app(_copy(tmp_path)))
+    assert client.get("/api/findings").json() == []
+    assert client.get("/api/project").json()["readyToRun"] is True
+
+
+def test_the_last_check_is_read_back_when_the_project_opens(tmp_path: Path) -> None:
+    from swatplus_ai.project_state import project_setup_findings_file
+
+    txtinout = _copy(tmp_path)
+    client = TestClient(server.create_app(txtinout))
+    client.post("/api/setup-check", json={})
+    checked = _wait(client)
+    assert checked["state"] == "done"
+    assert project_setup_findings_file(txtinout).is_file()
+
+    reopened = TestClient(server.create_app(txtinout))
+    # The screen's result and the findings whole (for the AI's detail) come back.
+    assert reopened.get("/api/setup-check").json()["findings"] == checked["findings"]
+    ids = [f["id"] for f in reopened.get("/api/findings").json()]
+    assert ids == [f["id"] for f in checked["findings"]]  # type: ignore[union-attr]
+    has_error = any(f["severity"] == "error" for f in checked["findings"])  # type: ignore[union-attr]
+    assert reopened.get("/api/project").json()["readyToRun"] is (not has_error)

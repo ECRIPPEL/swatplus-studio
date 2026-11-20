@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **Opening a project no longer runs the setup rules.** They run when the Setup Check asks; when the project opens (at startup, from the sidebar, or read again after a run), the findings of its last Setup Check come back from the project's `swatplusai/setup_check_findings.json`, which each check now writes next to `setup_check.json` (the findings whole, so the AI's detail of a finding still works). Opening the Uruguay project takes 2.5 s instead of 5.4 s, the Mobile Bay one 12 s instead of 31 s.
+
 ## [0.6.0] - 2026-11-19
 
 ### Added
