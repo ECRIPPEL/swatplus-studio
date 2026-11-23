@@ -28,7 +28,6 @@ import type {
   PrintOptions,
   RunSetup,
   RunStatus,
-  SwatExecutable,
 } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -147,7 +146,6 @@ export default function Run() {
   const [outputs, setOutputs] = useState<PrintObject[]>([]);
   const [options, setOptions] = useState<PrintOptions | null>(null);
   const [executable, setExecutable] = useState<string>("");
-  const [extra, setExtra] = useState<SwatExecutable[]>([]);
   const [start, setStart] = useState("");
   const [end, setEnd] = useState("");
   const [warmup, setWarmup] = useState(0);
@@ -175,7 +173,7 @@ export default function Run() {
         setSetup(s);
         setOutputs(s.outputs);
         setOptions(s.options);
-        setExecutable(s.executable ?? s.executables[0]?.path ?? "");
+        setExecutable(s.executable ?? "");
         setStart(s.start);
         setEnd(s.end);
         setWarmup(s.warmupYears);
@@ -215,16 +213,11 @@ export default function Run() {
     setOptions((o) => (o ? { ...o, cropYld: true, mgtout: true } : o));
   };
 
+  // SWAT+ai runs only the executable the user browses to here.
   const chooseExecutable = async () => {
     try {
       const path = await pickExecutable();
-      if (!path) return;
-      const name = path.split(/[\\/]/).pop() ?? path;
-      if (!executables.some((e) => e.path === path)) {
-        const revision = /(?:rev|swatplus[-_]?)(\d+(?:\.\d+)+)/i.exec(name)?.[1] ?? null;
-        setExtra((now) => [...now, { path, label: `Chosen · ${name}`, revision }]);
-      }
-      setExecutable(path);
+      if (path) setExecutable(path);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     }
@@ -335,10 +328,10 @@ export default function Run() {
   }, [outputs, options]);
   const heavyDaily = outputs.some((r) => r.daily && /^(hru|lsunit|channel)/.test(r.name));
 
-  const executables = [...(setup?.executables ?? []), ...extra];
-  const chosen = executables.find((e) => e.path === executable) ?? null;
+  const exeName = executable.split(/[\\/]/).pop() ?? executable;
+  const exeRevision = /(?:rev|swatplus[-_]?)(\d+(?:\.\d+)+)/i.exec(exeName)?.[1] ?? null;
   const revisionMismatch =
-    chosen?.revision && setup?.projectRevision && !chosen.revision.startsWith(setup.projectRevision);
+    exeRevision && setup?.projectRevision && !exeRevision.startsWith(setup.projectRevision);
 
   return (
     <div className="mx-auto max-w-[1280px] space-y-6">
@@ -378,29 +371,22 @@ export default function Run() {
           <CardHeader className="pb-2">
             <StepTitle n={1}>SWAT+ program</StepTitle>
             <div className="text-[11.5px] text-muted-foreground">
-              The SWAT+ executable that runs the model. One installed with the SWAT+ Editor is
-              found automatically.
+              The SWAT+ executable that runs the model. Browse to the one you use; the dialog
+              opens in the SWAT+ Editor&apos;s executables when it is installed.
             </div>
           </CardHeader>
           <CardContent className="space-y-2">
-            <div className="flex gap-2">
-              {executables.length ? (
-                <select
-                  value={executable}
-                  onChange={(e) => setExecutable(e.target.value)}
-                  disabled={running}
-                  className="h-9 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-[12.5px]"
-                  aria-label="SWAT+ executable"
-                >
-                  {executables.map((e) => (
-                    <option key={e.path} value={e.path}>
-                      {e.label}
-                    </option>
-                  ))}
-                </select>
+            <div className="flex items-center gap-2">
+              {executable ? (
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-[12.5px] font-medium">{exeName}</div>
+                  <div className="truncate font-mono text-[11px] text-muted-foreground" title={executable}>
+                    {executable}
+                  </div>
+                </div>
               ) : (
-                <p className="flex-1 self-center text-[12.5px] text-muted-foreground">
-                  {setup ? "No SWAT+ executable was found on this computer." : "Looking for SWAT+…"}
+                <p className="flex-1 text-[12.5px] text-muted-foreground">
+                  {setup ? "No SWAT+ executable chosen yet." : "Reading the project…"}
                 </p>
               )}
               <Button
@@ -410,19 +396,14 @@ export default function Run() {
                 onClick={() => void chooseExecutable()}
                 disabled={running}
               >
-                Choose another…
+                Browse…
               </Button>
             </div>
-            {chosen ? (
-              <div className="truncate font-mono text-[11px] text-muted-foreground" title={chosen.path}>
-                {chosen.path}
-              </div>
-            ) : null}
             {revisionMismatch ? (
               <div className="flex items-start gap-1.5 text-[12px] text-amber-700 dark:text-amber-300">
                 <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                 The project was written for SWAT+ rev. {setup?.projectRevision}; this executable is
-                rev. {chosen?.revision}.
+                rev. {exeRevision}.
               </div>
             ) : null}
           </CardContent>

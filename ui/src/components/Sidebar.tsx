@@ -131,7 +131,7 @@ export default function Sidebar() {
     ? "No API key"
     : assistant?.provider === "mock"
       ? "Mock assistant"
-      : `Assistant · ${assistant?.provider === "openai" ? "OpenAI" : assistant?.provider === "anthropic" ? "Anthropic" : "LLM"}`;
+      : `Assistant · ${assistant?.provider === "openai" ? "OpenAI" : assistant?.provider === "anthropic" ? "Anthropic" : assistant?.provider === "chatgpt" ? "ChatGPT" : "LLM"}`;
   const modelLabel = !connected
     ? "the app works without it"
     : (assistant?.model ??

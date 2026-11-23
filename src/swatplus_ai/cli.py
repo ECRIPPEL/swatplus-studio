@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import secrets
 from collections.abc import Callable
 from pathlib import Path
 
@@ -896,6 +897,8 @@ def serve(
     1 with the reason instead of answering every request with HTTP 500.
     When bound to a loopback address the server only answers requests
     whose ``Host`` header names the local machine (DNS-rebinding guard).
+    Every ``/api/`` request needs the session key printed at start: open
+    the UI at the address shown, which carries it (``#token=...``).
     """
     try:
         import uvicorn
@@ -917,6 +920,7 @@ def serve(
     except ValueError as exc:
         typer.echo(f"serve: {exc}", err=True)
         raise typer.Exit(code=1) from exc
+    token = secrets.token_urlsafe(24)
     try:
         app_instance = create_app(
             txtinout,
@@ -926,10 +930,14 @@ def serve(
             backend=_select_backend(provider, skip_llm=False, console=Console()),
             model=model,
             calibration=calibration,
+            session_token=token,
         )
     except ProjectLoadError as exc:
         typer.echo(f"serve: {exc}", err=True)
         raise typer.Exit(code=1) from exc
+    shown = "127.0.0.1" if host in ("0.0.0.0", "::") else host
+    typer.echo(f"serve: open the UI at http://{shown}:{port}/#token={token}")
+    typer.echo(f"serve: or, with the Vite dev server, at http://localhost:5173/#token={token}")
     uvicorn.run(app_instance, host=host, port=port, log_level="info")
 
 

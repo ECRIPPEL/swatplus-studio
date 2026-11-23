@@ -22,10 +22,12 @@ import base64
 import ctypes
 import multiprocessing
 import os
+import secrets
 import socket
 import sys
 import threading
 import time
+import urllib.parse
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -42,6 +44,8 @@ _SPLASH_SIZE = (506, 313)
 _SPLASH_MAX_S = 120.0
 # MessageBoxW flags.
 _MB_ICONERROR = 0x10
+# What the window may hand to the browser (see _only_web_links).
+_WEB_SCHEMES = frozenset({"http", "https", "mailto"})
 
 
 def _bundle_dir() -> Path:
@@ -128,10 +132,16 @@ class _WindowApi:
         return str(chosen[0]) if chosen else None
 
     def pick_exe(self) -> str | None:
+        """The SWAT+ executable the user browses to; the dialog opens in the Editor's folder."""
         import webview
 
+        from swatplus_ai.runner.project_run import editor_executables_folder
+
+        editor = editor_executables_folder()
         chosen = self._window.create_file_dialog(
-            webview.FileDialog.OPEN, file_types=("Programs (*.exe)", "All files (*.*)")
+            webview.FileDialog.OPEN,
+            directory=str(editor) if editor is not None else "",
+            file_types=("Programs (*.exe)", "All files (*.*)"),
         )
         return str(chosen[0]) if chosen else None
 
@@ -154,8 +164,8 @@ class _WindowApi:
         if not chosen:
             return None
         path = Path(chosen[0] if isinstance(chosen, list | tuple) else chosen)
-        if not path.suffix:
-            path = path.with_suffix(".csv")
+        if path.suffix.lower() != ".csv":  # always a CSV, whatever name the page proposed
+            path = path.with_name(f"{path.name}.csv")
         path.write_text(content, encoding="utf-8")
         return str(path)
 
@@ -168,8 +178,12 @@ class _WindowApi:
         return str(chosen[0]) if chosen else None
 
 
-def _build_app(folder: Path | None, window_api: _WindowApi) -> FastAPI:
-    """The API app, built as ``swatplus-ai serve`` builds it, with ``folder`` open."""
+def _build_app(folder: Path | None, window_api: _WindowApi, token: str) -> FastAPI:
+    """The API app, built as ``swatplus-ai serve`` builds it, with ``folder`` open.
+
+    ``token`` is the session key: only the main window, which opens with it
+    in its address, can use the API.
+    """
     from swatplus_ai.api.server import allowed_hosts_for, create_app
     from swatplus_ai.llm.credentials import stored_backend
     from swatplus_ai.project_state import resolve_txtinout_dir
@@ -187,6 +201,7 @@ def _build_app(folder: Path | None, window_api: _WindowApi) -> FastAPI:
         # one the AI buttons stay off until a key is given in the app.
         backend=stored_backend(),
         on_project_open=opened,
+        session_token=token,
     )
 
 
@@ -286,14 +301,15 @@ class _Startup:
 
         folder = self._given or _last_project()
         window_api = _WindowApi()
+        token = secrets.token_urlsafe(32)
         try:
-            app = _build_app(folder, window_api)
+            app = _build_app(folder, window_api, token)
         except (ValueError, ProjectLoadError) as exc:
             print(f"cannot open {folder}: {exc}")
             if self._given is not None:
                 _error(f"SWAT+ai cannot open\n{folder}\n\n{exc}")
             folder = None  # start with no project; the sidebar opens another one
-            app = _build_app(None, window_api)
+            app = _build_app(None, window_api, token)
         else:
             if folder is not None:
                 _last_project_file().write_text(str(folder), encoding="utf-8")
@@ -306,9 +322,10 @@ class _Startup:
             self._splash.destroy()
             return
 
+        home = f"http://127.0.0.1:{port}/"
         main = webview.create_window(
             _TITLE if folder is None else f"{_TITLE}: {folder.name}",
-            f"http://127.0.0.1:{port}/",
+            f"{home}#token={token}",
             js_api=window_api,
             width=1440,
             height=900,
@@ -327,6 +344,7 @@ class _Startup:
             self._splash.destroy()
 
         main.events.loaded += swap
+        main.events.loaded += lambda: _stay_home(main, home)
         timer = threading.Timer(_SPLASH_MAX_S, swap)
         timer.daemon = True
         timer.start()
@@ -338,8 +356,37 @@ class _Startup:
             self._thread.join(timeout=10)
 
 
+def _only_web_links(event: str, args: tuple[Any, ...]) -> None:
+    """An audit hook: the browser gets web links only.
+
+    pywebview opens the links the window asks for (``target="_blank"``,
+    ``window.open``) with Python's ``webbrowser``, which on Windows passes
+    them to ``os.startfile``: a ``file:`` link to a program would run it.
+    """
+    if event == "webbrowser.open" and args:
+        scheme = urllib.parse.urlsplit(str(args[0])).scheme.lower()
+        if scheme not in _WEB_SCHEMES:
+            raise PermissionError(f"SWAT+ai opens only web links in the browser, not {args[0]!r}")
+
+
+def _stay_home(window: Any, home: str) -> None:
+    """Bring the window back to the app when a page from elsewhere loads in it.
+
+    The UI opens every outside link in the browser; this is the fallback,
+    so an outside page never keeps the window and its bridge to Windows.
+    """
+    try:
+        url = window.get_current_url() or ""
+        if not url.startswith(home):
+            print(f"left the app for {url!r}; back to it")
+            window.load_url(home)
+    except Exception as exc:
+        print(f"stay home: {exc!r}")
+
+
 def main(argv: list[str]) -> int:
     multiprocessing.freeze_support()
+    sys.addaudithook(_only_web_links)
     if getattr(sys, "frozen", False):
         _redirect_output()
     import webview

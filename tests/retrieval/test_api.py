@@ -13,6 +13,7 @@ from __future__ import annotations
 import hashlib
 import json
 import pickle
+from collections.abc import Iterable
 from pathlib import Path
 
 import pytest
@@ -20,6 +21,7 @@ import pytest
 from swatplus_ai.retrieval import RetrievedPassage, api, retrieve
 from swatplus_ai.retrieval.index.bm25 import BM25Index
 from swatplus_ai.retrieval.sources.io_docs import IO_DOCS_URL
+from swatplus_ai.retrieval.types import Chunk
 
 
 def test_retrieve_end_to_end_returns_passages(primed_cache: Path) -> None:
@@ -56,43 +58,6 @@ def test_retrieve_scores_are_descending(primed_cache: Path) -> None:
     assert scores == sorted(scores, reverse=True)
 
 
-def test_retrieve_caches_index_file_after_first_call(primed_cache: Path) -> None:
-    index_path = primed_cache / "bm25_index.pkl"
-    assert not index_path.exists()
-    retrieve("day_start", cache_dir=primed_cache)
-    assert index_path.is_file()
-
-
-def test_retrieve_reuses_cached_index(primed_cache: Path) -> None:
-    retrieve("day_start", cache_dir=primed_cache)
-    index_path = primed_cache / "bm25_index.pkl"
-    first_mtime = index_path.stat().st_mtime_ns
-    # Second call with an identical corpus should not rebuild the index.
-    retrieve("day_end", cache_dir=primed_cache)
-    assert index_path.stat().st_mtime_ns == first_mtime
-
-
-def test_retrieve_rebuilds_when_index_stale(primed_cache: Path) -> None:
-    retrieve("day_start", cache_dir=primed_cache)
-    index_path = primed_cache / "bm25_index.pkl"
-    # Simulate a corpus change: overwrite corpus + manifest with a new
-    # payload (still structurally valid markdown so the chunker works).
-    new_payload = b"# time.sim\n\nA minimal replacement corpus.\n"
-    (primed_cache / "llms-full.txt").write_bytes(new_payload)
-    manifest = {
-        "url": IO_DOCS_URL,
-        "sha256": hashlib.sha256(new_payload).hexdigest(),
-        "size_bytes": len(new_payload),
-        "page_count": 1,
-        "fetched_at": "2026-04-21T01:00:00Z",
-    }
-    (primed_cache / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
-    before = index_path.read_bytes()
-    retrieve("time.sim", cache_dir=primed_cache)
-    after = index_path.read_bytes()
-    assert before != after, "index pickle should rebuild when corpus sha changes"
-
-
 def test_retrieve_empty_query_returns_empty(primed_cache: Path) -> None:
     assert retrieve("", cache_dir=primed_cache) == ()
 
@@ -107,69 +72,82 @@ def fresh_memo(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(api, "_INDEX_MEMO", {})
 
 
-def test_retrieve_memoizes_loaded_index(
-    primed_cache: Path, fresh_memo: None, monkeypatch: pytest.MonkeyPatch
+@pytest.fixture
+def builds(monkeypatch: pytest.MonkeyPatch) -> list[int]:
+    """The sizes of the indexes built, in order."""
+    built: list[int] = []
+    real_build = BM25Index.build
+
+    def _counting_build(self: BM25Index, chunks: Iterable[Chunk]) -> None:
+        real_build(self, chunks)
+        built.append(self.size)
+
+    monkeypatch.setattr(BM25Index, "build", _counting_build)
+    return built
+
+
+def test_retrieve_writes_no_index_file(primed_cache: Path, fresh_memo: None) -> None:
+    del fresh_memo
+    before = sorted(p.name for p in primed_cache.iterdir())
+    retrieve("day_start", cache_dir=primed_cache)
+    assert sorted(p.name for p in primed_cache.iterdir()) == before
+
+
+def test_retrieve_builds_the_index_once_per_process(
+    primed_cache: Path, fresh_memo: None, builds: list[int]
 ) -> None:
     del fresh_memo
-    retrieve("day_start", cache_dir=primed_cache)  # cold: builds + saves the pickle
-    monkeypatch.setattr(api, "_INDEX_MEMO", {})  # simulate a new process
-    loads: list[Path] = []
-    real_load = BM25Index.load
-
-    def _counting_load(self: BM25Index, path: Path) -> None:
-        loads.append(path)
-        real_load(self, path)
-
-    monkeypatch.setattr(BM25Index, "load", _counting_load)
     first = retrieve("day_start", cache_dir=primed_cache)
     retrieve("day_end", cache_dir=primed_cache)
     retrieve("print output", cache_dir=primed_cache)
-    # One unpickle for three queries; the memo serves the other two.
-    assert loads == [primed_cache / "bm25_index.pkl"]
-    assert first, "memoised index still answers queries"
+    assert len(builds) == 1, "the memo serves the later queries"
+    assert first, "the memoised index answers queries"
 
 
-def test_index_pickle_records_corpus_sha(primed_cache: Path, fresh_memo: None) -> None:
-    del fresh_memo
-    retrieve("day_start", cache_dir=primed_cache)
-    manifest = json.loads((primed_cache / "manifest.json").read_text(encoding="utf-8"))
-    index = BM25Index()
-    index.load(primed_cache / "bm25_index.pkl")
-    assert index.corpus_sha == manifest["sha256"]
-
-
-@pytest.mark.parametrize(
-    "stale_bytes",
-    [
-        # Class moved / renamed in a newer release: AttributeError on load.
-        b"\x80\x04csimple_namespace_missing\nNoSuchClass\n)\x81.",
-        b"\x80\x04cswatplus_ai.retrieval.types\nMovedChunk\n)\x81.",
-        # Truncated write.
-        b"\x80\x04\x95",
-        # Not a dict at all.
-        pickle.dumps(["chunks", "bm25"], protocol=4),
-    ],
-    ids=["missing-module", "moved-class", "truncated", "wrong-shape"],
-)
-def test_retrieve_rebuilds_from_incompatible_pickle(
-    primed_cache: Path, fresh_memo: None, stale_bytes: bytes
+def test_retrieve_rebuilds_when_the_corpus_changes(
+    primed_cache: Path, fresh_memo: None, builds: list[int]
 ) -> None:
     del fresh_memo
-    index_path = primed_cache / "bm25_index.pkl"
-    index_path.write_bytes(stale_bytes)
-    results = retrieve("day_start beginning day simulation", cache_dir=primed_cache)
-    assert results, "a stale pickle must be rebuilt, not break retrieval"
-    rebuilt = BM25Index()
-    rebuilt.load(index_path)
-    assert rebuilt.size > 0
+    retrieve("day_start", cache_dir=primed_cache)
+    # A corpus change: new corpus + manifest (still structurally valid
+    # markdown so the chunker works).
+    new_payload = b"# time.sim\n\nA minimal replacement corpus.\n"
+    (primed_cache / "llms-full.txt").write_bytes(new_payload)
+    manifest = {
+        "url": IO_DOCS_URL,
+        "sha256": hashlib.sha256(new_payload).hexdigest(),
+        "size_bytes": len(new_payload),
+        "page_count": 1,
+        "fetched_at": "2026-04-21T01:00:00Z",
+    }
+    (primed_cache / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    retrieve("time.sim", cache_dir=primed_cache)
+    assert len(builds) == 2
+    assert builds[1] == 1, "the new index holds the one-section replacement corpus"
 
 
-def test_retrieve_rebuilds_when_pickle_sha_is_stale(primed_cache: Path, fresh_memo: None) -> None:
+class _Payload:
+    """Pickles to a call that creates ``marker``: what a hostile cache file could hold."""
+
+    def __init__(self, marker: Path) -> None:
+        self.marker = marker
+
+    def __reduce__(self) -> tuple[object, tuple[Path]]:
+        return (Path.touch, (self.marker,))
+
+
+def test_a_pickle_in_a_project_cache_is_never_loaded(
+    primed_cache: Path, fresh_memo: None, tmp_path: Path
+) -> None:
+    # A project shared by someone else may carry any file in its cache;
+    # versions up to 0.6.0 unpickled bm25_index.pkl, running its code.
     del fresh_memo
-    stale = BM25Index()
-    stale.build(())
-    stale.save(primed_cache / "bm25_index.pkl", corpus_sha="0" * 64)
-    assert retrieve("day_start", cache_dir=primed_cache), "stale index must be rebuilt"
+    marker = tmp_path / "code_ran"
+    planted = primed_cache / "bm25_index.pkl"
+    planted.write_bytes(pickle.dumps(_Payload(marker), protocol=4))
+    assert retrieve("day_start beginning day simulation", cache_dir=primed_cache)
+    assert not marker.exists()
+    assert not planted.exists(), "the old index file is removed"
 
 
 def test_default_cache_dir_is_inside_the_project_state_dir(tmp_path: Path) -> None:

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import json
 import shutil
 import sys
 import time
@@ -14,11 +15,15 @@ from fastapi.testclient import TestClient
 import swatplus_ai.api.server as server
 from swatplus_ai.parser.inputs.print_prt import parse_print_prt
 from swatplus_ai.parser.inputs.time_sim import parse_time_sim
+from swatplus_ai.project_state import user_state_dir
+from swatplus_ai.runner import project_run
 from swatplus_ai.runner.project_run import (
     ProjectRun,
+    editor_executables_folder,
     find_executables,
     read_run_setup,
     remember_executable,
+    remembered_executable,
     write_run_setup,
 )
 
@@ -51,28 +56,49 @@ def project(tmp_path: Path) -> Path:
     return Path(shutil.copytree(FIXTURE, tmp_path / "TxtInOut"))
 
 
-def test_executables_of_the_editor_the_project_and_the_last_choice(
+def test_only_the_executable_the_user_chose_is_offered(project: Path, tmp_path: Path) -> None:
+    # A SWAT+ executable lying in the project is never offered by itself.
+    (project / "swatplus-61.0.2.61-ifx-win_amd64-Rel.exe").write_bytes(b"")
+    assert find_executables(project) == ()
+    chosen = tmp_path / "bin" / "rev61.0.1_64rel.exe"
+    chosen.parent.mkdir()
+    chosen.write_bytes(b"")
+    remember_executable(project, chosen)
+    (found,) = find_executables(project)
+    assert (found.path, found.label, found.revision) == (chosen, "rev61.0.1_64rel.exe", "61.0.1")
+
+
+def test_the_choice_is_kept_in_the_users_folder_not_the_project(
     project: Path, tmp_path: Path
 ) -> None:
-    editor = tmp_path / "SWATPlus" / "SWATPlusEditor/resources/app.asar.unpacked/static/swat_exe"
-    editor.mkdir(parents=True)
-    for name in ("rev61.0.1_64debug.exe", "rev61.0.1_64rel.exe", "rev60.5.7_64rel.exe"):
-        (editor / name).write_bytes(b"")
-    (project / "swatplus-61.0.2.61-ifx-win_amd64-Rel.exe").write_bytes(b"")
-    (project / "gridgen_x64.exe").write_bytes(b"")  # not SWAT+
-    found = find_executables(project, roots=[tmp_path / "SWATPlus"])
-    assert [(e.path.name, e.revision) for e in found][:3] == [
-        ("rev61.0.1_64rel.exe", "61.0.1"),
-        ("rev61.0.1_64debug.exe", "61.0.1"),
-        ("rev60.5.7_64rel.exe", "60.5.7"),
-    ]
-    assert found[3].label == "TxtInOut · swatplus-61.0.2.61-ifx-win_amd64-Rel.exe"
-    assert found[3].revision == "61.0.2.61"
-    assert len(found) == 4
-    remember_executable(project, editor / "rev60.5.7_64rel.exe")
-    again = find_executables(project, roots=[tmp_path / "SWATPlus"])
-    assert again[0].label == "Chosen before · rev60.5.7_64rel.exe"
-    assert len(again) == 4
+    chosen = tmp_path / "rev61.0.1_64rel.exe"
+    chosen.write_bytes(b"")
+    remember_executable(project, chosen)
+    assert not (project / "swatplusai" / "run.json").exists()
+    kept = json.loads((user_state_dir() / "executables.json").read_text(encoding="utf-8"))
+    assert list(kept.values()) == [str(chosen)]
+
+
+def test_a_choice_a_shared_project_carries_is_ignored(project: Path) -> None:
+    # Versions up to 0.6.0 kept the choice in swatplusai/run.json, inside the
+    # project: a project from someone else could name any program there.
+    planted = project / "swatplus-61.0.2.61-ifx-win_amd64-Rel.exe"
+    planted.write_bytes(b"")
+    state = project / "swatplusai"
+    state.mkdir(exist_ok=True)
+    (state / "run.json").write_text(json.dumps({"executable": str(planted)}), encoding="utf-8")
+    assert remembered_executable(project) is None
+    assert find_executables(project) == ()
+
+
+def test_the_browse_dialog_opens_in_the_editors_executables(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(project_run, "_editor_roots", lambda: [tmp_path / "none", tmp_path])
+    assert editor_executables_folder() is None
+    folder = tmp_path / "SWATPlusEditor/resources/app.asar.unpacked/static/swat_exe"
+    folder.mkdir(parents=True)
+    assert editor_executables_folder() == folder
 
 
 def test_the_period_warm_up_and_prints_are_written_back(project: Path) -> None:
@@ -172,7 +198,8 @@ def test_the_run_through_the_api(project: Path, tmp_path: Path) -> None:
         time.sleep(0.1)
     assert client.get("/api/run/status").json()["state"] == "done"
     assert parse_print_prt(project / "print.prt").crop_yld is True
-    assert client.get("/api/run").json()["executables"][0]["label"].startswith("Chosen before")
+    again = client.get("/api/run").json()
+    assert again["executable"] == body["executable"], "the executable run is the one offered next"
     bad = client.post("/api/run", json={**body, "executable": str(tmp_path / "nope.exe")})
     assert bad.status_code == 422
     late = client.post("/api/run", json={**body, "warmupYears": 5})

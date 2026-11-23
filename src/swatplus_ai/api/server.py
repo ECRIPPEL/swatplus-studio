@@ -52,6 +52,7 @@ import contextlib
 import dataclasses
 import datetime
 import functools
+import hmac
 import ipaddress
 import json
 import logging
@@ -64,6 +65,7 @@ from collections.abc import AsyncIterator, Callable, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
+import httpx
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
@@ -150,6 +152,7 @@ from swatplus_ai.calibration.results import read_calibration, read_stored_config
 from swatplus_ai.diagnostics import DiagnosticEngine
 from swatplus_ai.diagnostics.finding import Finding
 from swatplus_ai.llm import credentials
+from swatplus_ai.llm.backends import chatgpt
 from swatplus_ai.llm.interface import LLMBackend, LLMError
 from swatplus_ai.metrics import balance as metrics_balance
 from swatplus_ai.metrics.vegetation import lai_curves
@@ -205,6 +208,7 @@ from swatplus_ai.runner.project_run import (
     RunSetup,
     RunStatus,
     SwatExecutable,
+    editor_executables_folder,
     find_executables,
     read_run_setup,
     remember_executable,
@@ -306,6 +310,7 @@ def create_app(
     model: str | None = None,
     calibration: Path | None = None,
     on_project_open: Callable[[Path], None] | None = None,
+    session_token: str | None = None,
 ) -> FastAPI:
     """Build the FastAPI instance that backs ``swatplus-ai serve`` and the desktop app.
 
@@ -352,6 +357,13 @@ def create_app(
     on_project_open:
         Called with the folder of each project opened through
         ``POST /api/project/open`` (the desktop app remembers it).
+    session_token:
+        A secret made when the app starts. Every ``/api/`` request must
+        carry it in the ``X-SWATplus-Token`` header, so other programs
+        and other users of the computer, which can reach a loopback
+        port too, cannot use the API; the UI gets it from the address
+        the window opens (``#token=...``). ``None`` checks nothing
+        (tests).
 
     Raises
     ------
@@ -389,8 +401,14 @@ def create_app(
         description="Local API for the SWAT+ai UI.",
         version=__version__,
         lifespan=lifespan,
+        # No API pages (/docs, /redoc, /openapi.json): the UI is the only client.
+        docs_url=None,
+        redoc_url=None,
+        openapi_url=None,
     )
     app.add_middleware(_ProjectRoutes, current=current)
+    if session_token is not None:
+        app.add_middleware(_SessionToken, token=session_token)
     if allowed_hosts is not None:  # added last, so it runs first
         app.add_middleware(TrustedHostMiddleware, allowed_hosts=list(allowed_hosts))
 
@@ -510,9 +528,21 @@ def create_app(
         kept = [p for p in (saved[2] if saved else ()) if p.station in codes]
         return await _attach_stations(flow, kept)
 
-    @app.get("/api/observed/find")
-    def _find_observed(folder: str | None = None) -> JSONResponse:
-        """The downloads in ``folder``, or in the folder searched last, else the project's own."""
+    @app.post("/api/observed/find")
+    async def _find_observed(request: Request) -> JSONResponse:
+        """The downloads in ``folder``, or in the folder searched last, else the project's own.
+
+        A POST with a JSON body: the search is remembered for the next one,
+        and a GET could be sent by any web page.
+        """
+        refused = _json_only(request)
+        if refused is not None:
+            return refused
+        try:
+            ask = _FindObservedRequest.model_validate(await request.json())
+        except ValueError as exc:
+            return JSONResponse(status_code=422, content={"detail": str(exc)})
+        folder = ask.folder
         if current.app is None:
             return _no_project_open("/api/observed/find")
         own = project_observed_dir(current.app.state.source.path)
@@ -524,7 +554,7 @@ def create_app(
             except ValueError as exc:
                 return JSONResponse(status_code=422, content={"detail": str(exc)})
         try:
-            downloads = find_downloads(where)
+            downloads = await asyncio.to_thread(find_downloads, where)
         except (OSError, ValueError, KeyError) as exc:
             detail = f"cannot read the observed data in {where}: {exc}"
             return JSONResponse(status_code=422, content={"detail": detail})
@@ -890,8 +920,10 @@ def create_app(
             return refused
         try:
             ask = _AssistantKeyRequest.model_validate(await request.json())
-        except ValueError as exc:
-            return JSONResponse(status_code=422, content={"detail": str(exc)})
+        except ValueError:
+            # Not str(exc): pydantic's message repeats the input, the key.
+            detail = "give the provider (anthropic or openai) and a key of 8 to 500 characters"
+            return JSONResponse(status_code=422, content={"detail": detail})
         name = credentials.key_name(ask.provider)
         try:
             store = credentials.default_store()
@@ -922,6 +954,52 @@ def create_app(
             if current.app is started:
                 current.app = rebuilt
         return _assistant_info_response(llm.backend, llm.model)
+
+    # The AI on a ChatGPT plan, through Sign in with ChatGPT
+    # (llm/backends/chatgpt.py). The sign-in waits for the browser.
+    async def _answer_with(backend: LLMBackend | None) -> JSONResponse:
+        llm.backend = backend
+        llm.model = None  # the model picked for the account, or the provider's default
+        started = current.app
+        if started is not None:
+            source: _ProjectSource = started.state.source
+            rebuilt = await asyncio.to_thread(
+                _project_app,
+                source.path,
+                observed=source.observed,
+                backend=llm.backend,
+                model=llm.model,
+                calibration=source.calibration,
+                reuse=started,
+            )
+            if current.app is started:
+                current.app = rebuilt
+        return _assistant_info_response(llm.backend, llm.model)
+
+    @app.post("/api/assistant/chatgpt/sign-in")
+    async def _chatgpt_sign_in(request: Request) -> JSONResponse:
+        """Sign in with ChatGPT in the browser and answer with its plan from now on."""
+        refused = _json_only(request)
+        if refused is not None:
+            return refused
+        store = chatgpt.SessionStore()
+        try:
+            async with httpx.AsyncClient(timeout=30.0) as client:
+                session = await chatgpt.sign_in(store, client=client)
+        except LLMError as exc:
+            return JSONResponse(status_code=502, content={"detail": str(exc)})
+        return await _answer_with(chatgpt.ChatGPTBackend(store, session))
+
+    @app.post("/api/assistant/chatgpt/sign-out")
+    async def _chatgpt_sign_out(request: Request) -> JSONResponse:
+        """Sign out of ChatGPT; a stored API key, if any, answers from then on."""
+        refused = _json_only(request)
+        if refused is not None:
+            return refused
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            if not await chatgpt.sign_out(chatgpt.SessionStore(), client=client):
+                _LOG.warning("OpenAI did not confirm the ChatGPT sign-out; disconnect in ChatGPT")
+        return await _answer_with(await asyncio.to_thread(credentials.stored_backend))
 
     @app.api_route("/api/{rest:path}", methods=["GET", "POST"], include_in_schema=False)
     async def _no_project(rest: str) -> JSONResponse:
@@ -1101,6 +1179,8 @@ _SERVER_PATHS = frozenset(
         "/api/observed/reveal",
         "/api/observed/pick-folder",
         "/api/assistant/key",
+        "/api/assistant/chatgpt/sign-in",
+        "/api/assistant/chatgpt/sign-out",
         "/api/about",
         "/api/rules",
         "/api/run",
@@ -1133,6 +1213,14 @@ class _ObservedImportRequest(BaseModel):
 
     path: str | None = Field(default=None, min_length=1, max_length=1000)
     downloads: list[_DownloadChoice] | None = Field(default=None, max_length=20)
+
+
+class _FindObservedRequest(BaseModel):
+    """Body of ``POST /api/observed/find``: the folder to search (none: the last one)."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    folder: str | None = Field(default=None, max_length=1000)
 
 
 class _AssistantKeyRequest(BaseModel):
@@ -1411,10 +1499,12 @@ def _ask_executable() -> str | None:
     root = tkinter.Tk()
     root.withdraw()
     root.attributes("-topmost", True)
+    editor = editor_executables_folder()
     try:
         chosen = filedialog.askopenfilename(
             title="SWAT+ai: choose the SWAT+ executable",
             filetypes=[("Programs", "*.exe"), ("All files", "*.*")],
+            initialdir=str(editor) if editor is not None else None,
         )
     finally:
         root.destroy()
@@ -1552,6 +1642,31 @@ def _ask_csv_file() -> str | None:
     return chosen or None
 
 
+SESSION_HEADER = "x-swatplus-token"
+
+
+class _SessionToken:
+    """Pure ASGI middleware: an ``/api/`` request without the session key gets 403.
+
+    The UI's files (``/``, ``/assets/...``) need no key: the key is in the
+    address the window opens, not in the page the server sends.
+    """
+
+    def __init__(self, app: ASGIApp, token: str) -> None:
+        self.app = app
+        self.token = token.encode("utf-8")
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "http" and scope["path"].startswith("/api/"):
+            given = dict(scope["headers"]).get(SESSION_HEADER.encode("ascii"), b"")
+            if not hmac.compare_digest(given, self.token):
+                detail = "this request does not carry the key of the SWAT+ai window"
+                refused = JSONResponse(status_code=403, content={"detail": detail})
+                await refused(scope, receive, send)
+                return
+        await self.app(scope, receive, send)
+
+
 class _ProjectRoutes:
     """Pure ASGI middleware: ``/api/*`` requests go to the open project's app."""
 
@@ -1628,7 +1743,8 @@ def _assistant_info_response(backend: LLMBackend | None, model: str | None) -> J
     info = AssistantInfoVM(
         connected=backend is not None,
         provider=None if backend is None else _provider_name(backend),
-        model=model,
+        # a ChatGPT sign-in answers with the model picked for its account
+        model=model or getattr(backend, "model", None),
     )
     return JSONResponse(content=info.model_dump(by_alias=True))
 
@@ -1699,7 +1815,13 @@ def _project_app(
         except Exception as exc:
             raise ProjectLoadError(f"cannot read the calibration {calibration}: {exc}") from exc
 
-    app = FastAPI(title="swatplus-ai project", version=__version__)
+    app = FastAPI(
+        title="swatplus-ai project",
+        version=__version__,
+        docs_url=None,
+        redoc_url=None,
+        openapi_url=None,
+    )
     name, named = read_project_name(project_path)
     app.state.project_meta = to_project_meta(project, ready_to_run=ready, name=name, named=named)
     app.state.findings = findings

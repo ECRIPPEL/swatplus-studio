@@ -158,8 +158,8 @@ export async function importObserved(path: string): Promise<ObservedStations> {
  * project's swatplusai/observed/ folder.
  */
 export async function findObservedData(folder?: string): Promise<ObservedSearch> {
-  const query = folder ? `?folder=${encodeURIComponent(folder)}` : "";
-  return fetchJson<ObservedSearch>(`/api/observed/find${query}`);
+  // A POST: the server remembers the folder searched.
+  return postJson<ObservedSearch>("/api/observed/find", { folder: folder ?? null });
 }
 
 /** A folder chosen in this computer's folder dialog, opened at `start`; null when cancelled. */
@@ -187,6 +187,16 @@ export async function setAssistantKey(
   key: string | null
 ): Promise<AssistantInfo> {
   return postJson<AssistantInfo>("/api/assistant/key", { provider, key });
+}
+
+/** Sign in with ChatGPT in the browser; resolves once the sign-in ends. */
+export async function signInChatGPT(): Promise<AssistantInfo> {
+  return postJson<AssistantInfo>("/api/assistant/chatgpt/sign-in", {});
+}
+
+/** Sign out of ChatGPT; a stored API key, if any, answers from then on. */
+export async function signOutChatGPT(): Promise<AssistantInfo> {
+  return postJson<AssistantInfo>("/api/assistant/chatgpt/sign-out", {});
 }
 
 /** The SWAT+ executables found, the simulation period and the print.prt choices. */
@@ -445,7 +455,7 @@ export function ctxForRoute(pathname: string): RouteContext {
   return {
     route,
     title: ROUTE_TITLES[route],
-    placeholder: "AI assistant not connected yet",
+    placeholder: "Ask about this screen…",
     items: [],
     suggestions: [],
   };

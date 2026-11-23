@@ -1,8 +1,6 @@
-"""BM25 index lifecycle pins: build → search → save → load."""
+"""BM25 index lifecycle pins: build → search."""
 
 from __future__ import annotations
-
-from pathlib import Path
 
 from swatplus_ai.retrieval.index.bm25 import BM25Index, tokenize
 from swatplus_ai.retrieval.types import Chunk
@@ -88,21 +86,6 @@ def test_search_with_filter_matching_nothing_returns_empty() -> None:
     index.build(_make_corpus())
     results = index.search("day", filters={"file": "does-not-exist.xyz"})
     assert results == ()
-
-
-def test_save_and_load_roundtrip(tmp_path: Path) -> None:
-    index = BM25Index()
-    index.build(_make_corpus())
-    target = tmp_path / "bm25.pkl"
-    index.save(target)
-
-    reloaded = BM25Index()
-    reloaded.load(target)
-
-    original = index.search("day_lag_max")
-    restored = reloaded.search("day_lag_max")
-    assert [c.handle for c, _ in original] == [c.handle for c, _ in restored]
-    assert [round(s, 6) for _, s in original] == [round(s, 6) for _, s in restored]
 
 
 def test_empty_corpus_does_not_crash() -> None:

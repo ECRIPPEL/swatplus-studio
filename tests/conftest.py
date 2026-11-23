@@ -123,6 +123,8 @@ def isolated_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     # env vars also cover ``os.path.expanduser`` and child processes.
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("USERPROFILE", str(home))
+    # The desktop app's own folder (the SWAT+ executable chosen per project is kept there).
+    monkeypatch.setenv("LOCALAPPDATA", str(home / "AppData" / "Local"))
     monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
     monkeypatch.delenv("SWATPLUS_AI_NO_LOG", raising=False)
     return home

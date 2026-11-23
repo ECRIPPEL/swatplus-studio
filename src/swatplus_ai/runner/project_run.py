@@ -1,9 +1,11 @@
 """Run SWAT+ in a project's TxtInOut, as the SWAT+ Editor does (the Run tab).
 
-* :func:`find_executables` lists the SWAT+ executables of this computer:
-  the ones the SWAT+ Editor installs (``swat_exe/`` under its install
-  folder), SWAT+ executables kept in the TxtInOut or the folder above it,
-  ``swatplus`` on PATH, and the one chosen last for the project.
+* :func:`find_executables` gives the SWAT+ executable the user chose for
+  the project with the Browse button. SWAT+ai never picks one by itself:
+  the choice is kept in the user's own folder (:func:`remember_executable`),
+  not in the project, so a project from someone else cannot make it run a
+  program. :func:`editor_executables_folder` is where the Browse dialog
+  opens, the SWAT+ Editor's ``swat_exe/`` folder when it is installed.
 * :func:`read_run_setup` reads what the run will do: the simulation period
   and time step (``time.sim``), the warm-up years (``print.prt``
   ``nyskip``), and what SWAT+ prints (the ``print.prt`` objects and options).
@@ -33,7 +35,7 @@ from typing import Final, Literal
 
 from pydantic import BaseModel, ConfigDict
 
-from swatplus_ai.project_state import project_state_dir
+from swatplus_ai.project_state import project_state_dir, user_state_dir
 
 __all__ = [
     "PrintObject",
@@ -42,6 +44,7 @@ __all__ = [
     "RunSetup",
     "RunStatus",
     "SwatExecutable",
+    "editor_executables_folder",
     "find_executables",
     "read_run_setup",
     "remember_executable",
@@ -50,12 +53,12 @@ __all__ = [
 
 SUCCESS_TEXT: Final = "Execution successfully completed"
 _RUN_DIR: Final = "run"
-_SETTINGS: Final = "run.json"
+# The executable chosen for each project, in the user's own folder.
+_CHOICES: Final = "executables.json"
 _STEPS: Final = ("daily", "monthly", "yearly", "avann")
 # A simulated day: month, day, year, then "Yr <i> of <n>".
 _PROGRESS = re.compile(r"Simulation\s+(\d+)\s+(\d+)\s+(\d{4})\s+Yr\s+(\d+)\s+of\s+(\d+)")
 _REVISION = re.compile(r"(?:rev|swatplus[-_]?)(\d+(?:\.\d+)+)", re.IGNORECASE)
-_EXE_NAME = re.compile(r"^(rev\d|swatplus).*\.exe$", re.IGNORECASE)
 # Where the SWAT+ Editor keeps the SWAT+ executables, under its install folder.
 _EDITOR_EXES: Final = Path("SWATPlusEditor/resources/app.asar.unpacked/static/swat_exe")
 _LOG_LINES: Final = 14
@@ -64,7 +67,7 @@ RunState = Literal["idle", "running", "reading", "done", "failed", "stopped"]
 
 
 class SwatExecutable(BaseModel):
-    """A SWAT+ executable found on this computer."""
+    """The SWAT+ executable the user chose for a project."""
 
     model_config = ConfigDict(frozen=True)
 
@@ -145,60 +148,57 @@ def _editor_roots() -> list[Path]:
     return roots
 
 
-def _settings_file(txtinout: Path) -> Path:
-    return project_state_dir(txtinout) / _SETTINGS
+def editor_executables_folder() -> Path | None:
+    """The SWAT+ Editor's ``swat_exe/`` folder, where the Browse dialog opens; None if absent."""
+    for root in _editor_roots():
+        folder = root / _EDITOR_EXES
+        if folder.is_dir():
+            return folder
+    return None
+
+
+def _project_key(txtinout: Path) -> str:
+    return os.path.normcase(str(txtinout.resolve()))
+
+
+def _choices() -> dict[str, str]:
+    try:
+        kept = json.loads((user_state_dir() / _CHOICES).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(kept, dict):
+        return {}
+    return {str(k): str(v) for k, v in kept.items()}
 
 
 def remember_executable(txtinout: Path, executable: Path) -> None:
-    """Keep the executable chosen for the project (``swatplusai/run.json``)."""
-    path = _settings_file(txtinout)
+    """Keep the executable the user chose for the project, in the user's own folder.
+
+    Never in the project folder: a project shared by someone else would
+    then carry a program for SWAT+ai to run.
+    """
+    choices = _choices()
+    choices[_project_key(txtinout)] = str(executable)
+    path = user_state_dir() / _CHOICES
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps({"executable": str(executable)}, indent=2) + "\n", encoding="utf-8")
+    path.write_text(json.dumps(choices, indent=2) + "\n", encoding="utf-8")
 
 
 def remembered_executable(txtinout: Path) -> Path | None:
-    """The executable chosen last for the project, when it still exists."""
-    try:
-        chosen = Path(
-            json.loads(_settings_file(txtinout).read_text(encoding="utf-8"))["executable"]
-        )
-    except (OSError, ValueError, KeyError, TypeError):
+    """The executable the user chose last for the project, when it still exists."""
+    kept = _choices().get(_project_key(txtinout))
+    if not kept:
         return None
+    chosen = Path(kept)
     return chosen if chosen.is_file() else None
 
 
-def find_executables(
-    txtinout: Path, *, roots: Sequence[Path] | None = None
-) -> tuple[SwatExecutable, ...]:
-    """The SWAT+ executables of this computer, the one chosen last for the project first."""
-    found: dict[str, SwatExecutable] = {}
-
-    def add(path: Path, where: str) -> None:
-        key = os.path.normcase(str(path.resolve()))
-        if key not in found and path.is_file():
-            found[key] = SwatExecutable(
-                path=path, label=f"{where} · {path.name}", revision=_revision(path.name)
-            )
-
+def find_executables(txtinout: Path) -> tuple[SwatExecutable, ...]:
+    """The executable the user chose for the project with the Browse button (none before)."""
     last = remembered_executable(txtinout)
-    if last is not None:
-        add(last, "Chosen before")
-    for root in _editor_roots() if roots is None else roots:
-        folder = root / _EDITOR_EXES
-        if folder.is_dir():
-            # Release builds first, then the newest revision.
-            exes = sorted(folder.glob("*.exe"), key=lambda p: ("debug" in p.name.lower(), p.name))
-            for exe in sorted(exes, key=lambda p: _revision(p.name) or "", reverse=True):
-                add(exe, "SWAT+ Editor")
-    for folder, where in ((txtinout, "TxtInOut"), (txtinout.parent, txtinout.parent.name)):
-        if folder.is_dir():
-            for exe in sorted(folder.glob("*.exe")):
-                if _EXE_NAME.match(exe.name):
-                    add(exe, where)
-    on_path = shutil.which("swatplus")
-    if on_path:
-        add(Path(on_path), "PATH")
-    return tuple(found.values())
+    if last is None:
+        return ()
+    return (SwatExecutable(path=last, label=last.name, revision=_revision(last.name)),)
 
 
 # --- time.sim and print.prt --------------------------------------------------------------

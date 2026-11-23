@@ -64,8 +64,14 @@ def build_backend(provider: str, api_key: str) -> LLMBackend:
 def stored_backend() -> LLMBackend | None:
     """The backend of the first provider (in :data:`PROVIDERS` order) with a stored key.
 
-    None when no key is stored or the keychain cannot be used.
+    A ChatGPT sign-in (:mod:`.backends.chatgpt`) comes first. None when no
+    key is stored or the keychain cannot be used.
     """
+    from swatplus_ai.llm.backends import chatgpt
+
+    signed_in = chatgpt.stored_backend()
+    if signed_in is not None:
+        return signed_in
     try:
         store = default_store()
     except LLMError:

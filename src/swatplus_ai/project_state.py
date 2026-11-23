@@ -141,6 +141,16 @@ def project_chats_dir(path: Path) -> Path:
     return project_state_dir(path) / "chats"
 
 
+def user_state_dir() -> Path:
+    """The user's own SWAT+ai folder, outside every project: ``%LOCALAPPDATA%/SWATplus-ai``.
+
+    The desktop app keeps its log there. What a project folder must not
+    decide, such as the program SWAT+ai runs, is kept here: a project may
+    come from someone else.
+    """
+    return Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "SWATplus-ai"
+
+
 def project_retrieval_cache_dir(path: Path) -> Path:
     """Retrieval cache directory (corpus, manifest, index) for ``path``."""
     return project_state_dir(path) / "cache" / "retrieval"

@@ -1,6 +1,6 @@
 # SWAT+ai
 
-**Version 0.6.0 (alpha)**
+**Version 1.0.0 (alpha)**
 
 SWAT+ai is software for the calibration and analysis of SWAT+ models. The program offers a complete setup, sensitivity analysis, calibration based on a soft/hard approach and a complete evaluation of model outputs. You can also include your own AI API key to explore all the model outputs for a better and faster understanding of warnings and errors faced during the modeling process.
 
@@ -51,14 +51,14 @@ Water, nitrogen, phosphorus and carbon balance diagrams for the basin, a subbasi
 
 ## AI assistant (optional)
 
-SWAT+ai works fully without AI. However, the user has the option of including an OpenAI or Anthropic API key. The AI is connected to help explain the findings of the Setup Check and make the process faster. Each API request is a fixed question about one screen: SWAT+ai sends the findings, a short summary of the project and passages of the SWAT+ I/O documentation, and the answer cites those passages.
+SWAT+ai works fully without AI. However, the user has the option of including an OpenAI or Anthropic API key, or of signing in with a ChatGPT Plus or Pro account. The AI is connected to help explain the findings of the Setup Check and make the process faster. Each API request is a fixed question about one screen: SWAT+ai sends the findings, a short summary of the project and passages of the SWAT+ I/O documentation, and the answer cites those passages.
 
-To add your key, click the *AI assistant* box at the bottom of the sidebar (or open Settings), choose the provider and paste the key. **SWAT+ai is safe and keeps your credentials in the Windows Credential Manager**, never in the project or in a plain file.
+To add your key, click the *AI assistant* box at the bottom of the sidebar (or open Settings), choose the provider and paste the key, or choose ChatGPT and sign in. **SWAT+ai is safe: it keeps your API key in the Windows Credential Manager and a ChatGPT session encrypted for your Windows user**, never in the project or in a plain file.
 
 
 ## Installation
 
-**Portable app (Windows 10 and 11).** Download `SWATplus-ai-0.6.0-win64.zip` from [Releases](https://github.com/ECRIPPEL/swatplus-ai/releases), unzip it and run `SWATplus-ai.exe`. The app is not signed yet; if Windows blocks it, run in PowerShell:
+**Portable app (Windows 10 and 11).** Download `SWATplus-ai-1.0.0-win64.zip` from [Releases](https://github.com/ECRIPPEL/swatplus-ai/releases), unzip it and run `SWATplus-ai.exe`. The app is not signed yet; if Windows blocks it, run in PowerShell:
 
 ```powershell
 Get-ChildItem -Path "C:\path\to\SWATplus-ai" -Recurse | Unblock-File
@@ -67,14 +67,14 @@ Get-ChildItem -Path "C:\path\to\SWATplus-ai" -Recurse | Unblock-File
 ## Compatibility
 
 - SWAT+ projects written by SWAT+ Editor 3.0 or newer (SWAT+ rev 61 and 62). Projects in the rev 60 format are not read.
-- The SWAT+ executables the SWAT+ Editor installs are found automatically; any other can be chosen. The calibration has been checked with rev 61.0.2.61.
+- The SWAT+ executable is chosen with the Browse button on the Run screen (it opens in the SWAT+ Editor's executables). The calibration has been checked with rev 61.0.2.61.
 - The portable app needs Windows 10 or 11 (it uses the Microsoft Edge WebView2 runtime). The source install is also tested on Linux.
 
 ## Citation
 
 If you use SWAT+ai, please cite:
 
-> Rippel, E. C. (2026). *SWAT+ai* (version 0.6.0) [Computer software]. https://github.com/ECRIPPEL/swatplus-ai
+> Rippel, E. C. (2026). *SWAT+ai* (version 1.0.0) [Computer software]. https://github.com/ECRIPPEL/swatplus-ai
 
 The HMSCal calibration method:
 

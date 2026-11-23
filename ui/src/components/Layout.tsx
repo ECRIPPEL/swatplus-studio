@@ -29,9 +29,11 @@ export default function Layout() {
 }
 
 // The ask bar, only while an AI assistant can answer (an API key is set).
+// Mounted again for each project, so a conversation stays with its project.
 function Assistant() {
   const info = useAssistantInfo();
-  return aiAvailable(info) ? <AskBar /> : null;
+  const { version } = useProject();
+  return aiAvailable(info) ? <AskBar key={version} /> : null;
 }
 
 // The screens that do not need a project.

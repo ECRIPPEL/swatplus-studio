@@ -583,7 +583,7 @@ function FindingAi({ finding, available }: { finding: Finding; available: boolea
           </Button>
           {!available ? (
             <span className="text-[11.5px] text-muted-foreground">
-              Needs an Anthropic or OpenAI API key.
+              Needs an API key or a ChatGPT sign-in (the AI box in the sidebar).
             </span>
           ) : null}
         </div>

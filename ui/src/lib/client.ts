@@ -40,6 +40,8 @@ export const {
   importObservedDownloads,
   revealObservedFolder,
   setAssistantKey,
+  signInChatGPT,
+  signOutChatGPT,
   getFindings,
   getGauges,
   getHydrograph,

@@ -23,13 +23,16 @@ paginated (12 parts in October 2026: `/llms-full.txt`, `/llms-full.txt/1`
 link, strips the pagination preamble and footer of each part, and
 caches the concatenation (about 1.6 MB, 1190 doc pages) with a
 manifest (`sha256`, `size_bytes`, `page_count`, `fetched_at`). It then
-chunks the corpus and builds a BM25 index next to it. Subsequent calls
-reuse the cache, and calls in the same process reuse the loaded index.
+chunks the corpus and builds a BM25 index in memory (well under a
+second). Subsequent calls reuse the cached corpus, and calls in the same
+process reuse the index. The index is never written to disk, so no file
+in a project folder (which may come from someone else) is ever
+deserialised.
 
 The cache lives inside the analysed project, next to the session logs:
 
 ```
-<TxtInOut>/swatplusai/cache/retrieval/    # llms-full.txt, manifest.json, bm25_index.pkl
+<TxtInOut>/swatplusai/cache/retrieval/    # llms-full.txt, manifest.json
 ```
 
 where `<project>` is the SWAT+ Editor project root when the path given
@@ -130,8 +133,8 @@ returns up to `k` hits.
   the index.
 - **No term overlap.** Returns `()` (BM25 scores of zero are dropped
   deliberately; they would be noise, not signal).
-- **Corrupt or incompatible index pickle** (truncated write, class
-  moved, `rank-bm25` upgraded). Rebuilds from the cached corpus.
+- **An old `bm25_index.pkl`** (the saved index of versions up to
+  0.6.0). Deleted, never read.
 - **Cache written before pagination was followed** (manifest without
   `page_count`). Treated as stale and refetched.
 

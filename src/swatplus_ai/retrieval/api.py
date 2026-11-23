@@ -13,14 +13,16 @@ sub-chunk variant with a fourth segment). Embeddings or a hybrid
 rerank would arrive as new public entry points, not as extra kwargs on
 this one.
 
-Loaded indexes are memoised in-process per ``(cache dir, corpus
-SHA-256)``: a ``check`` run issues one query per rule, and only the
-first one pays for unpickling the index.
+Indexes are built in memory and memoised in-process per ``(cache dir,
+corpus SHA-256)``: a ``check`` run issues one query per rule, and only
+the first one pays for building the index (well under a second). The
+index is never saved: a cache file inside a project folder, which may
+come from someone else, is never deserialised.
 """
 
 from __future__ import annotations
 
-import logging
+import contextlib
 import os
 from collections.abc import Mapping
 from pathlib import Path
@@ -32,9 +34,8 @@ from swatplus_ai.retrieval.index.bm25 import BM25Index
 from swatplus_ai.retrieval.sources.io_docs import IO_DOCS_URL, fetch_io_docs, read_manifest
 from swatplus_ai.retrieval.types import Chunk, RetrievedPassage
 
-_LOG = logging.getLogger(__name__)
-
-_INDEX_FILENAME: Final = "bm25_index.pkl"
+# Where versions up to 0.6.0 saved the index (a pickle); removed on sight, never read.
+_OLD_INDEX_FILENAME: Final = "bm25_index.pkl"
 
 _INDEX_MEMO: dict[tuple[str, str], BM25Index] = {}
 """Loaded indexes keyed by ``(absolute cache dir, corpus sha256)``."""
@@ -50,12 +51,11 @@ def retrieve(
     """Top-``k`` passage retrieval over the SWAT+ I/O spec corpus.
 
     First call from a cold ``cache_dir`` fetches every part of the
-    gitbook ``llms-full.txt`` dump, chunks it into retrievable sections,
-    builds a BM25 index, and persists everything under ``cache_dir``.
-    Subsequent calls reuse the cached corpus + index whenever the
-    corpus SHA-256 still matches, and calls in the same process reuse
-    the already-loaded index. A corpus refresh (new gitbook content)
-    automatically invalidates and rebuilds the index.
+    gitbook ``llms-full.txt`` dump into ``cache_dir``; each process then
+    chunks the cached corpus and builds its BM25 index in memory once,
+    and later calls in the same process reuse it while the corpus
+    SHA-256 still matches. A corpus refresh (new gitbook content)
+    builds a new index.
 
     :param query: Free-form text query. Tokenised with the same rule
         the index used.
@@ -84,14 +84,17 @@ def _default_cache_dir() -> Path:
 
 
 def _load_index(cache_dir: Path) -> BM25Index:
-    """Return the BM25 index for ``cache_dir``, from memory, disk, or a rebuild."""
+    """Return the BM25 index for ``cache_dir``, from memory or built from the corpus."""
     corpus_path = fetch_io_docs(cache_dir)
     corpus_sha = _corpus_sha(cache_dir)
     memo_key = (os.path.abspath(cache_dir), corpus_sha)
     cached = _INDEX_MEMO.get(memo_key)
     if cached is not None:
         return cached
-    index = _load_or_build_index(corpus_path, cache_dir / _INDEX_FILENAME, corpus_sha)
+    with contextlib.suppress(OSError):
+        (cache_dir / _OLD_INDEX_FILENAME).unlink(missing_ok=True)
+    index = BM25Index()
+    index.build(chunk_io_docs(corpus_path, source_ref=IO_DOCS_URL))
     # Drop the index of a previous corpus version for the same directory.
     for stale in [key for key in _INDEX_MEMO if key[0] == memo_key[0]]:
         del _INDEX_MEMO[stale]
@@ -107,30 +110,6 @@ def _corpus_sha(cache_dir: Path) -> str:
     if not isinstance(sha, str):
         raise RuntimeError(f"retrieval cache manifest in {cache_dir} has no sha256")
     return sha
-
-
-def _load_or_build_index(corpus_path: Path, index_path: Path, corpus_sha: str) -> BM25Index:
-    if index_path.is_file():
-        index = BM25Index()
-        try:
-            index.load(index_path)
-        except Exception as exc:
-            # A pickle from another version (moved class, upgraded
-            # rank_bm25, truncated write) can fail in many ways; the
-            # corpus is still on disk, so rebuilding is always safe.
-            _LOG.info("rebuilding BM25 index at %s: %s: %s", index_path, type(exc).__name__, exc)
-        else:
-            if index.corpus_sha == corpus_sha:
-                return index
-    return _rebuild_index(corpus_path, index_path, corpus_sha)
-
-
-def _rebuild_index(corpus_path: Path, index_path: Path, corpus_sha: str) -> BM25Index:
-    chunks = chunk_io_docs(corpus_path, source_ref=IO_DOCS_URL)
-    index = BM25Index()
-    index.build(chunks)
-    index.save(index_path, corpus_sha=corpus_sha)
-    return index
 
 
 def _to_passage(chunk: Chunk, score: float) -> RetrievedPassage:

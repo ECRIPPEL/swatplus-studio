@@ -276,6 +276,18 @@ export async function setAssistantKey(
   return mockAssistant;
 }
 
+export async function signInChatGPT(): Promise<AssistantInfo> {
+  await sleep(1200);
+  mockAssistant = { connected: true, provider: "chatgpt", model: "gpt-mock" };
+  return mockAssistant;
+}
+
+export async function signOutChatGPT(): Promise<AssistantInfo> {
+  await sleep(400);
+  mockAssistant = { connected: false, provider: null, model: null };
+  return mockAssistant;
+}
+
 export async function getObservedStations(): Promise<ObservedStations> {
   await sleep(150);
   return mockObserved;
@@ -293,7 +305,7 @@ export async function importObserved(path: string): Promise<ObservedStations> {
 }
 
 // The Run tab: the Mobile18 print.prt (SWAT+ Editor v4.0.1, rev. 62) and
-// the executable the SWAT+ Editor installed on this machine.
+// no SWAT+ executable chosen yet.
 const MOCK_PRINT_ROWS: [string, string][] = [
   ["basin_wb", "nyyy"], ["basin_nb", "nnyy"], ["basin_ls", "nnyy"], ["basin_pw", "nnyy"],
   ["basin_aqu", "nnyy"], ["basin_res", "nnyy"], ["basin_cha", "nnyy"], ["basin_sd_cha", "nnyy"],
@@ -313,20 +325,9 @@ const MOCK_PRINT_ROWS: [string, string][] = [
 ];
 
 const MOCK_RUN_SETUP: RunSetup = {
-  executables: [
-    {
-      path: "C:\\SWAT\\SWATPlus\\SWATPlusEditor\\resources\\app.asar.unpacked\\static\\swat_exe\\rev61.0.1_64rel.exe",
-      label: "SWAT+ Editor · rev61.0.1_64rel.exe",
-      revision: "61.0.1",
-    },
-    {
-      path: "C:\\SWAT\\SWATPlus\\SWATPlusEditor\\resources\\app.asar.unpacked\\static\\swat_exe\\rev61.0.1_64debug.exe",
-      label: "SWAT+ Editor · rev61.0.1_64debug.exe",
-      revision: "61.0.1",
-    },
-  ],
-  executable:
-    "C:\\SWAT\\SWATPlus\\SWATPlusEditor\\resources\\app.asar.unpacked\\static\\swat_exe\\rev61.0.1_64rel.exe",
+  // None chosen yet: the user browses to the executable (pickExecutable below).
+  executables: [],
+  executable: null,
   projectRevision: "62",
   start: "2020-01-01",
   end: "2021-12-31",

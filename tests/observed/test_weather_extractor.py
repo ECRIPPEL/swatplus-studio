@@ -171,17 +171,17 @@ def test_a_folder_outside_the_project_is_searched_and_remembered(tmp_path: Path)
     folder = _download(tmp_path / "downloads" / "uru")
     client = TestClient(server.create_app(project))
     # Pasted from Explorer's "Copy as path", with quotes and a trailing blank.
-    found = client.get("/api/observed/find", params={"folder": f'"{tmp_path / "downloads"}" '})
+    found = client.post("/api/observed/find", json={"folder": f'"{tmp_path / "downloads"}" '})
     assert found.status_code == 200, found.text
     assert found.json()["folder"] == str((tmp_path / "downloads").resolve())
     assert [d["path"] for d in found.json()["downloads"]] == [str(folder)]
     assert found.json()["projectFolder"] == str(project / "swatplusai" / "observed")
     # A file names its folder.
-    by_file = client.get("/api/observed/find", params={"folder": str(folder / "README.txt")})
+    by_file = client.post("/api/observed/find", json={"folder": str(folder / "README.txt")})
     assert by_file.json()["folder"] == str(folder.resolve())
     # Next time the dialog opens on the folder searched last.
-    assert client.get("/api/observed/find").json()["folder"] == str(folder.resolve())
-    missing = client.get("/api/observed/find", params={"folder": str(tmp_path / "nowhere")})
+    assert client.post("/api/observed/find", json={}).json()["folder"] == str(folder.resolve())
+    missing = client.post("/api/observed/find", json={"folder": str(tmp_path / "nowhere")})
     assert missing.status_code == 422 and "no folder" in missing.json()["detail"]
     keep = ["streamflow:daily:00003"]
     res = client.post(
@@ -223,11 +223,11 @@ def test_find_import_and_edit_through_the_api(
     client = TestClient(server.create_app(project))
     observed = project / "swatplusai" / "observed"
     assert observed.is_dir()  # made on opening, for the user to put the download in
-    found = client.get("/api/observed/find").json()
+    found = client.post("/api/observed/find", json={}).json()
     assert found == {"folder": str(observed), "projectFolder": str(observed), "downloads": []}
 
     folder = _download(observed)
-    (download,) = client.get("/api/observed/find").json()["downloads"]
+    (download,) = client.post("/api/observed/find", json={}).json()["downloads"]
     assert download["name"] == "usgs_water_data"
     assert [d["stations"] for d in download["datasets"]] == [1, 2, 1]
 
@@ -365,7 +365,7 @@ def test_an_ana_download_is_found_and_imported_through_the_api(tmp_path: Path) -
     project = Path(shutil.copytree(FIXTURE, tmp_path / "TxtInOut"))
     folder = _hidroweb(tmp_path / "downloads")
     client = TestClient(server.create_app(project))
-    found = client.get("/api/observed/find", params={"folder": str(tmp_path / "downloads")})
+    found = client.post("/api/observed/find", json={"folder": str(tmp_path / "downloads")})
     (download,) = found.json()["downloads"]
     assert download["source"] == "ana"
     assert [(d["stations"], d["near"]) for d in download["datasets"]] == [(2, 1)]

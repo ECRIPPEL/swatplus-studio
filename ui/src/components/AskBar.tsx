@@ -11,7 +11,7 @@ import { useLocation } from "react-router-dom";
 import { ArrowUp, Loader2, Maximize2, PlugZap, Sparkles, X } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { ScrollArea } from "@/components/ui/scroll-area";
+import { aiAvailable, useAssistantInfo } from "@/lib/assistant";
 import {
   assistantConnected,
   ctxForRoute,
@@ -34,6 +34,10 @@ export default function AskBar() {
     () => ctxForRoute(location.pathname),
     [location.pathname]
   );
+  const connected = aiAvailable(useAssistantInfo());
+  const placeholder = connected
+    ? ctx.placeholder
+    : "Connect an AI in the sidebar's AI box (API key or ChatGPT)";
 
   const [expanded, setExpanded] = useState(false);
   const [input, setInput] = useState("");
@@ -44,7 +48,13 @@ export default function AskBar() {
   const pillInputRef = useRef<HTMLInputElement>(null);
   const panelInputRef = useRef<HTMLInputElement>(null);
   const abortRef = useRef<AbortController | null>(null);
-  const messagesEndRef = useRef<HTMLDivElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  // Follow a streaming answer only while the reader is at the end: scrolling
+  // up to read its start stops the following.
+  const atEndRef = useRef(true);
+
+  // Another project opened (the bar is mounted again): stop an answer still coming.
+  useEffect(() => () => abortRef.current?.abort(), []);
 
   useEffect(() => {
     setExpanded(false);
@@ -85,9 +95,8 @@ export default function AskBar() {
   }, [expanded]);
 
   useEffect(() => {
-    if (expanded) {
-      messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-    }
+    const box = scrollRef.current;
+    if (expanded && box && atEndRef.current) box.scrollTop = box.scrollHeight;
   }, [messages, streaming, expanded]);
 
   const lastConcise = useMemo(() => {
@@ -106,6 +115,7 @@ export default function AskBar() {
     async (text: string, mode: ReplyMode) => {
       const trimmed = text.trim();
       if (!trimmed || streaming || !assistantConnected) return;
+      atEndRef.current = true; // a new question: follow its answer
       const userMsg: AskMessage = {
         id: `u-${Date.now()}`,
         role: "user",
@@ -221,7 +231,16 @@ export default function AskBar() {
             </button>
           </div>
 
-          <ScrollArea className="max-h-[360px] min-h-[200px]">
+          {/* A plain scrolling box: the Radix ScrollArea ignored max-height,
+              clipped a long answer and could not scroll back to its start. */}
+          <div
+            ref={scrollRef}
+            onScroll={(e) => {
+              const box = e.currentTarget;
+              atEndRef.current = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+            }}
+            className="max-h-[360px] min-h-[200px] overflow-y-auto"
+          >
             <div className="space-y-4 px-5 py-4">
               {!assistantConnected ? (
                 <NotConnectedNotice />
@@ -239,9 +258,8 @@ export default function AskBar() {
                   streaming…
                 </div>
               )}
-              <div ref={messagesEndRef} />
             </div>
-          </ScrollArea>
+          </div>
 
           <div className="border-t bg-muted/30 px-4 py-3">
             {ctx.items.length > 0 && (
@@ -264,7 +282,7 @@ export default function AskBar() {
                 ref={panelInputRef}
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
-                placeholder={ctx.placeholder}
+                placeholder={placeholder}
                 className="h-10 min-w-0 flex-1 bg-transparent text-[13px] outline-none placeholder:text-muted-foreground"
                 disabled={inputDisabled}
               />
@@ -300,7 +318,7 @@ export default function AskBar() {
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={onPillKey}
-            placeholder={ctx.placeholder}
+            placeholder={placeholder}
             className="h-full min-w-0 flex-1 bg-transparent text-[13px] outline-none placeholder:text-muted-foreground"
             disabled={inputDisabled}
           />
