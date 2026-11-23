@@ -32,7 +32,7 @@ import pandas as pd
 from swatplus_ai.calibration.config import CalibrationConfig, IterationConfig, load_config
 from swatplus_ai.calibration.driver import CONFIG_NAME, calibration_root
 from swatplus_ai.calibration.morris import auto_drop, narrowed
-from swatplus_ai.project_state import project_state_dir
+from swatplus_ai.project_state import project_calibration_runs_dir
 from swatplus_ai.runner.report import BatchStatus, batch_status
 from swatplus_ai.runner.sampling import ParameterRange
 from swatplus_ai.runner.store import STORE_NAME
@@ -93,7 +93,7 @@ def find_calibration(
     ``calibration`` is a calibration folder (holding ``calibration.json``)
     or a calibration YAML, whose folder is the newest one started with that
     configuration (or the one it would start). Without it, the project's
-    calibration started or resumed last, in ``<TxtInOut>/swatplusai/runs``.
+    calibration started or resumed last, in ``<TxtInOut>/swatplusai/runs/calibration``.
     """
     if calibration is not None:
         path = Path(calibration)
@@ -102,7 +102,7 @@ def find_calibration(
         config = load_config(path)
         return config, calibration_root(config)
     stored = sorted(
-        (project_state_dir(Path(project)) / "runs").glob(f"*/{CONFIG_NAME}"),
+        project_calibration_runs_dir(Path(project)).glob(f"*/{CONFIG_NAME}"),
         key=lambda p: p.stat().st_mtime_ns,
     )
     if not stored:

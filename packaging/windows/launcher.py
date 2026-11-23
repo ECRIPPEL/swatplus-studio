@@ -92,9 +92,9 @@ def _exports_dir() -> Path | None:
     folder = _last_project()
     if folder is None:
         return None
-    from swatplus_ai.project_state import project_state_dir
+    from swatplus_ai.project_state import project_exports_dir
 
-    exports = project_state_dir(folder) / "exports"
+    exports = project_exports_dir(folder)
     try:
         exports.mkdir(parents=True, exist_ok=True)
     except OSError:

@@ -64,7 +64,7 @@ def test_writes_the_tables_and_finds_what_moves_each_response(
     analysis: tuple[SensitivityConfig, Path],
 ) -> None:
     config, root = analysis
-    assert root.name == "sensitivity_v1"
+    assert root.name == "v1"
     assert finished(root)
     for name in ("parameters.csv", "design.csv", "runs.csv", "effects.csv", CONFIG_NAME):
         assert (root / name).is_file(), name
@@ -96,7 +96,7 @@ def test_runs_again_in_the_same_folder_until_something_changes(
     assert sensitivity_root(config) == root
     assert sensitivity_root(config.model_copy(update={"workers": 1})) == root  # same analysis
     other = config.model_copy(update={"trajectories": 4})
-    assert sensitivity_root(other) == root.with_name("sensitivity_v2")
+    assert sensitivity_root(other) == root.with_name("v2")
     assert versions(config.project) == [root]
 
 

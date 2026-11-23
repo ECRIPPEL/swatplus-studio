@@ -2,7 +2,7 @@
 
 The observed ET file (:mod:`swatplus_ai.observed.et`, one row per LSU and
 month, as the Weather Extractor writes it) is imported into the project's
-``swatplusai/observed/``: ``et_lsu.csv`` keeps the months of one source
+``swatplusai/observed/et/``: ``et_lsu.csv`` keeps the months of one source
 (``lsu,date,et_mm``) for the LSUs the project has, and ``et_lsu.json``
 what was imported (:class:`EtImportVM`). The Calibration screen's ET
 criterion reads that file.
@@ -35,7 +35,7 @@ from swatplus_ai.api.models import (
     EtSeriesVM,
 )
 from swatplus_ai.observed.et import et_sources, read_et_lsu
-from swatplus_ai.project_state import project_observed_dir
+from swatplus_ai.project_state import project_et_dir
 
 if TYPE_CHECKING:
     from swatplus_ai.parser.basin_graph import BasinGraph
@@ -83,7 +83,7 @@ def import_et(
             "project: the lsu column must hold the LSUID of the QSWAT+ LSU shapefile, the "
             "rout_unit.con gis_id"
         )
-    folder = project_observed_dir(txtinout)
+    folder = project_et_dir(txtinout)
     folder.mkdir(parents=True, exist_ok=True)
     out = kept.sort_values(["lsu", "month"])
     pd.DataFrame(
@@ -110,7 +110,7 @@ def import_et(
 
 def read_et_import(txtinout: Path) -> EtImportVM | None:
     """What the project's observed ET holds, or None when none was imported."""
-    folder = project_observed_dir(txtinout)
+    folder = project_et_dir(txtinout)
     if not (folder / ET_FILE).is_file() or not (folder / ET_RECORD).is_file():
         return None
     try:
@@ -121,12 +121,12 @@ def read_et_import(txtinout: Path) -> EtImportVM | None:
 
 def observed_et_file(txtinout: Path) -> Path | None:
     """The project's observed ET (``lsu,date,et_mm``), or None."""
-    return project_observed_dir(txtinout) / ET_FILE if read_et_import(txtinout) else None
+    return project_et_dir(txtinout) / ET_FILE if read_et_import(txtinout) else None
 
 
 def clear_et(txtinout: Path) -> None:
     """Remove the project's observed ET."""
-    folder = project_observed_dir(txtinout)
+    folder = project_et_dir(txtinout)
     for name in (ET_FILE, ET_RECORD):
         (folder / name).unlink(missing_ok=True)
 

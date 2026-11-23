@@ -16,7 +16,7 @@ their standard deviation) and classes are computed for each response:
 
 The runs keep the project's own period and warm-up (``time.sim``,
 ``print.prt``); their prints are trimmed to what is read. ``<root>``
-(``<TxtInOut>/swatplusai/runs/sensitivity_v<N>``) holds
+(``<TxtInOut>/swatplusai/runs/sensitivity/v<N>``) holds
 ``sensitivity.json`` (the analysis and the input files it ran on), the
 batch's ``runs.sqlite`` and, once every run ended, these tables:
 
@@ -31,8 +31,9 @@ batch's ``runs.sqlite`` and, once every run ended, these tables:
 
 ``morris.csv`` is written last, so it marks a finished analysis. An
 analysis resumes in the newest version made with the same settings on
-the same input files and observed flow; the worker folders are shared
-by the versions.
+the same input files and observed flow; its worker folders are in the
+project's ``app/cache/workers/sensitivity-v<N>`` and removed when the
+analysis ends.
 """
 
 from __future__ import annotations
@@ -70,9 +71,9 @@ from swatplus_ai.calibration.outputs import (
 from swatplus_ai.metrics import pbias
 from swatplus_ai.observed.gauges import ChannelPosition
 from swatplus_ai.observed.long import read_flow_long
+from swatplus_ai.project_state import project_sensitivity_runs_dir, project_workers_dir
 from swatplus_ai.runner.engine import (
     RunResult,
-    default_runs_root,
     inputs_fingerprint,
     next_batch_dir,
     run_batch,
@@ -102,7 +103,6 @@ NAME: Final = "sensitivity"
 CONFIG_NAME: Final = "sensitivity.json"
 MORRIS_FILE: Final = "morris.csv"
 OBSERVED_FILE: Final = "observed_flow.csv"
-WORKERS: Final = "sensitivity_workers"
 # The basin_wb_aa columns read, and how the screen names them (all in mm).
 BASIN_TERMS: Final = (
     ("wateryld", "Water yield"),
@@ -193,11 +193,11 @@ def responses(config: SensitivityConfig, observed: Sequence[int] = ()) -> list[R
 
 
 def versions(txtinout: Path) -> list[Path]:
-    """The analyses of a project (``sensitivity_v<N>`` with a ``sensitivity.json``), newest first."""
-    parent = default_runs_root(Path(txtinout))
+    """The analyses of a project (``sensitivity/v<N>`` with a ``sensitivity.json``), newest first."""
+    parent = project_sensitivity_runs_dir(Path(txtinout))
     found = []
-    for folder in parent.glob(f"{NAME}_v*"):
-        suffix = folder.name.rsplit("_v", 1)[1]
+    for folder in parent.glob("v*"):
+        suffix = folder.name[1:]
         if suffix.isdigit() and (folder / CONFIG_NAME).is_file():
             found.append((int(suffix), folder))
     return [folder for _, folder in sorted(found, reverse=True)]
@@ -217,7 +217,7 @@ def sensitivity_root(config: SensitivityConfig) -> Path:
             continue
         if stored == wanted:
             return folder
-    return next_batch_dir(default_runs_root(config.project), NAME)
+    return next_batch_dir(project_sensitivity_runs_dir(Path(config.project)))
 
 
 def run_sensitivity(
@@ -276,7 +276,7 @@ def run_sensitivity(
         settings=outputs.settings(),
         workers=config.workers,
         timeout=config.timeout_s,
-        workers_dir=default_runs_root(txtinout) / WORKERS,
+        workers_dir=project_workers_dir(txtinout) / f"{NAME}-{root.name}",
         retry_failed=not finished(root),
         progress=progress,
         cancel=cancel,
@@ -309,6 +309,7 @@ def run_sensitivity(
     table.to_csv(root / "runs.csv", index=False)
     effects.rename(columns={"metric": "response"}).to_csv(root / "effects.csv", index=False)
     ranked.to_csv(root / MORRIS_FILE, index=False)  # last: it marks the analysis finished
+    shutil.rmtree(project_workers_dir(txtinout) / f"{NAME}-{root.name}", ignore_errors=True)
     return SensitivityResult(root=root, runs=len(runs), ok=int((runs["status"] == "ok").sum()))
 
 

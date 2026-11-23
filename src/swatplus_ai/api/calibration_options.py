@@ -1,6 +1,6 @@
 """The advanced calibration options of a project (Settings screen, ``/api/calibration/options``).
 
-A project keeps, in ``swatplusai/calibration_options.json``, whether it
+A project keeps, in ``swatplusai/app/settings/calibration_options.json``, whether it
 uses the standard method and the user's own values for the options a
 calibration otherwise takes as given:
 
@@ -38,7 +38,7 @@ from pydantic.alias_generators import to_camel
 
 from swatplus_ai.calibration import morris
 from swatplus_ai.calibration.config import CalibrationConfig, IterationConfig, MorrisSettings
-from swatplus_ai.project_state import project_state_dir
+from swatplus_ai.project_state import project_settings_dir
 from swatplus_ai.runner.sampling import SamplingMethod
 
 __all__ = [
@@ -170,7 +170,7 @@ class CalibrationOptions(_Model):
 
 
 def options_file(project: Path) -> Path:
-    return project_state_dir(project) / OPTIONS_FILE
+    return project_settings_dir(project) / OPTIONS_FILE
 
 
 def read_options(project: Path) -> CalibrationOptions:

@@ -606,7 +606,7 @@ class TxtInOutProject(BaseModel):
         writes the instance ``__dict__`` directly, so the frozen model
         allows it). Nothing is read until a series is asked for; rows
         are cached as parquet under the project's
-        ``swatplusai/cache/outputs/<scenario>/``.
+        ``swatplusai/app/cache/outputs/<scenario>/``.
         """
         return SeriesAccessor(
             self.outputs.folder,

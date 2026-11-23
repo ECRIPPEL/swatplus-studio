@@ -56,7 +56,7 @@ def _ask(client: TestClient, text: str, mode: str = "free") -> Any:
 
 
 def _transcript(project: Path) -> list[dict[str, Any]]:
-    (path,) = (project / "swatplusai" / "chats").glob("chat-*.jsonl")
+    (path,) = (project / "swatplusai" / "app" / "chats").glob("chat-*.jsonl")
     return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
 
 
@@ -124,4 +124,4 @@ def test_a_backend_failure_is_reported_in_the_answer(project: Path) -> None:
     res = _ask(client, "hello")
     assert res.status_code == 200
     assert "LLM unavailable: provider down" in res.text
-    assert not (project / "swatplusai" / "chats").exists()
+    assert not (project / "swatplusai" / "app" / "chats").exists()

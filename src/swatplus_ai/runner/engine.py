@@ -98,19 +98,20 @@ def default_workers() -> int:
 
 def default_runs_root(txtinout: Path) -> Path:
     """``<TxtInOut>/swatplusai/runs``, next to the project's other SWAT+ai files."""
-    from swatplus_ai.project_state import project_state_dir
+    from swatplus_ai.project_state import project_runs_dir
 
-    return project_state_dir(txtinout) / "runs"
+    return project_runs_dir(txtinout)
 
 
-def next_batch_dir(root: Path, tag: str) -> Path:
-    """``<root>/<tag>_v<N>``, with ``N`` one above the highest version already there."""
-    if not _TAG.match(tag):
+def next_batch_dir(root: Path, tag: str = "") -> Path:
+    """``<root>/<tag>_v<N>`` (``<root>/v<N>`` without a tag), ``N`` one above the highest there."""
+    if tag and not _TAG.match(tag):
         raise ValueError(f"batch tags are letters, digits, '_', '.' and '-': {tag!r}")
-    pattern = re.compile(rf"^{re.escape(tag)}_v(\d+)$")
+    prefix = f"{tag}_v" if tag else "v"
+    pattern = re.compile(rf"^{re.escape(prefix)}(\d+)$")
     root = Path(root)
-    taken = [int(m.group(1)) for p in root.glob(f"{tag}_v*") if (m := pattern.match(p.name))]
-    return root / f"{tag}_v{max(taken, default=0) + 1}"
+    taken = [int(m.group(1)) for p in root.glob(f"{prefix}*") if (m := pattern.match(p.name))]
+    return root / f"{prefix}{max(taken, default=0) + 1}"
 
 
 @contextmanager

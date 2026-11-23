@@ -1,11 +1,11 @@
 """The calibration set up on the Calibration screen (``/api/calibration/setup``).
 
 The screen's first three steps are kept per project in
-``swatplusai/calibration_setup.json``: what each observed station is used
+``swatplusai/app/settings/calibration_setup.json``: what each observed station is used
 for (the water volume RC, the fit NSE / KGE, the baseflow BFI), which
 criteria are on, the period compared and the parameters of each scale.
 The stations themselves are the project's observed stations, imported
-and paired on Home (``swatplusai/observed``): the setup keeps their roles
+and paired on Home (``swatplusai/observed/streamflow``): the setup keeps their roles
 by station code, so a station imported later shows with none and one left
 out drops out.
 
@@ -21,7 +21,8 @@ out drops out.
   (:mod:`swatplus_ai.api.calibration_options`); :func:`keep_started`
   keeps what the blocks that ran used.
 
-The calibration runs in ``swatplusai/runs/app_v<N>`` (:func:`app_root`).
+The calibration runs in ``swatplusai/runs/calibration/v<N>`` (:func:`app_root`); the
+stations' observed BFI is kept in ``swatplusai/observed/bfi/bfi_proxy.csv``.
 """
 
 from __future__ import annotations
@@ -64,7 +65,11 @@ from swatplus_ai.observed.gauges import ChannelPosition, Gauge, GaugeIndex
 from swatplus_ai.observed.series import read_observed_series
 from swatplus_ai.parser.basin_graph import BasinGraph
 from swatplus_ai.parser.txtinout import TxtInOutProject
-from swatplus_ai.project_state import project_state_dir
+from swatplus_ai.project_state import (
+    project_bfi_dir,
+    project_calibration_runs_dir,
+    project_settings_dir,
+)
 from swatplus_ai.runner.calibration_cal import ChangeType
 from swatplus_ai.runner.engine import default_workers, next_batch_dir
 from swatplus_ai.runner.sampling import ParameterRange
@@ -269,7 +274,7 @@ class SetupRequest(_Model):
 
 
 def _setup_file(txtinout: Path) -> Path:
-    return project_state_dir(txtinout) / SETUP_FILE
+    return project_settings_dir(txtinout) / SETUP_FILE
 
 
 def read_setup(txtinout: Path) -> StoredSetup:
@@ -533,7 +538,7 @@ def setup_view(
     window = stored.window or _default_window(printed, stations)
     known = {s.gauge.code for s in stations} & set(stored.roles)
     roles = stored.roles if known else _default_roles(stations)
-    return CalibrationSetupView(
+    view = CalibrationSetupView(
         stations=tuple(
             SetupStation(
                 code=s.gauge.code,
@@ -556,6 +561,35 @@ def setup_view(
         printed=printed,
         scales=stored.scales or _standard_scales(project),
     )
+    _keep_bfi_proxy(txtinout, view)
+    return view
+
+
+BFI_PROXY_FILE: Final = "bfi_proxy.csv"
+
+
+def _keep_bfi_proxy(txtinout: Path, view: CalibrationSetupView) -> None:
+    """Keep the stations' observed BFI in ``observed/bfi/bfi_proxy.csv``, as the calibration uses it.
+
+    One row per station on a subbasin outlet with a BFI over the
+    calibration period (Eckhardt's filter as HMSCal applies it,
+    :func:`~swatplus_ai.metrics.signatures.observed_bfi`). Written only
+    when it changes; a read-only project keeps none.
+    """
+    rows = [
+        f"{s.channel_id},{s.code},{view.window.start},{view.window.end},{s.observed_bfi}"
+        for s in view.stations
+        if s.observed_bfi is not None
+    ]
+    text = "channel,code,start,end,bfi\n" + "".join(f"{row}\n" for row in rows)
+    path = project_bfi_dir(txtinout) / BFI_PROXY_FILE
+    try:
+        if not rows or (path.is_file() and path.read_text(encoding="utf-8") == text):
+            return
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+    except OSError:
+        pass
 
 
 def _et_data(txtinout: Path) -> EtData | None:
@@ -854,11 +888,11 @@ def write_flow_file(index: GaugeIndex, channels: Sequence[int], path: Path) -> P
 
 
 def app_root(txtinout: Path) -> Path | None:
-    """The newest calibration started on the screen (``swatplusai/runs/app_v<N>``), or None."""
-    parent = project_state_dir(txtinout) / "runs"
+    """The newest calibration started on the screen (``swatplusai/runs/calibration/v<N>``), or None."""
+    parent = project_calibration_runs_dir(txtinout)
     versions = []
-    for folder in parent.glob(f"{APP_NAME}_v*"):
-        suffix = folder.name.rsplit("_v", 1)[1]
+    for folder in parent.glob("v*"):
+        suffix = folder.name[1:]
         if suffix.isdigit() and (folder / "calibration.json").is_file():
             versions.append((int(suffix), folder))
     return max(versions)[1] if versions else None
@@ -866,4 +900,4 @@ def app_root(txtinout: Path) -> Path | None:
 
 def new_app_root(txtinout: Path) -> Path:
     """The folder of a new calibration started on the screen (not created)."""
-    return next_batch_dir(project_state_dir(txtinout) / "runs", APP_NAME)
+    return next_batch_dir(project_calibration_runs_dir(txtinout))

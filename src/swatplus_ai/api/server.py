@@ -57,6 +57,7 @@ import ipaddress
 import json
 import logging
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -100,7 +101,6 @@ from swatplus_ai.api.calibration_runs import (
     calibration_runs,
 )
 from swatplus_ai.api.calibration_setup import (
-    APP_NAME,
     ET_FILE,
     FLOW_FILE,
     SCALES,
@@ -189,8 +189,10 @@ from swatplus_ai.project_state import (
     project_chats_dir,
     project_observed_dir,
     project_retrieval_cache_dir,
+    project_settings_dir,
     project_setup_check_file,
     project_setup_findings_file,
+    project_streamflow_dir,
     read_project_name,
     resolve_txtinout_dir,
     write_project_name,
@@ -228,6 +230,7 @@ _UNIMPLEMENTED_PATHS: tuple[str, ...] = (
     "/api/iterations",
     "/api/cal-parameters",
     "/api/activity",
+    "/api/validation",  # the Validation tab: built on the UI's mock first
 )
 
 _NOT_IMPLEMENTED_DETAIL = (
@@ -346,7 +349,7 @@ def create_app(
         The LLM that answers ``POST /api/assistant`` (the UI's assistant
         bar), as a :class:`~swatplus_ai.modules.chat.ChatSession` grounded
         in the project's findings and the I/O docs; its transcript goes
-        to the project's ``swatplusai/chats/``. ``None`` answers 501.
+        to the project's ``swatplusai/app/chats/``. ``None`` answers 501.
         The backend's HTTP client is closed when the server shuts down.
     calibration:
         The calibration ``/api/calibration`` shows for the first project:
@@ -523,7 +526,7 @@ def create_app(
             return JSONResponse(status_code=422, content={"detail": str(exc)})
         # A station imported again keeps the choices made for it: its channel
         # chosen by hand, its position along the channel, being left out.
-        saved = read_pairings(project_observed_dir(current.app.state.source.path))
+        saved = read_pairings(project_streamflow_dir(current.app.state.source.path))
         codes = {s.code for s in flow.stations}
         kept = [p for p in (saved[2] if saved else ()) if p.station in codes]
         return await _attach_stations(flow, kept)
@@ -546,8 +549,9 @@ def create_app(
         if current.app is None:
             return _no_project_open("/api/observed/find")
         own = project_observed_dir(current.app.state.source.path)
+        settings = project_settings_dir(current.app.state.source.path)
         if folder is None or not folder.strip():
-            where = _last_search(own) or own
+            where = _last_search(settings) or own
         else:
             try:
                 where = _search_folder(folder)
@@ -558,7 +562,7 @@ def create_app(
         except (OSError, ValueError, KeyError) as exc:
             detail = f"cannot read the observed data in {where}: {exc}"
             return JSONResponse(status_code=422, content={"detail": detail})
-        _remember_search(own, where)
+        _remember_search(settings, where)
         keep = _near_channels(current.app.state.base_project)
         return JSONResponse(
             content={
@@ -611,8 +615,8 @@ def create_app(
         except ValueError as exc:
             return JSONResponse(status_code=422, content={"detail": str(exc)})
         txtinout = current.app.state.source.path
-        saved = read_pairings(project_observed_dir(txtinout))
-        flow = read_saved_flow(project_observed_dir(txtinout))
+        saved = read_pairings(project_streamflow_dir(txtinout))
+        flow = read_saved_flow(project_streamflow_dir(txtinout))
         if saved is None or flow is None:
             return JSONResponse(
                 status_code=404, content={"detail": "no observed stations imported"}
@@ -669,7 +673,7 @@ def create_app(
             positions={p.station: p.position for p in choices},
             excluded=[p.station for p in choices if p.status == "excluded"],
         )
-        folder = project_observed_dir(source.path)
+        folder = project_streamflow_dir(source.path)
         await asyncio.to_thread(write_gauge_index, folder, flow, pairs)
         write_pairings(folder, flow, pairs)
         attached = await asyncio.to_thread(
@@ -1333,7 +1337,7 @@ def _calibration_plan(
     """The configuration and folder ``block`` runs with, once it may run; else ``ValueError``.
 
     The calibration set up on the screen runs in the newest
-    ``swatplusai/runs/app_v<N>``, or in a new one for the first block and
+    ``swatplusai/runs/calibration/v<N>``, or in a new one for the first block and
     after "new calibration". What the blocks that ran used is kept
     (:func:`keep_started`); the block must be the next one: the one before
     it finished, and after a calibration with at least two accepted sets to
@@ -1412,10 +1416,14 @@ def _calibration_plan(
     return config, root
 
 
+# A calibration started on the screen: ``runs/calibration/v<N>``.
+_SCREEN_CALIBRATION = re.compile(r"v\d+")
+
+
 def _with_job(view: Any, root: Path, job: CalibrationJob | None) -> Any:
     """A calibration started on the screen runs only while its job does: a "running" step
     whose job ended is stopped, and the block its job just started is running."""
-    if job is None or not root.name.startswith(f"{APP_NAME}_v"):
+    if job is None or not _SCREEN_CALIBRATION.fullmatch(root.name):
         return view
     status = job.status()
     here = status.state == "running" and status.root == root.as_posix()
@@ -1538,7 +1546,7 @@ class _StationChannelRequest(BaseModel):
 
 def _stations_view(txtinout: Path) -> dict[str, Any]:
     """The imported stations and their pairing, for the Evaluation screen."""
-    saved = read_pairings(project_observed_dir(txtinout))
+    saved = read_pairings(project_streamflow_dir(txtinout))
     if saved is None:
         return {"source": None, "stations": []}
     source, stations, pairs = saved
@@ -1585,20 +1593,20 @@ def _search_folder(text: str) -> Path:
     return path.resolve()
 
 
-def _last_search(own: Path) -> Path | None:
-    """The folder searched last for this project, when it still exists."""
+def _last_search(settings: Path) -> Path | None:
+    """The folder searched last for this project (kept in ``settings``), when it still exists."""
     try:
-        saved = json.loads((own / _LAST_SEARCH_FILE).read_text(encoding="utf-8"))
+        saved = json.loads((settings / _LAST_SEARCH_FILE).read_text(encoding="utf-8"))
         folder = Path(saved["folder"])
     except (OSError, ValueError, KeyError, TypeError):
         return None
     return folder if folder.is_dir() else None
 
 
-def _remember_search(own: Path, folder: Path) -> None:
+def _remember_search(settings: Path, folder: Path) -> None:
     try:
-        own.mkdir(parents=True, exist_ok=True)
-        (own / _LAST_SEARCH_FILE).write_text(
+        settings.mkdir(parents=True, exist_ok=True)
+        (settings / _LAST_SEARCH_FILE).write_text(
             json.dumps({"folder": str(folder)}, indent=2) + "\n", encoding="utf-8"
         )
     except OSError:  # a read-only project: the search still answers
@@ -1778,14 +1786,14 @@ def _project_app(
     ``reuse`` takes the parsed project and its findings from another
     project app (to attach other observed data without reading the
     project again). Without ``observed``, the stations imported into the
-    project's ``swatplusai/observed/`` are attached when there are any.
+    project's ``swatplusai/observed/streamflow/`` are attached when there are any.
     Without ``run_rules`` the setup rules do not run: the findings are
     those the project's last setup check saved (none before the first),
     so opening a project costs only its reading. Raises
     :class:`ProjectLoadError`.
     """
-    if observed is None and (project_observed_dir(project_path) / INDEX_FILENAME).is_file():
-        observed = project_observed_dir(project_path)
+    if observed is None and (project_streamflow_dir(project_path) / INDEX_FILENAME).is_file():
+        observed = project_streamflow_dir(project_path)
     try:
         if reuse is not None:
             base: TxtInOutProject = reuse.state.base_project

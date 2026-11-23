@@ -61,9 +61,9 @@ class SessionSummary:
 def default_logs_dir() -> Path:
     """Return the session-log directory of the project in the current directory.
 
-    Same rule as ``check``: ``<TxtInOut>/swatplusai/logs`` when the current
+    Same rule as ``check``: ``<TxtInOut>/swatplusai/app/logs`` when the current
     directory is a TxtInOut, or a SWAT+ Editor project root (its
-    ``Default`` scenario); ``<cwd>/swatplusai/logs`` otherwise.
+    ``Default`` scenario); ``<cwd>/swatplusai/app/logs`` otherwise.
     """
     return project_logs_dir(Path.cwd())
 

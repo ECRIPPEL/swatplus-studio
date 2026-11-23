@@ -131,7 +131,7 @@ def test_the_period_warm_up_and_prints_are_written_back(project: Path) -> None:
     wb = next(o for o in prints.objects if o.name == "basin_wb")
     assert (wb.daily, wb.monthly, wb.yearly, wb.avann) == (True, False, False, True)
     assert [o.name for o in prints.objects] == [o.name for o in setup.outputs]
-    original = project / "swatplusai" / "run" / "original"
+    original = project / "swatplusai" / "runs" / "simulation" / "original"
     assert "1          2000        365       2001" in (original / "time.sim").read_text()
     # The originals are kept from the first writing only.
     write_run_setup(project, setup)
@@ -159,7 +159,7 @@ def test_a_run_follows_the_swat_console_and_reads_the_outputs(
     assert (status.year, status.year_index, status.years, status.fraction) == (2001, 2, 2, 1.0)
     assert read == [True]
     assert any("Execution successfully completed" in line for line in status.log)
-    assert (project / "swatplusai" / "run" / "swatplus_stdout.txt").is_file()
+    assert (project / "swatplusai" / "runs" / "simulation" / "swatplus_stdout.txt").is_file()
 
 
 def test_a_failed_run_says_why(project: Path, tmp_path: Path) -> None:

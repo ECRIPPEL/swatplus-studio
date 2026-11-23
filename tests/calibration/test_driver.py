@@ -13,8 +13,9 @@ import pytest
 import yaml
 from typer.testing import CliRunner
 
+from swatplus_ai.calibration import driver
 from swatplus_ai.calibration.config import load_config
-from swatplus_ai.calibration.driver import CONFIG_NAME, run_calibration
+from swatplus_ai.calibration.driver import CONFIG_NAME, run_calibration, workers_dir
 from swatplus_ai.cli import app as root_app
 from swatplus_ai.runner import STORE_NAME, BatchCancelledError, RunStore
 from swatplus_ai.runner.engine import RunResult
@@ -72,7 +73,10 @@ def setup(tmp_path: Path) -> Path:
     return path
 
 
-def test_two_iterations_narrow_the_ranges_and_resume(setup: Path) -> None:
+def test_two_iterations_narrow_the_ranges_and_resume(
+    setup: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(driver, "_remove_workers", lambda folder: None)  # to look inside them
     config = load_config(setup)
     seen: list[str] = []
     outcome = run_calibration(config, progress=lambda step, r, ok, total: seen.append(step))
@@ -93,7 +97,7 @@ def test_two_iterations_narrow_the_ranges_and_resume(setup: Path) -> None:
     root = first.folder.parent
     assert root == outcome.root
     assert root.name == "test_v1"
-    assert root.parent == setup.parent / "TxtInOut" / "swatplusai" / "runs"
+    assert root.parent == setup.parent / "TxtInOut" / "swatplusai" / "runs" / "calibration"
     assert (root / CONFIG_NAME).is_file()
     scores = pd.read_csv(first.folder / "runs" / "scores.csv")
     assert {"e_rc", "e_bfi", "e_et", "e_agg", "accepted"} <= set(scores.columns)
@@ -104,14 +108,16 @@ def test_two_iterations_narrow_the_ranges_and_resume(setup: Path) -> None:
     assert second["nse"].notna().all()  # monthly step: NSE and KGE enter
     indices = pd.read_csv(first.folder / "morris" / "indices.csv")
     assert set(indices["metric"]) >= {"e_rc", "e_et", "e_agg"}
-    assert sorted(p.name for p in (root / "workers").iterdir()) == ["w01", "w02"]
+    pool = workers_dir(config, root)
+    assert pool == root.parents[2] / "app" / "cache" / "workers" / "calibration-test_v1"
+    assert sorted(p.name for p in pool.iterdir()) == ["w01", "w02"]
     check = outcome.validation
     assert check is not None
     assert check.runs == results[1].accepted  # the last iteration's accepted sets
     assert check.ok == check.runs
     assert check.accepted == check.runs  # the fake gives the same flows in every period
     assert seen.count("validation") == check.runs
-    worker_sim = (root / "workers" / "w01" / "time.sim").read_text().splitlines()[2].split()
+    worker_sim = (pool / "w01" / "time.sim").read_text().splitlines()[2].split()
     assert worker_sim[:4] == ["0", "2000", "0", "2001"]  # set_period on the shared worker
 
     again: list[str] = []
@@ -121,8 +127,11 @@ def test_two_iterations_narrow_the_ranges_and_resume(setup: Path) -> None:
     assert [r.next_ranges for r in rerun.iterations] == [r.next_ranges for r in results]
 
 
-def test_a_gauge_at_the_start_of_its_channel_keeps_the_inflow(setup: Path) -> None:
+def test_a_gauge_at_the_start_of_its_channel_keeps_the_inflow(
+    setup: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """``gauges.positions``: the runs keep the channel's inflow, 80 % of the fake's outflow."""
+    monkeypatch.setattr(driver, "_remove_workers", lambda folder: None)  # to look inside them
     data = yaml.safe_load(setup.read_text())
     data.pop("validation")
     data |= {
@@ -134,7 +143,8 @@ def test_a_gauge_at_the_start_of_its_channel_keeps_the_inflow(setup: Path) -> No
     }
     setup.write_text(yaml.safe_dump(data))
     (first,) = run_calibration(load_config(setup)).iterations
-    rows = (first.folder.parent / "workers" / "w01" / "object.prt").read_text().splitlines()[2:]
+    pool = workers_dir(load_config(setup), first.folder.parent)
+    rows = (pool / "w01" / "object.prt").read_text().splitlines()[2:]
     assert [r.split()[3] for r in rows] == ["tot", "cha_fp"]
     store = RunStore(first.folder / "runs" / STORE_NAME)
     cn2 = store.runs().set_index("run_id").filter(like="cn2").iloc[:, 0]
@@ -248,3 +258,19 @@ def test_config_errors(setup: Path, tmp_path: Path) -> None:
         bad.write_text(yaml.safe_dump(data))
         with pytest.raises(ValueError, match=message):
             load_config(bad)
+
+
+def test_the_workers_go_when_the_calibration_ends(setup: Path) -> None:
+    data = yaml.safe_load(setup.read_text())
+    data.pop("validation")
+    data |= {
+        "name": "short",
+        "iterations": [
+            data["iterations"][0] | {"runs": 2, "rc_tolerance_pct": 500, "et_tolerance_pct": 500}
+        ],
+    }
+    setup.write_text(yaml.safe_dump(data))
+    config = load_config(setup)
+    outcome = run_calibration(config)
+    assert outcome.iterations, "the calibration ran to its end"
+    assert not workers_dir(config, outcome.root).exists()

@@ -338,3 +338,119 @@ export interface RunStatus {
   log: string[];
   error: string | null;
 }
+
+// The Validation tab: the accepted parameter sets of a calibration, run over
+// years the calibration did not use, and how well they still fit.
+
+export interface ValidationMetrics {
+  nse: number | null;
+  kge: number | null;
+  pbias: number | null;
+  r2: number | null;
+}
+
+// A finished calibration whose last block's accepted sets can be validated.
+export interface ValidationCalibration {
+  // "calibration/v2": the folder in swatplusai/runs
+  id: string;
+  label: string;
+  finishedAt: string | null;
+  // the years the calibration compared
+  window: { start: string; end: string };
+  blocks: number;
+  acceptedSets: number;
+}
+
+export interface ValidationStation {
+  code: string;
+  name: string;
+  channelId: number;
+  // share of the days with observed flow in the period chosen, 0 to 1
+  coverage: number;
+  // the medians over the accepted sets in the calibration period
+  calibration: ValidationMetrics;
+}
+
+export interface ValidationPeriod {
+  firstYear: number;
+  lastYear: number;
+  warmupYears: number;
+}
+
+export interface ValidationSetup {
+  calibrations: ValidationCalibration[];
+  // the calibration shown (its stations below), null when there is none
+  calibration: string | null;
+  // the years the project's weather can simulate
+  simulated: { start: string; end: string } | null;
+  // the period proposed: the years after the calibration's, with a warm-up
+  period: ValidationPeriod;
+  stations: ValidationStation[];
+  executable: string | null;
+}
+
+export type ValidationState = "idle" | "running" | "done" | "failed" | "stopped";
+
+export interface ValidationJob {
+  state: ValidationState;
+  // "validation/v3"
+  folder: string | null;
+  done: number;
+  total: number;
+  ok: number;
+  startedAt: string | null;
+  message: string | null;
+}
+
+export interface ValidationRange {
+  median: number | null;
+  min: number | null;
+  max: number | null;
+}
+
+export interface ValidationGauge {
+  code: string;
+  name: string;
+  channelId: number;
+  calibration: ValidationMetrics;
+  nse: ValidationRange;
+  kge: ValidationRange;
+  pbias: ValidationRange;
+  r2: ValidationRange;
+}
+
+export interface ValidationHydroPoint {
+  date: string;
+  observed: number | null;
+  median: number;
+  low: number;
+  high: number;
+}
+
+export interface ValidationResult {
+  // "validation/v1"
+  id: string;
+  calibration: string;
+  period: ValidationPeriod;
+  finishedAt: string | null;
+  sets: number;
+  ok: number;
+  // still within the calibration's tolerances in the validation years
+  accepted: number;
+  gauges: ValidationGauge[];
+  // monthly flow (m3/s) per station: the band of the sets and the observed
+  hydrographs: Record<string, ValidationHydroPoint[]>;
+}
+
+export interface ValidationView {
+  setup: ValidationSetup;
+  job: ValidationJob;
+  // newest first
+  results: ValidationResult[];
+}
+
+export interface ValidationChoice {
+  calibration: string;
+  period: ValidationPeriod;
+  stations: string[];
+}

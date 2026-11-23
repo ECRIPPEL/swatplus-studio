@@ -23,10 +23,12 @@ step going on, and a later call resumes it.
 Every step draws from a seed derived from the base seed and the step's
 name (``<iteration>/morris``, ``<iteration>/sample``). Each step is a
 batch in ``<root>/<iteration>/morris``, ``<root>/<iteration>/runs`` or
-``<root>/validation/runs``; the worker folders are shared in
-``<root>/workers``, and each step writes its tables as CSV next to its
-``runs.sqlite``. ``<root>`` is ``<TxtInOut>/swatplusai/runs/<name>_v<N>``
-(``runs_dir`` replaces ``<TxtInOut>/swatplusai/runs``): a calibration
+``<root>/validation/runs``; the worker folders are shared by its steps
+(:func:`workers_dir`: the project's ``app/cache/workers``) and removed
+when the last step ends, and each step writes its tables as CSV next to
+its ``runs.sqlite``. ``<root>`` is
+``<TxtInOut>/swatplusai/runs/calibration/<name>_v<N>`` (``runs_dir``
+replaces ``<TxtInOut>/swatplusai/runs/calibration``): a calibration
 resumes in the newest version whose ``calibration.json`` matches the
 configuration. A step that finished keeps its failed runs as they are,
 so resuming never changes what it found.
@@ -38,6 +40,7 @@ so ``print.prt`` should print the evaluation window (``nyskip``).
 from __future__ import annotations
 
 import json
+import shutil
 import threading
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
@@ -166,6 +169,14 @@ def run_calibration(
     root = Path(root) if root is not None else calibration_root(config)
     root.mkdir(parents=True, exist_ok=True)
     (root / CONFIG_NAME).write_text(config.model_dump_json(indent=2), encoding="utf-8")
+    pool = workers_dir(config, root)
+    last_step = step_names(config)[-1]
+
+    def ended(step: str) -> None:
+        """The calibration ran its last step: its worker copies go (they are only a cache)."""
+        if step == last_step:
+            _remove_workers(pool)
+
     extract = make_extractor(graph, outputs)
     configure = configure_worker(outputs)
 
@@ -190,7 +201,7 @@ def run_calibration(
                 settings=settings or outputs.settings(),
                 workers=config.workers,
                 timeout=config.timeout_s,
-                workers_dir=root / "workers",
+                workers_dir=pool,
                 retry_failed=not (folder / SCORES).is_file(),  # a finished step stays as it was
                 progress=None
                 if progress is None
@@ -252,6 +263,7 @@ def run_calibration(
             ranges = tuple(r for r in ranges if r.key not in dropped)
             keys = [r.key for r in ranges]
             if stop_after == step:
+                ended(step)
                 return CalibrationResult(root=root, iterations=tuple(results), validation=None)
         elif classes is None:
             raise ValueError(f"{iteration.name}: morris is null but no earlier iteration screened")
@@ -283,8 +295,12 @@ def run_calibration(
             )
         )
         ranges = next_ranges
-        if stop_after == f"{iteration.name}/runs":
-            return CalibrationResult(root=root, iterations=tuple(results), validation=None)
+        if stop_after == f"{iteration.name}/runs" or (
+            config.validation is None and f"{iteration.name}/runs" == last_step
+        ):
+            ended(f"{iteration.name}/runs")
+            if stop_after == f"{iteration.name}/runs":
+                return CalibrationResult(root=root, iterations=tuple(results), validation=None)
 
     validation = None
     if config.validation is not None:
@@ -321,7 +337,12 @@ def run_calibration(
             ok=int((scores["status"] == "ok").sum()),
             accepted=int(scores["accepted"].sum()),
         )
+        ended("validation/runs")
     return CalibrationResult(root=root, iterations=tuple(results), validation=validation)
+
+
+def _remove_workers(folder: Path) -> None:
+    shutil.rmtree(folder, ignore_errors=True)
 
 
 def step_names(config: CalibrationConfig) -> tuple[str, ...]:
@@ -337,12 +358,30 @@ def step_names(config: CalibrationConfig) -> tuple[str, ...]:
 
 
 def runs_root(config: CalibrationConfig) -> Path:
-    """The folder holding the ``<name>_v<N>`` calibration folders (``runs_dir``, else the project's)."""
-    from swatplus_ai.project_state import project_state_dir
+    """The folder holding the ``<name>_v<N>`` calibration folders.
+
+    ``runs_dir``, else the project's ``swatplusai/runs/calibration``.
+    """
+    from swatplus_ai.project_state import project_calibration_runs_dir
 
     if config.runs_dir:
         return Path(config.runs_dir)
-    return project_state_dir(Path(config.project)) / "runs"
+    return project_calibration_runs_dir(Path(config.project))
+
+
+def workers_dir(config: CalibrationConfig, root: Path) -> Path:
+    """Where the calibration at ``root`` keeps its worker copies while it runs.
+
+    The project's ``app/cache/workers/calibration-<folder>`` for a
+    calibration in the project's folder; ``<root>/workers`` for one in a
+    ``runs_dir`` of the user's.
+    """
+    from swatplus_ai.project_state import project_calibration_runs_dir, project_workers_dir
+
+    project = Path(config.project)
+    if Path(root).resolve().parent == project_calibration_runs_dir(project).resolve():
+        return project_workers_dir(project) / f"calibration-{Path(root).name}"
+    return Path(root) / "workers"
 
 
 def calibration_root(config: CalibrationConfig) -> Path:

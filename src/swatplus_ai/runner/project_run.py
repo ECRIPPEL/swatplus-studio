@@ -10,7 +10,7 @@
   and time step (``time.sim``), the warm-up years (``print.prt``
   ``nyskip``), and what SWAT+ prints (the ``print.prt`` objects and options).
 * :func:`write_run_setup` writes the user's choices back to those two
-  files, keeping a copy of the originals in ``swatplusai/run/original/``
+  files, keeping a copy of the originals in ``swatplusai/runs/simulation/original/``
   the first time.
 * :class:`ProjectRun` runs the executable in the TxtInOut in a background
   thread and follows its console: SWAT+ writes one line per simulated day
@@ -35,7 +35,7 @@ from typing import Final, Literal
 
 from pydantic import BaseModel, ConfigDict
 
-from swatplus_ai.project_state import project_state_dir, user_state_dir
+from swatplus_ai.project_state import project_simulation_dir, user_state_dir
 
 __all__ = [
     "PrintObject",
@@ -52,7 +52,6 @@ __all__ = [
 ]
 
 SUCCESS_TEXT: Final = "Execution successfully completed"
-_RUN_DIR: Final = "run"
 # The executable chosen for each project, in the user's own folder.
 _CHOICES: Final = "executables.json"
 _STEPS: Final = ("daily", "monthly", "yearly", "avann")
@@ -240,7 +239,7 @@ def read_run_setup(txtinout: Path) -> RunSetup:
 
 
 def _keep_original(txtinout: Path, name: str) -> None:
-    original = project_state_dir(txtinout) / _RUN_DIR / "original" / name
+    original = project_simulation_dir(txtinout) / "original" / name
     if not original.exists():
         original.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(txtinout / name, original)
@@ -259,7 +258,7 @@ def write_run_setup(txtinout: Path, setup: RunSetup) -> None:
     period at 0 (the whole run), the object flags (rows not in ``setup``
     are kept as they are, in their order) and the options; ``crop_yld``
     keeps its ``a`` / ``y`` / ``b`` value when it stays on. A copy of both
-    files as they were first is kept in ``swatplusai/run/original/``.
+    files as they were first is kept in ``swatplusai/runs/simulation/original/``.
     """
     if setup.end < setup.start:
         raise ValueError(f"the run ends ({setup.end}) before it starts ({setup.start})")
@@ -411,7 +410,7 @@ class ProjectRun:
         head: list[str] = []
         tail: collections.deque[str] = collections.deque(maxlen=_LOG_LINES)
         last_day: str | None = None
-        log_path = project_state_dir(txtinout) / _RUN_DIR / "swatplus_stdout.txt"
+        log_path = project_simulation_dir(txtinout) / "swatplus_stdout.txt"
         log_path.parent.mkdir(parents=True, exist_ok=True)
         success = False
         assert proc.stdout is not None

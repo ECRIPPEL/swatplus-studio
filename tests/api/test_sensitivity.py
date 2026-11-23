@@ -14,7 +14,7 @@ from fastapi.testclient import TestClient
 
 import swatplus_ai.api.server as server
 from swatplus_ai.observed.stations import Pairing, Station, StationFlow, write_gauge_index
-from swatplus_ai.project_state import project_observed_dir
+from swatplus_ai.project_state import project_streamflow_dir
 from tests.calibration.project import FAKE, write_setup
 
 JSON = {"content-type": "application/json"}
@@ -35,7 +35,7 @@ def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         status="manual",
     )  # fmt: skip
     source = StationFlow(source_path=tmp_path / "flow.csv", stations=(station,), daily=daily)
-    write_gauge_index(project_observed_dir(txtinout), source, [pair])
+    write_gauge_index(project_streamflow_dir(txtinout), source, [pair])
     command = (sys.executable, str(FAKE))
     monkeypatch.setattr(server, "_calibration_executable", lambda _: command)
     return txtinout
@@ -72,7 +72,7 @@ def test_an_analysis_runs_saves_its_setup_and_shows_its_result(project: Path) ->
     assert view["job"]["state"] == "done", view["job"]["error"]
     assert view["job"]["done"] == 9
     result = view["result"]
-    assert result["folder"].endswith("swatplusai/runs/sensitivity_v1")
+    assert result["folder"].endswith("swatplusai/runs/sensitivity/v1")
     assert (result["runs"], result["ok"], result["trajectories"]) == (9, 9, 3)
     assert result["parameters"] == ["cn2", "esco"]
     ids = [r["id"] for r in result["responses"]]

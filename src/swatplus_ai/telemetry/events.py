@@ -1,7 +1,7 @@
 """Pydantic ``Event`` model for SWAT+ai's local telemetry log.
 
 A single event is the smallest thing the telemetry sink writes — one
-JSON-Lines row in ``swatplusai/logs/session-<uuid>.jsonl``. The
+JSON-Lines row in ``swatplusai/app/logs/session-<uuid>.jsonl``. The
 :class:`Event` model exists to pin the shape at the *sink boundary*:
 ``fields`` is an open ``dict[str, Any]`` so call sites can hand over
 event-specific payload without schema ceremony, but the wrapping frame

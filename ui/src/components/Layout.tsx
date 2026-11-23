@@ -28,16 +28,21 @@ export default function Layout() {
   );
 }
 
-// The ask bar, only while an AI assistant can answer (an API key is set).
-// Mounted again for each project, so a conversation stays with its project.
+// The ask bar, only while an AI assistant can answer (an API key is set),
+// and not on the Resources screens (Rule catalog, Settings), which are
+// not about the project. Mounted again for each project, so a
+// conversation stays with its project.
 function Assistant() {
   const info = useAssistantInfo();
   const { version } = useProject();
-  return aiAvailable(info) ? <AskBar key={version} /> : null;
+  const { pathname } = useLocation();
+  if (RESOURCES.has(pathname) || !aiAvailable(info)) return null;
+  return <AskBar key={version} />;
 }
 
-// The screens that do not need a project.
+// The screens that do not need a project: the Resources of the sidebar.
 const ALWAYS_OPEN = new Set(["/rules", "/settings"]);
+const RESOURCES = ALWAYS_OPEN;
 
 // The routed screens once a project is open, mounted again for each project
 // opened; otherwise what to do first.

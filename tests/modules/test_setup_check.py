@@ -435,7 +435,7 @@ def test_check_cli_exit_zero_and_writes_session_log(
     result = CliRunner().invoke(root_app, ["check", str(minimal_project_path), "--skip-llm"])
     assert result.exit_code == 0, result.stdout
     # A bare TxtInOut keeps its state inside itself, not in the cwd.
-    logs_dir = minimal_project_path / "swatplusai" / "logs"
+    logs_dir = minimal_project_path / "swatplusai" / "app" / "logs"
     sessions = sorted(logs_dir.glob("session-*.jsonl"))
     assert len(sessions) == 1
     assert not (tmp_path / "swatplusai").exists()
@@ -465,7 +465,7 @@ def test_session_start_logs_the_project_name_for_a_relative_path(
     monkeypatch.chdir(minimal_project_path)
     result = CliRunner().invoke(root_app, ["check", ".", "--skip-llm"])
     assert result.exit_code == 0, result.stdout
-    (session,) = (minimal_project_path / "swatplusai" / "logs").glob("session-*.jsonl")
+    (session,) = (minimal_project_path / "swatplusai" / "app" / "logs").glob("session-*.jsonl")
     first = json.loads(session.read_text(encoding="utf-8").splitlines()[0])
     assert first["fields"]["project_path"] == "txtinout_minimal"
 
@@ -497,7 +497,7 @@ def test_check_cli_no_log_when_telemetry_disabled(
     monkeypatch.chdir(tmp_path)
     result = CliRunner().invoke(root_app, ["check", str(minimal_project_path), "--skip-llm"])
     assert result.exit_code == 0
-    logs_dir = minimal_project_path / "swatplusai" / "logs"
+    logs_dir = minimal_project_path / "swatplusai" / "app" / "logs"
     assert not logs_dir.exists() or not list(logs_dir.glob("session-*.jsonl"))
 
 
@@ -530,8 +530,8 @@ def test_check_cli_editor_project_logs_under_project_root(
     assert by_root.exit_code == 0, by_root.output
     assert by_txtinout.exit_code == 0, by_txtinout.output
     # Both spellings of the project share the Default scenario's
-    # <TxtInOut>/swatplusai/logs.
-    sessions = sorted((txtinout / "swatplusai" / "logs").glob("session-*.jsonl"))
+    # <TxtInOut>/swatplusai/app/logs.
+    sessions = sorted((txtinout / "swatplusai" / "app" / "logs").glob("session-*.jsonl"))
     assert len(sessions) == 2
     assert not (root / "swatplusai").exists()
     assert not (elsewhere / "swatplusai").exists()
@@ -561,8 +561,8 @@ async def test_run_setup_check_caches_retrieval_inside_the_project(
     )
 
     assert seen == [
-        minimal_project_path / "swatplusai" / "cache" / "retrieval",
-        txtinout / "swatplusai" / "cache" / "retrieval",
+        minimal_project_path / "swatplusai" / "app" / "cache" / "retrieval",
+        txtinout / "swatplusai" / "app" / "cache" / "retrieval",
         explicit,
     ]
 

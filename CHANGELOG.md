@@ -7,10 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **A Validation tab, step 4 of 5 (screen in place, runs to come).** Between Calibration and Evaluation, it validates a finished calibration: the accepted sets of its last block run over years the calibration did not use, and the screen shows how many sets still meet the calibration's tolerances, the fit at each station (NSE, KGE, PBIAS and R²: the median over the sets, their range and the calibration's median beside it, rated by Moriasi et al., 2015) and the monthly flow as the band of the sets against the observed. It proposes the years after the calibration's, warns when the compared years overlap them, and shows the share of days observed at each station. The screen works on the UI's example data; with a real project it says the validation is not available yet, until running it is built. Every accepted set runs; there is no single-run mode.
+- **The observed BFI in its own file.** The stations' observed baseflow index, as the calibration computes it over the calibration period (Eckhardt's filter as HMSCal applies it), is kept in `swatplusai/observed/bfi/bfi_proxy.csv` (channel, station, period, BFI).
+
+### Changed
+- **The project's `swatplusai/` folder is organised by what it holds.** On top, what is the user's: `observed/` (`streamflow/`, `et/`, `bfi/`), `runs/` (`simulation/` for the Run screen, `sensitivity/v<N>/`, `calibration/v<N>/`, and `validation/v<N>/`), `exports/`. SWAT+ai's own files go to `app/`: `project.json`, `settings/` (the screens' choices), `results/` (the last setup check), `chats/`, `logs/`, `topology/` and `cache/` (the I/O docs, the output parquet copies and the worker copies of the runs in progress, all safe to delete). A project of an earlier version moves into this layout the first time it opens, its calibrations and analyses included (they resume where they were; the paths their records keep are rewritten). The calibrations started on the screen are `v<N>` (they were `app_v<N>`), the sensitivity analyses `v<N>` (they were `sensitivity_v<N>`).
+- **Worker copies no longer stay behind.** A calibration's or a sensitivity analysis's workers (copies of the input files, about 70 MB each on the Uruguay project) are kept in `app/cache/workers/` while it runs and removed when it ends; they stayed in every calibration folder.
+- **No assistant bar on the Resources screens.** The Rule catalog and Settings are not about the project, so the bar is not shown there.
+
 ## [1.0.0] - 2026-11-20
 
 ### Added
 - **Sign in with ChatGPT for the AI features.** The LLM dialog (the AI box in the sidebar) offers three ways in, side by side: Anthropic API, OpenAI API and ChatGPT. ChatGPT signs in through OpenAI's Sign in with ChatGPT for open-source clients, in the computer's browser, and the AI then answers on the user's ChatGPT Plus or Pro plan instead of an API key (the Responses API, `store: false`). The app registers itself on the first sign-in (no client id to configure); the session is kept on this computer only (`%LOCALAPPDATA%\SWATplus-ai\chatgpt_session.bin`, encrypted for the Windows user), renewed before it expires, and revoked at OpenAI on sign-out. The sign-in follows OpenAI's rules for these clients: PKCE, `state` and `nonce` checked, a loopback redirect on `127.0.0.1` that no other program can share, and the plan scope checked before any request. The API key tabs link to the provider's key page. Anthropic models are used with an API key.
+- **Copy the AI's answer.** The Setup Check's Ask the AI box has a Copy button next to Ask again; it copies the answer as it came (Markdown).
+
+### Changed
+- **Setup Check: a narrow list and a detail that scrolls with the page.** The list of findings is a 320-pixel column of previews (it took almost half the screen); the selected finding's detail fills the rest and scrolls with the page, instead of a fixed-height box whose title stayed at the top.
+- **The assistant bar opens only when clicked.** Nothing shows above the closed bar any more (it showed the last short answer); clicking the bar opens the conversation, where every answer is read.
 
 ### Fixed
 - **The assistant bar's conversation scrolls back to its start.** A long answer was cut at the top of the expanded panel and the panel could not be scrolled up; it now scrolls to the first message, and it follows an answer as it arrives only while the reader is at the end.

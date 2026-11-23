@@ -19,6 +19,9 @@ import type {
   ActivityEntry,
   AssistantInfo,
   BalanceOptions,
+  ValidationChoice,
+  ValidationJob,
+  ValidationView,
   BalanceScope,
   BalanceView,
   BasinNetwork,
@@ -212,6 +215,25 @@ export async function startRun(choice: RunChoice): Promise<RunStatus> {
 /** Where the run is: the year being simulated, or how it ended. */
 export async function getRunStatus(): Promise<RunStatus> {
   return fetchJson<RunStatus>("/api/run/status");
+}
+
+/** The Validation tab: the calibrations to validate, the period proposed, the job and the results. */
+export async function getValidation(calibration?: string): Promise<ValidationView> {
+  const query = calibration ? `?calibration=${encodeURIComponent(calibration)}` : "";
+  return fetchJson<ValidationView>(`/api/validation${query}`);
+}
+
+/** Run the accepted sets of a calibration over the period chosen. */
+export async function startValidation(choice: ValidationChoice): Promise<ValidationJob> {
+  return postJson<ValidationJob>("/api/validation/start", choice);
+}
+
+export async function getValidationJob(): Promise<ValidationJob> {
+  return fetchJson<ValidationJob>("/api/validation/job");
+}
+
+export async function stopValidation(): Promise<ValidationJob> {
+  return postJson<ValidationJob>("/api/validation/stop", {});
 }
 
 /** Ask for another SWAT+ executable; null when cancelled. */

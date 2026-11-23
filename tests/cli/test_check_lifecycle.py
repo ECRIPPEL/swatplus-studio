@@ -90,7 +90,7 @@ class _LockedKeychain:
 
 
 def _session_events(project: Path) -> list[dict[str, Any]]:
-    sessions = sorted((project / "swatplusai" / "logs").glob("session-*.jsonl"))
+    sessions = sorted((project / "swatplusai" / "app" / "logs").glob("session-*.jsonl"))
     assert len(sessions) == 1, sessions
     return [
         json.loads(line)
@@ -158,7 +158,7 @@ def test_session_id_is_not_printed_when_telemetry_is_off(
     result = CliRunner().invoke(root_app, ["check", str(minimal_project_path), "--skip-llm"])
     assert result.exit_code == 0, result.output
     assert "session:" not in result.stdout
-    assert not (minimal_project_path / "swatplusai" / "logs").exists()
+    assert not (minimal_project_path / "swatplusai" / "app" / "logs").exists()
 
 
 def test_session_log_records_the_typer_exit_code(

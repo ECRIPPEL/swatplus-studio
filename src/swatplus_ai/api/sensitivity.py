@@ -2,14 +2,14 @@
 
 * :func:`sensitivity_view`: what the screen shows: the parameters and the
   Morris design (the ones saved when the last analysis started,
-  ``swatplusai/sensitivity_setup.json``, else :data:`STANDARD`), the
+  ``swatplusai/app/settings/sensitivity_setup.json``, else :data:`STANDARD`), the
   gauges whose flow is read, where the analysis stands and the newest
   finished analysis of the project;
 * :func:`plan`: the :class:`~swatplus_ai.calibration.sensitivity.SensitivityConfig`
   ``POST /api/sensitivity/start`` runs, from the screen's parameters and
   design, the executable chosen on the Run screen and the observed
   stations paired on Home (their daily flow, written to
-  ``swatplusai/sensitivity_observed_flow.csv`` and copied into the
+  ``swatplusai/app/cache/sensitivity_observed_flow.csv`` and copied into the
   analysis folder);
 * :class:`SensitivityJob`: one analysis at a time, in a thread, counting
   its runs.
@@ -44,7 +44,7 @@ from swatplus_ai.calibration.sensitivity import (
 from swatplus_ai.observed.gauges import GaugeIndex
 from swatplus_ai.parser.basin_graph import BasinGraph
 from swatplus_ai.parser.txtinout import TxtInOutProject
-from swatplus_ai.project_state import project_state_dir
+from swatplus_ai.project_state import project_cache_dir, project_settings_dir
 from swatplus_ai.runner.calibration_cal import ChangeType
 from swatplus_ai.runner.engine import BatchCancelledError, RunResult, default_workers
 from swatplus_ai.runner.sampling import ParameterRange
@@ -199,7 +199,7 @@ def _number(value: object) -> float | None:
 
 
 def _setup_file(txtinout: Path) -> Path:
-    return project_state_dir(txtinout) / SETUP_FILE
+    return project_settings_dir(txtinout) / SETUP_FILE
 
 
 def read_setup(project: TxtInOutProject, txtinout: Path) -> ScreeningSetup:
@@ -282,7 +282,7 @@ def plan(
     )
     observed = [s.channel_id for s in stations if s.observed]
     if index is not None and observed:
-        path = project_state_dir(txtinout) / FLOW_FILE
+        path = project_cache_dir(txtinout) / FLOW_FILE
         try:
             write_flow_file(index, observed, path)
         except (OSError, ValueError):  # no readable daily flow: the mean flows only

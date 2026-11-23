@@ -159,7 +159,7 @@ def test_import_pair_and_edit_through_the_api(tmp_path: Path) -> None:
     rows = {r["code"]: r for r in res.json()["stations"]}
     assert rows["USGS-1"]["channelName"] == "cha001" and rows["USGS-1"]["match"] == "area"
     assert rows["USGS-2"]["match"] == "unmatched"
-    assert (project / "swatplusai" / "observed" / "obs_index.csv").is_file()
+    assert (project / "swatplusai" / "observed" / "streamflow" / "obs_index.csv").is_file()
     assert client.get("/api/gauges").status_code != 501  # the stations are attached
 
     edited = client.post("/api/observed/channel", json={"station": "USGS-2", "channelId": 1})
@@ -181,7 +181,7 @@ def test_position_and_left_out_stations_through_the_api(tmp_path: Path) -> None:
     project = Path(shutil.copytree(FIXTURE, tmp_path / "TxtInOut"))
     client = TestClient(server.create_app(project))
     client.post("/api/observed/import", json={"path": str(_two_stations(tmp_path))})
-    observed = project / "swatplusai" / "observed"
+    observed = project / "swatplusai" / "observed" / "streamflow"
 
     res = client.post("/api/observed/station", json={"station": "USGS-1", "position": "inlet"})
     assert res.status_code == 200, res.text

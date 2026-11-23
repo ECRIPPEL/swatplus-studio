@@ -4,7 +4,9 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import {
   AlertTriangle,
+  Check,
   CheckCircle2,
+  Copy,
   Info,
   Loader2,
   Play,
@@ -102,7 +104,7 @@ export default function SetupCheck() {
   return (
     <div className="mx-auto max-w-[1280px] space-y-6">
       <PageHeader
-        overline="Step 1 of 4"
+        overline="Step 1 of 5"
         title="Setup Check"
         desc="Reads the project's input files and lists what looks wrong before you run SWAT+."
         status={
@@ -190,8 +192,10 @@ export default function SetupCheck() {
             />
           </div>
 
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-            <Card result className="shadow-card lg:col-span-5">
+          {/* A narrow list (a row is a preview; the detail opens on the right),
+              and a detail that scrolls with the page. */}
+          <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[320px_minmax(0,1fr)]">
+            <Card result className="shadow-card">
               <CardContent className="p-0">
                 <ScrollArea className="h-[620px]">
                   {filtered ? (
@@ -220,7 +224,7 @@ export default function SetupCheck() {
               </CardContent>
             </Card>
 
-            <Card result className="shadow-card lg:col-span-7">
+            <Card result className="shadow-card">
               <CardContent className="p-0">
                 {selected && findings ? (
                   <FindingDetail
@@ -436,7 +440,7 @@ function FindingRow({
         type="button"
         onClick={onClick}
         className={cn(
-          "relative flex w-full items-start gap-3 border-b px-5 py-3.5 text-left transition-colors hover:bg-accent/60",
+          "relative flex w-full items-start gap-2.5 border-b px-4 py-3 text-left transition-colors hover:bg-accent/60",
           selected && "bg-primary/5"
         )}
       >
@@ -448,7 +452,7 @@ function FindingRow({
         />
         <Icon className={cn("mt-0.5 h-4 w-4 shrink-0", meta.iconClass)} />
         <div className="min-w-0 flex-1">
-          <div className="line-clamp-2 text-[13px] font-medium leading-snug">{f.title}</div>
+          <div className="line-clamp-2 text-[12.5px] font-medium leading-snug">{f.title}</div>
           {f.location ? (
             <div className="mt-1 truncate font-mono text-[10.5px] text-muted-foreground">
               {f.location}
@@ -472,7 +476,7 @@ function FindingDetail({
   const meta = SEVERITY_META[finding.severity];
   const Icon = meta.icon;
   return (
-    <div className="flex h-[620px] flex-col">
+    <div>
       <div className="flex items-start justify-between border-b px-5 py-4">
         <div className="flex items-start gap-3">
           <div
@@ -495,7 +499,7 @@ function FindingDetail({
         </Button>
       </div>
 
-      <ScrollArea className="flex-1">
+      <div>
         <div className="space-y-5 p-5 text-[13px]">
           <Section label="Evidence">
             <pre className="whitespace-pre-wrap border bg-muted/40 p-3 font-mono text-[11.5px] leading-relaxed">
@@ -530,7 +534,7 @@ function FindingDetail({
             </Section>
           )}
         </div>
-      </ScrollArea>
+      </div>
     </div>
   );
 }
@@ -600,13 +604,44 @@ function FindingAi({ finding, available }: { finding: Finding; available: boolea
             <p className="mt-2 text-[12px] text-destructive">The AI could not answer: {error}</p>
           ) : null}
           {state !== "asking" ? (
-            <Button variant="ghost" size="sm" className="mt-1 h-7 px-2 text-[12px]" onClick={() => void ask()}>
-              Ask again
-            </Button>
+            <div className="mt-1 flex items-center gap-1">
+              <Button variant="ghost" size="sm" className="h-7 px-2 text-[12px]" onClick={() => void ask()}>
+                Ask again
+              </Button>
+              {answer ? <CopyButton text={answer} /> : null}
+            </div>
           ) : null}
         </div>
       )}
     </Section>
+  );
+}
+
+// Copies the AI's answer as it came (Markdown), for a report or a note.
+function CopyButton({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      // No clipboard API in this window: copy through a hidden text field.
+      const field = document.createElement("textarea");
+      field.value = text;
+      field.style.position = "fixed";
+      field.style.opacity = "0";
+      document.body.appendChild(field);
+      field.select();
+      document.execCommand("copy");
+      field.remove();
+    }
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 1500);
+  };
+  return (
+    <Button variant="ghost" size="sm" className="h-7 gap-1.5 px-2 text-[12px]" onClick={() => void copy()}>
+      {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+      {copied ? "Copied" : "Copy"}
+    </Button>
   );
 }
 

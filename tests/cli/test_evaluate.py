@@ -16,7 +16,7 @@ OBS_DIR = Path(__file__).parent.parent / "observed" / "fixtures" / "hmscal_mini"
 
 
 def _session_events(project: Path) -> list[dict[str, Any]]:
-    sessions = sorted((project / "swatplusai" / "logs").glob("session-*.jsonl"))
+    sessions = sorted((project / "swatplusai" / "app" / "logs").glob("session-*.jsonl"))
     assert len(sessions) == 1, sessions
     lines = sessions[0].read_text(encoding="utf-8").splitlines()
     return [json.loads(line) for line in lines if line.strip()]

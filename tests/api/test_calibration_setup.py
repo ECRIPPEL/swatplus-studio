@@ -34,7 +34,7 @@ from swatplus_ai.api.calibration_setup import (
 )
 from swatplus_ai.api.models import CalibrationViewVM
 from swatplus_ai.observed.stations import Pairing, Station, StationFlow, write_gauge_index
-from swatplus_ai.project_state import project_observed_dir
+from swatplus_ai.project_state import project_streamflow_dir
 from tests.calibration.project import FAKE, write_setup
 
 JSON = {"content-type": "application/json"}
@@ -180,7 +180,7 @@ def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         status="manual",
     )  # fmt: skip
     source = StationFlow(source_path=tmp_path / "flow.csv", stations=(station,), daily=daily)
-    write_gauge_index(project_observed_dir(txtinout), source, [pair])
+    write_gauge_index(project_streamflow_dir(txtinout), source, [pair])
     values = standard_values().model_copy(
         update={
             "runs": 12,
@@ -257,7 +257,7 @@ def test_blocks_run_one_at_a_time_in_order(project: Path) -> None:
     assert started.status_code == 202
     assert _wait(client)["state"] == "done"
     view = client.get("/api/calibration").json()
-    assert view["folder"] == "app_v1"
+    assert view["folder"] == "v1"
     assert [b["status"] for b in view["blocks"][:2]] == ["finished", "waiting"]
 
     again = client.post("/api/calibration/start", json={"block": "iteration1/morris"}, headers=JSON)
@@ -268,19 +268,26 @@ def test_blocks_run_one_at_a_time_in_order(project: Path) -> None:
     blocks = client.get("/api/calibration").json()["blocks"]
     assert [b["status"] for b in blocks[:3]] == ["finished", "finished", "waiting"]
     assert blocks[1]["accepted"] >= 2
-    assert (project / "swatplusai" / "runs" / "app_v1" / "observed_flow.csv").is_file()
+    assert (project / "swatplusai" / "runs" / "calibration" / "v1" / "observed_flow.csv").is_file()
 
     # A new calibration: the plan again, then a new folder; the first one stays.
     plan = client.post("/api/calibration/new", headers=JSON).json()
     assert plan["folder"] == "not started"
     assert client.get("/api/calibration").json()["folder"] == "not started"
     client.post("/api/calibration/start", json={"block": "iteration1/morris"}, headers=JSON)
-    assert client.get("/api/calibration").json()["folder"] == "app_v2"  # shown at once
+    assert client.get("/api/calibration").json()["folder"] == "v2"  # shown at once
     assert _wait(client)["state"] == "done"
     view = client.get("/api/calibration").json()
     assert [b["status"] for b in view["blocks"][:2]] == ["finished", "waiting"]
     assert (
-        project / "swatplusai" / "runs" / "app_v1" / "iteration1" / "runs" / "scores.csv"
+        project
+        / "swatplusai"
+        / "runs"
+        / "calibration"
+        / "v1"
+        / "iteration1"
+        / "runs"
+        / "scores.csv"
     ).is_file()
 
 

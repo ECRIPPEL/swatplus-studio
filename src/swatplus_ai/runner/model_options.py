@@ -17,7 +17,7 @@ calibration of SWAT+ai is HMSCal's (user, 2026-11-17).
 :func:`option_views` gives each option's value and choices, with what a
 choice needs that the project lacks; :func:`unmet` lists those needs for
 the chosen values; :func:`write_model_options` writes the choices, keeping
-each file as it was first in ``swatplusai/run/original/``.
+each file as it was first in ``swatplusai/runs/simulation/original/``.
 """
 
 from __future__ import annotations
@@ -29,7 +29,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Final, Literal
 
-from swatplus_ai.project_state import project_state_dir
+from swatplus_ai.project_state import project_simulation_dir
 
 __all__ = [
     "OPTIONS",
@@ -90,7 +90,6 @@ _BSN: Final = {
 # file.cio slots after the line's label (input_file_module.f90).
 _CLIMATE_PET: Final = 2
 _CLIMATE_ATMO: Final = 8
-_RUN_DIR: Final = "run"
 
 _OFF_ON = (Choice("0", "Off"), Choice("1", "On"))
 
@@ -442,7 +441,7 @@ def unmet(txtinout: Path, chosen: Mapping[str, str], *, step: int | None = None)
 
 def _keep_original(txtinout: Path, name: str) -> None:
     source = txtinout / name
-    original = project_state_dir(txtinout) / _RUN_DIR / "original" / name
+    original = project_simulation_dir(txtinout) / "original" / name
     if source.is_file() and not original.exists():
         original.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(source, original)

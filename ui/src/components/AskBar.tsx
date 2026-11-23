@@ -8,7 +8,7 @@ import {
   type KeyboardEvent,
 } from "react";
 import { useLocation } from "react-router-dom";
-import { ArrowUp, Loader2, Maximize2, PlugZap, Sparkles, X } from "lucide-react";
+import { ArrowUp, Loader2, PlugZap, Sparkles, X } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { aiAvailable, useAssistantInfo } from "@/lib/assistant";
@@ -99,14 +99,6 @@ export default function AskBar() {
     if (expanded && box && atEndRef.current) box.scrollTop = box.scrollHeight;
   }, [messages, streaming, expanded]);
 
-  const lastConcise = useMemo(() => {
-    for (let i = messages.length - 1; i >= 0; i--) {
-      const m = messages[i];
-      if (m.role === "assistant" && m.mode === "concise") return m;
-    }
-    return null;
-  }, [messages]);
-
   // Outside mock mode there is no assistant backend yet: the bar stays
   // visible but disabled, and says so, instead of inventing answers.
   const inputDisabled = streaming || !assistantConnected;
@@ -168,9 +160,12 @@ export default function AskBar() {
     [streaming]
   );
 
+  // The closed bar shows nothing above it: clicking it opens the conversation,
+  // and the answers are read there.
   const onPillSubmit = (e: FormEvent) => {
     e.preventDefault();
-    send(input, "concise");
+    setExpanded(true);
+    send(input, "free");
   };
 
   const onPanelSubmit = (e: FormEvent) => {
@@ -190,30 +185,6 @@ export default function AskBar() {
       ref={wrapperRef}
       className="pointer-events-none fixed inset-x-0 bottom-5 z-40 flex flex-col items-center gap-2"
     >
-      {!expanded && lastConcise && (
-        <div className="pointer-events-auto w-[560px] rounded-xl border bg-card/95 px-3.5 py-2 shadow-pop backdrop-blur">
-          <div className="flex items-start gap-2">
-            <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" />
-            <div className="min-w-0 flex-1">
-              <div className="text-[12.5px] leading-snug text-foreground">
-                {lastConcise.content}
-                {streaming && lastConcise.content.length === 0 && (
-                  <span className="inline-block h-1 w-1 animate-pulse rounded-full bg-primary align-middle" />
-                )}
-              </div>
-              <button
-                type="button"
-                onClick={() => setExpanded(true)}
-                className="mt-1 inline-flex items-center gap-1 text-[10.5px] font-medium text-muted-foreground transition-colors hover:text-foreground"
-              >
-                <Maximize2 className="h-3 w-3" />
-                Expand for detailed answer
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
       {expanded && (
         <div className="pointer-events-auto flex w-[620px] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-2xl border bg-card shadow-pop">
           <div className="flex items-center justify-between border-b px-4 py-2.5">
@@ -317,6 +288,7 @@ export default function AskBar() {
             ref={pillInputRef}
             value={input}
             onChange={(e) => setInput(e.target.value)}
+            onFocus={() => setExpanded(true)}
             onKeyDown={onPillKey}
             placeholder={placeholder}
             className="h-full min-w-0 flex-1 bg-transparent text-[13px] outline-none placeholder:text-muted-foreground"

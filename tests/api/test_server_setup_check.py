@@ -117,11 +117,20 @@ def test_the_saved_check_lives_in_the_txtinout(tmp_path: Path) -> None:
     root = tmp_path / "Basin"
     txtinout = root / "Scenarios" / "Default" / "TxtInOut"
     txtinout.mkdir(parents=True)
-    assert project_setup_check_file(txtinout) == txtinout / "swatplusai" / "setup_check.json"
-    assert project_setup_check_file(root) == txtinout / "swatplusai" / "setup_check.json"
+    assert (
+        project_setup_check_file(txtinout)
+        == txtinout / "swatplusai" / "app" / "results" / "setup_check.json"
+    )
+    assert (
+        project_setup_check_file(root)
+        == txtinout / "swatplusai" / "app" / "results" / "setup_check.json"
+    )
     bare = tmp_path / "TxtInOut"
     bare.mkdir()
-    assert project_setup_check_file(bare) == bare / "swatplusai" / "setup_check.json"
+    assert (
+        project_setup_check_file(bare)
+        == bare / "swatplusai" / "app" / "results" / "setup_check.json"
+    )
 
 
 def test_the_ai_details_one_finding(tmp_path: Path, no_real_retrieval: None) -> None:

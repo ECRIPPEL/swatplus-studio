@@ -54,7 +54,7 @@ def test_writes_only_what_changed_and_keeps_the_originals(project: Path) -> None
     values = _values(project / "codes.bsn")
     assert (values[13], values[10], values[2]) == ("2", "1", "1")
     assert read_model_options(project)["carbon"] == "2"
-    original = project / "swatplusai" / "run" / "original"
+    original = project / "swatplusai" / "runs" / "simulation" / "original"
     assert _values(original / "codes.bsn")[13] == "0"
     write_model_options(project, {"carbon": "1"})
     assert _values(original / "codes.bsn")[13] == "0"  # the first version stays

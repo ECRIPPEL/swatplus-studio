@@ -2,28 +2,45 @@
 
 Everything SWAT+ai keeps for a project lives inside that project, in one
 ``swatplusai/`` folder inside its TxtInOut, never relative to whatever
-directory the command happened to be launched from:
+directory the command happened to be launched from. The folder has the
+user's data and results on top, and SWAT+ai's own files in ``app/``:
 
-* ``<state>/project.json``: what SWAT+ai knows about the project (name,
-  folder, version that wrote it, first and last opening). The name is the
-  user's once they give one (``named``); until then it is the project's
-  folder name, the folder above it for a ``TxtInOut`` folder;
-* ``<state>/setup_check.json``: the last setup check the UI ran;
-* ``<state>/logs/session-<uuid>.jsonl``: telemetry session logs;
-* ``<state>/chats/``: saved assistant transcripts;
-* ``<state>/runs/``: calibration and batch-run folders;
-* ``<state>/topology/``: the basin graph tables of ``swatplus-ai topology``;
-* ``<state>/cache/retrieval/``: the I/O docs corpus, its manifest and
-  the BM25 index;
-* ``<state>/cache/outputs/``: parquet copies of the daily / monthly
-  output files (regenerable, always safe to delete).
+* ``observed/``: the observed data imported on Home. ``streamflow/``
+  holds the stations paired with channels (``obs_index.csv``,
+  ``stations.json``, ``stations_daily.csv`` and one daily and one monthly
+  CSV per paired channel); ``et/`` the observed ET by landscape unit
+  (``et_lsu.csv``, ``et_lsu.json``); ``bfi/`` the observed baseflow index
+  the calibration uses (``bfi_proxy.csv``). The folder itself is where a
+  Weather Extractor download may be put;
+* ``runs/``: what SWAT+ ran. ``simulation/`` the Run screen's run (the
+  console in ``swatplus_stdout.txt``, the first ``time.sim`` and
+  ``print.prt`` in ``original/``); ``sensitivity/v<N>/``,
+  ``calibration/v<N>/`` (``<name>_v<N>/`` for a command-line calibration)
+  and ``validation/v<N>/``, one folder per analysis;
+* ``exports/``: the CSV files saved from the screens;
+* ``app/``: SWAT+ai's own files, which the user has no need to open:
+  ``project.json`` (name, folder, version that wrote it, first and last
+  opening; the name is the user's once they give one, ``named``, until
+  then the project's folder name, the folder above it for a ``TxtInOut``
+  folder), ``settings/`` (the Calibration and Sensitivity screens'
+  choices, the last download folder searched), ``results/`` (the last
+  setup check), ``chats/`` (assistant transcripts), ``logs/`` (telemetry
+  session logs), ``topology/`` (the basin graph tables of
+  ``swatplus-ai topology``) and ``cache/``, which is always safe to
+  delete: the I/O docs corpus (``retrieval/``), parquet copies of the
+  output files (``outputs/``) and the worker copies of the runs in
+  progress (``workers/``).
+
+Projects written by versions up to 1.0.0 had every file at the top of
+``swatplusai/``; :func:`open_project_state` moves them into this layout.
 
 SWAT+ reads only the files of its TxtInOut, and the batch runner copies
 only files into its workers, so the folder is never part of a run.
 
 The user-level telemetry on/off flag is a preference, not project
 data, and stays in ``~/.swatplus-ai/config.toml``
-(:mod:`swatplus_ai.telemetry.config`).
+(:mod:`swatplus_ai.telemetry.config`). What a project folder must not
+decide (the SWAT+ executable to run) is kept in :func:`user_state_dir`.
 
 A path may name a TxtInOut folder or a **SWAT+ Editor project** root
 (``Scenarios/<name>/TxtInOut/`` underneath); a root's state goes into
@@ -31,19 +48,22 @@ the TxtInOut :func:`resolve_txtinout_dir` picks (``Default``, or the only
 scenario). Each scenario therefore keeps its own state.
 
 The path helpers only compute paths; :func:`open_project_state`
-creates the folder (moving an older ``.swatplus-ai/`` in) and writes
-``project.json``.
+creates the folder (moving an older ``.swatplus-ai/`` in, and an older
+layout into this one) and writes ``app/project.json``.
 """
 
 from __future__ import annotations
 
+import contextlib
 import datetime
 import json
 import os
 from pathlib import Path
-from typing import Final
+from typing import Any, Final
 
 STATE_DIR_NAME: Final = "swatplusai"
+# SWAT+ai's own files inside it.
+APP_DIR_NAME: Final = "app"
 # Where versions up to 0.3 kept the state (the Editor root, or the TxtInOut).
 LEGACY_STATE_DIR_NAME: Final = ".swatplus-ai"
 PROJECT_FILE_NAME: Final = "project.json"
@@ -131,14 +151,44 @@ def project_state_dir(path: Path) -> Path:
     return _absolute(txtinout) / STATE_DIR_NAME
 
 
+def project_app_dir(path: Path) -> Path:
+    """SWAT+ai's own files for the project at ``path`` (``swatplusai/app``)."""
+    return project_state_dir(path) / APP_DIR_NAME
+
+
+def project_settings_dir(path: Path) -> Path:
+    """The screens' saved choices (calibration and sensitivity setups, options)."""
+    return project_app_dir(path) / "settings"
+
+
+def project_results_dir(path: Path) -> Path:
+    """Results SWAT+ai keeps to show them again (the last setup check)."""
+    return project_app_dir(path) / "results"
+
+
+def project_cache_dir(path: Path) -> Path:
+    """What SWAT+ai can make again: always safe to delete."""
+    return project_app_dir(path) / "cache"
+
+
+def project_workers_dir(path: Path) -> Path:
+    """The worker copies of the runs in progress (removed when an analysis ends)."""
+    return project_cache_dir(path) / "workers"
+
+
 def project_logs_dir(path: Path) -> Path:
     """Session-log directory for the project at ``path``."""
-    return project_state_dir(path) / "logs"
+    return project_app_dir(path) / "logs"
 
 
 def project_chats_dir(path: Path) -> Path:
     """Saved chat transcripts (``swatplus-ai chat``) of the project at ``path``."""
-    return project_state_dir(path) / "chats"
+    return project_app_dir(path) / "chats"
+
+
+def project_topology_dir(path: Path) -> Path:
+    """The basin graph tables of ``swatplus-ai topology``."""
+    return project_app_dir(path) / "topology"
 
 
 def user_state_dir() -> Path:
@@ -152,18 +202,53 @@ def user_state_dir() -> Path:
 
 
 def project_retrieval_cache_dir(path: Path) -> Path:
-    """Retrieval cache directory (corpus, manifest, index) for ``path``."""
-    return project_state_dir(path) / "cache" / "retrieval"
+    """Retrieval cache directory (the I/O docs corpus and its manifest) for ``path``."""
+    return project_cache_dir(path) / "retrieval"
 
 
 def project_setup_check_file(path: Path) -> Path:
     """The last setup check of the project at ``path``, as the UI's Setup Check screen ran it."""
-    return project_state_dir(path) / "setup_check.json"
+    return project_results_dir(path) / "setup_check.json"
 
 
 def project_setup_findings_file(path: Path) -> Path:
     """The findings of that last setup check, whole, read back when the project opens."""
-    return project_state_dir(path) / "setup_check_findings.json"
+    return project_results_dir(path) / "setup_check_findings.json"
+
+
+def project_manifest_file(path: Path) -> Path:
+    """``app/project.json``: what SWAT+ai knows about the project."""
+    return project_app_dir(path) / PROJECT_FILE_NAME
+
+
+def project_runs_dir(path: Path) -> Path:
+    """Everything SWAT+ ran for the project (``swatplusai/runs``)."""
+    return project_state_dir(path) / "runs"
+
+
+def project_simulation_dir(path: Path) -> Path:
+    """The Run screen's run: its console and the first ``time.sim`` and ``print.prt``."""
+    return project_runs_dir(path) / "simulation"
+
+
+def project_calibration_runs_dir(path: Path) -> Path:
+    """The calibrations, ``v<N>`` (the screen's) or ``<name>_v<N>`` (the command line's)."""
+    return project_runs_dir(path) / "calibration"
+
+
+def project_sensitivity_runs_dir(path: Path) -> Path:
+    """The sensitivity analyses, ``v<N>``."""
+    return project_runs_dir(path) / "sensitivity"
+
+
+def project_validation_runs_dir(path: Path) -> Path:
+    """The validations of calibrated parameter sets, ``v<N>``."""
+    return project_runs_dir(path) / "validation"
+
+
+def project_exports_dir(path: Path) -> Path:
+    """The CSV files saved from the screens."""
+    return project_state_dir(path) / "exports"
 
 
 def default_project_name(path: Path) -> str:
@@ -183,9 +268,7 @@ def default_project_name(path: Path) -> str:
 
 def _manifest(path: Path) -> dict[str, object]:
     try:
-        known = json.loads(
-            (project_state_dir(path) / PROJECT_FILE_NAME).read_text(encoding="utf-8")
-        )
+        known = json.loads(project_manifest_file(path).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
     return known if isinstance(known, dict) else {}
@@ -207,10 +290,10 @@ def write_project_name(path: Path, name: str) -> str:
         raise ValueError("give the project a name")
     if len(name) > _MAX_NAME:
         raise ValueError(f"a project name has at most {_MAX_NAME} characters")
-    state = project_state_dir(path)
-    state.mkdir(parents=True, exist_ok=True)
+    manifest = project_manifest_file(path)
+    manifest.parent.mkdir(parents=True, exist_ok=True)
     record = _manifest(path) | {"name": name, "named": True}
-    (state / PROJECT_FILE_NAME).write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
+    manifest.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
     return name
 
 
@@ -221,18 +304,21 @@ def open_project_state(path: Path, *, version: str) -> Path:
     """Create the project's ``swatplusai/`` folder if needed and record this opening.
 
     An older ``.swatplus-ai/`` inside the TxtInOut is moved in (renamed)
-    when the new folder does not exist yet. ``project.json`` keeps the
-    first opening and is updated with this one (``version`` is the
-    SWAT+ai version opening it). Returns the folder.
+    when the new folder does not exist yet, and the files of an older
+    layout are moved into this one (:func:`upgrade_state_layout`).
+    ``app/project.json`` keeps the first opening and is updated with this
+    one (``version`` is the SWAT+ai version opening it). Returns the folder.
     """
     state = project_state_dir(path)
     legacy = state.parent / LEGACY_STATE_DIR_NAME
     if not state.exists() and legacy.is_dir():
         legacy.rename(state)
     state.mkdir(parents=True, exist_ok=True)
+    upgrade_state_layout(state)
     # Where the user puts the observed data (a Weather Extractor download).
     (state / "observed").mkdir(exist_ok=True)
-    manifest = state / PROJECT_FILE_NAME
+    manifest = state / APP_DIR_NAME / PROJECT_FILE_NAME
+    manifest.parent.mkdir(parents=True, exist_ok=True)
     try:
         known = json.loads(manifest.read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -254,8 +340,26 @@ def open_project_state(path: Path, *, version: str) -> Path:
 
 
 def project_observed_dir(path: Path) -> Path:
-    """The observed stations imported for the project, in the multisite layout."""
+    """The observed data of the project (``streamflow/``, ``et/``, ``bfi/``).
+
+    The folder itself is where the user may put a Weather Extractor download.
+    """
     return project_state_dir(path) / "observed"
+
+
+def project_streamflow_dir(path: Path) -> Path:
+    """The observed stations paired with channels, in the multisite layout (``obs_index.csv``)."""
+    return project_observed_dir(path) / "streamflow"
+
+
+def project_et_dir(path: Path) -> Path:
+    """The observed ET by landscape unit."""
+    return project_observed_dir(path) / "et"
+
+
+def project_bfi_dir(path: Path) -> Path:
+    """The observed baseflow index of the stations the calibration uses."""
+    return project_observed_dir(path) / "bfi"
 
 
 def project_outputs_cache_dir(path: Path) -> Path:
@@ -263,22 +367,165 @@ def project_outputs_cache_dir(path: Path) -> Path:
 
     The series reader adds one level per TxtInOut below it.
     """
-    return project_state_dir(path) / "cache" / "outputs"
+    return project_cache_dir(path) / "outputs"
+
+
+# --- the layout of versions up to 1.0.0 ---------------------------------------------------
+
+
+def _move(source: Path, target: Path) -> None:
+    """Move ``source`` to ``target``, unless it is absent, ``target`` exists or it is in use."""
+    if not source.exists() or target.exists():
+        return
+    with contextlib.suppress(OSError):  # a file open elsewhere moves on the next opening
+        target.parent.mkdir(parents=True, exist_ok=True)
+        source.rename(target)
+
+
+def _merge(source: Path, target: Path) -> None:
+    """Move the entries of the folder ``source`` into the folder ``target``."""
+    if not source.is_dir():
+        return
+    if not target.exists():
+        _move(source, target)
+        return
+    for entry in list(source.iterdir()):
+        _move(entry, target / entry.name)
+    with contextlib.suppress(OSError):
+        source.rmdir()
+
+
+def _under(value: str, folder: str) -> bool:
+    here, there = os.path.normcase(value), os.path.normcase(folder)
+    return here == there or (here.startswith(there) and here[len(there)] in "\\/")
+
+
+def _repoint(value: Any, old: str, new: str) -> Any:
+    """``value`` (parsed JSON) with every path under ``old`` moved under ``new``."""
+    if isinstance(value, str):
+        return new + value[len(old) :] if _under(value, old) else value
+    if isinstance(value, list):
+        return [_repoint(v, old, new) for v in value]
+    if isinstance(value, dict):
+        return {k: _repoint(v, old, new) for k, v in value.items()}
+    return value
+
+
+def _repoint_file(path: Path, moves: list[tuple[Path, Path]]) -> None:
+    """Rewrite the paths a JSON record keeps after the files they name moved."""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return
+    moved = data
+    for old, new in moves:
+        moved = _repoint(moved, str(old), str(new))
+    if moved != data:
+        with contextlib.suppress(OSError):
+            path.write_text(json.dumps(moved, indent=2) + "\n", encoding="utf-8")
+
+
+_OBSERVED_STREAMFLOW_FILES: Final = ("obs_index.csv", "stations.json", "stations_daily.csv")
+
+
+def upgrade_state_layout(state: Path) -> None:
+    """Move the files of a ``swatplusai/`` folder of versions up to 1.0.0 into this layout.
+
+    Each file moves only when its new place is free, so calling it again
+    does nothing; a file in use (an open log) moves on a later opening.
+    The calibration and sensitivity folders keep their runs (``runs.sqlite``
+    names no folder) and the paths their records keep are rewritten; their
+    worker copies move to ``app/cache/workers``. ``run.json`` (the
+    executable chosen, now kept per user) is removed.
+    """
+    app = state / APP_DIR_NAME
+    _move(state / PROJECT_FILE_NAME, app / PROJECT_FILE_NAME)
+    for name in ("setup_check.json", "setup_check_findings.json"):
+        _move(state / name, app / "results" / name)
+    for name in ("calibration_setup.json", "calibration_options.json", "sensitivity_setup.json"):
+        _move(state / name, app / "settings" / name)
+    for name in ("chats", "logs", "topology", "cache"):
+        _merge(state / name, app / name)
+    old_flow = state / "sensitivity_observed_flow.csv"
+    new_flow = app / "cache" / "sensitivity_observed_flow.csv"
+    _move(old_flow, new_flow)
+    with contextlib.suppress(OSError):
+        (state / "run.json").unlink(missing_ok=True)
+
+    observed = state / "observed"
+    if observed.is_dir():
+        _move(observed / "last_search.json", app / "settings" / "last_search.json")
+        names = [*_OBSERVED_STREAMFLOW_FILES, *(p.name for p in observed.glob("cha*_obs_*.csv"))]
+        for name in names:
+            _move(observed / name, observed / "streamflow" / name)
+        for name in ("et_lsu.csv", "et_lsu.json"):
+            _move(observed / name, observed / "et" / name)
+
+    runs = state / "runs"
+    _merge(state / "run", runs / "simulation")
+    if not runs.is_dir():
+        return
+    workers = app / "cache" / "workers"
+    for folder in sorted(runs.glob("*_v*")):
+        tag, _, number = folder.name.rpartition("_v")
+        if not folder.is_dir() or not number.isdigit():
+            continue
+        if tag == "sensitivity":
+            kind, name = "sensitivity", f"v{number}"
+        elif tag == "app":
+            kind, name = "calibration", f"v{number}"
+        elif (folder / "calibration.json").is_file():
+            kind, name = "calibration", folder.name
+        else:
+            continue  # another batch: left where it is
+        target = runs / kind / name
+        if target.exists():
+            continue
+        _move(folder / "workers", workers / f"{kind}-{name}")
+        _move(folder, target)
+        if target.is_dir():
+            moves = [(folder, target), (old_flow, new_flow)]
+            for record in ("calibration.json", "sensitivity.json"):
+                _repoint_file(target / record, moves)
+    _move(runs / "sensitivity_workers", workers / "sensitivity")
 
 
 __all__ = [
+    "APP_DIR_NAME",
     "LEGACY_STATE_DIR_NAME",
     "PROJECT_FILE_NAME",
     "STATE_DIR_NAME",
+    "default_project_name",
     "editor_project_root",
     "is_editor_project_root",
     "open_project_state",
+    "project_app_dir",
+    "project_bfi_dir",
+    "project_cache_dir",
+    "project_calibration_runs_dir",
     "project_chats_dir",
+    "project_et_dir",
+    "project_exports_dir",
     "project_logs_dir",
+    "project_manifest_file",
     "project_observed_dir",
     "project_outputs_cache_dir",
+    "project_results_dir",
     "project_retrieval_cache_dir",
+    "project_runs_dir",
+    "project_sensitivity_runs_dir",
+    "project_settings_dir",
     "project_setup_check_file",
+    "project_setup_findings_file",
+    "project_simulation_dir",
     "project_state_dir",
+    "project_streamflow_dir",
+    "project_topology_dir",
+    "project_validation_runs_dir",
+    "project_workers_dir",
+    "read_project_name",
     "resolve_txtinout_dir",
+    "upgrade_state_layout",
+    "user_state_dir",
+    "write_project_name",
 ]

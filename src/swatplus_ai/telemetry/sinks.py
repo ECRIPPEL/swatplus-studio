@@ -4,7 +4,7 @@ Three concrete sinks cover the three realistic consumers:
 
 * :class:`JsonlFileSink` is the production default — one
   :class:`~swatplus_ai.telemetry.events.Event` per line in an append-only
-  ``.jsonl`` file under ``swatplusai/logs/``. The parent dir is created
+  ``.jsonl`` file under ``swatplusai/app/logs/``. The parent dir is created
   on construction so callers don't need to pre-make it; the file handle
   is opened lazily on first write (so merely constructing the sink never
   touches disk) and kept open until :meth:`close` for throughput.

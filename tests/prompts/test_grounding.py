@@ -380,7 +380,7 @@ def test_cache_dir_is_forwarded_to_default_retriever(
         return (_passage("doc:io:time.sim:day-start", 1.0),)
 
     monkeypatch.setattr("swatplus_ai.prompts.grounding.retrieve", _fake_retrieve)
-    cache = tmp_path / "project" / "swatplusai" / "cache" / "retrieval"
+    cache = tmp_path / "project" / "swatplusai" / "app" / "cache" / "retrieval"
 
     passages = retrieve_passages_for_findings([error_a], cache_dir=cache)
     _, grounded = build_grounded_module1_prompt([error_a], summary, cache_dir=cache)

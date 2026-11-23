@@ -7,7 +7,7 @@ import BalancePanel from "@/components/BalancePanel";
 export default function EvaluationBalance() {
   return (
     <div className="mx-auto max-w-[1280px] space-y-6">
-      <BalancePanel bare overline="Step 4 of 4" />
+      <BalancePanel bare overline="Step 5 of 5" />
     </div>
   );
 }

@@ -18,7 +18,7 @@ def _chat(project: Path, *args: str, input: str) -> tuple[int, str]:
 
 
 def _transcripts(project: Path) -> list[Path]:
-    return sorted((project / "swatplusai" / "chats").glob("chat-*.jsonl"))
+    return sorted((project / "swatplusai" / "app" / "chats").glob("chat-*.jsonl"))
 
 
 def test_chat_answers_and_saves_the_transcript(minimal_project_path: Path) -> None:

@@ -195,7 +195,7 @@ _HEADER_ONLY = "header only"
 def series_cache_dir(txtinout: Path) -> Path:
     """Default parquet cache directory for the series of one TxtInOut folder.
 
-    ``<TxtInOut>/swatplusai/cache/outputs/TxtInOut/``: every TxtInOut,
+    ``<TxtInOut>/swatplusai/app/cache/outputs/TxtInOut/``: every TxtInOut,
     in an Editor project or not, keeps its own state folder (the
     ``TxtInOut`` level is the layout caches already had).
     """

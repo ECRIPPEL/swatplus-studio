@@ -10,7 +10,7 @@ Three sibling commands, each taking an optional ``--project PATH``
 current directory) resolved with the same rule as ``check``:
 
 * ``logs list``: index of sessions under the project's
-  ``swatplusai/logs/`` dir, newest first.
+  ``swatplusai/app/logs/`` dir, newest first.
 * ``logs show``: pretty-print one session; defaults to the newest,
   ``--last N`` trims to the tail, ``--session UUID_PREFIX`` picks a
   specific one.

@@ -50,7 +50,7 @@ def test_a_project_starts_on_the_standard_method_and_keeps_its_own_values(projec
     assert read_options(project) == CalibrationOptions()
     own = standard_values().model_copy(update={"runs": 500, "sampling": "random"})
     write_options(project, CalibrationOptions(standard=False, values=own))
-    assert options_file(project).parent.name == "swatplusai"
+    assert options_file(project).parent.name == "settings"
     saved = read_options(project)
     assert saved.effective.runs == 500 and saved.effective.sampling == "random"
     # back on the standard method: the standard values are used, the own ones are kept

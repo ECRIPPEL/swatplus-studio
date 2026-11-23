@@ -9,7 +9,7 @@ sent with that question only, so the stored history stays plain text.
 Replies are checked like the setup report: a ``[doc:<id>]`` handle the
 model was not shown is reported as unknown.
 
-Transcripts are JSON lines in ``<TxtInOut>/swatplusai/chats/<id>.jsonl``
+Transcripts are JSON lines in ``<TxtInOut>/swatplusai/app/chats/<id>.jsonl``
 (:class:`ChatStore`), one record per message, so a conversation can be
 resumed.
 """

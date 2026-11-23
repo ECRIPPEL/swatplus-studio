@@ -44,7 +44,7 @@ def test_default_logs_dir_is_project_relative(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.chdir(tmp_path)
-    assert default_logs_dir() == tmp_path / "swatplusai" / "logs"
+    assert default_logs_dir() == tmp_path / "swatplusai" / "app" / "logs"
 
 
 def test_session_id_from_path_strips_prefix_and_suffix(tmp_path: Path) -> None:
@@ -196,4 +196,4 @@ def test_default_logs_dir_inside_editor_scenario_uses_its_txtinout(
     txtinout = tmp_path / "MyBasin" / "Scenarios" / "Default" / "TxtInOut"
     txtinout.mkdir(parents=True)
     monkeypatch.chdir(txtinout)
-    assert default_logs_dir() == txtinout / "swatplusai" / "logs"
+    assert default_logs_dir() == txtinout / "swatplusai" / "app" / "logs"

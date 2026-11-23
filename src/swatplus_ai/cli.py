@@ -59,7 +59,7 @@ def version() -> None:
 def _session_sink_factory(logs_dir: Path) -> Callable[[str], Sink]:
     """Return a factory building the production ``JsonlFileSink`` for a session id.
 
-    ``logs_dir`` is the analysed project's ``swatplusai/logs``
+    ``logs_dir`` is the analysed project's ``swatplusai/app/logs``
     (:func:`swatplus_ai.project_state.project_logs_dir`), so session logs
     land inside the project rather than in the launch directory.
 
@@ -405,7 +405,7 @@ def topology(
         None,
         "--out",
         file_okay=False,
-        help="Folder for the tables. Default: the project's swatplusai/topology/.",
+        help="Folder for the tables. Default: the project's swatplusai/app/topology/.",
     ),
 ) -> None:
     """Build the basin graph and write its tables (channels, subbasins, aquifers, routing units).
@@ -421,10 +421,10 @@ def topology(
         from rich.table import Table
 
         from swatplus_ai.parser.txtinout import TxtInOutProject
-        from swatplus_ai.project_state import project_state_dir
+        from swatplus_ai.project_state import project_topology_dir
 
         graph = TxtInOutProject.read(txtinout).topology.graph()
-        folder = out if out is not None else project_state_dir(path) / "topology"
+        folder = out if out is not None else project_topology_dir(path)
         paths = graph.write_tables(folder)
         receiving = sum(r.receives_water for r in graph.reservoirs.values())
         console.print(
@@ -468,7 +468,7 @@ def calibrate(
         None,
         "--root",
         file_okay=False,
-        help="Calibration folder. Default: the latest matching <name>_v<N> in swatplusai/runs, or a new one.",
+        help="Calibration folder. Default: the latest matching <name>_v<N> in swatplusai/runs/calibration, or a new one.",
     ),
 ) -> None:
     """Run the hierarchical calibration (Module 2): Morris, sampling, runs, acceptance, narrowing.
@@ -692,7 +692,7 @@ def chat(
     save: bool = typer.Option(
         True,
         "--save/--no-save",
-        help="Keep the transcript in the project's swatplusai/chats/ (default on).",
+        help="Keep the transcript in the project's swatplusai/app/chats/ (default on).",
     ),
     provider: str | None = typer.Option(
         None,

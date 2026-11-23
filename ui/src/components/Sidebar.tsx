@@ -7,6 +7,7 @@ import {
   Moon,
   Play,
   Settings,
+  ShieldCheck,
   Sliders,
   Sun,
   Terminal,
@@ -43,6 +44,7 @@ const NAV: NavItem[] = [
     ],
   },
   { to: "/calibration", label: "Calibration", icon: Sliders, badge: null },
+  { to: "/validation", label: "Validation", icon: ShieldCheck, badge: null },
   {
     to: "/evaluation",
     label: "Evaluation",

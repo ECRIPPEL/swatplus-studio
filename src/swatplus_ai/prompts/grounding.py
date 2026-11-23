@@ -15,7 +15,7 @@ Design notes:
   ``(query, k)`` is a subset of the real
   :func:`swatplus_ai.retrieval.retrieve` signature. When no retriever
   is injected, the real one is used with ``cache_dir`` (the analysed
-  project's ``swatplusai/cache/retrieval`` in a ``check`` run).
+  project's ``swatplusai/app/cache/retrieval`` in a ``check`` run).
 * Query strategy V1 is intentionally coarse: one retrieval call per
   distinct rule id (findings of the same rule share the topic, so a
   rule that fires on 300 HRUs costs one query, not 300), ``k=3`` per
