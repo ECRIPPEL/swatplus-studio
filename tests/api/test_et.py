@@ -187,6 +187,8 @@ def test_the_calibration_compares_the_imported_et(project_dir: Path, tmp_path: P
         first_date=date(2002, 1, 1),
         last_date=date(2002, 12, 31),
         subbasin_outlet=True,
+        catchment_km2=10.0,
+        aquifers=1,
         observed_bfi=None,
         rc=True,
         fit=False,

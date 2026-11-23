@@ -13,6 +13,7 @@
 
 import catalogData from "@/mock/parameter_catalog.json";
 import type { CalibrationScale, ChannelPosition } from "./types";
+import { formatNumber } from "./utils";
 
 export type ChangeType = "absval" | "pctchg" | "abschg";
 
@@ -62,6 +63,10 @@ export interface SetupStation {
   lastDate: string;
   // the baseflow index needs a subbasin outlet (its aquifers discharge there)
   subbasinOutlet: boolean;
+  // the model's drainage area at the station's channel
+  catchmentKm2: number;
+  // floodplain aquifers that drain to the station: its simulated baseflow
+  aquifers: number;
   // Eckhardt baseflow index of the observed daily flow
   observedBfi: number | null;
   rc: boolean;
@@ -198,6 +203,29 @@ export function criteriaIssues(setup: CalibrationSetup): string[] {
   return issues;
 }
 
+// The Eckhardt filter tells baseflow by how fast the flow changes; in a large
+// catchment, channel routing smooths the runoff of its far parts, so part of
+// it reads as baseflow and the observed BFI comes out too high.
+export const BFI_MAX_AREA_KM2 = 5000;
+
+/** Worth a look in the criteria, but nothing to change before block 1 (shown with the issues). */
+export function criteriaWarnings(setup: CalibrationSetup): string[] {
+  if (!setup.criteria.bfi) return [];
+  const warnings: string[] = [];
+  for (const s of setup.stations.filter((x) => x.bfi)) {
+    const area = s.areaKm2 ?? s.catchmentKm2;
+    if (area > BFI_MAX_AREA_KM2)
+      warnings.push(
+        `Station ${s.code} drains ${formatNumber(area, 0)} km²: the baseflow index is recommended for catchments under ${formatNumber(BFI_MAX_AREA_KM2, 0)} km².`
+      );
+    if (s.aquifers === 0)
+      warnings.push(
+        `Station ${s.code}: no aquifer drains to ${s.channelName}, so its simulated baseflow index has no groundwater flow to compare.`
+      );
+  }
+  return warnings;
+}
+
 /** What must change before the sensitivity analysis of a scale can start. */
 export function parameterIssues(setup: CalibrationSetup, scale: CalibrationScale): string[] {
   const active = activeParameters(setup, scale);
@@ -301,6 +329,8 @@ const URU_STATIONS: SetupStation[] = [
   firstDate: "1980-01-01",
   lastDate: "2024-12-31",
   subbasinOutlet: true,
+  catchmentKm2: (area as number | null) ?? 189000,
+  aquifers: 4,
   observedBfi: bfi as number | null,
   rc: rc as boolean,
   fit: rc as boolean,

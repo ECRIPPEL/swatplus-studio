@@ -9,6 +9,7 @@ from typing import Any
 
 import pytest
 
+import swatplus_ai.diagnostics.engine as engine_module
 import swatplus_ai.telemetry as telemetry
 from swatplus_ai.diagnostics import (
     INTERNAL_ERROR_KEY,
@@ -243,6 +244,37 @@ def test_from_builtin_rules_loads_module_1_set(clean_registry: None) -> None:
         "wx.wgn_ranges",
         "wx.wgn_solar",
     }
+
+
+def test_every_shipped_rule_file_loads_strictly() -> None:
+    # from_builtin_rules skips a file it cannot use; this keeps a broken
+    # shipped rule from going unnoticed.
+    rules_dir = engine_module._builtin_rules_dir()
+    engine = DiagnosticEngine.from_directory(rules_dir)
+    assert len(engine.rules) == len(list(rules_dir.glob("*.yaml")))
+
+
+def test_from_builtin_rules_skips_files_this_version_cannot_use(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    # An install unzipped over an older one keeps the rule files that
+    # version dropped (setup_hru_subbasins_with_few_hrus.yaml, removed in
+    # 1.0, named a check 1.0 no longer registers).
+    shipped = engine_module._builtin_rules_dir() / "setup_hru_few_per_subbasin.yaml"
+    (tmp_path / shipped.name).write_text(shipped.read_text(encoding="utf-8"), encoding="utf-8")
+    (tmp_path / "setup_hru_subbasins_with_few_hrus.yaml").write_text(
+        "id: setup.hru.subbasins_with_few_hrus\nseverity: warning\nstage: [setup]\n"
+        "check: setup_hru_subbasins_with_few_hrus\nmessage: old\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "broken.yaml").write_text("id: [unclosed\n", encoding="utf-8")
+    monkeypatch.setattr(engine_module, "_builtin_rules_dir", lambda: tmp_path)
+    with caplog.at_level("WARNING", logger=engine_module.__name__):
+        engine = DiagnosticEngine.from_builtin_rules()
+    assert [rule.id for rule in engine.rules] == ["setup.hru.few_per_subbasin"]
+    skipped = " ".join(record.getMessage() for record in caplog.records)
+    assert "setup_hru_subbasins_with_few_hrus.yaml" in skipped
+    assert "broken.yaml" in skipped
 
 
 def test_engine_skips_rule_whose_requires_is_unresolved(

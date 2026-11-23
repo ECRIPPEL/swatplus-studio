@@ -136,6 +136,7 @@ export function StepCard({
   desc,
   lock,
   issues,
+  warnings = [],
   onBack,
   onNext,
   nextLabel,
@@ -145,7 +146,10 @@ export function StepCard({
   title: string;
   desc: string;
   lock: string | null;
+  // what must change before block 1 can run
   issues: string[];
+  // worth a look, but block nothing; shown in the same box
+  warnings?: string[];
   onBack: (() => void) | null;
   onNext: () => void;
   nextLabel: string;
@@ -167,7 +171,7 @@ export function StepCard({
       </CardHeader>
       <CardContent>
         {children}
-        {lock ? null : <Issues issues={issues} />}
+        {lock ? null : <Issues issues={[...issues, ...warnings]} />}
         <div className="mt-5 flex items-center justify-between border-t pt-4">
           {onBack ? (
             <Button variant="outline" size="sm" className="gap-1.5" onClick={onBack}>

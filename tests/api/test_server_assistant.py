@@ -125,3 +125,33 @@ def test_a_backend_failure_is_reported_in_the_answer(project: Path) -> None:
     assert res.status_code == 200
     assert "LLM unavailable: provider down" in res.text
     assert not (project / "swatplusai" / "app" / "chats").exists()
+
+
+def test_the_question_names_the_screen_it_was_asked_on(project: Path) -> None:
+    backend = _Recording(replies=["Three."])
+    client = TestClient(create_app(project, backend=backend))
+    client.post("/api/assistant", json={"text": "How many warnings?", "screen": "setup"})
+    system, *_, question = backend.seen[0]
+    assert "Asked on the Setup Check screen." in question.content
+    assert "### Setup Check findings" in system.content
+    assert "### Run output findings" in system.content
+    assert _transcript(project)[0]["content"] == "How many warnings?"
+
+
+def test_an_error_in_the_app_is_reported_in_the_answer(
+    project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # 1.0 unzipped over 0.6 kept a rule file whose check 1.0 dropped: the
+    # rules raised while the answer streamed, and the cut stream reached
+    # the AskBar only as "network error".
+    from swatplus_ai.diagnostics.engine import DiagnosticEngine
+
+    def broken(cls: type[DiagnosticEngine]) -> DiagnosticEngine:
+        raise KeyError("No check registered under name 'gone'")
+
+    client = TestClient(create_app(project, backend=MockBackend()))
+    monkeypatch.setattr(DiagnosticEngine, "from_builtin_rules", classmethod(broken))
+    res = _ask(client, "hello")
+    assert res.status_code == 200
+    assert "The assistant hit an error in SWAT+ai:" in res.text
+    assert "No check registered under name 'gone'" in res.text

@@ -39,6 +39,7 @@ import {
 import {
   activeParameters,
   criteriaIssues,
+  criteriaWarnings,
   dataIssues,
   getCalibrationSetup,
   parameterIssues,
@@ -476,6 +477,7 @@ function CalibrationBody({
 
   const dIssues = setup ? dataIssues(setup) : [];
   const cIssues = setup ? criteriaIssues(setup) : [];
+  const cWarnings = setup ? criteriaWarnings(setup) : [];
   const pIssues = Object.fromEntries(
     SCALES.map((s) => [s, setup ? parameterIssues(setup, s) : []])
   ) as Record<CalibrationScale, string[]>;
@@ -628,6 +630,7 @@ function CalibrationBody({
           desc="What the runs are judged on, and at which stations. Hover a criterion for its meaning."
           lock={locks.criteria}
           issues={cIssues}
+          warnings={cWarnings}
           onBack={() => go("data")}
           onNext={() => go("parameters")}
           nextLabel="Next: Parameters"

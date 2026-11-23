@@ -829,7 +829,8 @@ export async function streamAssistantReply(
   userText: string,
   mode: ReplyMode,
   onChunk: (chunk: string) => void,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  _screen?: string // the canned replies do not depend on the screen
 ): Promise<void> {
   await sleep(160);
   const pool = mode === "concise" ? MOCK_CONCISE : MOCK_FREE;

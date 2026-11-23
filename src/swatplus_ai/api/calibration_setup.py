@@ -216,6 +216,10 @@ class SetupStation(_Model):
     first_date: date
     last_date: date
     subbasin_outlet: bool
+    # the model's drainage area at the channel, and the floodplain aquifers
+    # draining to it (whose discharge is the simulated baseflow there)
+    catchment_km2: float
+    aquifers: int
     observed_bfi: float | None
     rc: bool
     fit: bool
@@ -306,6 +310,7 @@ class _Station:
     last_date: date
     subbasin_outlet: bool
     catchment_ha: float
+    aquifers: int
 
 
 def _float(text: str | None) -> float | None:
@@ -353,6 +358,9 @@ def _stations(project: TxtInOutProject, graph: BasinGraph | None) -> list[_Stati
                 catchment_ha=graph.catchment(channel).area_ha
                 if graph is not None and known
                 else 0.0,
+                aquifers=len(graph.catchment(channel).floodplain_aquifers)
+                if graph is not None and known
+                else 0,
             )
         )
     return rows
@@ -550,6 +558,8 @@ def setup_view(
                 first_date=s.first_date,
                 last_date=s.last_date,
                 subbasin_outlet=s.subbasin_outlet,
+                catchment_km2=round(s.catchment_ha / 100, 1),
+                aquifers=s.aquifers,
                 observed_bfi=_observed_bfi(s, window),
                 **roles.get(s.gauge.code, Roles()).model_dump(),
             )

@@ -28,6 +28,17 @@ interface AskMessage {
   timestamp: string;
 }
 
+/** The screen a question is asked on, as the server's chat names it. */
+function screenOf(pathname: string): string {
+  if (pathname.startsWith("/setup")) return "setup";
+  if (pathname.startsWith("/run/sensitivity")) return "sensitivity";
+  if (pathname.startsWith("/run")) return "run";
+  if (pathname.startsWith("/calibration")) return "calibration";
+  if (pathname.startsWith("/validation")) return "validation";
+  if (pathname.startsWith("/evaluation")) return "evaluation";
+  return "home";
+}
+
 export default function AskBar() {
   const location = useLocation();
   const ctx = useMemo(
@@ -139,7 +150,8 @@ export default function AskBar() {
               )
             );
           },
-          controller.signal
+          controller.signal,
+          screenOf(location.pathname)
         );
       } catch (err) {
         const reason = err instanceof Error ? err.message : String(err);
@@ -157,7 +169,7 @@ export default function AskBar() {
         setStreaming(false);
       }
     },
-    [streaming]
+    [streaming, location.pathname]
   );
 
   // The closed bar shows nothing above it: clicking it opens the conversation,

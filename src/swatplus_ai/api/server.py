@@ -271,6 +271,8 @@ class _AssistantRequest(BaseModel):
 
     text: str = Field(min_length=1, max_length=4000)
     mode: Literal["concise", "free"] = "free"
+    # The screen it was asked on (a CHAT_SCREENS key; any other is ignored).
+    screen: str | None = Field(default=None, max_length=32)
 
 
 class ProjectLoadError(RuntimeError):
@@ -2220,7 +2222,8 @@ def _project_app(
                 ChatSession(
                     project_path=project_path,
                     summary=ProjectSummary.from_project(project),
-                    findings=(*findings, *evaluation),
+                    findings=tuple(findings),
+                    evaluation=tuple(evaluation),
                     backend=backend,
                     store=ChatStore.new(project_chats_dir(project_path)),
                     model=model,
@@ -2256,9 +2259,15 @@ def _project_app(
                         stream=True,
                         on_delta=chunks.put_nowait,
                         brief=ask.mode == "concise",
+                        screen=ask.screen,
                     )
             except LLMError as exc:
                 chunks.put_nowait(f"\n\nLLM unavailable: {exc}")
+            except Exception as exc:
+                # Raised past here it would cut the stream, which the
+                # browser shows only as "network error".
+                _LOG.exception("the assistant could not answer")
+                chunks.put_nowait(f"\n\nThe assistant hit an error in SWAT+ai: {exc}")
             finally:
                 chunks.put_nowait(None)
 
@@ -2302,6 +2311,9 @@ def _project_app(
                     chunks.put_nowait(delta)
             except LLMError as exc:
                 chunks.put_nowait(f"\n\nLLM unavailable: {exc}")
+            except Exception as exc:  # see /api/assistant: a cut stream reads "network error"
+                _LOG.exception("the assistant could not explain %s", ask.finding_id)
+                chunks.put_nowait(f"\n\nThe assistant hit an error in SWAT+ai: {exc}")
             finally:
                 chunks.put_nowait(None)
 

@@ -9,6 +9,7 @@ from typing import Any
 
 import pytest
 
+from swatplus_ai.diagnostics.finding import Finding
 from swatplus_ai.llm.backends.mock import MockBackend
 from swatplus_ai.llm.interface import LLMError, Message
 from swatplus_ai.modules.chat import MAX_HISTORY_MESSAGES, ChatSession, ChatStore, open_chat
@@ -103,6 +104,38 @@ def test_chat_messages_keep_passages_on_the_current_question_only() -> None:
     assert "[io:print.prt:nyskip] nyskip" in last.content
 
 
+def _finding(rule: str, severity: str) -> Finding:
+    return Finding(
+        id=f"{rule}:x",
+        severity=severity,  # type: ignore[arg-type]
+        location=None,
+        evidence={},
+        rule_ref=rule,
+        message=f"{rule} says so",
+    )
+
+
+def test_chat_findings_keep_the_setup_check_and_the_run_outputs_apart() -> None:
+    # 1.0: the chat listed both groups as one, so on the Setup Check screen
+    # (3 warnings) it spoke of 11 warnings and 4 notes.
+    setup = (_finding("setup.a", "warning"), _finding("setup.b", "warning"))
+    outputs = (_finding("instream.nitrogen", "info"), _finding("wb.surq_vs_cn", "warning"))
+    system, last = build_chat_messages(
+        setup, ProjectSummary(), [], "how many warnings?", evaluation=outputs, screen="setup"
+    )
+    text = system.content
+    head_setup = text.index("### Setup Check findings (0 error, 2 warning, 0 info)")
+    head_outputs = text.index("### Run output findings (0 error, 1 warning, 1 info)")
+    assert head_setup < text.index("#### warning: setup.a") < head_outputs
+    assert head_outputs < text.index("#### info: instream.nitrogen")
+    assert last.content.startswith("how many warnings?\n\n## Screen\n\nAsked on the Setup Check")
+
+
+def test_an_unknown_screen_is_left_out() -> None:
+    _, last = build_chat_messages((), ProjectSummary(), [], "q", screen="<script>")
+    assert "## Screen" not in last.content
+
+
 # --- session -------------------------------------------------------------------------
 
 
@@ -149,7 +182,8 @@ async def test_a_backend_failure_leaves_the_history_unchanged(
 
 def test_open_chat_runs_the_rules_and_resumes(project: Path) -> None:
     first = open_chat(project, backend=MockBackend())
-    assert first.findings  # the minimal fixture fires setup and evaluation rules
+    assert first.findings  # the minimal fixture fires setup rules
+    assert first.evaluation  # and evaluation rules, kept apart
     assert first.session_id is not None
     assert first.store is not None
     first.store.append(Message(role="user", content="hello"))

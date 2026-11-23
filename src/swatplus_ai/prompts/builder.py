@@ -144,9 +144,10 @@ _INTERNAL_ERROR_MESSAGE = (
 )
 
 
-def _render_findings(findings: Sequence[Finding]) -> str:
+def _render_findings(findings: Sequence[Finding], *, level: int = 3) -> str:
     if not findings:
         return "No findings emitted by the rule engine."
+    hashes = "#" * level
     groups: dict[Severity, list[Finding]] = {sev: [] for sev in _SEVERITY_ORDER}
     for f in findings:
         groups[f.severity].append(f)
@@ -160,7 +161,7 @@ def _render_findings(findings: Sequence[Finding]) -> str:
             loc = f.location if f.location is not None else "—"
             message = _INTERNAL_ERROR_MESSAGE if f.evidence.get(INTERNAL_ERROR_KEY) else f.message
             block = (
-                f"### {sev}: {f.rule_ref}\n"
+                f"{hashes} {sev}: {f.rule_ref}\n"
                 f"- location: {loc}\n"
                 f"- message: {message}\n"
                 f"- references: {refs}"
@@ -171,6 +172,41 @@ def _render_findings(findings: Sequence[Finding]) -> str:
                 block += f"\n- sources: {', '.join(f.sources)}"
             blocks.append(block)
     return "\n\n".join(blocks)
+
+
+# The screens the assistant bar is on (the UI sends the key), as the
+# chat's question names them.
+CHAT_SCREENS: dict[str, str] = {
+    "home": "Home (the project overview)",
+    "setup": "Setup Check",
+    "run": "Run",
+    "sensitivity": "Sensitivity analysis (under Run)",
+    "calibration": "Calibration",
+    "validation": "Validation",
+    "evaluation": "Evaluation",
+}
+
+
+def _count_findings(findings: Sequence[Finding]) -> str:
+    counts = {sev: sum(f.severity == sev for f in findings) for sev in _SEVERITY_ORDER}
+    return ", ".join(f"{counts[sev]} {sev}" for sev in _SEVERITY_ORDER)
+
+
+def _render_chat_findings(setup: Sequence[Finding], evaluation: Sequence[Finding]) -> str:
+    """The chat's findings in two groups, as the screens show (or do not show) them."""
+    return (
+        f"### Setup Check findings ({_count_findings(setup)})\n\n"
+        "The rules on the project's input files, from its last Setup Check. The "
+        "Setup Check screen lists these errors and warnings, one entry per "
+        "finding as counted here; it does not list the info notes.\n\n"
+        f"{_render_findings(setup, level=4)}\n\n"
+        f"### Run output findings ({_count_findings(evaluation)})\n\n"
+        "The rules on the outputs of the project's last run (water balance, "
+        "nutrients, fit at the gauges). No screen lists them: the Evaluation "
+        "screen shows the balances and the fit, not these findings. None when "
+        "the project has no run outputs.\n\n"
+        f"{_render_findings(evaluation, level=4)}"
+    )
 
 
 def _render_static_passages(passages: Sequence[StaticPassage] | None) -> str:
@@ -247,21 +283,31 @@ def build_chat_messages(
     history: Sequence[Message],
     question: str,
     static_passages: Sequence[StaticPassage] | None = None,
+    *,
+    evaluation: Sequence[Finding] = (),
+    screen: str | None = None,
 ) -> list[Message]:
     """Messages for one chat turn: the system prompt, the prior turns, then ``question``.
 
-    The system prompt carries the project summary and the findings, which
-    hold for the whole conversation. The passages retrieved for this
-    question travel with it in the last user message only, so ``history``
-    stays the plain questions and answers.
+    The system prompt carries the project summary and the findings (the
+    Setup Check's ``findings`` and the run outputs' ``evaluation``, in
+    their own groups), which hold for the whole conversation. The screen
+    the question was asked on (a :data:`CHAT_SCREENS` key) and the
+    passages retrieved for it travel in the last user message only, so
+    ``history`` stays the plain questions and answers.
     """
     system = (
         _load_template(_CHAT_TEMPLATE_RESOURCE)
         .replace("{{PROJECT_SUMMARY}}", _render_project_summary(project_summary))
-        .replace("{{FINDINGS}}", _render_findings(findings))
+        .replace("{{FINDINGS}}", _render_chat_findings(findings, evaluation))
+    )
+    where = (
+        f"## Screen\n\nAsked on the {CHAT_SCREENS[screen]} screen.\n\n"
+        if screen in CHAT_SCREENS
+        else ""
     )
     turn = (
-        f"{question}\n\n## Reference passages for this question\n\n"
+        f"{question}\n\n{where}## Reference passages for this question\n\n"
         f"{_render_static_passages(static_passages)}"
     )
     return [
@@ -291,6 +337,7 @@ def _build(
 
 
 __all__ = [
+    "CHAT_SCREENS",
     "ProjectSummary",
     "StaticPassage",
     "build_chat_messages",

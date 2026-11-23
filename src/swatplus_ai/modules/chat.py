@@ -102,6 +102,7 @@ class ChatSession:
     summary: ProjectSummary
     findings: tuple[Finding, ...]
     backend: LLMBackend
+    evaluation: tuple[Finding, ...] = ()
     store: ChatStore | None = None
     history: list[Message] = field(default_factory=list)
     model: str | None = None
@@ -119,12 +120,14 @@ class ChatSession:
         stream: bool = False,
         on_delta: Callable[[str], None] | None = None,
         brief: bool = False,
+        screen: str | None = None,
     ) -> FormattedResponse:
         """Answer ``question`` and add the exchange to the history (and the transcript).
 
-        ``brief`` asks for a short answer; the history keeps the plain
-        question. A backend failure propagates and leaves the history
-        unchanged.
+        ``brief`` asks for a short answer and ``screen`` names the screen
+        it was asked on (a ``CHAT_SCREENS`` key); the history keeps the
+        plain question. A backend failure propagates and leaves the
+        history unchanged.
         """
         cache_dir = (
             self.retrieval_cache_dir
@@ -138,11 +141,14 @@ class ChatSession:
             self.history[-MAX_HISTORY_MESSAGES:],
             f"{question}\n\n{BRIEF_INSTRUCTION}" if brief else question,
             passages,
+            evaluation=self.evaluation,
+            screen=screen,
         )
         raw = await _dispatch(
             self.backend, messages, stream=stream, on_delta=on_delta, model=self.model
         )
-        response = format_module1_response(raw, collect_handles(self.findings, passages))
+        handles = collect_handles((*self.findings, *self.evaluation), passages)
+        response = format_module1_response(raw, handles)
         for message in (
             Message(role="user", content=question),
             Message(role="assistant", content=raw),
@@ -173,7 +179,8 @@ def open_chat(
     if observed is not None:
         project = project.with_observed(read_gauge_index(observed))
     engine = DiagnosticEngine.from_builtin_rules()
-    findings = (*engine.run(project, stage="setup"), *engine.run(project, stage="evaluation"))
+    findings = tuple(engine.run(project, stage="setup"))
+    evaluation = tuple(engine.run(project, stage="evaluation"))
     chats = project_chats_dir(path)
     history: list[Message] = []
     store: ChatStore | None = None
@@ -187,6 +194,7 @@ def open_chat(
         project_path=Path(path),
         summary=ProjectSummary.from_project(project),
         findings=findings,
+        evaluation=evaluation,
         backend=backend,
         store=store,
         history=history,

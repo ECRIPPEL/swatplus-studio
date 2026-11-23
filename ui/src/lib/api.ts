@@ -431,17 +431,22 @@ export async function streamFindingDetail(
   if (tail) onChunk(tail);
 }
 
-/** Stream the server's answer to `userText`; `concise` asks for a short one. */
+/**
+ * Stream the server's answer to `userText`; `concise` asks for a short one.
+ * `screen` tells the server which screen it was asked on, so the answer
+ * speaks of what that screen shows.
+ */
 export async function streamAssistantReply(
   userText: string,
   mode: ReplyMode,
   onChunk: (chunk: string) => void,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  screen?: string
 ): Promise<void> {
   const res = await fetch("/api/assistant", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ text: userText, mode }),
+    body: JSON.stringify({ text: userText, mode, screen }),
     signal,
   });
   if (res.status === 501) throw new AssistantNotConnectedError();

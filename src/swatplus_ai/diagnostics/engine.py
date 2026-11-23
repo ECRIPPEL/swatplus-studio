@@ -52,6 +52,7 @@ from functools import cache
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+import yaml
 from pydantic import BaseModel
 
 from swatplus_ai import telemetry
@@ -307,11 +308,28 @@ class DiagnosticEngine:
 
     @classmethod
     def from_builtin_rules(cls) -> DiagnosticEngine:
-        """Load rules shipped inside the installed package."""
+        """Load rules shipped inside the installed package.
+
+        A rule file this version cannot use (unreadable, or naming a check
+        it does not register) is skipped with a warning: the app unzipped
+        over an older one keeps the rule files that version had and this
+        one dropped, and one of them must not stop every check.
+        :meth:`from_directory` stays strict.
+        """
         rules_dir = _builtin_rules_dir()
         if not rules_dir.is_dir():
             return cls(())
-        loaded = [Rule.load(p) for p in sorted(rules_dir.glob("*.yaml"))]
+        loaded: list[Rule] = []
+        for path in sorted(rules_dir.glob("*.yaml")):
+            try:
+                rule = Rule.load(path)
+                get_check(rule.check)
+            except (KeyError, ValueError, OSError, yaml.YAMLError) as exc:
+                _LOG.warning(
+                    "skipping the rule file %s, which this version cannot use: %s", path.name, exc
+                )
+                continue
+            loaded.append(rule)
         return cls(tuple(loaded))
 
     def run(

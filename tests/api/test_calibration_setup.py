@@ -51,6 +51,8 @@ def _station(code: str, channel: int, **roles: bool) -> SetupStation:
         first_date=date(2001, 1, 1),
         last_date=date(2001, 12, 31),
         subbasin_outlet=True,
+        catchment_km2=10.0,
+        aquifers=1,
         observed_bfi=None,
         rc=roles.get("rc", False),
         fit=roles.get("fit", False),
@@ -315,3 +317,10 @@ def test_a_stopped_block_shows_stopped_and_resumes(
     job = _wait(client)
     assert job["state"] == "stopped", job
     assert client.get("/api/calibration").json()["blocks"][0]["status"] == "stopped"
+
+
+def test_each_station_says_its_drainage_area_and_aquifers(project: Path) -> None:
+    client = TestClient(server.create_app(project))
+    (station,) = client.get("/api/calibration/setup").json()["stations"]
+    assert station["catchmentKm2"] > 0
+    assert station["aquifers"] >= 1, "the minimal project's floodplain aquifer drains to channel 1"
