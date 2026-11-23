@@ -39,6 +39,7 @@ from swatplus_ai.prompts import (
     format_module1_response,
     grounding,
 )
+from swatplus_ai.prompts.app_context import render_project_settings
 
 MAX_HISTORY_MESSAGES: Final = 20
 """Prior messages sent with each question (ten exchanges). Older ones stay in the transcript."""
@@ -143,6 +144,8 @@ class ChatSession:
             passages,
             evaluation=self.evaluation,
             screen=screen,
+            # Read again each time: the Run screen may have changed them.
+            settings=render_project_settings(self.project_path),
         )
         raw = await _dispatch(
             self.backend, messages, stream=stream, on_delta=on_delta, model=self.model

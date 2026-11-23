@@ -23,6 +23,7 @@ from swatplus_ai.diagnostics.engine import INTERNAL_ERROR_KEY
 from swatplus_ai.diagnostics.finding import Finding, Severity
 from swatplus_ai.llm.interface import Message
 from swatplus_ai.parser.txtinout import TxtInOutProject
+from swatplus_ai.prompts.app_context import render_app_guide
 
 _TEMPLATE_RESOURCE = "module1_system.md"
 _MODULE2_TEMPLATE_RESOURCE = "module2_system.md"
@@ -286,18 +287,22 @@ def build_chat_messages(
     *,
     evaluation: Sequence[Finding] = (),
     screen: str | None = None,
+    settings: str | None = None,
 ) -> list[Message]:
     """Messages for one chat turn: the system prompt, the prior turns, then ``question``.
 
-    The system prompt carries the project summary and the findings (the
-    Setup Check's ``findings`` and the run outputs' ``evaluation``, in
-    their own groups), which hold for the whole conversation. The screen
+    The system prompt carries the app guide, the project's ``settings``
+    (see :func:`~swatplus_ai.prompts.app_context.render_project_settings`),
+    the project summary and the findings (the Setup Check's ``findings``
+    and the run outputs' ``evaluation``, in their own groups). The screen
     the question was asked on (a :data:`CHAT_SCREENS` key) and the
     passages retrieved for it travel in the last user message only, so
     ``history`` stays the plain questions and answers.
     """
     system = (
         _load_template(_CHAT_TEMPLATE_RESOURCE)
+        .replace("{{APP_GUIDE}}", render_app_guide())
+        .replace("{{PROJECT_SETTINGS}}", settings or "Not read for this conversation.")
         .replace("{{PROJECT_SUMMARY}}", _render_project_summary(project_summary))
         .replace("{{FINDINGS}}", _render_chat_findings(findings, evaluation))
     )

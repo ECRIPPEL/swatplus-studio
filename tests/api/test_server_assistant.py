@@ -155,3 +155,13 @@ def test_an_error_in_the_app_is_reported_in_the_answer(
     assert res.status_code == 200
     assert "The assistant hit an error in SWAT+ai:" in res.text
     assert "No check registered under name 'gone'" in res.text
+
+
+def test_the_chat_knows_the_app_and_the_projects_settings(project: Path) -> None:
+    backend = _Recording(replies=["Run SWAT+, step 3."])
+    client = TestClient(create_app(project, backend=backend))
+    _ask(client, "How do I get the soil carbon pools?")
+    system = backend.seen[0][0].content
+    assert "## The app" in system
+    assert "  - 2: Century" in system
+    assert "- Soil carbon model: Static soil carbon (0)" in system

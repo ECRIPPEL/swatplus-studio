@@ -489,7 +489,7 @@ export default function Run() {
       <Card className="shadow-card">
         <CardHeader className="pb-2">
           <StepTitle n={3}>Model options</StepTitle>
-          <div className="text-[11.5px] text-muted-foreground" title="The files as they were first are kept in swatplusai/run/original. The calibration and the sensitivity analysis run with the options as they are in the project.">
+          <div className="text-[11.5px] text-muted-foreground" title="The files as they were first are kept in swatplusai/runs/simulation/original. The calibration and the sensitivity analysis run with the options as they are in the project.">
             Written to codes.bsn and file.cio when SWAT+ runs. Hover a name for what it does.
           </div>
         </CardHeader>
