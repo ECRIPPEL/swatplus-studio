@@ -23,8 +23,8 @@ const ASSISTANT_BAR: { group: string; parts: Part[] }[] = [
         what: "The assistant's ground rules, the same for every project: the project's status first, whatever the question.",
       },
       {
-        name: "App guide",
-        what: "The screens of SWAT+ai, and every model option of Run SWAT+ with its choices and what each needs.",
+        name: "The app's screens",
+        what: "The screens of SWAT+ai and their steps. The model options and their choices are looked up when a question needs them.",
       },
     ],
   },
@@ -62,7 +62,7 @@ const ASSISTANT_BAR: { group: string; parts: Part[] }[] = [
       },
       {
         name: "Findings",
-        what: "The last Setup Check's, and the rules on the outputs of the last run, in two groups, in full.",
+        what: "The last Setup Check's in full; the rules on the outputs of the last run in one line each (their whole text is looked up when a question needs it).",
       },
     ],
   },
@@ -75,8 +75,25 @@ const ASSISTANT_BAR: { group: string; parts: Part[] }[] = [
     parts: [
       {
         name: "Passages",
-        what: "Up to 5 passages of the SWAT+ input/output documentation that name the SWAT+ names of the context: those in your question (esco, cn2, hydrology.hyd), the files of the Setup Check's findings, the parameters of the latest analysis or calibration. None when none names them.",
+        what: "Up to 5 passages of the SWAT+ input/output documentation that name the SWAT+ names your question uses (esco, cn2, hydrology.hyd). None when it uses none.",
         fresh: true,
+      },
+    ],
+  },
+  {
+    group: "Lookups, when the answer needs them (at most 2)",
+    parts: [
+      {
+        name: "App guide",
+        what: "The part of the guide on a screen or a model option: its steps, its choices and what each needs.",
+      },
+      {
+        name: "SWAT+ documentation",
+        what: "Passages on one SWAT+ parameter, file or output the answer needs.",
+      },
+      {
+        name: "A finding's whole text",
+        what: "The full message and numbers of a finding given in one line.",
       },
     ],
   },
@@ -174,9 +191,10 @@ export default function AiContextInfoDialog({ onClose }: { onClose: () => void }
         </div>
         <p className="mt-2 text-[12px] text-muted-foreground">
           Nothing is sent until you ask. Each question goes, with what is listed here, to Anthropic,
-          OpenAI or your ChatGPT plan, as you chose in LLM access. A question sends about 10,000
-          tokens on a small project. The assistant bar&apos;s conversation is kept in the project, in
-          swatplusai/app/chats.
+          OpenAI or your ChatGPT plan, as you chose in LLM access. A question sends about 6,000
+          tokens on a small project, more when the AI looks something up. The lookups only read
+          what SWAT+ai already has; they never run SWAT+ or change a file. The assistant bar&apos;s
+          conversation, its lookups included, is kept in the project, in swatplusai/app/chats.
         </p>
 
         <div className="mt-4 grid gap-4 md:grid-cols-[3fr_2fr]">

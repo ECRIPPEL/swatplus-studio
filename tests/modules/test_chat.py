@@ -31,13 +31,13 @@ class _Recording(MockBackend):
         super().__init__(*args, **kwargs)
         self.seen: list[list[Message]] = []
 
-    async def complete(self, messages: list[Message], **kwargs: Any) -> Any:
+    async def respond(self, messages: list[Message], **kwargs: Any) -> Any:
         self.seen.append(list(messages))
-        return await super().complete(messages, **kwargs)
+        return await super().respond(messages, **kwargs)
 
 
 class _Failing(MockBackend):
-    async def complete(self, messages: list[Message], **kwargs: Any) -> Any:
+    async def respond(self, messages: list[Message], **kwargs: Any) -> Any:
         raise LLMError("provider down")
 
 
@@ -98,7 +98,7 @@ def test_chat_messages_keep_passages_on_the_current_question_only() -> None:
     assert "- n_hrus: 7" in system.content
     assert middle == history
     assert last.role == "user"
-    assert last.content.startswith("q2\n\n## SWAT+ documentation on the names in this context")
+    assert last.content.startswith("q2\n\n## SWAT+ documentation on the names in this question")
     assert "[io:print.prt:nyskip] nyskip" in last.content
 
 
@@ -124,8 +124,8 @@ def test_chat_findings_keep_the_setup_check_and_the_run_outputs_apart() -> None:
     text = system.content
     head_setup = text.index("### Setup Check findings (0 error, 2 warning, 0 info)")
     head_outputs = text.index("### Run output findings (0 error, 1 warning, 1 info)")
-    assert head_setup < text.index("#### warning: setup.a") < head_outputs
-    assert head_outputs < text.index("#### info: instream.nitrogen")
+    assert head_setup < text.index("- warning: setup.a: setup.a says so") < head_outputs
+    assert head_outputs < text.index("- info: instream.nitrogen: instream.nitrogen says so")
     assert last.content.startswith("how many warnings?\n\n## Screen\n\nAsked on the Setup Check")
 
 

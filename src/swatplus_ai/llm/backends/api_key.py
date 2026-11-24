@@ -144,6 +144,10 @@ class _BaseBackend:
         """Add what one SSE frame says of a tool call to ``turn`` (none by default)."""
         del frame, turn
 
+    def _no_tool_calls(self, body: dict[str, Any]) -> None:
+        """Make ``body`` ask for a text answer although it defines tools."""
+        del body
+
     def _parse_sse_delta(self, frame: dict[str, Any]) -> tuple[str | None, bool]:
         raise NotImplementedError
 
@@ -288,8 +292,9 @@ class _BaseBackend:
         max_tokens: int = 1024,
         temperature: float = 0.7,
         on_text: Callable[[str], None] | None = None,
+        may_call: bool = True,
     ) -> LLMResponse:
-        """Answer one turn with ``tools`` offered.
+        """Answer one turn with ``tools`` offered (``may_call`` false: in text only).
 
         The text streams to ``on_text`` as it comes; the response carries it
         whole, the tool calls the model asks for (``finish_reason``
@@ -300,6 +305,8 @@ class _BaseBackend:
         body = self._build_body(
             messages, resolved_model, max_tokens, temperature, stream=True, tools=tools
         )
+        if tools and not may_call:
+            self._no_tool_calls(body)
         accounting: dict[str, Any] = {
             "input_tokens": 0,
             "output_tokens": 0,
@@ -461,6 +468,9 @@ class _AnthropicProtocol(_BaseBackend):
             return result or None
         return None
 
+    def _no_tool_calls(self, body: dict[str, Any]) -> None:
+        body["tool_choice"] = {"type": "none"}
+
     def _parse_sse_tool(self, frame: dict[str, Any], turn: _Turn) -> None:
         event = frame.get("event")
         data = frame.get("data", {}) or {}
@@ -584,6 +594,9 @@ class _ResponsesProtocol(_BaseBackend):
                 for t in tools
             ]
         return body
+
+    def _no_tool_calls(self, body: dict[str, Any]) -> None:
+        body["tool_choice"] = "none"
 
     def _error(self, data: dict[str, Any]) -> LLMError:
         """The error a ``response.failed`` or ``error`` event reports."""

@@ -149,11 +149,14 @@ class ToolCapableBackend(Protocol):
         model: str | None = None,
         max_tokens: int = 1024,
         on_text: Callable[[str], None] | None = None,
+        may_call: bool = True,
     ) -> LLMResponse:
         """Answer ``messages``, streaming any text to ``on_text`` as it comes.
 
         The response carries the text, the ``tool_calls`` the model asked
-        for (``finish_reason`` ``"tool_calls"``) and the token counts.
+        for (``finish_reason`` ``"tool_calls"``) and the token counts. With
+        ``may_call`` false the tools stay defined (earlier calls in
+        ``messages`` refer to them) but the model must answer in text.
         Errors raise the matching :class:`LLMError`, as :meth:`LLMBackend.stream`.
         """
         ...

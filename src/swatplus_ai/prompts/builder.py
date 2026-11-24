@@ -23,7 +23,7 @@ from swatplus_ai.diagnostics.engine import INTERNAL_ERROR_KEY
 from swatplus_ai.diagnostics.finding import Finding, Severity
 from swatplus_ai.llm.interface import Message
 from swatplus_ai.parser.txtinout import TxtInOutProject
-from swatplus_ai.prompts.app_context import render_app_guide
+from swatplus_ai.prompts.app_context import render_app_screens
 
 _TEMPLATE_RESOURCE = "module1_system.md"
 _MODULE2_TEMPLATE_RESOURCE = "module2_system.md"
@@ -193,20 +193,57 @@ def _count_findings(findings: Sequence[Finding]) -> str:
     return ", ".join(f"{counts[sev]} {sev}" for sev in _SEVERITY_ORDER)
 
 
+def render_findings(findings: Sequence[Finding]) -> str:
+    """Findings in full (message, location, references, sources), grouped by severity."""
+    return _render_findings(findings, level=3)
+
+
+# A run output finding in the chat's context: its first sentence, cut to this.
+_SHORT_FINDING_CHARS = 240
+
+
+def _first_sentence(text: str) -> str:
+    """The message's first sentence (cut), for a finding given in one line."""
+    flat = " ".join(text.split())
+    end = flat.find(". ", 40)
+    first = flat if end < 0 else flat[: end + 1]
+    return first if len(first) <= _SHORT_FINDING_CHARS else first[: _SHORT_FINDING_CHARS - 1] + "…"
+
+
+def _finding_line(f: Finding, *, whole: bool) -> str:
+    message = _INTERNAL_ERROR_MESSAGE if f.evidence.get(INTERNAL_ERROR_KEY) else f.message
+    where = f" ({f.location})" if f.location else ""
+    refs = f" [refs: {', '.join(f.references)}]" if f.references else ""
+    text = " ".join(message.split()) if whole else _first_sentence(message)
+    return f"- {f.severity}: {f.rule_ref}{where}: {text}{refs}"
+
+
 def _render_chat_findings(setup: Sequence[Finding], evaluation: Sequence[Finding]) -> str:
-    """The chat's findings in two groups, as the screens show (or do not show) them."""
+    """The chat's findings in two groups, as the screens show (or do not show) them.
+
+    The Setup Check's errors and warnings come whole (the screen lists
+    them); its info notes and the findings on the run's outputs in one
+    line each, whole through the ``get_findings`` tool.
+    """
+
+    def ordered(findings: Sequence[Finding]) -> list[Finding]:
+        rank = {sev: i for i, sev in enumerate(_SEVERITY_ORDER)}
+        return sorted(findings, key=lambda f: (rank[f.severity], f.rule_ref))
+
+    setup_lines = [_finding_line(f, whole=f.severity != "info") for f in ordered(setup)]
+    output_lines = [_finding_line(f, whole=False) for f in ordered(evaluation)]
     return (
         f"### Setup Check findings ({_count_findings(setup)})\n\n"
         "The rules on the project's input files, from its last Setup Check. The "
         "Setup Check screen lists these errors and warnings, one entry per "
         "finding as counted here; it does not list the info notes.\n\n"
-        f"{_render_findings(setup, level=4)}\n\n"
-        f"### Run output findings ({_count_findings(evaluation)})\n\n"
+        + ("\n".join(setup_lines) or "None.")
+        + f"\n\n### Run output findings ({_count_findings(evaluation)})\n\n"
         "The rules on the outputs of the project's last run (water balance, "
         "nutrients, fit at the gauges). No screen lists them: the Evaluation "
-        "screen shows the balances and the fit, not these findings. None when "
-        "the project has no run outputs.\n\n"
-        f"{_render_findings(evaluation, level=4)}"
+        "screen shows the balances and the fit, not these findings. One line "
+        "each here; get_findings gives their whole text and numbers. None when "
+        "the project has no run outputs.\n\n" + ("\n".join(output_lines) or "None.")
     )
 
 
@@ -290,6 +327,7 @@ def build_chat_messages(
     settings: str | None = None,
     record: str | None = None,
     status: str | None = None,
+    tool_budget: int = 0,
 ) -> list[Message]:
     """Messages for one chat turn: the system prompt, the prior turns, then ``question``.
 
@@ -309,7 +347,13 @@ def build_chat_messages(
     system = (
         _load_template(_CHAT_TEMPLATE_RESOURCE)
         .replace("{{PROJECT_STATUS}}", status or "Not worked out for this conversation.")
-        .replace("{{APP_GUIDE}}", render_app_guide())
+        .replace(
+            "{{TOOL_BUDGET}}",
+            f"You may call tools at most {tool_budget} times for this answer."
+            if tool_budget
+            else "None are offered for this answer.",
+        )
+        .replace("{{APP_SCREENS}}", render_app_screens())
         .replace("{{PROJECT_SETTINGS}}", settings or "Not read for this conversation.")
         .replace(
             "{{PROJECT_RECORD}}",
@@ -323,10 +367,13 @@ def build_chat_messages(
         if screen in CHAT_SCREENS
         else ""
     )
-    turn = (
-        f"{question}\n\n{where}## SWAT+ documentation on the names in this context\n\n"
+    docs = (
+        "## SWAT+ documentation on the names in this question\n\n"
         f"{_render_static_passages(static_passages)}"
+        if static_passages
+        else ""
     )
+    turn = f"{question}\n\n{where}{docs}".rstrip()
     return [
         Message(role="system", content=system),
         *history,
@@ -362,4 +409,5 @@ __all__ = [
     "build_module1_prompt",
     "build_module2_prompt",
     "build_module3_prompt",
+    "render_findings",
 ]

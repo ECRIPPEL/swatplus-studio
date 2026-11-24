@@ -4,9 +4,13 @@ A :class:`ChatSession` holds what every turn needs: the project summary,
 the rule findings (setup and evaluation stages; the gauge rule too when
 observed data is attached), the LLM backend and the conversation so far.
 Each question gets the project's status, record and settings as they are
-then, and I/O-docs passages on the SWAT+ names of its context
-(:func:`~swatplus_ai.prompts.grounding.retrieve_passages_for_context`),
-sent with that question only, so the stored history stays plain text.
+then, the findings in short, and I/O-docs passages on the SWAT+ names it
+uses (:func:`~swatplus_ai.prompts.grounding.retrieve_passages_for_context`),
+sent with that question only, so the stored history stays plain text. A
+backend that answers with tools may look up the rest
+(:mod:`~swatplus_ai.modules.assistant_tools`), up to
+:data:`SHALLOW_TOOL_CALLS` calls an answer; the calls and their results go
+to the transcript, not to the history the next questions carry.
 Replies are checked like the setup report: a ``[doc:<id>]`` handle the
 model was not shown is reported as unknown.
 
@@ -17,17 +21,20 @@ resumed.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import secrets
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Final
+from typing import Any, Final, cast
 
+import swatplus_ai.telemetry as telemetry
 from swatplus_ai.diagnostics import DiagnosticEngine
 from swatplus_ai.diagnostics.finding import Finding
-from swatplus_ai.llm.interface import LLMBackend, Message
+from swatplus_ai.llm.interface import LLMBackend, LLMError, Message, ToolCapableBackend
+from swatplus_ai.modules.assistant_tools import AssistantTools
 from swatplus_ai.modules.setup_check import _dispatch
 from swatplus_ai.observed import read_gauge_index
 from swatplus_ai.parser.txtinout import TxtInOutProject
@@ -35,7 +42,6 @@ from swatplus_ai.project_record import render_for_assistant
 from swatplus_ai.project_state import (
     project_chats_dir,
     project_retrieval_cache_dir,
-    read_manifest,
 )
 from swatplus_ai.prompts import (
     FormattedResponse,
@@ -58,6 +64,19 @@ MAX_HISTORY_MESSAGES: Final = 20
 
 BRIEF_INSTRUCTION: Final = "(Answer in at most two sentences.)"
 """Appended to a question asked with ``brief=True`` (the UI's compact assistant bar)."""
+
+SHALLOW_TOOL_CALLS: Final = 2
+"""Tool calls a shallow answer may make; then it answers with what it found."""
+
+ANSWER_TIMEOUT_S: Final = 240.0
+"""How long one answer may take, its tool calls included."""
+
+_REPEATED = "Error: this call was made already in this answer; answer with what you found."
+_USED_UP = "Error: the tool calls of this answer are used up; answer with what you found."
+_NO_TEXT = (
+    "I could not finish this answer with the lookups I may make. "
+    "Ask again, or ask a narrower question."
+)
 
 
 class ChatStore:
@@ -94,7 +113,13 @@ class ChatStore:
             return []
         lines = self.path.read_text(encoding="utf-8").splitlines()
         records = [json.loads(line) for line in lines if line.strip()]
-        return [Message(role=r["role"], content=r["content"]) for r in records]
+        # Tool calls are kept for the record; the conversation is the
+        # questions and the answers.
+        return [
+            Message(role=r["role"], content=r["content"])
+            for r in records
+            if r.get("role") in ("user", "assistant")
+        ]
 
     def append(self, message: Message) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -103,6 +128,13 @@ class ChatStore:
             "role": message.role,
             "content": message.content,
         }
+        with self.path.open("a", encoding="utf-8") as fh:
+            fh.write(json.dumps(record, ensure_ascii=False) + "\n")
+
+    def append_tool_call(self, call: dict[str, Any]) -> None:
+        """Keep one tool call of an answer: its tool, arguments and result."""
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        record = {"time": datetime.now(UTC).isoformat(timespec="seconds"), "role": "tool", **call}
         with self.path.open("a", encoding="utf-8") as fh:
             fh.write(json.dumps(record, ensure_ascii=False) + "\n")
 
@@ -121,6 +153,8 @@ class ChatSession:
     history: list[Message] = field(default_factory=list)
     model: str | None = None
     retrieval_cache_dir: Path | None = None
+    # The tool calls of the last answer (tool, arguments, result), for its record.
+    last_tool_calls: list[dict[str, Any]] = field(default_factory=list)
 
     @property
     def session_id(self) -> str | None:
@@ -148,11 +182,13 @@ class ChatSession:
             if self.retrieval_cache_dir is not None
             else project_retrieval_cache_dir(self.project_path)
         )
-        terms = documentation_terms(
-            question, self.findings, self.names, read_manifest(self.project_path)
-        )
+        # The documentation on the SWAT+ names the question uses; the rest
+        # (the findings' files, a parameter) the assistant looks up.
+        terms = documentation_terms(question, (), self.names)
         passages = grounding.retrieve_passages_for_context(terms, cache_dir=cache_dir)
         status = render_status(project_status(self.project_path, self.findings, self.evaluation))
+        tools = AssistantTools(self.findings, self.evaluation, cache_dir=cache_dir)
+        with_tools = isinstance(self.backend, ToolCapableBackend)
         messages = build_chat_messages(
             self.findings,
             self.summary,
@@ -166,20 +202,88 @@ class ChatSession:
             settings=render_project_settings(self.project_path),
             record=render_for_assistant(self.project_path),
             status=status,
+            tool_budget=SHALLOW_TOOL_CALLS if with_tools else 0,
         )
-        raw = await _dispatch(
-            self.backend, messages, stream=stream, on_delta=on_delta, model=self.model
-        )
-        handles = collect_handles((*self.findings, *self.evaluation), passages)
+        calls: list[dict[str, Any]] = []
+        if with_tools:
+            try:
+                async with asyncio.timeout(ANSWER_TIMEOUT_S):
+                    raw = await self._answer_with_tools(
+                        messages, tools, calls, on_delta if stream else None
+                    )
+            except TimeoutError as exc:
+                raise LLMError(f"the answer took longer than {ANSWER_TIMEOUT_S:.0f} s") from exc
+        else:
+            raw = await _dispatch(
+                self.backend, messages, stream=stream, on_delta=on_delta, model=self.model
+            )
+        self.last_tool_calls = calls
+        handles = collect_handles((*self.findings, *self.evaluation), [*passages, *tools.passages])
         response = format_module1_response(raw, handles)
-        for message in (
-            Message(role="user", content=question),
-            Message(role="assistant", content=raw),
-        ):
-            self.history.append(message)
-            if self.store is not None:
-                self.store.append(message)
+        question_message = Message(role="user", content=question)
+        answer_message = Message(role="assistant", content=raw)
+        self.history += [question_message, answer_message]
+        if self.store is not None:
+            self.store.append(question_message)
+            for call in calls:
+                self.store.append_tool_call(call)
+            self.store.append(answer_message)
         return response
+
+    async def _answer_with_tools(
+        self,
+        messages: list[Message],
+        tools: AssistantTools,
+        calls: list[dict[str, Any]],
+        on_text: Callable[[str], None] | None,
+    ) -> str:
+        """Answer, looking up what the context gives in short: up to
+        :data:`SHALLOW_TOOL_CALLS` calls, then an answer in text.
+
+        A call made twice ends the lookups; the last turn may not call tools,
+        so the user always gets an answer. Each call goes to ``calls``.
+        """
+        backend = cast(ToolCapableBackend, self.backend)
+        conversation = list(messages)
+        texts: list[str] = []
+        seen: set[str] = set()
+        used = 0
+        while True:
+            may_call = used < SHALLOW_TOOL_CALLS
+            if texts and on_text is not None:
+                on_text("\n\n")  # the next turn's text, after the one shown
+            answer = await backend.respond(
+                conversation,
+                tools=tools.specs,
+                model=self.model,
+                on_text=on_text,
+                may_call=may_call,
+            )
+            if answer.text.strip():
+                texts.append(answer.text.strip())
+            if not answer.tool_calls or not may_call:
+                break
+            conversation.append(
+                Message(role="assistant", content=answer.text, tool_calls=answer.tool_calls)
+            )
+            for call in answer.tool_calls:
+                key = f"{call.name}:{json.dumps(call.arguments, sort_keys=True)}"
+                if key in seen:
+                    result, used = _REPEATED, SHALLOW_TOOL_CALLS
+                elif used >= SHALLOW_TOOL_CALLS:
+                    result = _USED_UP
+                else:
+                    result = tools.run(call)
+                    used += 1
+                    seen.add(key)
+                    telemetry.emit("llm_tool_call_chosen", tool_name=call.name, level="shallow")
+                calls.append({"tool": call.name, "arguments": call.arguments, "result": result})
+                conversation.append(Message(role="tool", tool_call_id=call.id, content=result))
+        if not texts:
+            if on_text is not None:
+                on_text(_NO_TEXT)
+            return _NO_TEXT
+        return "\n\n".join(texts)
 
 
 def open_chat(

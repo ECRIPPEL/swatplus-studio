@@ -13,7 +13,8 @@ that control writes.
 - **Run** (step 2 of 5), two pages:
   - **Run SWAT+** runs the project once, in four steps: 1 SWAT+ program (the
     executable, picked with Browse); 2 Period (start and end dates, warm-up
-    years, time step); 3 Model options (listed below); 4 Outputs to print
+    years, time step); 3 Model options (each one, its choices and what
+    they need are in the Model options part of the guide); 4 Outputs to print
     (the objects and time steps of print.prt: "Tick the recommended outputs"
     ticks what SWAT+ai reads, "Choose the outputs one by one" opens every
     row). The period, the model options and the outputs are written to the

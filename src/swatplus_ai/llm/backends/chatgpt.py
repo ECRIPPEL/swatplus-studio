@@ -627,6 +627,7 @@ class ChatGPTBackend(_ResponsesProtocol):
         max_tokens: int = 1024,
         temperature: float = 0.7,
         on_text: Callable[[str], None] | None = None,
+        may_call: bool = True,
     ) -> LLMResponse:
         await self._fresh()
         return await super().respond(
@@ -636,6 +637,7 @@ class ChatGPTBackend(_ResponsesProtocol):
             max_tokens=max_tokens,
             temperature=temperature,
             on_text=on_text,
+            may_call=may_call,
         )
 
     async def complete(

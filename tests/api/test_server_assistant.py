@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import shutil
-from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Any
 
@@ -20,22 +19,20 @@ MINIMAL = Path(__file__).parent.parent / "fixtures" / "txtinout_minimal"
 
 
 class _Recording(MockBackend):
-    """Mock backend that keeps every message list it streams an answer to."""
+    """Mock backend that keeps every message list it answers."""
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         self.seen: list[list[Message]] = []
 
-    async def stream(self, messages: list[Message], **kwargs: Any) -> AsyncIterator[str]:
+    async def respond(self, messages: list[Message], **kwargs: Any) -> Any:
         self.seen.append(list(messages))
-        async for chunk in super().stream(messages, **kwargs):
-            yield chunk
+        return await super().respond(messages, **kwargs)
 
 
 class _Failing(MockBackend):
-    async def stream(self, messages: list[Message], **kwargs: Any) -> AsyncIterator[str]:
+    async def respond(self, messages: list[Message], **kwargs: Any) -> Any:
         raise LLMError("provider down")
-        yield ""  # pragma: no cover  (makes this an async generator)
 
 
 @pytest.fixture(autouse=True)
@@ -162,8 +159,8 @@ def test_the_chat_knows_the_app_and_the_projects_settings(project: Path) -> None
     client = TestClient(create_app(project, backend=backend))
     _ask(client, "How do I get the soil carbon pools?")
     system = backend.seen[0][0].content
-    assert "## The app" in system
-    assert "  - 2: Century" in system
+    assert "## The app's screens" in system and "Run SWAT+" in system
+    assert backend.tools_seen[0][0].name == "lookup_app_guide", "the model options are a lookup"
     assert "- Soil carbon model: Static soil carbon (0)" in system
 
 

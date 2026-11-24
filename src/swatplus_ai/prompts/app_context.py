@@ -13,6 +13,7 @@ changes made on the Run screen.
 from __future__ import annotations
 
 import logging
+import re
 from functools import cache
 from importlib.resources import files
 from pathlib import Path
@@ -60,6 +61,64 @@ def render_app_guide() -> str:
     )
     template = files("swatplus_ai.prompts").joinpath(_GUIDE_RESOURCE).read_text(encoding="utf-8")
     return template.replace("{{MODEL_OPTIONS}}", options)
+
+
+_OPTIONS_HEADING = "### Model options"
+
+
+def render_app_screens() -> str:
+    """The guide's screens only, without the model options and what the carbon cycle reads.
+
+    The assistant gets this with every question; the rest it looks up
+    (:func:`lookup_app_guide`).
+    """
+    return render_app_guide().split(_OPTIONS_HEADING)[0].rstrip()
+
+
+@cache
+def app_guide_topics() -> dict[str, str]:
+    """The guide by topic: each screen (and its pages), each model option, the carbon cycle."""
+    guide = render_app_guide()
+    screens, _, rest = guide.partition(_OPTIONS_HEADING)
+    topics: dict[str, str] = {}
+    blocks = re.split(r"(?m)^(?=- \*\*)", screens)
+    for block in blocks:
+        name = re.match(r"- \*\*(.+?)\*\*", block)
+        if name:
+            topics[name.group(1)] = block.strip()
+            for page in re.findall(r"(?m)^  - \*\*(.+?)\*\*", block):
+                topics.setdefault(page, block.strip())
+    options, _, carbon = rest.partition("### What the carbon cycle reads")
+    for block in re.split(r"(?m)^(?=- \*\*)", options):
+        name = re.match(r"- \*\*(.+?)\*\*", block)
+        if name:
+            topics[name.group(1)] = f"Run SWAT+, step 3 (Model options):\n{block.strip()}"
+    if carbon.strip():
+        topics["Carbon cycle"] = f"What the carbon cycle reads:{carbon.rstrip()}"
+    return topics
+
+
+def lookup_app_guide(topic: str) -> str:
+    """The guide's parts on ``topic`` (a screen, a page or a model option), else the topics."""
+    topics = app_guide_topics()
+    wanted = " ".join(topic.lower().split())
+    found = [text for name, text in topics.items() if name.lower() == wanted]
+    if not found:
+        found = [
+            text
+            for name, text in topics.items()
+            if wanted and (wanted in name.lower() or name.lower() in wanted)
+        ]
+    if not found:
+        words = set(re.findall(r"[a-z0-9+]{3,}", wanted))
+        found = [
+            text
+            for name, text in topics.items()
+            if words & set(re.findall(r"[a-z0-9+]{3,}", name.lower()))
+        ]
+    if not found:
+        return f"No part of the app guide on {topic!r}. Topics: {', '.join(topics)}."
+    return "\n\n".join(dict.fromkeys(found[:3]))
 
 
 def _period(setup: RunSetup) -> str:

@@ -170,9 +170,13 @@ class MockBackend:
         max_tokens: int = 1024,
         temperature: float = 0.7,
         on_text: Callable[[str], None] | None = None,
+        may_call: bool = True,
     ) -> LLMResponse:
-        """The next scripted reply: a response as scripted, or a text answer."""
-        self.tools_seen.append(tuple(tools))
+        """The next scripted reply: a response as scripted, or a text answer.
+
+        With ``may_call`` false the tools are recorded as none offered.
+        """
+        self.tools_seen.append(tuple(tools) if may_call else ())
         reply = self._next_scripted(messages)
         if isinstance(reply, LLMResponse):
             response = reply

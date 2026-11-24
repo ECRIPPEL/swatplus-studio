@@ -14,7 +14,7 @@ import pytest
 from pydantic import ValidationError
 
 from swatplus_ai.llm.backends import chatgpt
-from swatplus_ai.llm.backends.api_key import AnthropicBackend
+from swatplus_ai.llm.backends.api_key import AnthropicBackend, OpenAIBackend
 from swatplus_ai.llm.backends.mock import MockBackend
 from swatplus_ai.llm.interface import (
     LLMResponse,
@@ -252,3 +252,38 @@ async def test_the_mock_scripts_a_turn_that_asks_for_tools() -> None:
     assert first.tool_calls == (CALL,) and first.finish_reason == "tool_calls"
     assert second.text == "Robit drains 1,234.5 km2." and "".join(streamed) == second.text
     assert backend.tools_seen == [(TOOL,), (TOOL,)]
+
+
+# --- a last turn in text only ----------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("backend_of", "events", "expected"),
+    [
+        (
+            lambda client: AnthropicBackend(api_key="sk", client=client),
+            [("message_stop", {})],
+            {"type": "none"},
+        ),
+        (
+            lambda client: OpenAIBackend(api_key="sk", client=client),
+            [("response.completed", {"response": {"usage": {}}})],
+            "none",
+        ),
+    ],
+)
+async def test_a_last_turn_keeps_the_tools_but_may_not_call_them(
+    backend_of: Any, events: list[tuple[str, dict[str, Any]]], expected: object
+) -> None:
+    seen: list[dict[str, Any]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(json.loads(request.content))
+        return httpx.Response(200, content=_sse(*events))
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        backend = backend_of(client)
+        await backend.respond(HISTORY, tools=[TOOL])
+        await backend.respond(HISTORY, tools=[TOOL], may_call=False)
+    assert "tool_choice" not in seen[0]
+    assert seen[1]["tool_choice"] == expected and seen[1]["tools"], "still defined"
