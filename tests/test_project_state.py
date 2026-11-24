@@ -87,19 +87,17 @@ def test_opening_creates_the_folder_and_project_json(tmp_path: Path) -> None:
     txtinout.mkdir()
     state = open_project_state(txtinout, version="9.9")
     assert state == txtinout / "swatplusai"
-    first = json.loads((state / "app" / "project.json").read_text(encoding="utf-8"))
+    first = json.loads((state / "project.json").read_text(encoding="utf-8"))
     assert first["name"] == "URU"
     assert first["txtinout"] == str(txtinout)
     assert first["swatplus_ai_version"] == "9.9"
     assert first["first_opened"] == first["last_opened"]
     # A later opening keeps the first one and what other parts wrote.
-    (state / "app" / "project.json").write_text(
+    (state / "project.json").write_text(
         json.dumps(first | {"first_opened": "2026-01-01T00:00:00", "observed": "C:/obs"}),
         encoding="utf-8",
     )
-    again = json.loads(
-        (open_project_state(txtinout, version="9.9") / "app" / "project.json").read_text()
-    )
+    again = json.loads((open_project_state(txtinout, version="9.9") / "project.json").read_text())
     assert again["first_opened"] == "2026-01-01T00:00:00"
     assert again["observed"] == "C:/obs"
 
@@ -120,13 +118,13 @@ def test_the_name_the_user_gives_stays_across_openings(tmp_path: Path) -> None:
     txtinout = tmp_path / "Mobile18" / "TxtInOut"
     txtinout.mkdir(parents=True)
     state = open_project_state(txtinout, version="9.9")
-    first = json.loads((state / "app" / "project.json").read_text(encoding="utf-8"))
+    first = json.loads((state / "project.json").read_text(encoding="utf-8"))
     assert (first["name"], first["named"]) == ("Mobile18", False)
     assert read_project_name(txtinout) == ("Mobile18", False)
     assert write_project_name(txtinout, "  Mobile   Bay, 2018  ") == "Mobile Bay, 2018"
     open_project_state(txtinout, version="9.9")  # a later opening keeps it
     assert read_project_name(txtinout) == ("Mobile Bay, 2018", True)
-    again = json.loads((state / "app" / "project.json").read_text(encoding="utf-8"))
+    again = json.loads((state / "project.json").read_text(encoding="utf-8"))
     assert again["first_opened"] == first["first_opened"] and again["named"] is True
     with pytest.raises(ValueError, match="give the project a name"):
         write_project_name(txtinout, "   ")
@@ -229,7 +227,8 @@ def test_opening_moves_an_older_layout_into_this_one(tmp_path: Path) -> None:
     open_project_state(txtinout, version="1.1.0")
 
     app = state / "app"
-    for name in ("project.json", "chats/chat-1.jsonl", "logs/session-1.jsonl"):
+    assert (state / "project.json").is_file(), "the record stays on top"
+    for name in ("chats/chat-1.jsonl", "logs/session-1.jsonl"):
         assert (app / name).is_file(), name
     assert (app / "topology" / "channels.csv").is_file()
     assert (app / "results" / "setup_check.json").is_file()
@@ -280,3 +279,15 @@ def test_moving_the_older_layout_twice_changes_nothing(tmp_path: Path) -> None:
     open_project_state(txtinout, version="1.1.0")
     after = sorted(str(p.relative_to(state)) for p in state.rglob("*"))
     assert before == after
+
+
+def test_the_record_of_1_1_0_moves_up_from_app(tmp_path: Path) -> None:
+    txtinout = tmp_path / "TxtInOut"
+    (txtinout / "swatplusai" / "app").mkdir(parents=True)
+    kept = {"name": "Basin", "named": True, "runs": [{"status": "done"}]}
+    (txtinout / "swatplusai" / "app" / "project.json").write_text(json.dumps(kept))
+    state = open_project_state(txtinout, version="1.2.0")
+    assert not (state / "app" / "project.json").exists()
+    record = json.loads((state / "project.json").read_text(encoding="utf-8"))
+    assert (record["name"], record["runs"]) == ("Basin", [{"status": "done"}])
+    assert record["swatplus_ai_version"] == "1.2.0"

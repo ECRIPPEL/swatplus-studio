@@ -5,6 +5,13 @@ Everything SWAT+ai keeps for a project lives inside that project, in one
 directory the command happened to be launched from. The folder has the
 user's data and results on top, and SWAT+ai's own files in ``app/``:
 
+* ``project.json``: the project's record (:mod:`swatplus_ai.project_record`):
+  its name (the user's once they give one, ``named``; until then the
+  project's folder name, the folder above it for a ``TxtInOut`` folder),
+  folder, first and last opening and the SWAT+ai version that opened it
+  last, the versions its input files were written by and for, its last
+  setup check, and every run, sensitivity analysis and calibration, kept
+  for the user and read by the assistant;
 * ``observed/``: the observed data imported on Home. ``streamflow/``
   holds the stations paired with channels (``obs_index.csv``,
   ``stations.json``, ``stations_daily.csv`` and one daily and one monthly
@@ -19,10 +26,7 @@ user's data and results on top, and SWAT+ai's own files in ``app/``:
   and ``validation/v<N>/``, one folder per analysis;
 * ``exports/``: the CSV files saved from the screens;
 * ``app/``: SWAT+ai's own files, which the user has no need to open:
-  ``project.json`` (name, folder, version that wrote it, first and last
-  opening; the name is the user's once they give one, ``named``, until
-  then the project's folder name, the folder above it for a ``TxtInOut``
-  folder), ``settings/`` (the Calibration and Sensitivity screens'
+  ``settings/`` (the Calibration and Sensitivity screens'
   choices, the last download folder searched), ``results/`` (the last
   setup check), ``chats/`` (assistant transcripts), ``logs/`` (telemetry
   session logs), ``topology/`` (the basin graph tables of
@@ -32,7 +36,8 @@ user's data and results on top, and SWAT+ai's own files in ``app/``:
   progress (``workers/``).
 
 Projects written by versions up to 1.0.0 had every file at the top of
-``swatplusai/``; :func:`open_project_state` moves them into this layout.
+``swatplusai/``, and 1.1.0 kept ``project.json`` in ``app/``;
+:func:`open_project_state` moves them into this layout.
 
 SWAT+ reads only the files of its TxtInOut, and the batch runner copies
 only files into its workers, so the folder is never part of a run.
@@ -49,7 +54,7 @@ scenario). Each scenario therefore keeps its own state.
 
 The path helpers only compute paths; :func:`open_project_state`
 creates the folder (moving an older ``.swatplus-ai/`` in, and an older
-layout into this one) and writes ``app/project.json``.
+layout into this one) and writes ``project.json``.
 """
 
 from __future__ import annotations
@@ -58,6 +63,8 @@ import contextlib
 import datetime
 import json
 import os
+import threading
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Final
 
@@ -217,8 +224,8 @@ def project_setup_findings_file(path: Path) -> Path:
 
 
 def project_manifest_file(path: Path) -> Path:
-    """``app/project.json``: what SWAT+ai knows about the project."""
-    return project_app_dir(path) / PROJECT_FILE_NAME
+    """``swatplusai/project.json``: the project's record (see :mod:`swatplus_ai.project_record`)."""
+    return project_state_dir(path) / PROJECT_FILE_NAME
 
 
 def project_runs_dir(path: Path) -> Path:
@@ -266,7 +273,8 @@ def default_project_name(path: Path) -> str:
     return txtinout.parent.name or txtinout.name
 
 
-def _manifest(path: Path) -> dict[str, object]:
+def read_manifest(path: Path) -> dict[str, Any]:
+    """``project.json`` of the project at ``path``, parsed (empty when absent or unreadable)."""
     try:
         known = json.loads(project_manifest_file(path).read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -274,9 +282,36 @@ def _manifest(path: Path) -> dict[str, object]:
     return known if isinstance(known, dict) else {}
 
 
+# One writer at a time: the run, a calibration block, a sensitivity analysis
+# and the setup check each end in their own thread.
+_MANIFEST_LOCK = threading.Lock()
+
+
+def update_manifest(path: Path, change: Callable[[dict[str, Any]], dict[str, Any]]) -> None:
+    """Rewrite ``project.json`` with ``change(record)``, one writer at a time.
+
+    The new record goes to a temporary file first and replaces the old one,
+    so a crash never leaves half a record. Raises :class:`OSError` when the
+    folder cannot be written.
+    """
+    manifest = project_manifest_file(path)
+    with _MANIFEST_LOCK:
+        record = change(read_manifest(path))
+        manifest.parent.mkdir(parents=True, exist_ok=True)
+        text = json.dumps(record, indent=2, ensure_ascii=False) + "\n"
+        partial = manifest.with_name(manifest.name + ".partial")
+        partial.write_text(text, encoding="utf-8")
+        try:
+            os.replace(partial, manifest)
+        except OSError:  # the record open elsewhere (a sync client): write it in place
+            manifest.write_text(text, encoding="utf-8")
+            with contextlib.suppress(OSError):
+                partial.unlink()
+
+
 def read_project_name(path: Path) -> tuple[str, bool]:
     """The project's name and whether the user gave it (else the default)."""
-    known = _manifest(path)
+    known = read_manifest(path)
     name = known.get("name")
     if known.get("named") and isinstance(name, str) and name.strip():
         return name.strip(), True
@@ -290,10 +325,7 @@ def write_project_name(path: Path, name: str) -> str:
         raise ValueError("give the project a name")
     if len(name) > _MAX_NAME:
         raise ValueError(f"a project name has at most {_MAX_NAME} characters")
-    manifest = project_manifest_file(path)
-    manifest.parent.mkdir(parents=True, exist_ok=True)
-    record = _manifest(path) | {"name": name, "named": True}
-    manifest.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
+    update_manifest(path, lambda record: record | {"name": name, "named": True})
     return name
 
 
@@ -306,8 +338,9 @@ def open_project_state(path: Path, *, version: str) -> Path:
     An older ``.swatplus-ai/`` inside the TxtInOut is moved in (renamed)
     when the new folder does not exist yet, and the files of an older
     layout are moved into this one (:func:`upgrade_state_layout`).
-    ``app/project.json`` keeps the first opening and is updated with this
-    one (``version`` is the SWAT+ai version opening it). Returns the folder.
+    ``project.json`` keeps the first opening and is updated with this one
+    (``version`` is the SWAT+ai version opening it); the rest of the record
+    is kept as it is. Returns the folder.
     """
     state = project_state_dir(path)
     legacy = state.parent / LEGACY_STATE_DIR_NAME
@@ -317,25 +350,20 @@ def open_project_state(path: Path, *, version: str) -> Path:
     upgrade_state_layout(state)
     # Where the user puts the observed data (a Weather Extractor download).
     (state / "observed").mkdir(exist_ok=True)
-    manifest = state / APP_DIR_NAME / PROJECT_FILE_NAME
-    manifest.parent.mkdir(parents=True, exist_ok=True)
-    try:
-        known = json.loads(manifest.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        known = {}
-    if not isinstance(known, dict):
-        known = {}
     now = datetime.datetime.now().isoformat(timespec="seconds")
-    named = bool(known.get("named")) and isinstance(known.get("name"), str)
-    record = {
-        "name": known["name"] if named else default_project_name(state.parent),
-        "named": named,
-        "txtinout": str(state.parent),
-        "first_opened": known.get("first_opened", now),
-        "last_opened": now,
-        "swatplus_ai_version": version,
-    }
-    manifest.write_text(json.dumps(known | record, indent=2) + "\n", encoding="utf-8")
+
+    def opened(known: dict[str, Any]) -> dict[str, Any]:
+        named = bool(known.get("named")) and isinstance(known.get("name"), str)
+        return known | {
+            "name": known["name"] if named else default_project_name(state.parent),
+            "named": named,
+            "txtinout": str(state.parent),
+            "first_opened": known.get("first_opened", now),
+            "last_opened": now,
+            "swatplus_ai_version": version,
+        }
+
+    update_manifest(path, opened)
     return state
 
 
@@ -429,7 +457,7 @@ _OBSERVED_STREAMFLOW_FILES: Final = ("obs_index.csv", "stations.json", "stations
 
 
 def upgrade_state_layout(state: Path) -> None:
-    """Move the files of a ``swatplusai/`` folder of versions up to 1.0.0 into this layout.
+    """Move the files of a ``swatplusai/`` folder of an earlier version into this layout.
 
     Each file moves only when its new place is free, so calling it again
     does nothing; a file in use (an open log) moves on a later opening.
@@ -439,7 +467,8 @@ def upgrade_state_layout(state: Path) -> None:
     executable chosen, now kept per user) is removed.
     """
     app = state / APP_DIR_NAME
-    _move(state / PROJECT_FILE_NAME, app / PROJECT_FILE_NAME)
+    # 1.1.0 kept the record in app/; it is the user's, so it is on top again.
+    _move(app / PROJECT_FILE_NAME, state / PROJECT_FILE_NAME)
     for name in ("setup_check.json", "setup_check_findings.json"):
         _move(state / name, app / "results" / name)
     for name in ("calibration_setup.json", "calibration_options.json", "sensitivity_setup.json"):
@@ -523,8 +552,10 @@ __all__ = [
     "project_topology_dir",
     "project_validation_runs_dir",
     "project_workers_dir",
+    "read_manifest",
     "read_project_name",
     "resolve_txtinout_dir",
+    "update_manifest",
     "upgrade_state_layout",
     "user_state_dir",
     "write_project_name",

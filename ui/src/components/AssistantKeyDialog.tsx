@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { ExternalLink, KeyRound, Loader2 } from "lucide-react";
+import { CircleHelp, ExternalLink, KeyRound, Loader2 } from "lucide-react";
+import AiContextInfoDialog from "@/components/AiContextInfoDialog";
 import { Button } from "@/components/ui/button";
 import { setAssistantInfo } from "@/lib/assistant";
 import { setAssistantKey, signInChatGPT, signOutChatGPT } from "@/lib/client";
@@ -53,6 +54,7 @@ export default function AssistantKeyDialog({
   const [busy, setBusy] = useState(false);
   const [signingIn, setSigningIn] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [showInfo, setShowInfo] = useState(false);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -101,9 +103,20 @@ export default function AssistantKeyDialog({
         aria-labelledby="assistant-key-title"
         className="w-[440px] max-w-[calc(100vw-32px)] rounded-xl border border-border/70 bg-card p-5 shadow-card"
       >
-        <div id="assistant-key-title" className="flex items-center gap-2 text-[15px] font-semibold">
-          <KeyRound className="h-4 w-4 text-primary" />
-          LLM access
+        <div className="flex items-center justify-between gap-2">
+          <div id="assistant-key-title" className="flex items-center gap-2 text-[15px] font-semibold">
+            <KeyRound className="h-4 w-4 text-primary" />
+            LLM access
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowInfo(true)}
+            title="What the AI receives"
+            aria-label="What the AI receives"
+            className="rounded-full p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-primary"
+          >
+            <CircleHelp className="h-[18px] w-[18px]" />
+          </button>
         </div>
         <div className="mt-4 flex justify-center gap-1.5">
           {CHOICES.map((c) => (
@@ -210,6 +223,7 @@ export default function AssistantKeyDialog({
           </div>
         </div>
       </div>
+      {showInfo ? <AiContextInfoDialog onClose={() => setShowInfo(false)} /> : null}
     </div>
   );
 }

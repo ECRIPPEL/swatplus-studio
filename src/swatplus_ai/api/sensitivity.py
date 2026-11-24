@@ -24,6 +24,7 @@ import datetime as dt
 import json
 import logging
 import threading
+from collections.abc import Callable
 from pathlib import Path
 from typing import Final, Literal
 
@@ -315,8 +316,18 @@ class SensitivityJob:
     def running(self) -> bool:
         return self.status().state == "running"
 
-    def start(self, config: SensitivityConfig) -> bool:
-        """Run ``config``; False when an analysis runs already."""
+    def start(
+        self,
+        config: SensitivityConfig,
+        *,
+        on_end: Callable[[ScreeningJob], None] | None = None,
+    ) -> bool:
+        """Run ``config``; False when an analysis runs already.
+
+        ``on_end`` gets the analysis' last status, however it ended (the
+        server keeps it in the project's record); an exception it raises is
+        logged.
+        """
         root = sensitivity_root(config)
         with self._lock:
             if self._status.state == "running":
@@ -326,7 +337,9 @@ class SensitivityJob:
                 state="running", total=config.runs, folder=root.as_posix(), started_at=_now()
             )
             cancel = self._cancel
-        thread = threading.Thread(target=self._run, args=(config, root, cancel), daemon=True)
+        thread = threading.Thread(
+            target=self._run, args=(config, root, cancel, on_end), daemon=True
+        )
         thread.start()
         return True
 
@@ -350,7 +363,13 @@ class SensitivityJob:
                 update["done"] = self._status.total
             self._status = self._status.model_copy(update=update)
 
-    def _run(self, config: SensitivityConfig, root: Path, cancel: threading.Event) -> None:
+    def _run(
+        self,
+        config: SensitivityConfig,
+        root: Path,
+        cancel: threading.Event,
+        on_end: Callable[[ScreeningJob], None] | None = None,
+    ) -> None:
         try:
             run_sensitivity(config, root=root, progress=self._progress, cancel=cancel)
         except BatchCancelledError:
@@ -360,6 +379,11 @@ class SensitivityJob:
             self._finish("failed", str(exc))
         else:
             self._finish("done")
+        if on_end is not None:
+            try:
+                on_end(self.status())
+            except Exception:  # keeping the record must not change how the analysis ended
+                _log.warning("could not keep the analysis in the project's record", exc_info=True)
 
 
 # --- the view --------------------------------------------------------------------------------

@@ -14,6 +14,7 @@ from __future__ import annotations
 import datetime as dt
 import logging
 import threading
+from collections.abc import Callable
 from pathlib import Path
 from typing import Literal
 
@@ -67,8 +68,19 @@ class CalibrationJob:
             return False
         return root is None or status.root == Path(root).as_posix()
 
-    def start(self, config: CalibrationConfig, root: Path, block: str) -> bool:
-        """Run ``config`` in ``root`` up to ``block``; False when a block runs already."""
+    def start(
+        self,
+        config: CalibrationConfig,
+        root: Path,
+        block: str,
+        *,
+        on_end: Callable[[JobStatus], None] | None = None,
+    ) -> bool:
+        """Run ``config`` in ``root`` up to ``block``; False when a block runs already.
+
+        ``on_end`` gets the block's last status, however it ended (the server
+        keeps it in the project's record); an exception it raises is logged.
+        """
         with self._lock:
             if self._status.state == "running":
                 return False
@@ -78,7 +90,7 @@ class CalibrationJob:
             )
             cancel = self._cancel
         thread = threading.Thread(
-            target=self._run, args=(config, Path(root), block, cancel), daemon=True
+            target=self._run, args=(config, Path(root), block, cancel, on_end), daemon=True
         )
         thread.start()
         return True
@@ -97,7 +109,12 @@ class CalibrationJob:
             )
 
     def _run(
-        self, config: CalibrationConfig, root: Path, block: str, cancel: threading.Event
+        self,
+        config: CalibrationConfig,
+        root: Path,
+        block: str,
+        cancel: threading.Event,
+        on_end: Callable[[JobStatus], None] | None = None,
     ) -> None:
         try:
             run_calibration(config, root=root, stop_after=block, cancel=cancel)
@@ -108,3 +125,8 @@ class CalibrationJob:
             self._finish("failed", str(exc))
         else:
             self._finish("done")
+        if on_end is not None:
+            try:
+                on_end(self.status())
+            except Exception:  # keeping the record must not change how the block ended
+                _log.warning("could not keep the block in the project's record", exc_info=True)

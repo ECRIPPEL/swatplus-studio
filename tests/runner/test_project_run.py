@@ -149,13 +149,19 @@ def _wait(run: ProjectRun, seconds: float = 20.0) -> None:
 def test_a_run_follows_the_swat_console_and_reads_the_outputs(
     project: Path, tmp_path: Path
 ) -> None:
-    exe = _fake_swat(tmp_path / "bin", [" SWAT+", *_DAYS, " Execution successfully completed "])
+    console = [" SWAT+", " Revision 61.0.1", *_DAYS, " Execution successfully completed "]
+    exe = _fake_swat(tmp_path / "bin", console)
     run = ProjectRun()
     read: list[bool] = []
-    assert run.start([str(exe)], project, after=lambda: read.append(True))
+    ended: list[str] = []
+    assert run.start(
+        [str(exe)], project, after=lambda: read.append(True), on_end=lambda s: ended.append(s.state)
+    )
     _wait(run)
     status = run.status()
     assert status.state == "done", status
+    assert status.swatplus_revision == "61.0.1", "the revision SWAT+ prints first"
+    assert ended == ["done"], "told once, with the last status"
     assert (status.year, status.year_index, status.years, status.fraction) == (2001, 2, 2, 1.0)
     assert read == [True]
     assert any("Execution successfully completed" in line for line in status.log)
@@ -172,8 +178,10 @@ def test_a_failed_run_says_why(project: Path, tmp_path: Path) -> None:
     assert status.error is not None and "exit code 1" in status.error
     assert "soil file missing" in status.error
     missing = ProjectRun()
-    missing.start([str(tmp_path / "nope.exe")], project)
+    ended: list[str] = []
+    missing.start([str(tmp_path / "nope.exe")], project, on_end=lambda s: ended.append(s.state))
     assert missing.status().state == "failed"
+    assert ended == ["failed"], "a program that does not start is a run that ended too"
 
 
 def test_the_run_through_the_api(project: Path, tmp_path: Path) -> None:
@@ -198,6 +206,12 @@ def test_the_run_through_the_api(project: Path, tmp_path: Path) -> None:
         time.sleep(0.1)
     assert client.get("/api/run/status").json()["state"] == "done"
     assert parse_print_prt(project / "print.prt").crop_yld is True
+    record = json.loads((project / "swatplusai" / "project.json").read_text(encoding="utf-8"))
+    (kept,) = record["runs"]
+    assert (kept["status"], kept["executable"]) == ("done", exe.name)
+    assert kept["period"] == {"start": "2000-01-01", "end": "2001-12-31"}
+    assert kept["warmup_years"] == 1
+    assert "same_revision_as_input_files" in kept
     again = client.get("/api/run").json()
     assert again["executable"] == body["executable"], "the executable run is the one offered next"
     bad = client.post("/api/run", json={**body, "executable": str(tmp_path / "nope.exe")})

@@ -88,7 +88,7 @@ from swatplus_ai.api.adapters import (
 )
 from swatplus_ai.api.balance import to_balance_options_vm, to_balance_vm
 from swatplus_ai.api.calibration import calibration_view, find_calibration
-from swatplus_ai.api.calibration_job import CalibrationJob
+from swatplus_ai.api.calibration_job import CalibrationJob, JobStatus
 from swatplus_ai.api.calibration_options import (
     CalibrationOptions,
     options_view,
@@ -141,6 +141,7 @@ from swatplus_ai.api.models import (
 from swatplus_ai.api.network import basin_network
 from swatplus_ai.api.outputs import output_files, output_series
 from swatplus_ai.api.sensitivity import (
+    ScreeningJob,
     ScreeningRequest,
     SensitivityJob,
     sensitivity_view,
@@ -149,6 +150,7 @@ from swatplus_ai.api.sensitivity import plan as sensitivity_plan
 from swatplus_ai.calibration.config import CalibrationConfig
 from swatplus_ai.calibration.driver import CONFIG_NAME, step_names
 from swatplus_ai.calibration.results import read_calibration, read_stored_config
+from swatplus_ai.calibration.sensitivity import SensitivityConfig
 from swatplus_ai.diagnostics import DiagnosticEngine
 from swatplus_ai.diagnostics.finding import Finding
 from swatplus_ai.llm import credentials
@@ -184,6 +186,7 @@ from swatplus_ai.observed.weather_extractor import (
 )
 from swatplus_ai.parser.basin_graph import BasinGraph
 from swatplus_ai.parser.txtinout import Progress, TxtInOutProject
+from swatplus_ai.project_record import note_analysis, note_opening, note_run, note_setup_check
 from swatplus_ai.project_state import (
     open_project_state,
     project_chats_dir,
@@ -192,6 +195,7 @@ from swatplus_ai.project_state import (
     project_settings_dir,
     project_setup_check_file,
     project_setup_findings_file,
+    project_state_dir,
     project_streamflow_dir,
     read_project_name,
     resolve_txtinout_dir,
@@ -211,6 +215,7 @@ from swatplus_ai.runner.project_run import (
     RunStatus,
     SwatExecutable,
     editor_executables_folder,
+    executable_revision,
     find_executables,
     read_run_setup,
     remember_executable,
@@ -770,7 +775,25 @@ def create_app(
             if current.app is started:
                 current.app = fresh
 
-        current.run.start([str(executable)], source.path, after=read_outputs)
+        def keep_run(status: RunStatus) -> None:
+            note_run(
+                source.path,
+                {
+                    "started_at": status.started_at,
+                    "finished_at": status.finished_at,
+                    "status": status.state,
+                    "error": status.error,
+                    "executable": executable.name,
+                    "swatplus_revision": status.swatplus_revision
+                    or executable_revision(executable.name),
+                    "period": {"start": setup.start.isoformat(), "end": setup.end.isoformat()},
+                    "warmup_years": setup.warmup_years,
+                    "time_step": setup.step,
+                    "model_options": dict(chosen),
+                },
+            )
+
+        current.run.start([str(executable)], source.path, after=read_outputs, on_end=keep_run)
         return JSONResponse(status_code=202, content=_run_status_view(current.run.status()))
 
     @app.get("/api/run/status")
@@ -826,7 +849,22 @@ def create_app(
             )
         except ValueError as exc:
             return JSONResponse(status_code=422, content={"detail": str(exc)})
-        if not current.calibration.start(config, root, ask.block):
+
+        def keep_block(status: JobStatus) -> None:
+            note_analysis(
+                source.path,
+                "calibrations",
+                {"id": root.name, "folder": _in_state(source.path, root), **_ran_with(config)},
+                block={
+                    "block": status.block,
+                    "started_at": status.started_at,
+                    "finished_at": status.finished_at,
+                    "status": status.state,
+                    "error": status.error,
+                },
+            )
+
+        if not current.calibration.start(config, root, ask.block, on_end=keep_block):
             detail = "a calibration block is running already"
             return JSONResponse(status_code=409, content={"detail": detail})
         return JSONResponse(
@@ -891,7 +929,28 @@ def create_app(
             )
         except ValueError as exc:
             return JSONResponse(status_code=422, content={"detail": str(exc)})
-        if not current.sensitivity.start(config):
+
+        def keep_analysis(status: ScreeningJob) -> None:
+            folder = Path(status.folder) if status.folder else None
+            note_analysis(
+                source.path,
+                "sensitivity_analyses",
+                {
+                    "id": folder.name if folder else None,
+                    "folder": _in_state(source.path, folder) if folder else None,
+                    "started_at": status.started_at,
+                    "finished_at": status.finished_at,
+                    "status": status.state,
+                    "error": status.error,
+                    "runs": status.total,
+                    "runs_ok": status.ok,
+                    "trajectories": config.trajectories,
+                    "parameters": [p.key for p in config.parameters],
+                    **_ran_with(config),
+                },
+            )
+
+        if not current.sensitivity.start(config, on_end=keep_analysis):
             detail = "a sensitivity analysis is running already"
             return JSONResponse(status_code=409, content={"detail": detail})
         return JSONResponse(status_code=202, content=await asyncio.to_thread(_sensitivity_view))
@@ -1155,12 +1214,17 @@ def _run_setup_check(
         save_to=project_setup_check_file(source.path),
         findings_to=project_setup_findings_file(source.path),
     )
+    try:
+        note_setup_check(source.path, fresh.state.findings)
+    except OSError:
+        _LOG.warning("cannot keep the setup check in %s's record", source.path, exc_info=True)
 
 
 def _open_state(txtinout: Path) -> None:
     """Create the project's swatplusai/ folder and record the opening (see project_state)."""
     try:
         open_project_state(txtinout, version=__version__)
+        note_opening(txtinout)
     except OSError:  # a read-only project still opens; nothing of it can be kept
         _LOG.warning("cannot create the swatplusai folder of %s", txtinout, exc_info=True)
 
@@ -1326,6 +1390,21 @@ class _CalibrationStartRequest(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     block: str = Field(min_length=1, max_length=100)
+
+
+def _in_state(txtinout: Path, folder: Path) -> str:
+    """``folder`` as the project's record names it: under ``swatplusai/`` when it is there."""
+    try:
+        return Path(folder).relative_to(project_state_dir(txtinout)).as_posix()
+    except ValueError:
+        return Path(folder).name
+
+
+def _ran_with(config: CalibrationConfig | SensitivityConfig) -> dict[str, str | None]:
+    """The executable a calibration or an analysis runs (its file name) and its revision."""
+    command = config.executable
+    program = Path(command if isinstance(command, Path) else command[0]).name
+    return {"executable": program, "swatplus_revision": executable_revision(program)}
 
 
 def _calibration_executable(txtinout: Path) -> Path | tuple[str, ...] | None:

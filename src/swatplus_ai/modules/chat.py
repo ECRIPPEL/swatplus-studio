@@ -30,6 +30,7 @@ from swatplus_ai.llm.interface import LLMBackend, Message
 from swatplus_ai.modules.setup_check import _dispatch
 from swatplus_ai.observed import read_gauge_index
 from swatplus_ai.parser.txtinout import TxtInOutProject
+from swatplus_ai.project_record import render_for_assistant
 from swatplus_ai.project_state import project_chats_dir, project_retrieval_cache_dir
 from swatplus_ai.prompts import (
     FormattedResponse,
@@ -144,8 +145,10 @@ class ChatSession:
             passages,
             evaluation=self.evaluation,
             screen=screen,
-            # Read again each time: the Run screen may have changed them.
+            # Read again each time: the Run screen may have changed them, and
+            # a run or a calibration block may have ended since.
             settings=render_project_settings(self.project_path),
+            record=render_for_assistant(self.project_path),
         )
         raw = await _dispatch(
             self.backend, messages, stream=stream, on_delta=on_delta, model=self.model

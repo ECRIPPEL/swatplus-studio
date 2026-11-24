@@ -288,12 +288,15 @@ def build_chat_messages(
     evaluation: Sequence[Finding] = (),
     screen: str | None = None,
     settings: str | None = None,
+    record: str | None = None,
 ) -> list[Message]:
     """Messages for one chat turn: the system prompt, the prior turns, then ``question``.
 
     The system prompt carries the app guide, the project's ``settings``
     (see :func:`~swatplus_ai.prompts.app_context.render_project_settings`),
-    the project summary and the findings (the Setup Check's ``findings``
+    the project's ``record`` (see
+    :func:`~swatplus_ai.project_record.render_for_assistant`), the project
+    summary and the findings (the Setup Check's ``findings``
     and the run outputs' ``evaluation``, in their own groups). The screen
     the question was asked on (a :data:`CHAT_SCREENS` key) and the
     passages retrieved for it travel in the last user message only, so
@@ -303,6 +306,10 @@ def build_chat_messages(
         _load_template(_CHAT_TEMPLATE_RESOURCE)
         .replace("{{APP_GUIDE}}", render_app_guide())
         .replace("{{PROJECT_SETTINGS}}", settings or "Not read for this conversation.")
+        .replace(
+            "{{PROJECT_RECORD}}",
+            f"```json\n{record}\n```" if record else "The project has no record yet.",
+        )
         .replace("{{PROJECT_SUMMARY}}", _render_project_summary(project_summary))
         .replace("{{FINDINGS}}", _render_chat_findings(findings, evaluation))
     )

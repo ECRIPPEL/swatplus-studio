@@ -165,3 +165,20 @@ def test_the_chat_knows_the_app_and_the_projects_settings(project: Path) -> None
     assert "## The app" in system
     assert "  - 2: Century" in system
     assert "- Soil carbon model: Static soil carbon (0)" in system
+
+
+def test_the_chat_reads_the_projects_record(project: Path) -> None:
+    from swatplus_ai.project_record import note_run
+
+    backend = _Recording(replies=["Run with rev 62."])
+    client = TestClient(create_app(project, backend=backend))
+    note_run(
+        project,
+        {"status": "done", "executable": "rev61.0.1_64rel.exe", "swatplus_revision": "61.0.1"},
+    )
+    _ask(client, "Is this run fine?")
+    system = backend.seen[0][0].content
+    assert "## Project record" in system
+    assert '"executable": "rev61.0.1_64rel.exe"' in system, "read again for each question"
+    assert "**SWAT+ versions:**" in system
+    assert str(project) not in system.split("## Project record")[1].split("## Project summary")[0]

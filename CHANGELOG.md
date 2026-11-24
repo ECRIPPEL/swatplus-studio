@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **The project's record, `swatplusai/project.json`.** Besides the name and the openings, it now keeps what happened to the project, as it happens, so that at the end of a project it is all in one file: who wrote the input files, when, and for which SWAT+ revision (the first line of `file.cio`, read at every opening); the last setup check (when, and its numbers of errors, warnings and notes); every run of the Run screen (when it started and ended, how it ended, the executable's file name and the SWAT+ revision it printed, the period, warm-up, time step and model options it ran with, and whether that revision is the one the input files were written for); and each sensitivity analysis and calibration started on their screens (their folder, how each one, or each block of a calibration, ended, the executable and its revision, compared the same way). Each part writes it in turn, so runs ending together lose nothing.
+- **The assistant reads the record on every screen, and says when a run used another SWAT+ revision.** The assistant bar's AI gets the record with every question (the versions, the last setup check, the latest 5 runs, analyses and calibrations, without the project's folder), and a ground rule: when a run's revision differs from the one the input files were written for, say so and recommend running with that revision and, if possible, the latest SWAT+ (writing the files again with its Editor). Tried on the Robit example (files for rev 62, run with rev 61.0.1): with the versions alone the AI did not notice; with the flag and the rule it did, on the Evaluation and Calibration screens. The record adds about 2 % to a question.
+- **What the AI receives, from LLM access.** A help button at the top of the LLM access dialog opens a diagram of what each AI feature sends (the assistant bar's instructions, app guide, project settings, record, summary, findings, conversation and the question with its screen and documentation passages; the Setup Check's Ask the AI with its finding), what is read again for each question, and what is never sent (the project's files, the observed series, folder paths, the executable's path, the API key or ChatGPT session).
+
+### Changed
+- **`project.json` is on top of `swatplusai/` again.** It is the user's record, so it sits beside `observed/`, `runs/` and `exports/`; 1.1.0 kept it in `app/`, and it moves up the first time a project opens.
+
 ## [1.1.0] - 2026-11-23
 
 ### Added

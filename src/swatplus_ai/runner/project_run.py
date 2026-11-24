@@ -23,6 +23,7 @@ from __future__ import annotations
 import collections
 import datetime as dt
 import json
+import logging
 import os
 import re
 import shutil
@@ -45,11 +46,14 @@ __all__ = [
     "RunStatus",
     "SwatExecutable",
     "editor_executables_folder",
+    "executable_revision",
     "find_executables",
     "read_run_setup",
     "remember_executable",
     "write_run_setup",
 ]
+
+_LOG = logging.getLogger(__name__)
 
 SUCCESS_TEXT: Final = "Execution successfully completed"
 # The executable chosen for each project, in the user's own folder.
@@ -58,6 +62,8 @@ _STEPS: Final = ("daily", "monthly", "yearly", "avann")
 # A simulated day: month, day, year, then "Yr <i> of <n>".
 _PROGRESS = re.compile(r"Simulation\s+(\d+)\s+(\d+)\s+(\d{4})\s+Yr\s+(\d+)\s+of\s+(\d+)")
 _REVISION = re.compile(r"(?:rev|swatplus[-_]?)(\d+(?:\.\d+)+)", re.IGNORECASE)
+# The first lines SWAT+ prints: "Revision 61.0.1".
+_BANNER_REVISION = re.compile(r"^\s*Revision\s+(\S+)", re.IGNORECASE)
 # Where the SWAT+ Editor keeps the SWAT+ executables, under its install folder.
 _EDITOR_EXES: Final = Path("SWATPlusEditor/resources/app.asar.unpacked/static/swat_exe")
 _LOG_LINES: Final = 14
@@ -127,12 +133,14 @@ class RunStatus(BaseModel):
     finished_at: str | None = None
     log: tuple[str, ...] = ()
     error: str | None = None
+    swatplus_revision: str | None = None  # the "Revision" SWAT+ printed first
 
 
 # --- executables -------------------------------------------------------------------------
 
 
-def _revision(name: str) -> str | None:
+def executable_revision(name: str) -> str | None:
+    """The SWAT+ revision an executable's file name gives (``rev61.0.1_64rel.exe``: 61.0.1)."""
     found = _REVISION.search(name)
     return found.group(1) if found else None
 
@@ -197,7 +205,7 @@ def find_executables(txtinout: Path) -> tuple[SwatExecutable, ...]:
     last = remembered_executable(txtinout)
     if last is None:
         return ()
-    return (SwatExecutable(path=last, label=last.name, revision=_revision(last.name)),)
+    return (SwatExecutable(path=last, label=last.name, revision=executable_revision(last.name)),)
 
 
 # --- time.sim and print.prt --------------------------------------------------------------
@@ -343,7 +351,9 @@ class ProjectRun:
 
     ``after`` runs when SWAT+ ends well (the server reads the new outputs
     there), with the status in the ``reading`` state; an exception it
-    raises fails the run with its message.
+    raises fails the run with its message. ``on_end`` gets the last status
+    of every run, however it ended (the server keeps it in the project's
+    record); an exception it raises is logged and changes nothing.
     """
 
     def __init__(self) -> None:
@@ -363,12 +373,21 @@ class ProjectRun:
     def running(self) -> bool:
         return self.status().state in ("running", "reading")
 
+    def _ended(self, on_end: Callable[[RunStatus], None] | None) -> None:
+        if on_end is None:
+            return
+        try:
+            on_end(self.status())
+        except Exception:  # keeping the record must not change how the run ended
+            _LOG.warning("could not keep the run in the project's record", exc_info=True)
+
     def start(
         self,
         command: Sequence[str],
         txtinout: Path,
         *,
         after: Callable[[], None] | None = None,
+        on_end: Callable[[RunStatus], None] | None = None,
     ) -> bool:
         """Start ``command`` in ``txtinout``; False when a run is going on already."""
         with self._lock:
@@ -390,9 +409,12 @@ class ProjectRun:
             )
         except OSError as exc:
             self._set(state="failed", finished_at=_now(), error=f"SWAT+ did not start: {exc}")
+            self._ended(on_end)
             return True
         self._proc = proc
-        threading.Thread(target=self._follow, args=(proc, txtinout, after), daemon=True).start()
+        threading.Thread(
+            target=self._follow, args=(proc, txtinout, after, on_end), daemon=True
+        ).start()
         return True
 
     def stop(self) -> RunStatus:
@@ -405,6 +427,18 @@ class ProjectRun:
         return self.status()
 
     def _follow(
+        self,
+        proc: subprocess.Popen[bytes],
+        txtinout: Path,
+        after: Callable[[], None] | None,
+        on_end: Callable[[RunStatus], None] | None = None,
+    ) -> None:
+        try:
+            self._watch(proc, txtinout, after)
+        finally:
+            self._ended(on_end)
+
+    def _watch(
         self, proc: subprocess.Popen[bytes], txtinout: Path, after: Callable[[], None] | None
     ) -> None:
         head: list[str] = []
@@ -422,6 +456,9 @@ class ProjectRun:
                     success = True
                 progress = _PROGRESS.search(line)
                 if progress is None:
+                    banner = _BANNER_REVISION.match(line) if last_day is None else None
+                    if banner is not None:
+                        self._set(swatplus_revision=banner.group(1))
                     if line.strip():
                         (head if len(head) < 8 and last_day is None else tail).append(line)
                     continue
