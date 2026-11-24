@@ -13,14 +13,28 @@ interface Part {
   fresh?: boolean; // read again for every question
 }
 
+// The assistant bar's context, by level: what the AI weighs first comes first.
 const ASSISTANT_BAR: { group: string; parts: Part[] }[] = [
   {
-    group: "Instructions and context",
+    group: "Instructions",
     parts: [
-      { name: "Fixed instructions", what: "The assistant's ground rules, the same for every project." },
+      {
+        name: "Fixed instructions",
+        what: "The assistant's ground rules, the same for every project: the project's status first, whatever the question.",
+      },
       {
         name: "App guide",
         what: "The screens of SWAT+ai, and every model option of Run SWAT+ with its choices and what each needs.",
+      },
+    ],
+  },
+  {
+    group: "Level 1 · The project",
+    parts: [
+      {
+        name: "Project record",
+        what: "swatplusai/project.json: the versions (SWAT+ai, the Editor that wrote the files, the SWAT+ revision they are for), the last Setup Check, and the latest 5 runs, sensitivity analyses and calibrations with what they gave (the parameter rankings, the sets accepted, the best scores, the narrowed ranges), without the folder's path.",
+        fresh: true,
       },
       {
         name: "Project settings",
@@ -28,30 +42,49 @@ const ASSISTANT_BAR: { group: string; parts: Part[] }[] = [
         fresh: true,
       },
       {
-        name: "Project record",
-        what: "swatplusai/project.json: the versions (SWAT+ai, the Editor that wrote the files, the SWAT+ revision they are for), the last Setup Check, and the latest 5 runs, sensitivity analyses and calibrations with what they gave (the parameter rankings, the sets accepted, the best scores, the narrowed ranges), without the folder's path.",
-        fresh: true,
-      },
-      {
         name: "Project summary",
         what: "The period, the warm-up, the numbers of HRUs, channels, aquifers and subbasins, the PET method and the basin area.",
-      },
-      {
-        name: "Findings",
-        what: "The last Setup Check's, and the rules on the outputs of the last run, in two groups.",
       },
     ],
   },
   {
-    group: "Conversation",
-    parts: [{ name: "Earlier messages", what: "The last 20 messages of this project's conversation." }],
+    group: "Level 2 · Status, by SWAT+ai (first in the prompt)",
+    parts: [
+      {
+        name: "Blocking",
+        what: "Errors of the Setup Check; a Setup Check never run, or older than the input files or the model options; a last run that failed or was stopped; a run, analysis or calibration with another SWAT+ revision than the input files'. Raised at the start of every answer, whatever the question.",
+        fresh: true,
+      },
+      {
+        name: "Attention",
+        what: "The Setup Check's warnings and the findings on the last run's outputs. Raised when they bear on the question.",
+        fresh: true,
+      },
+      {
+        name: "Findings",
+        what: "The last Setup Check's, and the rules on the outputs of the last run, in two groups, in full.",
+      },
+    ],
   },
   {
-    group: "Your message",
+    group: "Level 3 · The screen",
+    parts: [{ name: "The screen", what: "The screen you asked the question on." }],
+  },
+  {
+    group: "Level 4 · SWAT+ documentation",
     parts: [
-      { name: "Your question", what: "As you typed it." },
-      { name: "The screen", what: "The screen you asked it on." },
-      { name: "Documentation", what: "Up to 5 passages of the SWAT+ input/output documentation, found for the question." },
+      {
+        name: "Passages",
+        what: "Up to 5 passages of the SWAT+ input/output documentation that name the SWAT+ names of the context: those in your question (esco, cn2, hydrology.hyd), the files of the Setup Check's findings, the parameters of the latest analysis or calibration. None when none names them.",
+        fresh: true,
+      },
+    ],
+  },
+  {
+    group: "Conversation and question",
+    parts: [
+      { name: "Earlier messages", what: "The last 20 messages of this project's conversation." },
+      { name: "Your question", what: "As you typed it, in any language." },
     ],
   },
 ];

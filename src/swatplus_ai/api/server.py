@@ -204,6 +204,7 @@ from swatplus_ai.project_state import (
     write_project_name,
 )
 from swatplus_ai.prompts import ProjectSummary, build_grounded_finding_detail_prompt
+from swatplus_ai.prompts.project_status import swatplus_names
 from swatplus_ai.runner.model_options import (
     option_views,
     precipitation_steps,
@@ -1223,8 +1224,10 @@ def _run_setup_check(
         findings_to=project_setup_findings_file(source.path),
     )
     try:
-        note_setup_check(source.path, fresh.state.findings)
-    except OSError:
+        note_setup_check(
+            source.path, fresh.state.findings, model_options=read_model_options(source.path)
+        )
+    except (OSError, ValueError):
         _LOG.warning("cannot keep the setup check in %s's record", source.path, exc_info=True)
 
 
@@ -2322,6 +2325,7 @@ def _project_app(
                     summary=ProjectSummary.from_project(project),
                     findings=tuple(findings),
                     evaluation=tuple(evaluation),
+                    names=swatplus_names(project),
                     backend=backend,
                     store=ChatStore.new(project_chats_dir(project_path)),
                     model=model,

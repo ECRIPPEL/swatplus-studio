@@ -196,6 +196,8 @@ def no_real_retrieval(monkeypatch: pytest.MonkeyPatch) -> None:
 
     # The Module 2 prompt also searches the calibrated parameters' names.
     monkeypatch.setattr("swatplus_ai.prompts.grounding.retrieve_passages_for_terms", _empty_terms)
+    # Chat turns search the SWAT+ names of their context.
+    monkeypatch.setattr("swatplus_ai.prompts.grounding.retrieve_passages_for_context", _empty_terms)
 
 
 @pytest.fixture

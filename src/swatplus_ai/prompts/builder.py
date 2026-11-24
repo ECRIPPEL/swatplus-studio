@@ -289,21 +289,26 @@ def build_chat_messages(
     screen: str | None = None,
     settings: str | None = None,
     record: str | None = None,
+    status: str | None = None,
 ) -> list[Message]:
     """Messages for one chat turn: the system prompt, the prior turns, then ``question``.
 
-    The system prompt carries the app guide, the project's ``settings``
-    (see :func:`~swatplus_ai.prompts.app_context.render_project_settings`),
-    the project's ``record`` (see
-    :func:`~swatplus_ai.project_record.render_for_assistant`), the project
-    summary and the findings (the Setup Check's ``findings``
-    and the run outputs' ``evaluation``, in their own groups). The screen
-    the question was asked on (a :data:`CHAT_SCREENS` key) and the
-    passages retrieved for it travel in the last user message only, so
+    The system prompt carries the context in levels: the project's
+    ``status`` first (see
+    :func:`~swatplus_ai.prompts.project_status.render_status`), then the
+    project: its ``record`` (see
+    :func:`~swatplus_ai.project_record.render_for_assistant`), its
+    ``settings`` (see
+    :func:`~swatplus_ai.prompts.app_context.render_project_settings`) and
+    its summary; then the findings (the Setup Check's ``findings`` and the
+    run outputs' ``evaluation``, in their own groups) and the app guide.
+    The screen the question was asked on (a :data:`CHAT_SCREENS` key) and
+    the documentation passages travel in the last user message only, so
     ``history`` stays the plain questions and answers.
     """
     system = (
         _load_template(_CHAT_TEMPLATE_RESOURCE)
+        .replace("{{PROJECT_STATUS}}", status or "Not worked out for this conversation.")
         .replace("{{APP_GUIDE}}", render_app_guide())
         .replace("{{PROJECT_SETTINGS}}", settings or "Not read for this conversation.")
         .replace(
@@ -319,7 +324,7 @@ def build_chat_messages(
         else ""
     )
     turn = (
-        f"{question}\n\n{where}## Reference passages for this question\n\n"
+        f"{question}\n\n{where}## SWAT+ documentation on the names in this context\n\n"
         f"{_render_static_passages(static_passages)}"
     )
     return [

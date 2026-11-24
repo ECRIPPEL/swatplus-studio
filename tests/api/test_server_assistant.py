@@ -182,3 +182,24 @@ def test_the_chat_reads_the_projects_record(project: Path) -> None:
     assert '"executable": "rev61.0.1_64rel.exe"' in system, "read again for each question"
     assert "**SWAT+ versions:**" in system
     assert str(project) not in system.split("## Project record")[1].split("## Project summary")[0]
+
+
+def test_the_status_comes_first_and_the_documentation_follows_swat_names(
+    project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from swatplus_ai.prompts import grounding
+
+    searched: list[list[str]] = []
+    monkeypatch.setattr(
+        grounding, "retrieve_passages_for_context", lambda terms, **_: searched.append(terms) or ()
+    )
+    backend = _Recording(replies=["First run the Setup Check."])
+    client = TestClient(create_app(project, backend=backend))
+    _ask(client, "posso calibrar? e o hydrology.hyd?")
+    system = backend.seen[0][0].content
+    order = [system.index(f"## {h}") for h in ("Project status", "Project record", "Findings")]
+    assert order == sorted(order), "the status first, then the project, then the findings"
+    status = system.split("## Project status")[1].split("## Project record")[0]
+    assert "The Setup Check has not run on this project" in status
+    assert searched[0][0] == "hydrology.hyd", "the SWAT+ name of the question, not its words"
+    assert "posso" not in searched[0]

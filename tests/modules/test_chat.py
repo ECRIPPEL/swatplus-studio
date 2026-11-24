@@ -43,9 +43,7 @@ class _Failing(MockBackend):
 
 @pytest.fixture
 def one_passage(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(
-        grounding, "retrieve_passages_for_question", lambda question, **_: (PASSAGE,)
-    )
+    monkeypatch.setattr(grounding, "retrieve_passages_for_context", lambda terms, **_: (PASSAGE,))
 
 
 @pytest.fixture
@@ -100,7 +98,7 @@ def test_chat_messages_keep_passages_on_the_current_question_only() -> None:
     assert "- n_hrus: 7" in system.content
     assert middle == history
     assert last.role == "user"
-    assert last.content.startswith("q2\n\n## Reference passages for this question")
+    assert last.content.startswith("q2\n\n## SWAT+ documentation on the names in this context")
     assert "[io:print.prt:nyskip] nyskip" in last.content
 
 

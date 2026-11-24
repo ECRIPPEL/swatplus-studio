@@ -3,8 +3,9 @@
 A :class:`ChatSession` holds what every turn needs: the project summary,
 the rule findings (setup and evaluation stages; the gauge rule too when
 observed data is attached), the LLM backend and the conversation so far.
-Each question gets its own I/O-docs passages
-(:func:`~swatplus_ai.prompts.grounding.retrieve_passages_for_question`),
+Each question gets the project's status, record and settings as they are
+then, and I/O-docs passages on the SWAT+ names of its context
+(:func:`~swatplus_ai.prompts.grounding.retrieve_passages_for_context`),
 sent with that question only, so the stored history stays plain text.
 Replies are checked like the setup report: a ``[doc:<id>]`` handle the
 model was not shown is reported as unknown.
@@ -31,7 +32,11 @@ from swatplus_ai.modules.setup_check import _dispatch
 from swatplus_ai.observed import read_gauge_index
 from swatplus_ai.parser.txtinout import TxtInOutProject
 from swatplus_ai.project_record import render_for_assistant
-from swatplus_ai.project_state import project_chats_dir, project_retrieval_cache_dir
+from swatplus_ai.project_state import (
+    project_chats_dir,
+    project_retrieval_cache_dir,
+    read_manifest,
+)
 from swatplus_ai.prompts import (
     FormattedResponse,
     ProjectSummary,
@@ -41,6 +46,12 @@ from swatplus_ai.prompts import (
     grounding,
 )
 from swatplus_ai.prompts.app_context import render_project_settings
+from swatplus_ai.prompts.project_status import (
+    documentation_terms,
+    project_status,
+    render_status,
+    swatplus_names,
+)
 
 MAX_HISTORY_MESSAGES: Final = 20
 """Prior messages sent with each question (ten exchanges). Older ones stay in the transcript."""
@@ -105,6 +116,7 @@ class ChatSession:
     findings: tuple[Finding, ...]
     backend: LLMBackend
     evaluation: tuple[Finding, ...] = ()
+    names: frozenset[str] = frozenset()  # the project's SWAT+ names (see swatplus_names)
     store: ChatStore | None = None
     history: list[Message] = field(default_factory=list)
     model: str | None = None
@@ -136,7 +148,11 @@ class ChatSession:
             if self.retrieval_cache_dir is not None
             else project_retrieval_cache_dir(self.project_path)
         )
-        passages = grounding.retrieve_passages_for_question(question, cache_dir=cache_dir)
+        terms = documentation_terms(
+            question, self.findings, self.names, read_manifest(self.project_path)
+        )
+        passages = grounding.retrieve_passages_for_context(terms, cache_dir=cache_dir)
+        status = render_status(project_status(self.project_path, self.findings, self.evaluation))
         messages = build_chat_messages(
             self.findings,
             self.summary,
@@ -149,6 +165,7 @@ class ChatSession:
             # a run or a calibration block may have ended since.
             settings=render_project_settings(self.project_path),
             record=render_for_assistant(self.project_path),
+            status=status,
         )
         raw = await _dispatch(
             self.backend, messages, stream=stream, on_delta=on_delta, model=self.model
@@ -201,6 +218,7 @@ def open_chat(
         summary=ProjectSummary.from_project(project),
         findings=findings,
         evaluation=evaluation,
+        names=swatplus_names(project),
         backend=backend,
         store=store,
         history=history,

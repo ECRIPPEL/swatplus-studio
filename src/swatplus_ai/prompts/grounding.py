@@ -291,6 +291,27 @@ def retrieve_passages_for_question(
     return tuple(_to_static_passage(p) for p in hits)
 
 
+def retrieve_passages_for_context(
+    terms: Sequence[str],
+    *,
+    max_passages: int = DEFAULT_K_PER_QUESTION,
+    retriever: Retriever | None = None,
+    cache_dir: Path | None = None,
+) -> tuple[StaticPassage, ...]:
+    """I/O-docs passages for a chat turn: those that name the context's SWAT+ names.
+
+    ``terms`` come most relevant first (see
+    :func:`~swatplus_ai.prompts.project_status.documentation_terms`); each
+    gives at most one passage, and only one whose text names it, so a
+    question with nothing to look up gets no passages rather than
+    unrelated ones.
+    """
+    found = retrieve_passages_for_terms(
+        terms, k_per_term=1, retriever=retriever, cache_dir=cache_dir
+    )
+    return found[:max_passages]
+
+
 def _default_retriever(cache_dir: Path | None) -> Retriever:
     def _search(query: str, k: int = DEFAULT_K_PER_FINDING) -> tuple[RetrievedPassage, ...]:
         return retrieve(query, k=k, cache_dir=cache_dir)
@@ -347,6 +368,7 @@ __all__ = [
     "build_grounded_module1_prompt",
     "build_grounded_module2_prompt",
     "build_grounded_module3_prompt",
+    "retrieve_passages_for_context",
     "retrieve_passages_for_findings",
     "retrieve_passages_for_question",
     "retrieve_passages_for_terms",

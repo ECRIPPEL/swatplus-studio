@@ -135,15 +135,22 @@ def note_opening(path: Path) -> None:
         _keep(path, lambda record: record | {"input_files": found})
 
 
-def note_setup_check(path: Path, findings: Sequence[Finding]) -> None:
-    """Keep when the setup check ran and what it found."""
+def note_setup_check(
+    path: Path, findings: Sequence[Finding], *, model_options: Mapping[str, str] | None = None
+) -> None:
+    """Keep when the setup check ran, what it found and the model options it checked.
+
+    The options let the assistant tell when they changed after the check.
+    """
     counts = {s: sum(f.severity == s for f in findings) for s in ("error", "warning", "info")}
-    check = {
+    check: dict[str, Any] = {
         "checked_at": _now(),
         "errors": counts["error"],
         "warnings": counts["warning"],
         "notes": counts["info"],
     }
+    if model_options is not None:
+        check["model_options"] = dict(model_options)
     _keep(path, lambda record: record | {"setup_check": check})
 
 
