@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import sys
 import time
 from datetime import date
@@ -317,6 +318,19 @@ def test_a_stopped_block_shows_stopped_and_resumes(
     job = _wait(client)
     assert job["state"] == "stopped", job
     assert client.get("/api/calibration").json()["blocks"][0]["status"] == "stopped"
+
+    # A stopped block can start again from nothing, with the settings as they are now.
+    waiting = client.post("/api/calibration/reset", json={"block": "iteration1/runs"}, headers=JSON)
+    assert waiting.status_code == 409, "a block that has not run has nothing to reset"
+    reset = client.post("/api/calibration/reset", json={"block": "iteration1/morris"}, headers=JSON)
+    assert reset.status_code == 200, reset.text
+    assert reset.json()["blocks"][0]["status"] == "waiting"
+    folder = project / "swatplusai" / "runs" / "calibration" / "v1"
+    assert not (folder / "iteration1" / "morris").exists()
+    assert (folder / "calibration.json").is_file(), "the calibration itself stays"
+    record = json.loads((project / "swatplusai" / "project.json").read_text(encoding="utf-8"))
+    blocks = record["calibrations"][-1]["blocks"]
+    assert blocks[-1]["status"] == "reset" and blocks[-1]["block"] == "iteration1/morris"
 
 
 def test_each_station_says_its_drainage_area_and_aquifers(project: Path) -> None:

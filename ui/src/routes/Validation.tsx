@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import StopButton from "@/components/StopButton";
 import { Link } from "react-router-dom";
 import {
   Area,
@@ -139,10 +140,7 @@ export default function Validation() {
       <Header
         actions={
           running ? (
-            <Button variant="outline" className="gap-1.5" onClick={() => void stop()}>
-              <Square className="h-3.5 w-3.5" />
-              Stop
-            </Button>
+            <StopButton onStop={stop} />
           ) : (
             <Button className="gap-1.5" onClick={() => void start()} disabled={Boolean(blocked)} title={blocked ?? undefined}>
               <Play className="h-3.5 w-3.5" />

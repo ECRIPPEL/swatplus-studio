@@ -146,6 +146,25 @@ def _wait(run: ProjectRun, seconds: float = 20.0) -> None:
         time.sleep(0.05)
 
 
+def test_a_run_can_be_stopped(project: Path, tmp_path: Path) -> None:
+    # The Run screen's red Stop button: SWAT+ is ended, the run says stopped.
+    slow = tmp_path / "slow_swat.py"
+    slow.write_text(f"import time\nprint({_DAYS[0]!r}, flush=True)\ntime.sleep(60)\n")
+    run = ProjectRun()
+    ended: list[str] = []
+    assert run.start([sys.executable, str(slow)], project, on_end=lambda s: ended.append(s.state))
+    end = time.monotonic() + 20
+    while run.status().year is None and time.monotonic() < end:
+        time.sleep(0.05)
+    assert run.status().state == "running" and run.status().year == 2000
+    started = time.monotonic()
+    run.stop()
+    _wait(run, 15)
+    assert run.status().state == "stopped"
+    assert time.monotonic() - started < 10, "stopped at once, not when SWAT+ would have ended"
+    assert ended == ["stopped"]
+
+
 def test_a_run_follows_the_swat_console_and_reads_the_outputs(
     project: Path, tmp_path: Path
 ) -> None:

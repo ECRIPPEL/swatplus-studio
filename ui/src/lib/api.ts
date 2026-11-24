@@ -346,6 +346,11 @@ export async function newCalibration(): Promise<CalibrationView> {
   return postJson<CalibrationView>("/api/calibration/new", {});
 }
 
+/** Start a stopped or finished block again: its runs and the later blocks' are deleted. */
+export async function resetCalibrationBlock(block: string): Promise<CalibrationView> {
+  return postJson<CalibrationView>("/api/calibration/reset", { block });
+}
+
 /** Every run of a finished calibration block, for the dotty plots. */
 export async function getCalibrationRuns(block: string): Promise<CalibrationRuns> {
   return fetchJson<CalibrationRuns>(`/api/calibration/runs?${new URLSearchParams({ block }).toString()}`);

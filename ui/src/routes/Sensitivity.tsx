@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import StopButton from "@/components/StopButton";
 import { Link } from "react-router-dom";
 import { CheckCircle2, ListPlus, Loader2, Play, RotateCcw, Square, X, XCircle } from "lucide-react";
 import {
@@ -111,10 +112,7 @@ export default function Sensitivity() {
         desc="Morris screening (LH-OAT): SWAT+ runs r (p + 1) times, moving one parameter at a time, to show which parameters move the water balance and the flow."
         actions={
           running ? (
-            <Button variant="outline" className="gap-1.5" onClick={() => void stop()}>
-              <Square className="h-3.5 w-3.5" />
-              Stop
-            </Button>
+            <StopButton onStop={stop} />
           ) : (
             <Button
               className="gap-1.5"

@@ -659,6 +659,30 @@ export async function stopCalibrationBlock(): Promise<CalibrationJob> {
   return { state: "stopped", block: null, error: null };
 }
 
+/** A stopped or finished block, and the blocks after it, waiting again. */
+export async function resetCalibrationBlock(block: string): Promise<CalibrationView> {
+  await sleep(300);
+  const index = mockCalibration.blocks.findIndex((b) => b.id === block);
+  const status = mockCalibration.blocks[index]?.status;
+  if (status !== "stopped" && status !== "finished") {
+    throw new Error(`block ${index + 1} is ${status ?? "unknown"}: only a stopped or finished block can be reset`);
+  }
+  for (let i = index; i < mockCalibration.blocks.length; i++) {
+    mockBlockStarts.delete(mockCalibration.blocks[i].id);
+  }
+  mockCalibration = {
+    ...mockCalibration,
+    blocks: mockCalibration.blocks.map((b, i) =>
+      i < index
+        ? b
+        : b.kind === "calibration"
+          ? { ...b, status: "waiting", progress: null, accepted: null, best: null }
+          : { ...b, status: "waiting", progress: null }
+    ),
+  };
+  return mockCalibration;
+}
+
 /** A new calibration: every block waiting again. */
 export async function newCalibration(): Promise<CalibrationView> {
   await sleep(200);

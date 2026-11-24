@@ -59,6 +59,7 @@ export const {
   startCalibrationBlock,
   getCalibrationJob,
   stopCalibrationBlock,
+  resetCalibrationBlock,
   newCalibration,
   getCalibrationHydrograph,
   getCalibrationRuns,

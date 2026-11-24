@@ -20,6 +20,7 @@ from swatplus_ai.api.calibration import (
 )
 from swatplus_ai.api.models import CalibrationBlockVM, CalibrationViewVM, SensitivityBlockVM
 from swatplus_ai.calibration.config import load_config
+from swatplus_ai.calibration.driver import reset_steps
 from swatplus_ai.parser.txtinout import TxtInOutProject
 from tests.calibration.project import FIXTURE, write_setup
 
@@ -215,3 +216,15 @@ def test_the_ui_mock_follows_the_wire_contract() -> None:
     """The Calibration screen's example data must parse as what the server sends."""
     view = CalibrationViewVM.model_validate(json.loads(MOCK.read_text(encoding="utf-8")))
     assert len(view.blocks) == 6
+
+
+def test_a_reset_deletes_the_block_and_those_after_it(copy: Path) -> None:
+    config = read_stored_config(copy)
+    removed = reset_steps(config, copy, "iteration1/runs")
+    assert removed == ("iteration1/runs", "iteration2/runs", "validation/runs")
+    assert (copy / "iteration1" / "morris" / "classes.csv").is_file(), "the block before stays"
+    assert not (copy / "iteration2").exists(), "an emptied iteration folder goes too"
+    view = calibration_view(config, copy)
+    assert [b.status for b in view.blocks] == ["finished", "waiting", "waiting"]
+    with pytest.raises(ValueError, match="unknown step"):
+        reset_steps(config, copy, "iteration9/runs")

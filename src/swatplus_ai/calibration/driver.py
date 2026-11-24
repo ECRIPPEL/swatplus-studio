@@ -345,6 +345,33 @@ def _remove_workers(folder: Path) -> None:
     shutil.rmtree(folder, ignore_errors=True)
 
 
+def reset_steps(config: CalibrationConfig, root: Path, step: str) -> tuple[str, ...]:
+    """Delete ``step`` and every step after it in the calibration at ``root``.
+
+    Their runs and tables go, and so do the worker copies; the steps before
+    stay as they are. A step after another depends on its results (the
+    ranges it narrowed, the classes it found), so it cannot stay when that
+    one runs again. The next run of ``step`` starts it from nothing, with
+    the configuration it is given then. Returns the steps that had a folder.
+    """
+    steps = step_names(config)
+    if step not in steps:
+        raise ValueError(f"unknown step {step!r}; the steps are {list(steps)}")
+    root = Path(root)
+    removed: list[str] = []
+    for name in steps[steps.index(step) :]:
+        folder = root / name
+        if not folder.exists():
+            continue
+        shutil.rmtree(folder)
+        removed.append(name)
+        parent = folder.parent
+        if parent != root and parent.is_dir() and not any(parent.iterdir()):
+            parent.rmdir()
+    _remove_workers(workers_dir(config, root))
+    return tuple(removed)
+
+
 def step_names(config: CalibrationConfig) -> tuple[str, ...]:
     """The steps of ``config`` in the order they run."""
     names: list[str] = []
@@ -542,6 +569,7 @@ __all__ = [
     "Progress",
     "ValidationResult",
     "calibration_root",
+    "reset_steps",
     "run_calibration",
     "runs_root",
     "step_names",

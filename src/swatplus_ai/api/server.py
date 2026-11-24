@@ -150,7 +150,7 @@ from swatplus_ai.api.sensitivity import (
 )
 from swatplus_ai.api.sensitivity import plan as sensitivity_plan
 from swatplus_ai.calibration.config import CalibrationConfig
-from swatplus_ai.calibration.driver import CONFIG_NAME, step_names
+from swatplus_ai.calibration.driver import CONFIG_NAME, reset_steps, step_names
 from swatplus_ai.calibration.results import read_calibration, read_stored_config
 from swatplus_ai.calibration.sensitivity import SensitivityConfig
 from swatplus_ai.diagnostics import DiagnosticEngine
@@ -2136,6 +2136,60 @@ def _project_app(
         )
         plan = plan_view(calibration_setup(), read_options(project_path).effective)
         return JSONResponse(content=plan.model_dump(by_alias=True))
+
+    @app.post("/api/calibration/reset")
+    async def _reset_calibration_block(request: Request) -> JSONResponse:
+        """Start a stopped or finished block of the screen's calibration again.
+
+        Its runs and those of the blocks after it are deleted (they start
+        from its results); the blocks before stay. The block runs next with
+        the setup and Settings as they are then.
+        """
+        refused = _json_only(request)
+        if refused is not None:
+            return refused
+        job = calibration_job()
+        if job is not None and job.running():
+            detail = "a calibration block is running: stop it before resetting a block"
+            return JSONResponse(status_code=409, content={"detail": detail})
+        try:
+            body = await request.json()
+            block = body.get("block") if isinstance(body, dict) else None
+            if not isinstance(block, str) or not block:
+                raise ValueError("name the block to reset")
+        except ValueError as exc:
+            return JSONResponse(status_code=422, content={"detail": str(exc)})
+        found = None if calibration is not None else find_calibration(project_path, None)
+        if found is None or not _SCREEN_CALIBRATION.fullmatch(found[1].name):
+            detail = "only a calibration set up on the screen can have a block reset here"
+            return JSONResponse(status_code=409, content={"detail": detail})
+        config, root = found
+        view = _with_job(calibration_view(config, root), root, job)
+        status = next((b.status for b in view.blocks if b.id == block), None)
+        if status is None:
+            return JSONResponse(status_code=422, content={"detail": f"no block {block!r}"})
+        if status not in ("stopped", "finished"):
+            detail = f"block {block} is {status}: only a stopped or finished block can be reset"
+            return JSONResponse(status_code=409, content={"detail": detail})
+        removed = await asyncio.to_thread(reset_steps, config, root, block)
+        try:
+            note_analysis(
+                project_path,
+                "calibrations",
+                {"id": root.name, "folder": _in_state(project_path, root), **_ran_with(config)},
+                block={
+                    "block": block,
+                    "status": "reset",
+                    "finished_at": datetime.datetime.now()
+                    .astimezone()
+                    .isoformat(timespec="seconds"),
+                    "blocks_removed": list(removed),
+                },
+            )
+        except OSError:
+            _LOG.warning("cannot keep the reset in %s's record", project_path, exc_info=True)
+        fresh = calibration_view(config, root, channel_names=channel_names())
+        return JSONResponse(content=_with_job(fresh, root, job).model_dump(by_alias=True))
 
     @app.get("/api/calibration/setup")
     def _calibration_setup() -> JSONResponse:

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import StopButton from "@/components/StopButton";
 import { Link } from "react-router-dom";
-import { AlertTriangle, ArrowRight, ChevronDown, ChevronRight, Loader2, Lock, Play, Sliders, Square } from "lucide-react";
+import { AlertTriangle, ArrowRight, ChevronDown, ChevronRight, Loader2, Lock, Play, RotateCcw, Sliders } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -35,6 +36,7 @@ import {
   newCalibration,
   startCalibrationBlock,
   stopCalibrationBlock,
+  resetCalibrationBlock,
 } from "@/lib/client";
 import {
   activeParameters,
@@ -519,6 +521,11 @@ function CalibrationBody({
       setStartError(err instanceof Error ? err.message : String(err));
     }
   };
+  const reset = async (index: number) => {
+    setStartError(null);
+    await resetCalibrationBlock(raw[index].id);
+    onStarted();
+  };
   const startOver = async () => {
     await newCalibration();
     setSelected(0);
@@ -562,6 +569,12 @@ function CalibrationBody({
           }
           onRun={() => void run(selected)}
           onStop={own && jobRuns && selected === running ? () => void stop() : null}
+          onReset={
+            own && running < 0 && (block.status === "stopped" || block.status === "finished")
+              ? () => reset(selected)
+              : null
+          }
+          blockCount={raw.length}
           onGoStep={own ? go : null}
         />
       ) : null}
@@ -796,6 +809,76 @@ function Stepper({
 }
 
 /** "Set up a new calibration", asked twice: the results so far stay in their folder. */
+// Reset block N: asks first, since the block's runs (and the later blocks') are deleted.
+function ResetBlock({
+  index,
+  blockCount,
+  onReset,
+  disabled,
+}: {
+  index: number;
+  blockCount: number;
+  onReset: () => Promise<void>;
+  disabled: boolean;
+}) {
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const after = blockCount - index - 1; // the blocks after this one
+  const later =
+    after <= 0
+      ? ""
+      : after === 1
+        ? `, and those of block ${blockCount}`
+        : after === 2
+          ? `, and those of blocks ${index + 2} and ${blockCount}`
+          : `, and those of blocks ${index + 2} to ${blockCount}`;
+  const kept = index === 0 ? "" : index === 1 ? " Block 1 stays." : ` Blocks 1 to ${index} stay.`;
+  const confirm = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await onReset();
+      setAsking(false);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+  if (!asking) {
+    return (
+      <Button
+        size="sm"
+        variant="outline"
+        className="h-8 gap-1.5"
+        onClick={() => setAsking(true)}
+        disabled={disabled}
+        title="Start this block again with the setup and Settings as they are now"
+      >
+        <RotateCcw className="h-3.5 w-3.5" />
+        Reset block {index + 1}
+      </Button>
+    );
+  }
+  return (
+    <div className="flex max-w-[520px] flex-wrap items-center justify-end gap-2 rounded-md border border-destructive/40 bg-destructive/5 px-2.5 py-1.5 text-[12px]">
+      <span>
+        Reset block {index + 1}? Its runs so far are deleted{later}; it starts again with the setup and
+        Settings as they are now.{kept}
+      </span>
+      {error ? <span className="text-destructive">{error}</span> : null}
+      <Button size="sm" variant="destructive" className="h-7 text-[12px]" onClick={() => void confirm()} disabled={busy}>
+        {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
+        Yes, reset
+      </Button>
+      <Button size="sm" variant="outline" className="h-7 text-[12px]" onClick={() => setAsking(false)} disabled={busy}>
+        Cancel
+      </Button>
+    </div>
+  );
+}
+
 function NewCalibration({
   folder,
   disabled,
@@ -864,6 +947,8 @@ function BlockCard({
   error,
   onRun,
   onStop,
+  onReset,
+  blockCount,
   onGoStep,
 }: {
   index: number;
@@ -889,6 +974,10 @@ function BlockCard({
   onRun: () => void;
   /** Stop the block (null when it is not running here). */
   onStop: (() => void) | null;
+  /** Start the block again, deleting its runs and the later blocks' (null: not now). */
+  onReset: (() => Promise<void>) | null;
+  /** How many blocks the calibration has, for what a reset deletes. */
+  blockCount: number;
   /** Open a setup step (null without a setup). */
   onGoStep: ((step: WizardStep, scale?: CalibrationScale) => void) | null;
 }) {
@@ -928,18 +1017,23 @@ function BlockCard({
             Block {index + 1} · {kindLabel(block)} · {SCALE_LABEL[block.scale]}
           </CardTitle>
           {(isNext || resumable) && canStart ? (
-            <Button size="sm" className="h-8 gap-1.5" onClick={onRun} disabled={blocked || starting}>
-              {starting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Play className="h-3.5 w-3.5" />}
-              {resumable ? "Resume" : "Run"} block {index + 1}
-            </Button>
+            <div className="flex items-center gap-2">
+              {onReset ? (
+                <ResetBlock index={index} blockCount={blockCount} onReset={onReset} disabled={starting} />
+              ) : null}
+              <Button size="sm" className="h-8 gap-1.5" onClick={onRun} disabled={blocked || starting}>
+                {starting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Play className="h-3.5 w-3.5" />}
+                {resumable ? "Resume" : "Run"} block {index + 1}
+              </Button>
+            </div>
           ) : (
             <div className="flex items-center gap-2">
               <Badge variant={isNext ? "default" : status.variant}>{isNext ? "ready to run" : status.label}</Badge>
               {onStop ? (
-                <Button size="sm" variant="outline" className="h-8 gap-1.5" onClick={onStop}>
-                  <Square className="h-3 w-3" />
-                  Stop
-                </Button>
+                <StopButton size="sm" className="h-8" onStop={onStop} />
+              ) : null}
+              {onReset ? (
+                <ResetBlock index={index} blockCount={blockCount} onReset={onReset} disabled={false} />
               ) : null}
             </div>
           )}
