@@ -12,7 +12,12 @@ import pytest
 from fastapi.testclient import TestClient
 
 import swatplus_ai.api.server as server
-from swatplus_ai.api.calibration import calibration_view, find_calibration, read_stored_config
+from swatplus_ai.api.calibration import (
+    block_summary,
+    calibration_view,
+    find_calibration,
+    read_stored_config,
+)
 from swatplus_ai.api.models import CalibrationBlockVM, CalibrationViewVM, SensitivityBlockVM
 from swatplus_ai.calibration.config import load_config
 from swatplus_ai.parser.txtinout import TxtInOutProject
@@ -101,6 +106,32 @@ def test_a_finished_calibration_shows_its_results(finished_calibration: tuple[Pa
     assert view.validation.runs == second.accepted
     assert view.gauges.bfi == ("cha01",)
     assert view.root == root.as_posix()
+
+
+def test_each_block_gives_its_results_for_the_projects_record(
+    finished_calibration: tuple[Path, Path],
+) -> None:
+    root = finished_calibration[1]
+    config = read_stored_config(root)
+    morris = block_summary(config, root, "iteration1/morris")
+    assert (morris["kind"], morris["runs"], morris["runs_ok"]) == ("sensitivity", 6, 6)
+    mu = [p["mu_star"] for p in morris["ranking"]]
+    assert mu == sorted(mu, reverse=True), "from the most to the least influential"
+    classes = pd.read_csv(root / "iteration1" / "morris" / "classes.csv").set_index("parameter")
+    assert {p["parameter"]: p["class"] for p in morris["ranking"]} == classes["group"].to_dict()
+
+    runs = block_summary(config, root, "iteration1/runs")
+    scores = pd.read_csv(root / "iteration1" / "runs" / "scores.csv")
+    assert runs["kind"] == "calibration"
+    assert runs["accepted_sets"] == int(scores["accepted"].sum())
+    assert runs["best_accepted"]["e_agg"] == pytest.approx(
+        scores[scores["accepted"]]["e_agg"].min()
+    )
+    ranges = pd.read_csv(root / "iteration1" / "runs" / "ranges.csv").set_index("parameter")
+    narrowed = {r["parameter"]: tuple(r["narrowed_to"]) for r in runs["ranges"]}
+    assert narrowed == {k: (ranges.at[k, "new_min"], ranges.at[k, "new_max"]) for k in narrowed}
+    assert json.dumps(runs), "plain JSON for the record"
+    assert block_summary(config, root, "iteration9/runs") == {}
 
 
 def test_a_step_without_scores_is_running_then_stopped(copy: Path) -> None:

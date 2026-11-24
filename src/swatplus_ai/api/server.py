@@ -62,7 +62,7 @@ import shutil
 import subprocess
 import sys
 import threading
-from collections.abc import AsyncIterator, Callable, Sequence
+from collections.abc import AsyncIterator, Callable, Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
@@ -87,7 +87,7 @@ from swatplus_ai.api.adapters import (
     to_soil_slices,
 )
 from swatplus_ai.api.balance import to_balance_options_vm, to_balance_vm
-from swatplus_ai.api.calibration import calibration_view, find_calibration
+from swatplus_ai.api.calibration import block_summary, calibration_view, find_calibration
 from swatplus_ai.api.calibration_job import CalibrationJob, JobStatus
 from swatplus_ai.api.calibration_options import (
     CalibrationOptions,
@@ -144,6 +144,8 @@ from swatplus_ai.api.sensitivity import (
     ScreeningJob,
     ScreeningRequest,
     SensitivityJob,
+    gauges,
+    result_summary,
     sensitivity_view,
 )
 from swatplus_ai.api.sensitivity import plan as sensitivity_plan
@@ -861,6 +863,7 @@ def create_app(
                     "finished_at": status.finished_at,
                     "status": status.state,
                     "error": status.error,
+                    **_results(lambda: block_summary(config, root, status.block), status.state),
                 },
             )
 
@@ -930,6 +933,8 @@ def create_app(
         except ValueError as exc:
             return JSONResponse(status_code=422, content={"detail": str(exc)})
 
+        stations = gauges(started.state.project, started.state.basin_graph())
+
         def keep_analysis(status: ScreeningJob) -> None:
             folder = Path(status.folder) if status.folder else None
             note_analysis(
@@ -947,6 +952,9 @@ def create_app(
                     "trajectories": config.trajectories,
                     "parameters": [p.key for p in config.parameters],
                     **_ran_with(config),
+                    **_results(
+                        lambda: result_summary(folder, stations) if folder else {}, status.state
+                    ),
                 },
             )
 
@@ -1398,6 +1406,17 @@ def _in_state(txtinout: Path, folder: Path) -> str:
         return Path(folder).relative_to(project_state_dir(txtinout)).as_posix()
     except ValueError:
         return Path(folder).name
+
+
+def _results(summary: Callable[[], Mapping[str, Any]], state: str) -> dict[str, Any]:
+    """What a finished calibration block or analysis gave, for the record; else nothing."""
+    if state != "done":
+        return {}
+    try:
+        return {"results": dict(summary())}
+    except Exception:  # the record keeps how it ended even when its results cannot be read
+        _LOG.warning("cannot summarise the results for the project's record", exc_info=True)
+        return {}
 
 
 def _ran_with(config: CalibrationConfig | SensitivityConfig) -> dict[str, str | None]:

@@ -14,6 +14,7 @@ from __future__ import annotations
 import math
 from collections.abc import Mapping, Sequence
 from pathlib import Path
+from typing import Any
 
 import pandas as pd
 
@@ -139,6 +140,71 @@ def calibration_view(
     )
 
 
+def block_summary(config: CalibrationConfig, root: Path, block: str | None) -> dict[str, Any]:
+    """What one block of the calibration gave, for the project's record (empty when unknown).
+
+    A sensitivity block: its parameters from the most to the least
+    influential, with mu*, sigma, the Morris class and whether the block
+    dropped the parameter. A calibration block: its runs, the sets
+    accepted, the best accepted set's scores, and each parameter's tested
+    range and the range the accepted sets narrowed it to.
+    """
+    view = calibration_view(config, root)
+    found = next((b for b in view.blocks if b.id == block), None)
+    if found is None:
+        return {}
+    done = found.progress
+    runs = (
+        {}
+        if done is None
+        else {
+            "runs": done.total,
+            "runs_ok": done.ok,
+            "runs_failed": done.failed + done.timeout,
+        }
+    )
+    if isinstance(found, SensitivityBlockVM):
+        ranked = sorted(
+            found.parameters, key=lambda p: -(p.mu_star if p.mu_star is not None else -1)
+        )
+        return {
+            "kind": "sensitivity",
+            "scale": found.scale,
+            "trajectories": found.settings.trajectories,
+            **runs,
+            "ranking": [
+                {
+                    "parameter": p.key,
+                    "mu_star": _round(p.mu_star),
+                    "sigma": _round(p.sigma),
+                    "class": p.group,
+                    "dropped": not p.active,
+                }
+                for p in ranked
+            ],
+        }
+    return {
+        "kind": "calibration",
+        "scale": found.scale,
+        **runs,
+        "accepted_sets": found.accepted,
+        "best_accepted": None if found.best is None else found.best.model_dump(),
+        "ranges": [
+            {
+                "parameter": p.key,
+                "change": p.change,
+                "tested": [p.min, p.max],
+                "narrowed_to": None if p.new_min is None else [p.new_min, p.new_max],
+            }
+            for p in found.parameters
+        ],
+    }
+
+
+def _round(value: float | None) -> float | None:
+    return None if value is None else float(f"{value:.3g}")
+
+
 def _progress(step: StepRecord) -> CalibrationStepVM | None:
     counts = step.counts
     if counts is None:
@@ -207,4 +273,4 @@ def _best(accepted: pd.DataFrame) -> CalibrationScoresVM | None:
     )
 
 
-__all__ = ["calibration_view", "find_calibration", "read_stored_config"]
+__all__ = ["block_summary", "calibration_view", "find_calibration", "read_stored_config"]

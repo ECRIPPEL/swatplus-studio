@@ -29,7 +29,7 @@ const ASSISTANT_BAR: { group: string; parts: Part[] }[] = [
       },
       {
         name: "Project record",
-        what: "swatplusai/project.json: the versions (SWAT+ai, the Editor that wrote the files, the SWAT+ revision they are for), the last Setup Check, and the latest 5 runs, sensitivity analyses and calibrations, without the folder's path.",
+        what: "swatplusai/project.json: the versions (SWAT+ai, the Editor that wrote the files, the SWAT+ revision they are for), the last Setup Check, and the latest 5 runs, sensitivity analyses and calibrations with what they gave (the parameter rankings, the sets accepted, the best scores, the narrowed ranges), without the folder's path.",
         fresh: true,
       },
       {

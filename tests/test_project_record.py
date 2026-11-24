@@ -151,3 +151,15 @@ def test_nothing_is_kept_in_a_project_swatplus_ai_did_not_open(tmp_path: Path) -
     note_run(txtinout, {"status": "done"})
     note_analysis(txtinout, "calibrations", {"id": "v1"}, block={"block": "b"})
     assert not (txtinout / "swatplusai").exists()
+
+
+def test_the_assistant_reads_the_top_of_each_ranking(project: Path) -> None:
+    ranking = [{"parameter": f"p{i}", "mu_star": 10 - i} for i in range(8)]
+    results = {"responses": [{"response": "Gauge G1: flow", "ranking": ranking}]}
+    note_analysis(project, "sensitivity_analyses", {"id": "v1", "results": results})
+    view = json.loads(render_for_assistant(project) or "{}")
+    (response,) = view["sensitivity_analyses"][0]["results"]["responses"]
+    assert [r["parameter"] for r in response["ranking"]] == ["p0", "p1", "p2", "p3", "p4"]
+    assert response["parameters_after_these"] == 3
+    kept = _record(project)["sensitivity_analyses"][0]["results"]["responses"][0]["ranking"]
+    assert len(kept) == 8, "the record itself keeps the whole ranking"

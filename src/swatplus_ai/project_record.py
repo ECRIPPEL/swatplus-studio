@@ -17,7 +17,11 @@ the end of a project the user has it all in one file:
 * ``sensitivity_analyses`` and ``calibrations``: each analysis and
   calibration started on their screens: its folder, how it ended (each
   block, for a calibration), the executable and its revision, compared
-  with the input files' the same way.
+  with the input files' the same way, and what it gave (``results``): an
+  analysis's ranking of the parameters for each response; a sensitivity
+  block's ranking with the Morris classes and the parameters dropped; a
+  calibration block's runs, accepted sets, best accepted scores and the
+  ranges the accepted sets narrowed.
 
 :func:`render_for_assistant` gives the assistant the record without the
 project's folder and with the latest entries of each list.
@@ -42,6 +46,7 @@ from swatplus_ai.project_state import (
 
 __all__ = [
     "LATEST_FOR_ASSISTANT",
+    "TOP_PARAMETERS_FOR_ASSISTANT",
     "note_analysis",
     "note_opening",
     "note_run",
@@ -53,6 +58,8 @@ __all__ = [
 
 # How many of the latest runs, analyses and calibrations the assistant reads.
 LATEST_FOR_ASSISTANT: Final = 5
+# How many parameters of each response of a sensitivity analysis it reads.
+TOP_PARAMETERS_FOR_ASSISTANT: Final = 5
 
 # "file.cio: written by SWAT+ editor v4.0.1 on 2026-11-23 16:55 for SWAT+ rev. 62"
 _EDITOR = re.compile(r"\beditor\s+v?(\d[\w.]*)", re.IGNORECASE)
@@ -171,9 +178,26 @@ def note_analysis(
     _keep(path, change)
 
 
+def _top_of_rankings(analysis: Mapping[str, Any]) -> dict[str, Any]:
+    """An analysis with each response's ranking cut to its most influential parameters."""
+    results = analysis.get("results")
+    if not isinstance(results, dict) or not isinstance(results.get("responses"), list):
+        return dict(analysis)
+    responses = []
+    for response in results["responses"]:
+        ranking = list(response.get("ranking", []))
+        short = {**response, "ranking": ranking[:TOP_PARAMETERS_FOR_ASSISTANT]}
+        if len(ranking) > TOP_PARAMETERS_FOR_ASSISTANT:
+            short["parameters_after_these"] = len(ranking) - TOP_PARAMETERS_FOR_ASSISTANT
+        responses.append(short)
+    return {**analysis, "results": {**results, "responses": responses}}
+
+
 def render_for_assistant(path: Path, *, latest: int = LATEST_FOR_ASSISTANT) -> str | None:
     """The record as the assistant reads it: no folder path, the latest entries only.
 
+    A sensitivity analysis gives each response's most influential
+    parameters only (an analysis of many stations lists many responses).
     None when the project has no record yet.
     """
     record = read_manifest(path)
@@ -195,4 +219,5 @@ def render_for_assistant(path: Path, *, latest: int = LATEST_FOR_ASSISTANT) -> s
         view[key] = items[-latest:]
         if len(items) > latest:
             view[f"{key}_before_these"] = len(items) - latest
+    view["sensitivity_analyses"] = [_top_of_rankings(a) for a in view["sensitivity_analyses"]]
     return json.dumps(view, indent=2, ensure_ascii=False)

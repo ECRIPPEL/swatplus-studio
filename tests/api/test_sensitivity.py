@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import sys
 import time
 from datetime import date
@@ -94,6 +95,26 @@ def test_an_analysis_runs_saves_its_setup_and_shows_its_result(project: Path) ->
     again = TestClient(server.create_app(project)).get("/api/sensitivity").json()
     assert [p["key"] for p in again["setup"]["parameters"]] == ["cn2", "esco"]  # kept
     assert again["setup"]["trajectories"] == 3
+
+    # The project's record keeps the analysis and what it gave.
+    record = project / "swatplusai" / "project.json"
+    for _ in range(100):  # kept just after the job says it is done
+        kept = json.loads(record.read_text(encoding="utf-8")).get("sensitivity_analyses")
+        if kept:
+            break
+        time.sleep(0.05)
+    (analysis,) = kept
+    assert (analysis["id"], analysis["folder"]) == ("v1", "runs/sensitivity/v1")
+    assert (analysis["status"], analysis["runs"], analysis["parameters"]) == (
+        "done",
+        9,
+        ["cn2", "esco"],
+    )
+    responses = {r["response"]: r["ranking"] for r in analysis["results"]["responses"]}
+    gauge = next(r for label, r in responses.items() if label.startswith("Gauge G1"))
+    assert {i["parameter"] for i in gauge} <= {"cn2", "esco"}
+    mu = [i["mu_star"] for i in gauge]
+    assert mu == sorted(mu, reverse=True), "from the most to the least influential"
 
 
 def test_refuses_parameters_the_project_cannot_change(project: Path) -> None:

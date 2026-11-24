@@ -401,6 +401,45 @@ def latest_result(txtinout: Path, stations: list[ScreeningGauge]) -> ScreeningRe
     return None
 
 
+def result_summary(root: Path, stations: list[ScreeningGauge]) -> dict[str, object]:
+    """What a finished analysis gave, for the project's record.
+
+    For each response (a variable at a station, named by ``stations``),
+    the parameters from the most to the least influential, each with its mu* (rounded to three
+    significant digits) and its Morris class. Empty when the analysis did
+    not finish.
+    """
+    if not finished(root):
+        return {}
+    result = _result(root, stations)
+    by_response: dict[str, list[ScreeningIndex]] = {}
+    for index in result.indices:
+        if index.mu_star is not None:
+            by_response.setdefault(index.response, []).append(index)
+    responses = []
+    for response in result.responses:
+        ranked = sorted(by_response.get(response.id, []), key=lambda i: -(i.mu_star or 0.0))
+        if not ranked:
+            continue
+        label = (
+            f"{response.group_label}: {response.label}" if response.group_label else response.label
+        )
+        responses.append(
+            {
+                "response": label,
+                "ranking": [
+                    {
+                        "parameter": i.parameter,
+                        "mu_star": float(f"{i.mu_star:.3g}"),
+                        "class": i.group,
+                    }
+                    for i in ranked
+                ],
+            }
+        )
+    return {"runs": result.runs, "runs_ok": result.ok, "responses": responses}
+
+
 def _result(root: Path, stations: list[ScreeningGauge]) -> ScreeningResult:
     stored = json.loads((root / "sensitivity.json").read_text(encoding="utf-8"))
     config = SensitivityConfig.model_validate(stored["analysis"])
