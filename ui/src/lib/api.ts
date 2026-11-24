@@ -31,6 +31,8 @@ import type {
   CalibrationRuns,
   CalibrationView,
   Finding,
+  FlowFilePeek,
+  FlowSeriesChoice,
   GaugeFit,
   HydrographPoint,
   EtComparison,
@@ -151,8 +153,17 @@ export async function pickObservedFile(): Promise<string | null> {
 }
 
 /** Import the stations of `path`, pair them with channels and attach them. */
-export async function importObserved(path: string): Promise<ObservedStations> {
-  return postJson<ObservedStations>("/api/observed/import", { path });
+/** Import a flow CSV: several stations, or one station's series with `series`. */
+export async function importObserved(
+  path: string,
+  series?: FlowSeriesChoice
+): Promise<ObservedStations> {
+  return postJson<ObservedStations>("/api/observed/import", { path, ...series });
+}
+
+/** What a picked flow CSV holds, and the channels a one-station series can go on. */
+export async function peekObserved(path: string): Promise<FlowFilePeek> {
+  return postJson<FlowFilePeek>("/api/observed/peek", { path });
 }
 
 /**

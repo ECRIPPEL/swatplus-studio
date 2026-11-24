@@ -17,11 +17,17 @@ channel within ``far_km`` whose drainage area is within ``far_area_tol``
 coordinates (its centroid) can lie several kilometres from a gauge on it.
 The pairing can be changed by hand.
 
+A file can also hold one station's series alone, two columns ``Date,Flow``
+(m³/s), daily or monthly: :func:`peek_flow_csv` says which kind a file is
+and guesses its time step, and :func:`read_flow_series` reads it as the
+station the user pairs with a channel by hand.
+
 :func:`write_gauge_index` writes the paired stations in the multisite
 layout :func:`~swatplus_ai.observed.read_gauge_index` reads
 (``obs_index.csv`` plus a daily and a monthly ``Date,Flow`` file per
-gauge), so the gauge fits, the hydrographs, the evaluation rules and the
-calibration use them unchanged. :func:`write_pairings` keeps the stations,
+gauge; a monthly series gets the monthly file only), so the gauge fits,
+the hydrographs, the evaluation rules and the calibration use them
+unchanged. :func:`write_pairings` keeps the stations,
 their daily flows and their pairing, so a pairing changed by hand is
 written again without reading the source (:func:`read_saved_flow`).
 Weather Extractor downloads are read by
@@ -33,6 +39,7 @@ from __future__ import annotations
 import csv
 import json
 import math
+import re
 from collections.abc import Iterable, Sequence
 from datetime import date
 from pathlib import Path
@@ -46,16 +53,21 @@ from swatplus_ai.observed.gauges import INDEX_FILENAME, ChannelPosition
 from swatplus_ai.parser.inputs.chandeg_con import ChandegCon, ChandegConRow
 
 __all__ = [
+    "FlowStep",
     "Pairing",
     "Station",
     "StationFlow",
     "pair_stations",
+    "peek_flow_csv",
+    "read_flow_series",
     "read_pairings",
     "read_saved_flow",
     "read_station_flow",
     "write_gauge_index",
     "write_pairings",
 ]
+
+FlowStep = Literal["daily", "monthly"]
 
 # Accepted spellings of each column (lower case); the first match wins.
 _COLUMNS: dict[str, tuple[str, ...]] = {
@@ -107,13 +119,18 @@ class Station(BaseModel):
 
 
 class StationFlow(BaseModel):
-    """The stations of a file and their daily flows (m³/s), one row per station and day."""
+    """The stations of a file and their flows (m³/s), one row per station and day.
+
+    With ``timestep`` monthly the rows are months instead, dated at the
+    month's end (a monthly ``Date,Flow`` file); the frame keeps its name.
+    """
 
     model_config = ConfigDict(frozen=True, arbitrary_types_allowed=True)
 
     source_path: Path
     stations: tuple[Station, ...]
     daily: pd.DataFrame  # columns: station, date (datetime64), flow (float)
+    timestep: FlowStep = "daily"
 
 
 class Pairing(BaseModel):
@@ -180,6 +197,115 @@ def read_station_flow(path: Path) -> StationFlow:
     daily = frame[["station", "date", "flow"]].sort_values(["station", "date"])
     return StationFlow(
         source_path=path, stations=tuple(stations), daily=daily.reset_index(drop=True)
+    )
+
+
+_YEAR_LAST = re.compile(r"\d{1,2}[/.-]\d{1,2}[/.-]\d{4}")
+
+
+def _read_dates(values: pd.Series) -> pd.Series:
+    """Dates as flow CSVs write them: year first (1993-01-31, 1993/1/31, 1993/1,
+    1993-01), month and year (01/1993), or day first with the year last
+    (31/01/1993: the day comes first, as in Brazilian records)."""
+    text = values.astype(str).str.strip()
+    sample = next((v for v in text if v and v.lower() != "nan"), "")
+    day_first = bool(_YEAR_LAST.fullmatch(sample))
+    return pd.to_datetime(text, errors="coerce", dayfirst=day_first, format="mixed")
+
+
+def _two_columns(header: Sequence[str]) -> tuple[str, str] | None:
+    """The date and flow columns of a one-station file, by name, else its first two."""
+    date_col, flow_col = _column(header, "date"), _column(header, "flow")
+    if date_col and flow_col:
+        return date_col, flow_col
+    if len(header) == 2:
+        return header[0], header[1]
+    return None
+
+
+def peek_flow_csv(path: Path) -> dict[str, object]:
+    """What a flow CSV holds, before it is read: its kind, period and likely time step.
+
+    ``kind`` is ``stations`` for a long file with a station column (read by
+    :func:`read_station_flow`) and ``series`` for one station's ``Date,Flow``
+    (read by :func:`read_flow_series`); ``timestep`` is the step its dates
+    suggest (``daily`` or ``monthly``), None when they do not say.
+    """
+    with path.open(newline="", encoding="utf-8-sig") as fh:
+        header = next(csv.reader(fh), [])
+    if _column(header, "station") is not None:
+        return {"kind": "stations", "columns": header}
+    columns = _two_columns(header)
+    if columns is None:
+        wanted = "two columns, Date and Flow (m³/s), or a station column for several stations"
+        raise ObservedDataError(path, 1, f"no column for the date and the flow: {wanted}")
+    frame = pd.read_csv(path, usecols=list(columns), dtype=str, encoding="utf-8-sig")
+    dates = _read_dates(frame[columns[0]]).dropna().sort_values()
+    if dates.empty:
+        raise ObservedDataError(path, 2, f"no date could be read in column {columns[0]!r}")
+    gaps = dates.diff().dt.days.dropna()
+    step: FlowStep | None = None
+    if not gaps.empty:
+        typical = float(gaps.median())
+        step = "daily" if typical <= 1.5 else "monthly" if 27 <= typical <= 32 else None
+    return {
+        "kind": "series",
+        "columns": header,
+        "rows": len(frame),
+        "first": dates.iloc[0].date().isoformat(),
+        "last": dates.iloc[-1].date().isoformat(),
+        "timestep": step,
+    }
+
+
+def read_flow_series(path: Path, *, timestep: FlowStep, code: str | None = None) -> StationFlow:
+    """Read one station's ``Date,Flow`` CSV (m³/s), daily or monthly.
+
+    The station is named ``code`` (by default the file's name). Monthly
+    values are dated at the month's end, whatever day the file gives.
+    Negative flows (such as -99, a common missing-value mark) count as
+    missing; a date given twice is an error.
+    """
+    with path.open(newline="", encoding="utf-8-sig") as fh:
+        header = next(csv.reader(fh), [])
+    columns = _two_columns(header)
+    if columns is None:
+        raise ObservedDataError(path, 1, "no column for the date and the flow (Date,Flow)")
+    frame = pd.read_csv(path, usecols=list(columns), dtype=str, encoding="utf-8-sig")
+    dates = _read_dates(frame[columns[0]])
+    flow = pd.to_numeric(frame[columns[1]], errors="coerce")
+    series = pd.DataFrame({"date": dates, "flow": flow.where(flow >= 0)}).dropna(subset=["date"])
+    if series.empty:
+        raise ObservedDataError(path, 2, f"no date could be read in column {columns[0]!r}")
+    if timestep == "monthly":
+        series["date"] = series["date"] + pd.offsets.MonthEnd(0)
+    twice = series["date"][series["date"].duplicated()]
+    if not twice.empty:
+        when = twice.iloc[0].date().isoformat()
+        step = "month" if timestep == "monthly" else "day"
+        raise ObservedDataError(
+            path, 0, f"the {step} {when} is given twice: is the time step right?"
+        )
+    name = code or path.stem
+    station_code = "".join(c if c.isalnum() or c in "-_" else "_" for c in name)[:40] or "station"
+    series = series.sort_values("date").assign(station=station_code)
+    valid = series.dropna(subset=["flow"])
+    station = Station(
+        code=station_code,
+        name=path.stem,
+        lat=None,
+        lon=None,
+        area_km2=None,
+        first_date=series["date"].min().date(),
+        last_date=series["date"].max().date(),
+        n_days=len(valid),
+        series=f"{timestep} mean (flow CSV)",
+    )
+    return StationFlow(
+        source_path=path,
+        stations=(station,),
+        daily=series[["station", "date", "flow"]].reset_index(drop=True),
+        timestep=timestep,
     )
 
 
@@ -366,7 +492,8 @@ def write_gauge_index(folder: Path, flow: StationFlow, pairs: Sequence[Pairing])
     """Write the paired stations as ``obs_index.csv`` plus daily and monthly files.
 
     Monthly values are the mean of the month's valid days, dated at the
-    month end (the multisite layout's convention). Stations without a
+    month end (the multisite layout's convention); a monthly series gets
+    its monthly file only. Stations without a
     channel are left out of the index. Returns the folder.
     """
     folder.mkdir(parents=True, exist_ok=True)
@@ -382,7 +509,10 @@ def write_gauge_index(folder: Path, flow: StationFlow, pairs: Sequence[Pairing])
         safe = "".join(c if c.isalnum() or c in "-_" else "_" for c in pair.station)
         daily_name = f"cha{pair.channel_id:03d}_obs_daily_{safe}.csv"
         monthly_name = f"cha{pair.channel_id:03d}_obs_mon_{safe}.csv"
-        _write_series(folder / daily_name, series)
+        if flow.timestep == "daily":
+            _write_series(folder / daily_name, series)
+        else:
+            daily_name = ""  # a monthly series has no daily file
         monthly = series.resample("ME").mean()
         _write_series(folder / monthly_name, monthly)
         rows.append(
@@ -435,6 +565,7 @@ def write_pairings(folder: Path, flow: StationFlow, pairs: Sequence[Pairing]) ->
     saved.to_csv(folder / SAVED_FLOW_FILENAME, index=False, float_format="%.6g")
     record = {
         "source": str(flow.source_path),
+        "timestep": flow.timestep,
         "stations": [s.model_dump(mode="json") for s in flow.stations],
         "pairings": [p.model_dump(mode="json") for p in pairs],
     }
@@ -467,4 +598,9 @@ def read_saved_flow(folder: Path) -> StationFlow | None:
     except (OSError, ValueError):
         return None
     daily["date"] = pd.to_datetime(daily["date"])
-    return StationFlow(source_path=source, stations=stations, daily=daily)
+    try:
+        kept = json.loads((folder / PAIRINGS_FILENAME).read_text(encoding="utf-8"))
+        step: FlowStep = "monthly" if kept.get("timestep") == "monthly" else "daily"
+    except (OSError, ValueError, AttributeError):
+        step = "daily"
+    return StationFlow(source_path=source, stations=stations, daily=daily, timestep=step)

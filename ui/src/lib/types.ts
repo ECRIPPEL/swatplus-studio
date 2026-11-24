@@ -202,6 +202,29 @@ export interface ObservedStations {
   stations: ObservedStation[];
 }
 
+export type FlowStep = "daily" | "monthly";
+
+// What a picked flow CSV holds (POST /api/observed/peek): several stations
+// (a station column) or one station's Date,Flow series, and the project's
+// channels such a series can be put on, the largest drainage area first.
+export interface FlowFilePeek {
+  path: string;
+  kind: "stations" | "series";
+  columns: string[];
+  rows?: number;
+  first?: string;
+  last?: string;
+  // the step the dates suggest; null when they do not say
+  timestep?: FlowStep | null;
+  channels: { id: number; name: string; areaKm2: number }[];
+}
+
+// How a one-station series is imported: its time step and its channel.
+export interface FlowSeriesChoice {
+  timestep: FlowStep;
+  channelId: number;
+}
+
 // Weather Extractor downloads found in the project's swatplusai/observed/
 // (GET /api/observed/find) and the flow datasets each holds.
 export interface ObservedDataset {

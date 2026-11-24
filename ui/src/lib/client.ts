@@ -28,6 +28,7 @@ export const {
   getObservedStations,
   pickObservedFile,
   importObserved,
+  peekObserved,
   setStationChannel,
   updateStation,
   getRunSetup,

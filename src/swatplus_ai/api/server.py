@@ -173,6 +173,8 @@ from swatplus_ai.observed.stations import (
     Pairing,
     StationFlow,
     pair_stations,
+    peek_flow_csv,
+    read_flow_series,
     read_pairings,
     read_saved_flow,
     read_station_flow,
@@ -528,6 +530,23 @@ def create_app(
                 choices = [(Path(c.path), tuple(c.datasets)) for c in ask.downloads]
                 keep = _near_channels(current.app.state.base_project)
                 flow = await asyncio.to_thread(read_downloads, choices, keep=keep)
+            elif ask.path and ask.timestep:
+                # One station's Date,Flow series, on the channel the user picked.
+                flow = await asyncio.to_thread(
+                    read_flow_series, Path(ask.path), timestep=ask.timestep
+                )
+                if ask.channel_id is None:
+                    raise ValueError("choose the channel the observed flow belongs to")
+                code = flow.stations[0].code
+                chosen = Pairing(
+                    station=code,
+                    channel_id=ask.channel_id,
+                    channel_name=None,
+                    distance_km=None,
+                    area_ratio=None,
+                    status="manual",
+                )
+                return await _attach_stations(flow, [chosen])
             elif ask.path:
                 flow = await asyncio.to_thread(read_station_flow, Path(ask.path))
             else:
@@ -540,6 +559,30 @@ def create_app(
         codes = {s.code for s in flow.stations}
         kept = [p for p in (saved[2] if saved else ()) if p.station in codes]
         return await _attach_stations(flow, kept)
+
+    @app.post("/api/observed/peek")
+    async def _peek_observed(request: Request) -> JSONResponse:
+        """What a picked flow CSV holds, and the channels a one-station series can go on."""
+        refused = _json_only(request)
+        if refused is not None:
+            return refused
+        if current.app is None:
+            return _no_project_open("/api/observed/peek")
+        try:
+            body = await request.json()
+            path = body.get("path") if isinstance(body, dict) else None
+            if not isinstance(path, str) or not path:
+                raise ValueError("give the path of a flow CSV")
+            peek = await asyncio.to_thread(peek_flow_csv, Path(path))
+        except (ValueError, OSError) as exc:
+            return JSONResponse(status_code=422, content={"detail": str(exc)})
+        project: TxtInOutProject = current.app.state.base_project
+        rows = project.chandeg_con.rows if project.chandeg_con is not None else ()
+        channels = [
+            {"id": r.id, "name": r.name, "areaKm2": round(r.area / 100, 1)}
+            for r in sorted(rows, key=lambda r: -r.area)
+        ]
+        return JSONResponse(content={**peek, "path": path, "channels": channels})
 
     @app.post("/api/observed/find")
     async def _find_observed(request: Request) -> JSONResponse:
@@ -1254,6 +1297,7 @@ _SERVER_PATHS = frozenset(
         "/api/observed",
         "/api/observed/pick",
         "/api/observed/import",
+        "/api/observed/peek",
         "/api/observed/channel",
         "/api/observed/station",
         "/api/observed/find",
@@ -1294,6 +1338,9 @@ class _ObservedImportRequest(BaseModel):
 
     path: str | None = Field(default=None, min_length=1, max_length=1000)
     downloads: list[_DownloadChoice] | None = Field(default=None, max_length=20)
+    # A one-station Date,Flow CSV: its time step and the channel it is on.
+    timestep: Literal["daily", "monthly"] | None = None
+    channel_id: int | None = Field(default=None, ge=1, alias="channelId")
 
 
 class _FindObservedRequest(BaseModel):

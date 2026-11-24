@@ -32,6 +32,8 @@ import type {
   CalibrationRuns,
   CalibrationView,
   Finding,
+  FlowFilePeek,
+  FlowSeriesChoice,
   GaugeFit,
   LaiCurves,
   EtComparison,
@@ -301,11 +303,54 @@ export async function getObservedStations(): Promise<ObservedStations> {
 
 export async function pickObservedFile(): Promise<string | null> {
   await sleep(300);
-  return "C:\\SWAT\\Mobile_Bay\\dataset\\flow\\flow.csv";
+  return "C:\\SWAT\\Robit\\Observed\\observedFlow.csv";
 }
 
-export async function importObserved(path: string): Promise<ObservedStations> {
+// The Robit example dataset's observed flow: one station, monthly, Date,Flow.
+export async function peekObserved(path: string): Promise<FlowFilePeek> {
+  await sleep(250);
+  return {
+    path,
+    kind: "series",
+    columns: ["Date", "Flow"],
+    rows: 60,
+    first: "1993-01-01",
+    last: "1997-12-01",
+    timestep: "monthly",
+    channels: [
+      { id: 63, name: "cha63", areaKm2: 202.4 },
+      { id: 61, name: "cha61", areaKm2: 151.9 },
+      { id: 12, name: "cha12", areaKm2: 38.6 },
+    ],
+  };
+}
+
+export async function importObserved(
+  path: string,
+  series?: FlowSeriesChoice
+): Promise<ObservedStations> {
   await sleep(900);
+  if (series) {
+    const station: ObservedStation = {
+      code: "observedFlow",
+      name: "observedFlow",
+      lat: null,
+      lon: null,
+      areaKm2: null,
+      firstDate: series.timestep === "monthly" ? "1993-01-31" : "1993-01-01",
+      lastDate: "1997-12-31",
+      nDays: 60,
+      channelId: series.channelId,
+      channelName: `cha${series.channelId}`,
+      distanceKm: null,
+      areaRatio: null,
+      match: "manual",
+      position: "outlet",
+      series: `${series.timestep} mean (flow CSV)`,
+    };
+    mockObserved = { source: path, stations: [station] };
+    return mockObserved;
+  }
   mockObserved = { source: path, stations: MOCK_STATIONS };
   return mockObserved;
 }
