@@ -136,9 +136,7 @@ class _BreaksMidStream(httpx.AsyncByteStream):
 
 
 async def test_stream_maps_mid_stream_read_error_after_partial_text() -> None:
-    first = (
-        b'data: {"choices": [{"index": 0, "delta": {"content": "par"}, "finish_reason": null}]}\n\n'
-    )
+    first = b'data: {"type": "response.output_text.delta", "delta": "par"}\n\n'
 
     def handler(_request: httpx.Request) -> httpx.Response:
         return httpx.Response(

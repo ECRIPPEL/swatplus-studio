@@ -15,7 +15,11 @@ its rules follow OpenAI's guide for open-source clients
   refreshed near expiry and saved together;
 * requests: ``POST /v1/responses`` with ``store: false`` and
   ``stream: true``, no ``temperature`` or ``max_output_tokens``, and the
-  system text as ``instructions`` (system-role items are refused).
+  system text as ``instructions`` (system-role items are refused);
+* tools: function tools in the top-level ``tools`` field, the calls back
+  as ``function_call`` items; with ``store: false`` every request sends the
+  whole history again, the calls and their ``function_call_output`` items
+  included (checked on the plan route on 2026-11-24).
 
 The session (tokens and the model picked for the account) is one file in
 the app's folder under the user's local app data, encrypted for the
@@ -39,20 +43,20 @@ import time
 import urllib.parse
 import uuid
 import webbrowser
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Callable, Sequence
 from pathlib import Path
 from typing import Any, ClassVar, Final
 
 import httpx
 
-from swatplus_ai.llm.backends.api_key import _BaseBackend
+from swatplus_ai.llm.backends.api_key import _ResponsesProtocol
 from swatplus_ai.llm.interface import (
     AuthError,
     LLMError,
     LLMResponse,
     Message,
     RateLimitError,
-    split_system,
+    ToolSpec,
 )
 
 AUTH_URL: Final = "https://auth.openai.com/api/accounts/authorize"
@@ -530,12 +534,15 @@ async def sign_out(store: SessionStore, *, client: httpx.AsyncClient) -> bool:
 # ----- the backend --------------------------------------------------------------
 
 
-class ChatGPTBackend(_BaseBackend):
-    """The Responses API on the signed-in ChatGPT plan (see the module docstring)."""
+class ChatGPTBackend(_ResponsesProtocol):
+    """The Responses API on the signed-in ChatGPT plan (see the module docstring).
+
+    It speaks the protocol of the API-key OpenAI backend, tools included,
+    with the plan route's own body: ``store: false``, always streamed, no
+    ``temperature`` or ``max_output_tokens``.
+    """
 
     PROVIDER: ClassVar[str] = "chatgpt"
-    # The usage rides on ``response.completed``, the end marker itself.
-    STOP_ON_DONE: ClassVar[bool] = True
 
     def __init__(
         self,
@@ -566,6 +573,9 @@ class ChatGPTBackend(_BaseBackend):
     def _endpoint(self) -> str:
         return RESPONSES_URL
 
+    def _error(self, data: dict[str, Any]) -> LLMError:
+        return _response_error(data)
+
     def _auth_headers(self) -> dict[str, str]:
         return {
             "Authorization": f"Bearer {self._session.access_token}",
@@ -580,48 +590,16 @@ class ChatGPTBackend(_BaseBackend):
         temperature: float,
         *,
         stream: bool,
+        tools: Sequence[ToolSpec] = (),
     ) -> dict[str, Any]:
-        # max_tokens and temperature are not taken on the plan route.
-        system, rest = split_system(messages)
-        body: dict[str, Any] = {
-            "model": model,
-            "input": [
-                {"role": "developer" if m.role == "system" else m.role, "content": m.content}
-                for m in rest
-            ],
-            "store": False,
-            "stream": True,
-        }
-        if system is not None:
-            body["instructions"] = system
+        # max_tokens and temperature are not taken on the plan route, which
+        # answers only as a stream and keeps nothing (store: false).
+        body = super()._build_body(
+            messages, model, max_tokens, temperature, stream=True, tools=tools
+        )
+        del body["max_output_tokens"], body["temperature"]
+        body["store"] = False
         return body
-
-    def _parse_sse_delta(self, frame: dict[str, Any]) -> tuple[str | None, bool]:
-        data = frame.get("data", {}) or {}
-        kind = frame.get("event") or data.get("type")
-        if kind == "response.output_text.delta":
-            delta = data.get("delta")
-            return (str(delta) if delta else None, False)
-        if kind in ("response.completed", "response.incomplete"):
-            return (None, True)
-        if kind in ("response.failed", "error"):
-            raise _response_error(data)
-        return (None, False)
-
-    def _parse_sse_accounting(self, frame: dict[str, Any]) -> dict[str, Any] | None:
-        data = frame.get("data", {}) or {}
-        kind = frame.get("event") or data.get("type")
-        if kind not in ("response.completed", "response.incomplete"):
-            return None
-        result: dict[str, Any] = {
-            "finish_reason": "stop" if kind == "response.completed" else "length"
-        }
-        usage = (data.get("response") or {}).get("usage") or {}
-        if "input_tokens" in usage:
-            result["input_tokens"] = int(usage["input_tokens"])
-        if "output_tokens" in usage:
-            result["output_tokens"] = int(usage["output_tokens"])
-        return result
 
     async def stream(
         self,
@@ -639,6 +617,26 @@ class ChatGPTBackend(_BaseBackend):
             temperature=temperature,
         ):
             yield delta
+
+    async def respond(
+        self,
+        messages: list[Message],
+        *,
+        tools: Sequence[ToolSpec] = (),
+        model: str | None = None,
+        max_tokens: int = 1024,
+        temperature: float = 0.7,
+        on_text: Callable[[str], None] | None = None,
+    ) -> LLMResponse:
+        await self._fresh()
+        return await super().respond(
+            messages,
+            tools=tools,
+            model=model or self._session.model,
+            max_tokens=max_tokens,
+            temperature=temperature,
+            on_text=on_text,
+        )
 
     async def complete(
         self,

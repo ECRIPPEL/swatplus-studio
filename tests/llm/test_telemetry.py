@@ -62,17 +62,18 @@ def _openai_ok(_request: httpx.Request) -> httpx.Response:
     return httpx.Response(
         200,
         json={
-            "id": "chatcmpl-1",
-            "object": "chat.completion",
+            "id": "resp_1",
+            "object": "response",
             "model": _OPENAI_MODEL,
-            "choices": [
+            "status": "completed",
+            "output": [
                 {
-                    "index": 0,
-                    "message": {"role": "assistant", "content": "hello"},
-                    "finish_reason": "stop",
+                    "type": "message",
+                    "role": "assistant",
+                    "content": [{"type": "output_text", "text": "hello"}],
                 }
             ],
-            "usage": {"prompt_tokens": 7, "completion_tokens": 3, "total_tokens": 10},
+            "usage": {"input_tokens": 7, "output_tokens": 3, "total_tokens": 10},
         },
     )
 
@@ -297,29 +298,17 @@ async def test_stream_emits_llm_call_anthropic(enable_telemetry: None) -> None:
 
 
 async def test_stream_emits_llm_call_openai(enable_telemetry: None) -> None:
-    # OpenAI SSE with stream_options.include_usage=true: content chunks carry
-    # delta.content, the penultimate chunk carries finish_reason, the *final*
-    # frame carries usage and an empty choices list, then [DONE].
+    # Responses API SSE: text deltas, then response.completed with the usage.
     def sse_handler(_request: httpx.Request) -> httpx.Response:
-        body = (
-            "data: "
-            + json.dumps(
-                {"choices": [{"index": 0, "delta": {"content": "hi "}, "finish_reason": None}]}
-            )
-            + "\n\n"
-            "data: "
-            + json.dumps(
-                {"choices": [{"index": 0, "delta": {"content": "there"}, "finish_reason": None}]}
-            )
-            + "\n\n"
-            "data: "
-            + json.dumps({"choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}]})
-            + "\n\n"
-            "data: "
-            + json.dumps({"choices": [], "usage": {"prompt_tokens": 9, "completion_tokens": 4}})
-            + "\n\n"
-            "data: [DONE]\n\n"
-        )
+        events = [
+            {"type": "response.output_text.delta", "delta": "hi "},
+            {"type": "response.output_text.delta", "delta": "there"},
+            {
+                "type": "response.completed",
+                "response": {"usage": {"input_tokens": 9, "output_tokens": 4}},
+            },
+        ]
+        body = "".join(f"event: {e['type']}\ndata: {json.dumps(e)}\n\n" for e in events)
         return httpx.Response(
             200,
             content=body.encode("utf-8"),
@@ -456,18 +445,17 @@ async def test_anthropic_stream_ends_at_message_stop_without_waiting(
     assert "exception" not in fields
 
 
-async def test_openai_stream_still_reads_past_finish_reason_for_usage(
+async def test_openai_stream_stops_at_response_completed(
     enable_telemetry: None,
 ) -> None:
-    # OpenAI's usage frame trails the finish_reason chunk, so the stream
-    # must not stop at ``finish_reason``; a stall *after* [DONE] is never
-    # reached because ``[DONE]`` ends the read.
+    # The Responses API's usage rides on response.completed, the end marker
+    # itself, so the stream stops there; a server that stalls afterwards
+    # cannot turn a finished answer into a read timeout.
     body = _StallsAfterFrames(
         [
-            b'data: {"choices": [{"index": 0, "delta": {"content": "ok"}, "finish_reason": null}]}\n\n',
-            b'data: {"choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}]}\n\n',
-            b'data: {"choices": [], "usage": {"prompt_tokens": 2, "completion_tokens": 1}}\n\n',
-            b"data: [DONE]\n\n",
+            b'data: {"type": "response.output_text.delta", "delta": "ok"}\n\n',
+            b'data: {"type": "response.completed", "response": '
+            b'{"usage": {"input_tokens": 2, "output_tokens": 1}}}\n\n',
         ]
     )
 

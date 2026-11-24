@@ -3,25 +3,70 @@
 Modules never talk to a specific provider — they consume :class:`LLMBackend`
 and receive :class:`LLMResponse` objects. Adding another auth scheme or a
 local model later means implementing one more class, nothing else.
+
+Tools: a :class:`ToolCapableBackend` answers a turn with
+:meth:`~ToolCapableBackend.respond`, given :class:`ToolSpec` definitions;
+the answer may ask for :class:`ToolCall` s instead of (or besides) text.
+The caller runs them and sends each result back as a ``tool`` message
+(``tool_call_id`` naming the call) after the ``assistant`` message that
+asked for it (``tool_calls``). Each backend translates these to its
+provider's format.
 """
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
-from typing import Literal, Protocol, runtime_checkable
+from collections.abc import AsyncIterator, Callable, Sequence
+from typing import Any, Literal, Protocol, Self, runtime_checkable
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-Role = Literal["system", "user", "assistant"]
+Role = Literal["system", "user", "assistant", "tool"]
+
+
+class ToolSpec(BaseModel):
+    """A tool the model may call: its name, what it does, and its arguments' JSON schema."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    name: str = Field(pattern=r"^[A-Za-z0-9_-]{1,64}$")
+    description: str
+    parameters: dict[str, Any]  # a JSON schema of type "object"
+
+
+class ToolCall(BaseModel):
+    """One call the model asked for: an id to answer it by, the tool and its arguments."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    id: str
+    name: str
+    arguments: dict[str, Any] = Field(default_factory=dict)
 
 
 class Message(BaseModel):
-    """One turn in an LLM conversation."""
+    """One turn in an LLM conversation.
+
+    An ``assistant`` message may carry the ``tool_calls`` it asked for; a
+    ``tool`` message carries one call's result in ``content``, with the
+    call's id in ``tool_call_id``.
+    """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     role: Role
-    content: str
+    content: str = ""
+    tool_calls: tuple[ToolCall, ...] = ()
+    tool_call_id: str | None = None
+
+    @model_validator(mode="after")
+    def _tool_fields(self) -> Self:
+        if self.role == "tool" and not self.tool_call_id:
+            raise ValueError("a tool message names the call it answers (tool_call_id)")
+        if self.role != "tool" and self.tool_call_id is not None:
+            raise ValueError("only a tool message answers a call (tool_call_id)")
+        if self.tool_calls and self.role != "assistant":
+            raise ValueError("only an assistant message asks for tool calls")
+        return self
 
 
 class LLMResponse(BaseModel):
@@ -36,9 +81,11 @@ class LLMResponse(BaseModel):
     finish_reason: str = Field(
         description=(
             "Provider-normalized stop reason: 'stop' (natural end), 'length' "
-            "(max_tokens hit), 'content_filter', or 'error'."
+            "(max_tokens hit), 'tool_calls' (the model asks for tools), "
+            "'content_filter', or 'error'."
         )
     )
+    tool_calls: tuple[ToolCall, ...] = ()
 
 
 class LLMError(Exception):
@@ -86,6 +133,28 @@ class LLMBackend(Protocol):
         The iterator terminates when the provider signals end-of-message. On
         error (auth, rate-limit, transport) the iterator raises the matching
         :class:`LLMError` subclass at the point the error is observed.
+        """
+        ...
+
+
+@runtime_checkable
+class ToolCapableBackend(Protocol):
+    """A backend that answers a turn with tools: text, tool calls, or both."""
+
+    async def respond(
+        self,
+        messages: list[Message],
+        *,
+        tools: Sequence[ToolSpec] = (),
+        model: str | None = None,
+        max_tokens: int = 1024,
+        on_text: Callable[[str], None] | None = None,
+    ) -> LLMResponse:
+        """Answer ``messages``, streaming any text to ``on_text`` as it comes.
+
+        The response carries the text, the ``tool_calls`` the model asked
+        for (``finish_reason`` ``"tool_calls"``) and the token counts.
+        Errors raise the matching :class:`LLMError`, as :meth:`LLMBackend.stream`.
         """
         ...
 
