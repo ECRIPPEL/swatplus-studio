@@ -219,7 +219,12 @@ from swatplus_ai.project_state import (
     resolve_txtinout_dir,
     write_project_name,
 )
-from swatplus_ai.prompts import ProjectSummary, build_grounded_finding_detail_prompt
+from swatplus_ai.prompts import (
+    ProjectSummary,
+    build_grounded_finding_detail_prompt,
+    collect_handles,
+    format_module1_response,
+)
 from swatplus_ai.prompts.project_status import swatplus_names
 from swatplus_ai.runner.keep import KeptOutput
 from swatplus_ai.runner.model_options import (
@@ -2767,13 +2772,16 @@ def _project_app(
             try:
                 async with chat_lock:
                     session = await asyncio.to_thread(chat_session)
-                    await session.ask(
+                    response = await session.ask(
                         ask.text,
                         stream=True,
                         on_delta=chunks.put_nowait,
                         brief=ask.mode == "concise",
                         screen=ask.screen,
                     )
+                note = unknown_citations_note(response.unknown_citations)
+                if note:
+                    chunks.put_nowait(note)
             except LLMError as exc:
                 chunks.put_nowait(f"\n\nLLM unavailable: {exc}")
             except Exception as exc:
@@ -2814,14 +2822,21 @@ def _project_app(
 
         async def answer() -> None:
             try:
-                messages, _ = await asyncio.to_thread(
+                messages, passages = await asyncio.to_thread(
                     build_grounded_finding_detail_prompt,
                     finding,
                     ProjectSummary.from_project(project),
                     cache_dir=project_retrieval_cache_dir(project_path),
                 )
+                written: list[str] = []
                 async for delta in backend.stream(messages, model=model):
+                    written.append(delta)
                     chunks.put_nowait(delta)
+                handles = collect_handles([finding], passages)
+                checked = format_module1_response("".join(written), handles)
+                note = unknown_citations_note(checked.unknown_citations)
+                if note:
+                    chunks.put_nowait(note)
             except LLMError as exc:
                 chunks.put_nowait(f"\n\nLLM unavailable: {exc}")
             except Exception as exc:  # see /api/assistant: a cut stream reads "network error"
@@ -2843,6 +2858,14 @@ def _project_app(
         _register_not_implemented(app, path)
 
     return app
+
+
+def unknown_citations_note(unknown: Sequence[str]) -> str:
+    """The line ending an answer that cites ``[doc:<id>]`` passages it was not given ("" if none)."""
+    if not unknown:
+        return ""
+    cited = ", ".join(f"[doc:{handle}]" for handle in unknown)
+    return f"\n\n_Not among the documentation passages SWAT+ai gave the AI: {cited}._"
 
 
 def _same_project(a: Path, b: Path) -> bool:

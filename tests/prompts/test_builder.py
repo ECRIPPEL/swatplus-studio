@@ -192,9 +192,9 @@ def test_finding_without_references_renders_dash(
     # error_b has references=() by construction.
     messages = build_module1_prompt([error_b], summary)
     body = messages[0].content
-    # The block for this finding ends with "references: —", never an empty
-    # string — otherwise the LLM sees a dangling label with no value.
-    assert "references: —" in body
+    # The block for this finding ends with "references: none", never an empty
+    # string: otherwise the LLM sees a dangling label with no value.
+    assert "references: none" in body
     assert "references: \n" not in body
     assert "references: ," not in body
 
@@ -206,8 +206,8 @@ def test_finding_sources_render_as_plain_links(
     changelog = "https://github.com/swat-model/swatplus-editor/blob/main/CHANGELOG.md"
     with_sources = error_b.model_copy(update={"sources": (changelog,)})
     body = build_module1_prompt([with_sources], summary)[0].content
-    # The builder renders an empty references list as an em-dash (U+2014).
-    assert f"- references: \u2014\n- sources: {changelog}" in body
+    # The builder renders an empty references list as "none".
+    assert f"- references: none\n- sources: {changelog}" in body
     # Without sources the line is omitted rather than rendered empty.
     assert "- sources:" not in build_module1_prompt([error_b], summary)[0].content
 

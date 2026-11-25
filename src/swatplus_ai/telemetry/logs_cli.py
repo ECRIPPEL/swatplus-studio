@@ -67,7 +67,7 @@ def _short(session_id: str) -> str:
 
 def _format_started(summary: SessionSummary) -> str:
     if summary.started is None:
-        return "—"
+        return "-"
     return summary.started.isoformat(timespec="seconds")
 
 
@@ -115,7 +115,7 @@ def _summarize_event(event: Event) -> str:
     if kind in {"session_start", "session_end"}:
         # Any hand-picked fields a CLI booter bothered to attach.
         shown = list(fields.items())[:3]
-        return " ".join(f"{k}={v!r}" for k, v in shown) or "—"
+        return " ".join(f"{k}={v!r}" for k, v in shown) or "-"
     if kind == "llm_call":
         # Field names follow the backends' ``llm_call`` emission
         # (``swatplus_ai.llm.backends``): tokens are input/output.
@@ -140,7 +140,7 @@ def _summarize_event(event: Event) -> str:
             parts.append(f"exit_code={fields['exit_code']}")
         return " ".join(parts)
     shown = list(fields.items())[:3]
-    return " ".join(f"{k}={v!r}" for k, v in shown) or "—"
+    return " ".join(f"{k}={v!r}" for k, v in shown) or "-"
 
 
 def _format_time_absolute(event: Event) -> str:

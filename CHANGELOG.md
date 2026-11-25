@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-11-25
+
 ### Added
 - **Parallel runs, in Settings.** How many SWAT+ runs a sensitivity analysis, a calibration block or a validation runs at once is now a choice of the computer (Settings, General): 4 by default, from 1 to the computer's logical cores, kept in the user's own folder (`%LOCALAPPDATA%\SWATplus-ai\settings.json`), not in a project. It was one per logical core minus one, with no way to change it from the app. A block already running keeps its number until it ends.
 - **Keep: what every run of an analysis or a calibration keeps of the printed outputs.** The Run screen's print.prt table has a Keep column: for each printed output SWAT+ai can read (the basin, landscape-unit and HRU balances, `channel_sd` from its `channel_sdmorph` file, aquifers, reservoirs), a tick (kept or not) and the variables and objects to keep (`flo_out` of `cha47`, the biomass of one HRU), "All" by default. The choice is kept in the project's settings (`swatplusai/app/settings/run_keep.json`) and every run of a sensitivity analysis, a calibration block or a validation started afterwards prints those outputs and keeps the chosen part in its `runs.sqlite`, one table per file (`out_channel_sdmorph_day`, `out_basin_wb_aa`: date, object, variables). The screen estimates what each run and a block of 250 runs keep, and warns above 1 GB a block and for a daily output that keeps All; the user decides. "Tick the recommended outputs" keeps the basin's averages only (the Evaluation's balances), the other recommended outputs being printed for Run SWAT+. Analyses and calibrations started before keep nothing more and resume as they were.
@@ -28,6 +30,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **An OpenAI API key now answers through the Responses API** (it used Chat Completions), the API the ChatGPT sign-in uses, so both OpenAI routes speak one format; every route (Anthropic, OpenAI, ChatGPT) can now offer the model tools and read the calls it asks for, the ground for the assistant's read-only tools to come.
 - **The SWAT+ documentation the assistant gets follows the project, not the question's words.** A question brought up to 5 passages of the SWAT+ input/output documentation found with its words; the documentation is in English, so a question in another language brought unrelated passages (heat units and sublimation for "can I start the calibration?", in Portuguese), about a fifth of what was sent. The passages are now those that name the SWAT+ names of the context: those the question uses (the project's calibratable parameters, its files, the model options), the files of the Setup Check's findings, and the parameters of the latest analysis or calibration; none when none is named.
 - **`project.json` is on top of `swatplusai/` again.** It is the user's record, so it sits beside `observed/`, `runs/` and `exports/`; 1.1.0 kept it in `app/`, and it moves up the first time a project opens.
+
+### Fixed
+- **"Ask the AI" on a Setup Check finding reads the finding's evidence.** Its instructions asked the AI to read the evidence values of the finding, but the prompt carried only the finding's message, location, references and sources; it now carries the evidence too, as compact JSON (cut at 2,000 characters).
+- **An AI answer that cites a documentation passage it was not given says so.** The `[doc:<id>]` citations of the assistant bar's answers were checked but the result never reached the screen, and those of "Ask the AI" were not checked; both answers now end with a line naming the passages cited that SWAT+ai did not give the AI.
+- **No em-dash in what the command line prints**: the help of `serve` and `config show-key`, the provider fallback warning and the `check` report's panels and empty cells; the prompts mark an unknown value as "unknown" or "none" instead of a dash.
 
 ## [1.1.0] - 2026-11-23
 

@@ -41,7 +41,7 @@ async function getJson<T>(path: string): Promise<T> {
 
 const MOCK_ABOUT: AboutInfo = {
   name: "SWAT+ai",
-  version: "1.1.0",
+  version: "1.2.0",
   description: "Calibration and analysis of SWAT+ models: setup check, sensitivity analysis, calibration and evaluation.",
   status: "Alpha: expect changes between versions.",
   author: "Elzon Rippel",

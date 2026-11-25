@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import shutil
 import time
+from collections.abc import AsyncIterator
 from pathlib import Path
 
 from fastapi.testclient import TestClient
@@ -11,6 +12,7 @@ from fastapi.testclient import TestClient
 import swatplus_ai.api.server as server
 from swatplus_ai.diagnostics import DiagnosticEngine
 from swatplus_ai.parser.txtinout import TxtInOutProject
+from swatplus_ai.prompts.builder import EVIDENCE_CHARS
 
 FIXTURE = Path(__file__).parents[1] / "fixtures" / "txtinout_minimal"
 
@@ -174,6 +176,33 @@ def test_the_detail_prompt_is_one_fixed_question() -> None:
     assert user.content == "Detail this error of the setup check for my project."
     assert "object.cnt is missing" in system.content
     assert "What to check or change" in system.content
+    assert '- evidence: {"missing": "object.cnt"}' in system.content, "the values it reads"
+    long = finding.model_copy(update={"evidence": {"hrus": list(range(3000))}})
+    shown = build_finding_detail_prompt(long, summary)[0].content
+    assert "(cut)" in shown and len(shown) < len(system.content) + EVIDENCE_CHARS + 200
+
+
+def test_an_answer_citing_a_passage_it_was_not_given_says_so(
+    tmp_path: Path, no_real_retrieval: None
+) -> None:
+    class Citing:
+        """A backend whose answer cites a documentation passage it was never given."""
+
+        async def stream(self, messages: object, **_: object) -> AsyncIterator[str]:
+            yield "Check the file "
+            yield "[doc:io:nowhere]."
+
+    project = _copy(tmp_path)
+    (project / "object.cnt").unlink()
+    client = TestClient(server.create_app(project, backend=Citing()))  # type: ignore[arg-type]
+    client.post("/api/setup-check", json={})
+    first = _wait(client)["findings"][0]
+    answer = client.post("/api/setup-check/explain", json={"findingId": first["id"]}).text
+    assert answer.startswith("Check the file [doc:io:nowhere].")
+    assert answer.endswith(
+        "_Not among the documentation passages SWAT+ai gave the AI: [doc:io:nowhere]._"
+    )
+    assert server.unknown_citations_note([]) == ""
 
 
 def test_opening_a_project_does_not_run_the_setup_rules(tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]

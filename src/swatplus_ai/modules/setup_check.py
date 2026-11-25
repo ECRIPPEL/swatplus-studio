@@ -273,8 +273,8 @@ def _render_summary_panel(summary: ProjectSummary, project_path: Path) -> Panel:
     body.add_column(style="bold")
     body.add_column()
     for field, value in summary.model_dump().items():
-        body.add_row(field, "—" if value is None else str(value))
-    return Panel(body, title=f"Project summary — {project_path}", border_style="cyan")
+        body.add_row(field, "-" if value is None else str(value))
+    return Panel(body, title=f"Project summary: {project_path}", border_style="cyan")
 
 
 def _render_findings_table(findings: tuple[Finding, ...]) -> Table:
@@ -292,7 +292,7 @@ def _render_findings_table(findings: tuple[Finding, ...]) -> Table:
         table.add_row(
             Text(finding.severity, style=style),
             finding.rule_ref,
-            finding.location or "—",
+            finding.location or "-",
             finding.message,
         )
     return table
@@ -310,7 +310,7 @@ def _render_response_panel(response: FormattedResponse) -> Panel:
 
     title = "LLM response"
     if response.has_unknown_citations:
-        title += f" — unknown handles: {', '.join(response.unknown_citations)}"
+        title += f"; unknown handles: {', '.join(response.unknown_citations)}"
     return Panel(body, title=title, border_style="green")
 
 

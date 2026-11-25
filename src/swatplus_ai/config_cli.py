@@ -107,7 +107,7 @@ def set_key(
 def show_key(
     provider: str = typer.Argument(..., help="Provider id: anthropic | openai."),
 ) -> None:
-    """Report whether a key is stored — never echoes the key itself."""
+    """Report whether a key is stored; never echoes the key itself."""
     normalized = _validate_provider(provider)
     with _store() as store:
         value = store.get(key_name(normalized))

@@ -115,7 +115,7 @@ def _select_backend(
     response won't be useful but the pipeline will still render.
 
     When ``provider`` is explicit, missing credentials are a hard exit
-    (code 1) with a concrete remediation hint — silently downgrading an
+    (code 1) with a concrete remediation hint; silently downgrading an
     explicit provider to mock would hide a misconfiguration.
     """
     if skip_llm or provider == MOCK_PROVIDER:
@@ -136,7 +136,7 @@ def _select_backend(
         if candidate_key:
             return credentials.build_backend(candidate, candidate_key)
     console.print(
-        "[yellow]no credentials configured — falling back to MockBackend. "
+        "[yellow]no credentials configured: falling back to MockBackend. "
         "run [cyan]swatplus-ai config set-key <provider>[/cyan] to wire a real provider.[/yellow]"
     )
     return MockBackend()
@@ -825,7 +825,7 @@ def serve(
     host: str = typer.Option(
         "127.0.0.1",
         "--host",
-        help="Bind address. Default 127.0.0.1 — localhost-only. Pass 0.0.0.0 at your own risk.",
+        help="Bind address. Default 127.0.0.1 (localhost only). Pass 0.0.0.0 at your own risk.",
     ),
     port: int = typer.Option(
         8765,
@@ -886,7 +886,7 @@ def serve(
     the assistant bar's answers from the LLM chosen with ``--provider``
     (the mock backend without a key).
     Endpoints the UI needs but the backend can't populate yet return
-    HTTP 501 — the UI renders a graceful placeholder.
+    HTTP 501; the UI renders a graceful placeholder.
 
     FastAPI and uvicorn are optional deps; if they're missing the
     command exits with an install hint (``pip install 'swatplus-ai[serve]'``)
@@ -956,7 +956,7 @@ async def _run_check_with_optional_live(
     """Thin wrapper that binds a Rich ``Live`` panel to streamed deltas.
 
     Kept as a function (rather than inlined) so the ``check`` command
-    stays linear and testable — tests that want to exercise streaming
+    stays linear and testable; tests that want to exercise streaming
     can call :func:`run_setup_check` directly without the ``Live``
     dance.
     """

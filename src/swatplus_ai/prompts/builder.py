@@ -7,15 +7,17 @@ for any backend that speaks the
 :class:`swatplus_ai.llm.interface.Message` contract.
 
 The system prompt body lives in ``module1_system.md`` next to this
-module. It is versioned data, not code — edit the markdown to change
+module. It is versioned data, not code: edit the markdown to change
 tone or add ground rules; edit this file only to change the *shape* of
 the rendering (what blocks exist, in what order, with what placeholders).
 """
 
 from __future__ import annotations
 
+import json
 from collections.abc import Sequence
 from importlib.resources import files
+from typing import Final
 
 from pydantic import BaseModel, ConfigDict
 
@@ -32,6 +34,8 @@ _CHAT_TEMPLATE_RESOURCE = "chat_system.md"
 _FINDING_DETAIL_RESOURCE = "setup_finding_detail.md"
 
 _SEVERITY_ORDER: tuple[Severity, ...] = ("error", "warning", "info")
+# The evidence of a finding detailed alone, as JSON; a longer one is cut here.
+EVIDENCE_CHARS: Final = 2000
 
 # ``object.cnt`` reports ``tot_area`` in hectares (SWAT+ I/O docs).
 _HA_PER_KM2 = 100.0
@@ -69,7 +73,7 @@ class ProjectSummary(BaseModel):
     dozens of nested pydantic models; dropping the whole thing into a
     prompt would blow through context windows and bury the signal. This
     summary keeps only the headline numbers the LLM actually needs to
-    orient itself — the same numbers a modeler would read off QSWAT+
+    orient itself: the same numbers a modeler would read off QSWAT+
     before opening the TxtInOut folder.
     """
 
@@ -132,7 +136,7 @@ def _load_template(resource: str = _TEMPLATE_RESOURCE) -> str:
 def _render_project_summary(summary: ProjectSummary) -> str:
     lines = []
     for field, value in summary.model_dump().items():
-        pretty = "—" if value is None else str(value)
+        pretty = "unknown" if value is None else str(value)
         lines.append(f"- {field}: {pretty}")
     return "\n".join(lines)
 
@@ -145,7 +149,7 @@ _INTERNAL_ERROR_MESSAGE = (
 )
 
 
-def _render_findings(findings: Sequence[Finding], *, level: int = 3) -> str:
+def _render_findings(findings: Sequence[Finding], *, level: int = 3, evidence: bool = False) -> str:
     if not findings:
         return "No findings emitted by the rule engine."
     hashes = "#" * level
@@ -158,8 +162,8 @@ def _render_findings(findings: Sequence[Finding], *, level: int = 3) -> str:
         # their emission order. Headings name the rule (``rule_ref``),
         # not the per-finding id, so each rule reads as one group.
         for f in sorted(groups[sev], key=lambda finding: finding.rule_ref):
-            refs = ", ".join(f.references) if f.references else "—"
-            loc = f.location if f.location is not None else "—"
+            refs = ", ".join(f.references) if f.references else "none"
+            loc = f.location if f.location is not None else "none"
             message = _INTERNAL_ERROR_MESSAGE if f.evidence.get(INTERNAL_ERROR_KEY) else f.message
             block = (
                 f"{hashes} {sev}: {f.rule_ref}\n"
@@ -171,6 +175,9 @@ def _render_findings(findings: Sequence[Finding], *, level: int = 3) -> str:
                 # Upstream links (changelog, Fortran source): plain URLs the
                 # model may pass on, never ``[doc:...]`` citation handles.
                 block += f"\n- sources: {', '.join(f.sources)}"
+            shown = _render_evidence(f) if evidence else None
+            if shown is not None:
+                block += f"\n- evidence: {shown}"
             blocks.append(block)
     return "\n\n".join(blocks)
 
@@ -186,6 +193,17 @@ CHAT_SCREENS: dict[str, str] = {
     "validation": "Validation",
     "evaluation": "Evaluation",
 }
+
+
+def _render_evidence(finding: Finding) -> str | None:
+    """The finding's evidence as compact JSON (cut at :data:`EVIDENCE_CHARS`), or None."""
+    values = {k: v for k, v in finding.evidence.items() if k != INTERNAL_ERROR_KEY}
+    if not values:
+        return None
+    text = json.dumps(values, default=str, ensure_ascii=False, sort_keys=True)
+    if len(text) > EVIDENCE_CHARS:
+        text = text[:EVIDENCE_CHARS] + " (cut)"
+    return text
 
 
 def _count_findings(findings: Sequence[Finding]) -> str:
@@ -282,7 +300,14 @@ def build_finding_detail_prompt(
     """
     kind = "error" if finding.severity == "error" else "warning"
     opening = f"Detail this {kind} of the setup check for my project."
-    return _build(_FINDING_DETAIL_RESOURCE, opening, [finding], project_summary, static_passages)
+    return _build(
+        _FINDING_DETAIL_RESOURCE,
+        opening,
+        [finding],
+        project_summary,
+        static_passages,
+        evidence=True,
+    )
 
 
 def build_module2_prompt(
@@ -387,11 +412,13 @@ def _build(
     findings: Sequence[Finding],
     project_summary: ProjectSummary,
     static_passages: Sequence[StaticPassage] | None,
+    *,
+    evidence: bool = False,
 ) -> list[Message]:
     template = _load_template(resource)
     system = (
         template.replace("{{PROJECT_SUMMARY}}", _render_project_summary(project_summary))
-        .replace("{{FINDINGS}}", _render_findings(findings))
+        .replace("{{FINDINGS}}", _render_findings(findings, evidence=evidence))
         .replace("{{STATIC_PASSAGES}}", _render_static_passages(static_passages))
     )
     return [
