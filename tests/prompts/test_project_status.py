@@ -82,6 +82,11 @@ def test_errors_block_and_warnings_ask_for_attention(project: Path) -> None:
 
 
 def test_input_files_changed_after_the_check_make_it_out_of_date(project: Path) -> None:
+    # A fresh checkout (CI) dates every file now, after the check: date them before it.
+    hour_ago = time.time() - 3600
+    for path in project.iterdir():
+        if path.is_file():
+            os.utime(path, (hour_ago, hour_ago))
     _checked(project, dt.datetime.now() - dt.timedelta(minutes=10))
     later = time.time()
     os.utime(project / "time.sim", (later, later))  # the Run screen writes it: not counted
