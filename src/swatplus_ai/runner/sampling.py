@@ -13,16 +13,19 @@
 * :func:`read_table` reads sets from a CSV (one column per parameter key,
   one row per run); :func:`read_swatrunr_inputs` reads the parameters and
   sets of a SWATrunR ``inputs.sqlite``, to rerun an R batch exactly.
+* :func:`rounded`: a batch runs its values with :data:`DECIMALS` decimal
+  places, so the value SWAT+ reads in ``calibration.cal``, the one the
+  batch stores and the one its tables show are the same number.
 """
 
 from __future__ import annotations
 
 import hashlib
 import sqlite3
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from contextlib import closing
 from pathlib import Path
-from typing import Literal, Self
+from typing import Final, Literal, Self
 
 import numpy as np
 import pandas as pd
@@ -31,6 +34,17 @@ from pydantic import model_validator
 from swatplus_ai.runner.calibration_cal import Parameter
 
 SamplingMethod = Literal["lhs", "random"]
+DECIMALS: Final = 5  # the decimal places of the parameter values a batch runs
+
+
+def rounded(
+    parameter_sets: Sequence[Mapping[str, float]], decimals: int | None = DECIMALS
+) -> list[dict[str, float]]:
+    """The sets with each value rounded to ``decimals`` places (``None``: as they are)."""
+    if decimals is None:
+        return [dict(s) for s in parameter_sets]
+    # ``+ 0.0`` turns the -0.0 a small negative value rounds to into 0.0
+    return [{k: round(float(v), decimals) + 0.0 for k, v in s.items()} for s in parameter_sets]
 
 
 class ParameterRange(Parameter):
@@ -134,10 +148,12 @@ def read_swatrunr_inputs(path: Path) -> tuple[list[Parameter], list[dict[str, fl
 
 
 __all__ = [
+    "DECIMALS",
     "ParameterRange",
     "SamplingMethod",
     "read_swatrunr_inputs",
     "read_table",
+    "rounded",
     "sample",
     "step_rng",
     "unit_sample",

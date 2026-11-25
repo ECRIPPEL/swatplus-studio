@@ -107,6 +107,7 @@ def main(argv: list[str] | None = None) -> int:
         workers=args.workers,
         timeout=args.timeout_h * 3600,
         progress=progress,
+        decimals=None,  # the R sets exactly as HMSCal ran them
     )
 
     area_ha = graph.catchment(args.outlet).aquifer_area_ha

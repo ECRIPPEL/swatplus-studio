@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import shutil
+import sqlite3
 from pathlib import Path
 
 import pandas as pd
@@ -21,6 +22,7 @@ from swatplus_ai.runner import (
     is_output_file,
     prepare_worker,
 )
+from swatplus_ai.runner.sampling import rounded
 
 FIXTURE = Path(__file__).parents[1] / "fixtures" / "txtinout_minimal"
 
@@ -63,6 +65,68 @@ def test_store_records_runs_and_checks_a_resumed_batch(tmp_path: Path) -> None:
         store.load("nothing")
     with pytest.raises(ValueError):
         store.load("bad name")
+
+
+def test_store_keeps_one_column_per_parameter(tmp_path: Path) -> None:
+    path = tmp_path / "runs.sqlite"
+    store = RunStore(path)
+    store.initialize(
+        {"project": "x"}, [{"cn2": -5.0, "alpha_bf": 0.1}, {"cn2": 5.0, "alpha_bf": 0.2}]
+    )
+    with sqlite3.connect(path) as con:
+        columns = [row[1] for row in con.execute("PRAGMA table_info(runs)")]
+        values = con.execute("SELECT alpha_bf, cn2 FROM runs ORDER BY run_id").fetchall()
+    assert columns == [
+        "run_id",
+        "status",
+        "worker",
+        "started",
+        "seconds",
+        "message",
+        "alpha_bf",
+        "cn2",
+    ]
+    assert values == [(0.1, -5.0), (0.2, 5.0)]
+    assert list(store.runs().columns[-2:]) == ["alpha_bf", "cn2"]
+    assert store.definition() == {"project": "x"}
+    with pytest.raises(ValueError, match="cannot be columns"):
+        RunStore(tmp_path / "other.sqlite").initialize({}, [{"Status": 1.0}])
+
+
+def test_a_store_with_the_parameters_as_json_still_resumes(tmp_path: Path) -> None:
+    path = tmp_path / "runs.sqlite"
+    with sqlite3.connect(path) as con:  # the layout of the stores written before
+        con.execute("CREATE TABLE batch (key TEXT PRIMARY KEY, value TEXT)")
+        con.execute(
+            "CREATE TABLE runs (run_id INTEGER PRIMARY KEY, parameters TEXT,"
+            " status TEXT, worker TEXT, started TEXT, seconds REAL, message TEXT)"
+        )
+        con.execute("INSERT INTO batch VALUES ('project', '\"x\"')")
+        con.execute(
+            """INSERT INTO runs (run_id, parameters, status) VALUES (1, '{"cn2": -5.123456789}', 'ok')"""
+        )
+    store = RunStore(path)
+    store.initialize({"project": "x"}, [{"cn2": -5.123456789}])  # no error: the same batch
+    runs = store.runs()
+    assert list(runs.columns) == [
+        "run_id",
+        "status",
+        "worker",
+        "started",
+        "seconds",
+        "message",
+        "cn2",
+    ]
+    assert runs["cn2"].tolist() == [-5.123456789]
+    with pytest.raises(BatchMismatchError, match="other parameter sets"):
+        store.initialize({"project": "x"}, [{"cn2": -5.12346}])
+
+
+def test_parameter_values_are_rounded_to_five_decimals() -> None:
+    sets = rounded([{"cn2": -11.661959543748068, "alpha": -0.0000012, "esco": 0.98219189948}])
+    assert sets == [{"cn2": -11.66196, "alpha": 0.0, "esco": 0.98219}]
+    assert str(sets[0]["alpha"]) == "0.0"  # not -0.0
+    assert rounded([{"cn2": 1.23456789}], None) == [{"cn2": 1.23456789}]
 
 
 def test_calibration_cal_layout() -> None:

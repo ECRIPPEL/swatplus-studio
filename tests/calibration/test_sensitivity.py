@@ -21,7 +21,9 @@ from swatplus_ai.calibration.sensitivity import (
     sensitivity_root,
     versions,
 )
+from swatplus_ai.runner.keep import KeptOutput
 from swatplus_ai.runner.sampling import ParameterRange
+from swatplus_ai.runner.store import STORE_NAME, RunStore
 
 FIXTURE = Path(__file__).parents[1] / "fixtures" / "txtinout_minimal"
 FAKE = Path(__file__).with_name("fake_swatplus_cal.py")
@@ -115,6 +117,16 @@ def test_without_gauges_it_reads_the_basin_only(tmp_path: Path) -> None:
     morris = pd.read_csv(root / MORRIS_FILE)
     terms = ("wateryld", "et", "surq_gen", "latq", "perc")
     assert set(morris["response"]) == {f"basin.{t}" for t in terms}
+
+
+def test_every_run_keeps_the_outputs_the_keep_column_chose(tmp_path: Path) -> None:
+    kept = KeptOutput(name="basin_wb", steps=("avann",), variables=("wateryld", "et"))
+    config = _config(tmp_path, gauges=(), observed_flow=None, trajectories=2, keep=(kept,))
+    root = run_sensitivity(config).root
+    table = RunStore(root / STORE_NAME).load("basin_wb_aa")
+    assert list(table.columns) == ["name", "wateryld", "et", "run_id"]
+    assert sorted(table["run_id"]) == list(range(1, config.runs + 1)), "one row a run"
+    assert table["wateryld"].nunique() > 1, "each run's own values"
 
 
 def test_refuses_repeated_keys(tmp_path: Path) -> None:

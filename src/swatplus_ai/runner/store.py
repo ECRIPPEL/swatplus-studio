@@ -4,12 +4,14 @@ One file, ``runs.sqlite``, in the batch folder:
 
 * ``batch``: key/value definition of the batch (project, executable,
   parameter changes, output names), checked when a batch is resumed;
-* ``runs``: one row per parameter set (``run_id``, the parameter values
-  as JSON, ``status`` ``pending`` / ``ok`` / ``failed`` / ``timeout``,
-  worker, start time, seconds, message);
+* ``runs``: one row per parameter set (``run_id``, ``status``
+  ``pending`` / ``ok`` / ``failed`` / ``timeout``, worker, start time,
+  seconds, message), then one column per parameter key with its value;
 * ``out_<name>``: one table per extracted output, the extractor's columns
   plus ``run_id``.
 
+A store written before the parameters had their own columns keeps them
+as JSON in a ``parameters`` column; it is read and resumed as it is.
 Only the batch's orchestrating process writes, one committed transaction
 per finished run, so an interrupted batch keeps every run it finished.
 """
@@ -27,6 +29,9 @@ from typing import Any, Final
 import pandas as pd
 
 STORE_NAME: Final = "runs.sqlite"
+# The columns of ``runs`` before the parameters' own; a parameter key may not repeat them.
+_RUN_COLUMNS: Final = ("run_id", "status", "worker", "started", "seconds", "message")
+_LEGACY_PARAMETERS: Final = "parameters"  # the JSON column of the stores written before
 
 
 class BatchMismatchError(ValueError):
@@ -43,18 +48,24 @@ class RunStore:
         with closing(sqlite3.connect(self.path)) as con, con:
             yield con
 
+    def definition(self) -> dict[str, Any]:
+        """The definition of the batch already in the store (empty when there is none)."""
+        if not self.path.is_file():
+            return {}
+        with closing(sqlite3.connect(self.path)) as con:
+            if not _has_table(con, "batch"):
+                return {}
+            rows = con.execute("SELECT key, value FROM batch").fetchall()
+        return {key: json.loads(value) for key, value in rows}
+
     def initialize(
         self, definition: Mapping[str, Any], parameter_sets: Sequence[Mapping[str, float]]
     ) -> None:
         """Record the batch, or check it against a batch already in the store."""
         wanted = {key: json.dumps(value, sort_keys=True) for key, value in definition.items()}
-        params = [json.dumps(dict(p), sort_keys=True) for p in parameter_sets]
+        sets = [dict(p) for p in parameter_sets]
         with self._db() as con:
             con.execute("CREATE TABLE IF NOT EXISTS batch (key TEXT PRIMARY KEY, value TEXT)")
-            con.execute(
-                "CREATE TABLE IF NOT EXISTS runs (run_id INTEGER PRIMARY KEY, parameters TEXT,"
-                " status TEXT, worker TEXT, started TEXT, seconds REAL, message TEXT)"
-            )
             stored = dict(con.execute("SELECT key, value FROM batch").fetchall())
             if stored:
                 changed = sorted(
@@ -64,16 +75,22 @@ class RunStore:
                     raise BatchMismatchError(
                         f"{self.path} holds a batch defined differently ({', '.join(changed)})"
                     )
-                saved = [
-                    row[0] for row in con.execute("SELECT parameters FROM runs ORDER BY run_id")
-                ]
-                if saved != params:
+                if _saved_sets(con) != sets:
                     raise BatchMismatchError(f"{self.path} holds other parameter sets")
                 return
+            keys = _parameter_keys(sets)
+            columns = ", ".join(f"{_quoted(k)} REAL" for k in keys)
+            con.execute("DROP TABLE IF EXISTS runs")  # left by a first start that failed
+            con.execute(
+                "CREATE TABLE runs (run_id INTEGER PRIMARY KEY, status TEXT, worker TEXT,"
+                f" started TEXT, seconds REAL, message TEXT{', ' + columns if keys else ''})"
+            )
             con.executemany("INSERT INTO batch VALUES (?, ?)", wanted.items())
+            names = "".join(f", {_quoted(k)}" for k in keys)
+            marks = "".join(", ?" for _ in keys)
             con.executemany(
-                "INSERT INTO runs (run_id, parameters, status) VALUES (?, ?, 'pending')",
-                enumerate(params, start=1),
+                f"INSERT INTO runs (run_id, status{names}) VALUES (?, 'pending'{marks})",
+                ((i, *(s[k] for k in keys)) for i, s in enumerate(sets, start=1)),
             )
 
     def pending(self, *, include_failed: bool = True) -> list[int]:
@@ -111,7 +128,11 @@ class RunStore:
         """Every run with its status and parameter values (one column per parameter)."""
         with self._db() as con:
             frame = pd.read_sql("SELECT * FROM runs ORDER BY run_id", con)
-        params = pd.DataFrame([json.loads(p) for p in frame.pop("parameters")], index=frame.index)
+        if _LEGACY_PARAMETERS not in frame.columns:
+            return frame
+        params = pd.DataFrame(
+            [json.loads(p) for p in frame.pop(_LEGACY_PARAMETERS)], index=frame.index
+        )
         return pd.concat([frame, params], axis=1)
 
     def load(self, name: str, runs: Sequence[int] | None = None) -> pd.DataFrame:
@@ -141,6 +162,40 @@ def _table(name: str) -> str:
 def _has_table(con: sqlite3.Connection, name: str) -> bool:
     row = con.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", (name,))
     return row.fetchone() is not None
+
+
+def _parameter_keys(sets: Sequence[Mapping[str, float]]) -> list[str]:
+    """The parameter keys every set has, sorted; they become the columns of ``runs``."""
+    keys = sorted(sets[0]) if sets else []
+    for run_id, values in enumerate(sets, start=1):
+        if sorted(values) != keys:
+            raise ValueError(f"parameter set {run_id} has the keys {sorted(values)}, not {keys}")
+    taken = {c.casefold() for c in _RUN_COLUMNS} | {_LEGACY_PARAMETERS}
+    folded = [k.casefold() for k in keys]  # SQLite column names ignore case
+    clash = sorted(
+        {k for k, f in zip(keys, folded, strict=True) if f in taken or folded.count(f) > 1}
+    )
+    if clash:
+        raise ValueError(f"parameter keys that cannot be columns of the runs table: {clash}")
+    return keys
+
+
+def _quoted(name: str) -> str:
+    return '"' + name.replace('"', '""') + '"'
+
+
+def _saved_sets(con: sqlite3.Connection) -> list[dict[str, Any]]:
+    """The parameter sets in the store, in run order, from either layout of ``runs``."""
+    columns = [row[1] for row in con.execute("PRAGMA table_info(runs)")]
+    if _LEGACY_PARAMETERS in columns:
+        rows = con.execute(f"SELECT {_LEGACY_PARAMETERS} FROM runs ORDER BY run_id")
+        return [json.loads(row[0]) for row in rows]
+    keys = [c for c in columns if c not in _RUN_COLUMNS]
+    if not keys:
+        return [{} for _ in con.execute("SELECT run_id FROM runs")]
+    selected = ", ".join(_quoted(k) for k in keys)
+    rows = con.execute(f"SELECT {selected} FROM runs ORDER BY run_id")
+    return [dict(zip(keys, row, strict=True)) for row in rows]
 
 
 __all__ = ["STORE_NAME", "BatchMismatchError", "RunStore"]

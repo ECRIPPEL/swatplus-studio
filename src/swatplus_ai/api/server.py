@@ -64,9 +64,10 @@ import sys
 import threading
 from collections.abc import AsyncIterator, Callable, Mapping, Sequence
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Annotated, Any, Literal
 
 import httpx
+import pandas as pd
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
@@ -76,7 +77,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from swatplus_ai import __version__
+from swatplus_ai import __version__, computer_settings
 from swatplus_ai.api import resources
 from swatplus_ai.api.adapters import (
     to_finding_vm,
@@ -140,6 +141,7 @@ from swatplus_ai.api.models import (
 )
 from swatplus_ai.api.network import basin_network
 from swatplus_ai.api.outputs import output_files, output_series
+from swatplus_ai.api.run_keep import keep_options, kept_outputs, read_run_keep, write_run_keep
 from swatplus_ai.api.sensitivity import (
     ScreeningJob,
     ScreeningRequest,
@@ -150,7 +152,15 @@ from swatplus_ai.api.sensitivity import (
 )
 from swatplus_ai.api.sensitivity import plan as sensitivity_plan
 from swatplus_ai.calibration.config import CalibrationConfig
-from swatplus_ai.calibration.driver import CONFIG_NAME, reset_steps, step_names
+from swatplus_ai.calibration.driver import CONFIG_NAME, reset_steps, step_names, workers_dir
+from swatplus_ai.calibration.postprocess import (
+    FINAL_RANGES,
+    last_step,
+    model_id,
+    postprocess,
+    read_band,
+    read_models,
+)
 from swatplus_ai.calibration.results import read_calibration, read_stored_config
 from swatplus_ai.calibration.sensitivity import SensitivityConfig
 from swatplus_ai.diagnostics import DiagnosticEngine
@@ -163,10 +173,13 @@ from swatplus_ai.metrics.vegetation import lai_curves
 from swatplus_ai.modules.chat import ChatSession, ChatStore
 from swatplus_ai.observed import (
     GaugeIndex,
+    check_channels,
     project_gauge_fits,
     project_gauge_pairs,
     read_gauge_index,
 )
+from swatplus_ai.observed.align import align_series
+from swatplus_ai.observed.evaluate import gauge_fits as score_gauges
 from swatplus_ai.observed.gauges import INDEX_FILENAME, ChannelPosition
 from swatplus_ai.observed.stations import (
     MatchStatus,
@@ -189,6 +202,7 @@ from swatplus_ai.observed.weather_extractor import (
     station_places,
 )
 from swatplus_ai.parser.basin_graph import BasinGraph
+from swatplus_ai.parser.outputs.series import series_cache_dir
 from swatplus_ai.parser.txtinout import Progress, TxtInOutProject
 from swatplus_ai.project_record import note_analysis, note_opening, note_run, note_setup_check
 from swatplus_ai.project_state import (
@@ -207,6 +221,7 @@ from swatplus_ai.project_state import (
 )
 from swatplus_ai.prompts import ProjectSummary, build_grounded_finding_detail_prompt
 from swatplus_ai.prompts.project_status import swatplus_names
+from swatplus_ai.runner.keep import KeptOutput
 from swatplus_ai.runner.model_options import (
     option_views,
     precipitation_steps,
@@ -755,7 +770,45 @@ def create_app(
         project: TxtInOutProject = current.app.state.base_project
         revision = project.file_cio.swatplus_version if project.file_cio else None
         executables = find_executables(txtinout)
-        return JSONResponse(content=_run_setup_view(setup, executables, revision, txtinout))
+        view = _run_setup_view(setup, executables, revision, txtinout)
+        kept = read_run_keep(txtinout)
+        for row in view["outputs"]:
+            row["keep"] = kept.get(
+                row["name"], {"variables": "all", "objects": "all", "kept": True}
+            )
+        printed = {row["name"] for row in view["outputs"]}
+        try:
+            graph = current.app.state.basin_graph()
+        except Exception:  # names are a nicety: no graph, no object lists
+            graph = None
+        options = {
+            name: choice for name, choice in keep_options(project, graph).items() if name in printed
+        }
+        return JSONResponse(
+            content=view | {"draft": _read_run_draft(txtinout), "keepOptions": options}
+        )
+
+    @app.post("/api/run/draft")
+    async def _save_run_draft(request: Request) -> JSONResponse:
+        """Keep the Run screen as it is, in the project's settings, until SWAT+ runs."""
+        refused = _json_only(request)
+        if refused is not None:
+            return refused
+        started = current.app
+        if started is None:
+            return _no_project_open("/api/run/draft")
+        try:
+            draft = _RunDraft.model_validate(await request.json())
+        except ValueError as exc:
+            return JSONResponse(status_code=422, content={"detail": str(exc)})
+        txtinout: Path = started.state.source.path
+        try:
+            await asyncio.to_thread(_write_run_draft, txtinout, draft)
+        except OSError as exc:
+            return JSONResponse(
+                status_code=422, content={"detail": f"cannot keep the draft: {exc}"}
+            )
+        return JSONResponse(content={"saved": True})
 
     @app.post("/api/run")
     async def _start_run(request: Request) -> JSONResponse:
@@ -794,7 +847,7 @@ def create_app(
                 start=ask.start,
                 end=ask.end,
                 warmup_years=ask.warmup_years,
-                outputs=[o.model_dump() for o in ask.outputs],
+                outputs=[o.model_dump(exclude={"keep"}) for o in ask.outputs],
                 options=ask.options.model_dump(),
                 step=ask.step,
             )
@@ -805,6 +858,8 @@ def create_app(
             write_model_options(source.path, ask.model_options)
             write_run_setup(source.path, setup)
             remember_executable(source.path, executable)
+            write_run_keep(source.path, [o.model_dump(mode="json") for o in ask.outputs])
+            _run_draft_path(source.path).unlink(missing_ok=True)  # the files hold it now
         except (OSError, ValueError) as exc:
             return JSONResponse(status_code=422, content={"detail": str(exc)})
 
@@ -911,7 +966,14 @@ def create_app(
                 },
             )
 
-        if not current.calibration.start(config, root, ask.block, on_end=keep_block):
+        def after() -> None:
+            graph = started.state.basin_graph()
+            _postprocess_calibration(config, root, source.path, graph)
+
+        last = ask.block == last_step(config)
+        if not current.calibration.start(
+            config, root, ask.block, on_end=keep_block, after=after if last else None
+        ):
             detail = "a calibration block is running already"
             return JSONResponse(status_code=409, content={"detail": detail})
         return JSONResponse(
@@ -973,6 +1035,7 @@ def create_app(
                 ask,
                 executable=_calibration_executable(source.path),
                 graph=started.state.basin_graph(),
+                keep=_kept_for_batches(source.path),
             )
         except ValueError as exc:
             return JSONResponse(status_code=422, content={"detail": str(exc)})
@@ -1020,6 +1083,26 @@ def create_app(
     @app.get("/api/about")
     def _about() -> JSONResponse:
         return JSONResponse(content=resources.about())
+
+    @app.get("/api/settings/computer")
+    def _computer_settings() -> JSONResponse:
+        return JSONResponse(content=_computer_settings_view())
+
+    @app.post("/api/settings/computer")
+    async def _set_computer_settings(request: Request) -> JSONResponse:
+        """Keep this computer's runs at once (1 to its logical cores)."""
+        refused = _json_only(request)
+        if refused is not None:
+            return refused
+        try:
+            ask = _ComputerSettingsRequest.model_validate(await request.json())
+            computer_settings.set_parallel_runs(ask.parallel_runs)
+        except ValueError as exc:
+            return JSONResponse(status_code=422, content={"detail": str(exc)})
+        except OSError as exc:
+            detail = f"cannot keep the setting: {exc}"
+            return JSONResponse(status_code=422, content={"detail": detail})
+        return JSONResponse(content=_computer_settings_view())
 
     @app.get("/api/rules")
     def _rules() -> JSONResponse:
@@ -1307,8 +1390,10 @@ _SERVER_PATHS = frozenset(
         "/api/assistant/chatgpt/sign-in",
         "/api/assistant/chatgpt/sign-out",
         "/api/about",
+        "/api/settings/computer",
         "/api/rules",
         "/api/run",
+        "/api/run/draft",
         "/api/run/status",
         "/api/run/stop",
         "/api/run/pick",
@@ -1422,6 +1507,20 @@ def _download_view(download: Download, keep: Keep | None = None) -> dict[str, An
 _NEAR_DEGREES = 0.1
 
 
+class _KeepBody(BaseModel):
+    """The Keep of one print.prt row: "all", or the names chosen."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    variables: Literal["all"] | list[Annotated[str, Field(max_length=64)]] = Field(
+        default="all", max_length=500
+    )
+    objects: Literal["all"] | list[Annotated[str, Field(max_length=64)]] = Field(
+        default="all", max_length=50_000
+    )
+    kept: bool = True  # false: printed for Run SWAT+ only, not kept by the runs of a batch
+
+
 class _PrintObjectBody(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
@@ -1430,6 +1529,7 @@ class _PrintObjectBody(BaseModel):
     monthly: bool
     yearly: bool
     avann: bool
+    keep: _KeepBody | None = None  # the Keep column: what each run of a batch keeps
 
 
 class _PrintOptionsBody(BaseModel):
@@ -1481,6 +1581,20 @@ def _calibration_executable(txtinout: Path) -> Path | tuple[str, ...] | None:
     return remembered_executable(txtinout)
 
 
+def _postprocess_calibration(
+    config: CalibrationConfig, root: Path, txtinout: Path, graph: BasinGraph | None
+) -> None:
+    """The calibrated model of a finished calibration, for the Evaluation (its parquet cache)."""
+    names = {c.id: c.name for c in graph.channels.values()} if graph is not None else {}
+    postprocess(
+        config,
+        root,
+        cache_dir=series_cache_dir(txtinout),
+        channel_names=names,
+        workers_dir=workers_dir(config, root),
+    )
+
+
 def _calibration_plan(
     project: TxtInOutProject, txtinout: Path, block: str, graph: BasinGraph | None = None
 ) -> tuple[CalibrationConfig, Path]:
@@ -1527,7 +1641,7 @@ def _calibration_plan(
             executable=executable,
             flow_file=root / FLOW_FILE,
             et_file=root / ET_FILE,
-        )
+        ).model_copy(update={"keep": _kept_for_batches(txtinout)})
     steps = step_names(config)
     if block not in steps:
         raise ValueError(f"unknown block {block!r}; the blocks are {list(steps)}")
@@ -1588,12 +1702,11 @@ def _with_job(view: Any, root: Path, job: CalibrationJob | None) -> Any:
     return view.model_copy(update={"blocks": tuple(fix(b) for b in view.blocks)})
 
 
-class _RunRequest(BaseModel):
-    """Body of ``POST /api/run``: the executable, the period and what SWAT+ prints."""
+class _RunChoice(BaseModel):
+    """The Run screen's choices: the period, the time step, the model options and the prints."""
 
     model_config = ConfigDict(extra="ignore", alias_generator=to_camel, populate_by_name=True)
 
-    executable: str = Field(min_length=1, max_length=1000)
     start: datetime.date
     end: datetime.date
     warmup_years: int = Field(ge=0, le=100)
@@ -1601,6 +1714,85 @@ class _RunRequest(BaseModel):
     options: _PrintOptionsBody
     step: int | None = Field(default=None, ge=0, le=1440)  # no step: the one of time.sim
     model_options: dict[str, str] = Field(default_factory=dict, max_length=50)
+
+
+class _RunRequest(_RunChoice):
+    """Body of ``POST /api/run``: the executable and the choices to write and run."""
+
+    executable: str = Field(min_length=1, max_length=1000)
+
+
+class _RunDraft(_RunChoice):
+    """Body of ``POST /api/run/draft``: the Run screen as it is, the executable if one is chosen."""
+
+    executable: str | None = Field(default=None, max_length=1000)
+
+
+# The Run screen as the user left it, kept until SWAT+ runs (its files then hold it).
+_RUN_DRAFT = "run_setup.json"
+
+
+def _run_draft_path(txtinout: Path) -> Path:
+    return project_settings_dir(txtinout) / _RUN_DRAFT
+
+
+def _write_run_draft(txtinout: Path, draft: _RunDraft) -> None:
+    """Keep the draft in the project's settings; the executable goes to the user's own folder.
+
+    A program is never kept in the project folder (a project may come
+    from someone else): the chosen one is remembered as the Run button
+    does, for this user and project.
+    """
+    if draft.executable and Path(draft.executable).is_file():
+        remember_executable(txtinout, Path(draft.executable))
+    write_run_keep(txtinout, [o.model_dump(mode="json") for o in draft.outputs])
+    path = _run_draft_path(txtinout)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    body = draft.model_dump(mode="json", by_alias=True, exclude={"executable"})
+    path.write_text(json.dumps(body, indent=2) + "\n", encoding="utf-8")
+
+
+def _kept_for_batches(txtinout: Path) -> tuple[KeptOutput, ...]:
+    """What a sensitivity analysis or a calibration started now keeps of every run.
+
+    The rows the Run screen prints (its draft, else ``print.prt``) with
+    their Keep choice; see :func:`~swatplus_ai.api.run_keep.kept_outputs`.
+    """
+    draft = _read_run_draft(txtinout)
+    if draft is not None:
+        rows: list[dict[str, Any]] = list(draft["outputs"])
+    else:
+        try:
+            rows = [o.model_dump() for o in read_run_setup(txtinout).outputs]
+        except (OSError, ValueError):
+            return ()
+    return kept_outputs(rows, read_run_keep(txtinout))
+
+
+def _read_run_draft(txtinout: Path) -> dict[str, Any] | None:
+    """The kept draft as the screen sends it (camelCase), or None when there is none or it is unreadable."""
+    try:
+        body = json.loads(_run_draft_path(txtinout).read_text(encoding="utf-8"))
+        draft = _RunDraft.model_validate(body)
+    except (OSError, ValueError):
+        return None
+    return draft.model_dump(mode="json", by_alias=True, exclude={"executable"})
+
+
+class _ComputerSettingsRequest(BaseModel):
+    """Body of ``POST /api/settings/computer``."""
+
+    model_config = ConfigDict(extra="ignore", alias_generator=to_camel, populate_by_name=True)
+
+    parallel_runs: int = Field(ge=1, le=4096)
+
+
+def _computer_settings_view() -> dict[str, Any]:
+    return {
+        "parallelRuns": computer_settings.parallel_runs(),
+        "standardParallelRuns": computer_settings.standard_parallel_runs(),
+        "cores": computer_settings.cores(),
+    }
 
 
 def _run_setup_view(
@@ -2054,26 +2246,76 @@ def _project_app(
             project_gauge_fits(project, project.observed, timestep=step) for step in _TIMESTEPS
         )
 
+    def model_flow(model: str, timestep: str) -> pd.DataFrame | None:
+        """A calibrated model's band at ``timestep``, or None when it has none."""
+        return read_band(series_cache_dir(project_path), model, timestep)
+
+    def model_fits(model: str) -> list[GaugeFitVM]:
+        """The gauges scored against a calibrated model's mean flow (the accepted sets' mean)."""
+        index: GaugeIndex = project.observed
+        channels = check_channels(index.gauges, project)
+        reports = []
+        for step in _TIMESTEPS:
+            band = model_flow(model, step)
+            simulated = (
+                pd.DataFrame(index=pd.DatetimeIndex([], name="date"))
+                if band is None
+                else band.pivot_table(index="date", columns="name", values="flo_out")
+            )
+            reports.append(
+                score_gauges(index, channels, simulated, timestep=step, simulated_source=model)
+            )
+        return to_gauge_fit_vms(reports)
+
     @app.get("/api/gauges")
-    def _gauges() -> JSONResponse:
+    def _gauges(source: str = "last") -> JSONResponse:
         if project.observed is None:
             return _no_observed("/api/gauges")
         with series_lock:
-            fits = gauge_fits()
+            fits = gauge_fits() if source == "last" else model_fits(source)
         return JSONResponse(content=[vm.model_dump(by_alias=True) for vm in fits])
 
     @app.get("/api/hydrograph")
     def _hydrograph(
-        gauge: str | None = None, timestep: Literal["daily", "monthly"] = "monthly"
+        gauge: str | None = None,
+        timestep: Literal["daily", "monthly"] = "monthly",
+        source: str = "last",
     ) -> JSONResponse:
+        """Observed and simulated flow of a gauge; a calibrated model adds its 95 % band."""
         if project.observed is None:
             return _no_observed("/api/hydrograph")
         index: GaugeIndex = project.observed
         candidates = [g for g in index.gauges if gauge is None or g.code == gauge]
         if not candidates:
             return JSONResponse(status_code=404, content={"detail": f"unknown gauge {gauge!r}"})
-        with series_lock:
+        if source != "last":
+            band = model_flow(source, timestep)
+            if band is None:
+                detail = f"no calibrated model {source!r} with {timestep} flow"
+                return JSONResponse(status_code=404, content={"detail": detail})
+            names = check_channels(candidates, project).names
             for candidate in candidates:
+                rows = band[band["name"] == names.get(candidate.code)].set_index("date")
+                if (
+                    rows.empty
+                    or (candidate.daily_file if timestep == "daily" else candidate.monthly_file)
+                    is None
+                ):
+                    continue
+                try:
+                    banded = align_series(
+                        candidate.read_series(timestep), rows["flo_out"], timestep=timestep
+                    )
+                except ValueError:
+                    continue
+                points = to_hydrograph_points(banded)
+                low, high = rows["flo_out_p025"], rows["flo_out_p975"]
+                for point, when in zip(points, banded.pairs.index, strict=True):
+                    point["low"] = float(low.get(when, float("nan")))
+                    point["high"] = float(high.get(when, float("nan")))
+                return JSONResponse(content=points)
+        with series_lock:
+            for candidate in candidates if source == "last" else ():
                 pairs = project_gauge_pairs(project, candidate, timestep=timestep)
                 if pairs is not None:
                     return JSONResponse(content=to_hydrograph_points(pairs))
@@ -2190,6 +2432,74 @@ def _project_app(
             _LOG.warning("cannot keep the reset in %s's record", project_path, exc_info=True)
         fresh = calibration_view(config, root, channel_names=channel_names())
         return JSONResponse(content=_with_job(fresh, root, job).model_dump(by_alias=True))
+
+    def final_view(config: CalibrationConfig, root: Path) -> dict[str, Any]:
+        """The post-processing of the screen's calibration: its final ranges and model."""
+        model = next(
+            (m for m in read_models(series_cache_dir(project_path)) if m["id"] == model_id(root)),
+            None,
+        )
+        path = root / FINAL_RANGES
+        rows = pd.read_csv(path).to_dict(orient="records") if path.is_file() else []
+        return {
+            "calibration": root.name,
+            "lastBlock": last_step(config),
+            "model": None
+            if model is None
+            else {"id": model["id"], "label": model["label"], "accepted": model["accepted"]},
+            "ranges": [
+                {
+                    "parameter": r["parameter"],
+                    "change": r["change"],
+                    "initialMin": r["initial_min"],
+                    "initialMax": r["initial_max"],
+                    "finalMin": r["final_min"],
+                    "finalMax": r["final_max"],
+                }
+                for r in rows
+            ],
+        }
+
+    @app.get("/api/calibration/final")
+    def _calibration_final() -> JSONResponse:
+        """The final ranges and the calibrated model of the screen's calibration (none yet: empty)."""
+        found = None if calibration is not None else find_calibration(project_path, None)
+        if found is None:
+            return JSONResponse(content={"calibration": None, "model": None, "ranges": []})
+        return JSONResponse(content=final_view(*found))
+
+    @app.post("/api/calibration/postprocess")
+    async def _postprocess_again(request: Request) -> JSONResponse:
+        """Post-process the screen's calibration again (its last block must have finished)."""
+        refused = _json_only(request)
+        if refused is not None:
+            return refused
+        job = calibration_job()
+        if job is not None and job.running():
+            detail = "a calibration block is running: wait for it to end"
+            return JSONResponse(status_code=409, content={"detail": detail})
+        found = None if calibration is not None else find_calibration(project_path, None)
+        if found is None:
+            return JSONResponse(
+                status_code=409, content={"detail": "no calibration to post-process"}
+            )
+        config, root = found
+        try:
+            await asyncio.to_thread(
+                _postprocess_calibration, config, root, project_path, basin_graph()
+            )
+        except (OSError, ValueError) as exc:
+            return JSONResponse(status_code=409, content={"detail": str(exc)})
+        return JSONResponse(content=final_view(config, root))
+
+    @app.get("/api/evaluation/sources")
+    def _evaluation_sources() -> JSONResponse:
+        """What the Evaluation can show: the last run, and each calibrated model."""
+        models = read_models(series_cache_dir(project_path))
+        return JSONResponse(
+            content=[{"id": "last", "label": "Last run (Run SWAT+)", "accepted": None}]
+            + [{"id": m["id"], "label": m["label"], "accepted": m["accepted"]} for m in models]
+        )
 
     @app.get("/api/calibration/setup")
     def _calibration_setup() -> JSONResponse:

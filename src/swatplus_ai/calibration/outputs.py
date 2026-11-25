@@ -10,7 +10,9 @@ A batch keeps, per run (tables of its ``runs.sqlite``):
   of the floodplain aquifers upstream of the BFI gauges (``aquifer_aa``);
 * ``et``: monthly ET (mm, the month's total) of each landscape unit
   (LSU) with observed ET, from ``lsunit_wb_mon``, whose ``gis_id`` is the
-  routing unit's ``gis_id`` in ``rout_unit.con`` (the QSWAT+ ``LSUID``).
+  routing unit's ``gis_id`` in ``rout_unit.con`` (the QSWAT+ ``LSUID``);
+* the outputs the Run screen's Keep column chose (``RunOutputs.kept``,
+  :mod:`swatplus_ai.runner.keep`), one table per file and time step.
 
 :func:`simulated_bfi` turns a run's ``flow`` and ``aquifer`` into the
 BFI of each gauge, HMSCal's aquifer-to-channel partition
@@ -31,6 +33,7 @@ import pandas as pd
 from swatplus_ai.metrics.signatures import aquifer_bfi
 from swatplus_ai.parser.basin_graph import BasinGraph
 from swatplus_ai.runner.engine import Configure, Extractor
+from swatplus_ai.runner.keep import KeptOutput, read_kept
 from swatplus_ai.runner.prints import TimeStep, read_object_flows, trim_print_prt, write_object_prt
 
 if TYPE_CHECKING:
@@ -46,6 +49,7 @@ class RunOutputs:
     et_lsus: tuple[int, ...] = ()  # LSUIDs (rout_unit.con gis_id)
     keep: Mapping[str, tuple[TimeStep, ...]] = field(default_factory=dict)
     positions: Mapping[int, ChannelPosition] = field(default_factory=dict)  # default outlet
+    kept: tuple[KeptOutput, ...] = ()  # the Keep column of the Run screen
 
     @property
     def inflow_gauges(self) -> tuple[int, ...]:
@@ -61,6 +65,8 @@ class RunOutputs:
             selection["lsunit_wb"] = ["monthly"]
         for name, steps in self.keep.items():
             selection[name] = sorted({*selection.get(name, []), *steps})
+        for kept in self.kept:
+            selection[kept.name] = sorted({*selection.get(kept.name, []), *kept.steps})
         return selection
 
     def settings(self) -> dict[str, Any]:
@@ -75,6 +81,8 @@ class RunOutputs:
             settings["et_lsus"] = list(self.et_lsus)
         if self.inflow_gauges:  # left out at the outlets, so earlier batches still resume
             settings["positions"] = {str(g): self.positions[g] for g in self.inflow_gauges}
+        if self.kept:  # left out when nothing is kept, so earlier batches still resume
+            settings["kept"] = [k.model_dump(mode="json") for k in self.kept]
         return settings
 
 
@@ -127,6 +135,7 @@ def make_extractor(graph: BasinGraph, outputs: RunOutputs) -> Extractor:
             tables["aquifer"] = _aquifer_flo_cha(Path(worker) / "aquifer_aa.txt", aquifers)
         if lsus:
             tables["et"] = lsu_et(Path(worker) / "lsunit_wb_mon.txt", lsus)
+        tables |= read_kept(worker, outputs.kept)
         return tables
 
     return extract

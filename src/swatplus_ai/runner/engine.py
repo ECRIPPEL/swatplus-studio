@@ -50,6 +50,7 @@ from swatplus_ai.runner.calibration_cal import (
     check_changes,
     write_calibration_cal,
 )
+from swatplus_ai.runner.sampling import DECIMALS, rounded
 from swatplus_ai.runner.store import STORE_NAME, RunStore
 from swatplus_ai.runner.workers import CALIBRATION_CAL, is_input_file, prepare_worker
 
@@ -92,8 +93,13 @@ class _Worker:
 
 
 def default_workers() -> int:
-    """One process per logical core, minus one for the rest of the computer."""
-    return max(1, (os.cpu_count() or 2) - 1)
+    """The runs at once of this computer: 4, or the number chosen on the Settings screen.
+
+    See :func:`swatplus_ai.computer_settings.parallel_runs`.
+    """
+    from swatplus_ai.computer_settings import parallel_runs
+
+    return parallel_runs()
 
 
 def default_runs_root(txtinout: Path) -> Path:
@@ -148,6 +154,7 @@ def run_batch(
     retry_failed: bool = True,
     progress: Callable[[RunResult, int, int], None] | None = None,
     cancel: threading.Event | None = None,
+    decimals: int | None = DECIMALS,
 ) -> RunStore:
     """Run every parameter set not yet ``ok`` in ``batch_dir``; return the batch's store.
 
@@ -165,22 +172,27 @@ def run_batch(
     Setting ``cancel`` stops the batch within a second with
     :class:`BatchCancelledError`: the runs going on are killed, the finished
     ones stay in the store, and calling again resumes.
+    The values run with ``decimals`` decimal places (``None``: as given);
+    a batch started before values were rounded resumes with them as they were.
     """
     txtinout, batch_dir = Path(txtinout).resolve(), Path(batch_dir).resolve()
     command = _command(executable)
-    _check_parameters(txtinout, parameters, parameter_sets)
-    fingerprint, input_bytes = _inputs_fingerprint(txtinout)
     store = RunStore(batch_dir / STORE_NAME)
-    store.initialize(
-        {
-            "txtinout": str(txtinout),
-            "executable": command,
-            "parameters": [p.model_dump() for p in parameters],
-            "inputs": fingerprint,
-            "settings": dict(settings or {}),
-        },
-        parameter_sets,
-    )
+    before = store.definition()
+    places = before.get("decimals") if before else decimals
+    sets = rounded(parameter_sets, places)
+    _check_parameters(txtinout, parameters, sets)
+    fingerprint, input_bytes = _inputs_fingerprint(txtinout)
+    definition: dict[str, Any] = {
+        "txtinout": str(txtinout),
+        "executable": command,
+        "parameters": [p.model_dump() for p in parameters],
+        "inputs": fingerprint,
+        "settings": dict(settings or {}),
+    }
+    if places is not None:
+        definition["decimals"] = places
+    store.initialize(definition, sets)
     pending = store.pending(include_failed=retry_failed)
     if not pending:
         return store
@@ -205,7 +217,7 @@ def run_batch(
                 worker,
                 run_id,
                 parameters,
-                parameter_sets[run_id - 1],
+                sets[run_id - 1],
                 command=command,
                 extract=extract,
                 timeout=timeout,
@@ -216,7 +228,7 @@ def run_batch(
         finally:
             free.put(worker)
 
-    total = len(parameter_sets)
+    total = len(sets)
     ok = total - len(pending)
     in_a_row = 0
     with keep_awake(), ThreadPoolExecutor(count, thread_name_prefix="swatplus-run") as pool:

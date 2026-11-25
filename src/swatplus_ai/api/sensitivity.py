@@ -15,7 +15,7 @@
   its runs.
 
 The analysis runs with the project's own period (Run screen), on as many
-workers as a calibration (one per logical core, minus one).
+workers as a calibration (the runs at once of the Settings screen, 4 by default).
 """
 
 from __future__ import annotations
@@ -48,6 +48,7 @@ from swatplus_ai.parser.txtinout import TxtInOutProject
 from swatplus_ai.project_state import project_cache_dir, project_settings_dir
 from swatplus_ai.runner.calibration_cal import ChangeType
 from swatplus_ai.runner.engine import BatchCancelledError, RunResult, default_workers
+from swatplus_ai.runner.keep import KeptOutput
 from swatplus_ai.runner.sampling import ParameterRange
 
 __all__ = [
@@ -245,6 +246,7 @@ def plan(
     *,
     executable: Path | tuple[str, ...] | None,
     graph: BasinGraph | None,
+    keep: tuple[KeptOutput, ...] = (),
 ) -> SensitivityConfig:
     """The analysis ``ask`` describes, with its folder ready; else ``ValueError``."""
     if executable is None:
@@ -280,6 +282,7 @@ def plan(
         delta=ask.delta,
         gauges=tuple(s.channel_id for s in stations),
         positions=positions,
+        keep=keep,
     )
     observed = [s.channel_id for s in stations if s.observed]
     if index is not None and observed:

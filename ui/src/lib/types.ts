@@ -23,7 +23,33 @@ export type Timestep = "daily" | "monthly";
 export interface HydrographPoint {
   date: string;
   observed: number;
+  // the last run's flow, or a calibrated model's mean of its accepted sets
   simulated: number;
+  // a calibrated model's band: the 2.5 and 97.5 percentiles of the accepted sets
+  low?: number;
+  high?: number;
+}
+
+// What the Evaluation can show: "last" (the last Run SWAT+) or a calibrated model.
+export interface EvaluationSource {
+  id: string;
+  label: string;
+  accepted: number | null;
+}
+
+// The post-processing of a calibration: its final ranges and calibrated model.
+export interface CalibrationFinal {
+  calibration: string | null;
+  lastBlock?: string;
+  model: { id: string; label: string; accepted: number } | null;
+  ranges: {
+    parameter: string;
+    change: string;
+    initialMin: number;
+    initialMax: number;
+    finalMin: number;
+    finalMax: number;
+  }[];
 }
 
 export interface IterationResult {
@@ -269,6 +295,15 @@ export interface SwatExecutable {
   revision: string | null;
 }
 
+// What every run keeps of a printed object: some of its variables, of some
+// of its objects; "all" keeps every one.
+export interface KeepChoice {
+  variables: string[] | "all";
+  objects: string[] | "all";
+  // false: printed for Run SWAT+ only, not kept by the runs of a batch (default true)
+  kept?: boolean;
+}
+
 // One row of the print.prt objects table.
 export interface PrintObject {
   name: string;
@@ -276,6 +311,14 @@ export interface PrintObject {
   monthly: boolean;
   yearly: boolean;
   avann: boolean;
+  // what the runs keep of it (none given: everything)
+  keep?: KeepChoice;
+}
+
+// The variables (output columns) and objects one print.prt row can keep.
+export interface KeepOptions {
+  variables: string[];
+  objects: string[];
 }
 
 export interface PrintOptions {
@@ -330,6 +373,22 @@ export interface RunSetup {
   precipitation: { file: string; tstep: number }[];
   outputs: PrintObject[];
   options: PrintOptions;
+  // the screen as the user left it, kept until SWAT+ runs (null: none)
+  draft?: RunDraft | null;
+  // per print.prt row, what Keep can choose from (absent: Keep is not offered yet)
+  keepOptions?: Record<string, KeepOptions>;
+}
+
+// The Run screen's choices kept as they change (no program: it is kept in the user's folder).
+export type RunDraft = Omit<RunChoice, "executable">;
+
+// This computer's settings (Settings, General).
+export interface ComputerSettings {
+  // SWAT+ runs at once in a sensitivity analysis, a calibration block or a validation
+  parallelRuns: number;
+  standardParallelRuns: number;
+  // the computer's logical cores, the most runs at once
+  cores: number;
 }
 
 export interface RunChoice {

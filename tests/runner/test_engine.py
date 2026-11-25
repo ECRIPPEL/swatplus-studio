@@ -128,6 +128,24 @@ def test_a_resumed_batch_must_keep_its_definition(project: Path, tmp_path: Path)
         _run(project, batch, [0.0])
 
 
+def test_values_run_with_five_decimals(project: Path, tmp_path: Path) -> None:
+    store = _run(project, tmp_path / "batch", [1.234567891], workers=1)
+    assert store.runs()["cn2"].tolist() == [1.23457]
+    assert store.definition()["decimals"] == 5
+    cal = (tmp_path / "batch" / WORKERS_DIR / "w01" / "calibration.cal").read_text()
+    assert "1.23457 " in cal and "1.2345679" not in cal
+
+
+def test_a_batch_started_before_the_rounding_resumes_as_it_was(
+    project: Path, tmp_path: Path
+) -> None:
+    batch = tmp_path / "batch"
+    _run(project, batch, [1.234567891, 2.0], decimals=None)  # as a batch stored before
+    store = _run(project, batch, [1.234567891, 2.0])  # resumes: no mismatch
+    assert store.runs()["cn2"].tolist() == [1.234567891, 2.0]
+    assert "decimals" not in store.definition()
+
+
 def test_parameter_sets_are_checked_before_anything_runs(project: Path, tmp_path: Path) -> None:
     batch = tmp_path / "batch"
     with pytest.raises(ValueError, match=r"parameter set 2: esco = 5 is outside"):

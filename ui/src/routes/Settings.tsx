@@ -1,15 +1,18 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useSearchParams } from "react-router-dom";
-import { FolderOpen, Info, KeyRound, LayoutDashboard, Monitor, Moon, Sun } from "lucide-react";
+import { Cpu, FolderOpen, Info, KeyRound, LayoutDashboard, Monitor, Moon, Sun } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import PageHeader from "@/components/PageHeader";
 import AboutDialog from "@/components/AboutDialog";
 import AssistantKeyDialog from "@/components/AssistantKeyDialog";
 import CalibrationOptionsPanel from "@/components/CalibrationOptionsPanel";
+import NumberField from "@/components/NumberField";
 import { useTheme } from "@/components/ThemeProvider";
 import { aiAvailable, useAssistantInfo } from "@/lib/assistant";
+import { getComputerSettings, setParallelRuns } from "@/lib/client";
 import { useProject } from "@/lib/project";
+import type { ComputerSettings } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 const THEMES = [
@@ -61,6 +64,78 @@ function Setting({
       </div>
       <div className="flex shrink-0 items-center gap-1.5">{children}</div>
     </div>
+  );
+}
+
+// How many SWAT+ runs go at once: 4 unless changed, at most this computer's logical cores.
+function ParallelRuns() {
+  const [settings, setSettings] = useState<ComputerSettings | null>(null);
+  const [value, setValue] = useState<number | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    getComputerSettings().then(
+      (s) => {
+        setSettings(s);
+        setValue(s.parallelRuns);
+      },
+      (err: unknown) => setError(err instanceof Error ? err.message : String(err))
+    );
+  }, []);
+
+  // Kept a moment after the last change, as the Run screen keeps its choices.
+  useEffect(() => {
+    if (!settings || value === null || value === settings.parallelRuns) return;
+    if (!Number.isInteger(value) || value < 1 || value > settings.cores) return;
+    const timer = window.setTimeout(() => {
+      setParallelRuns(value).then(
+        (s) => {
+          setSettings(s);
+          setError(null);
+        },
+        (err: unknown) => setError(err instanceof Error ? err.message : String(err))
+      );
+    }, 400);
+    return () => window.clearTimeout(timer);
+  }, [settings, value]);
+
+  const cores = settings?.cores ?? null;
+  return (
+    <Setting
+      icon={Cpu}
+      title="Parallel runs"
+      desc={
+        <>
+          How many SWAT+ runs go at once in a sensitivity analysis, a calibration block or a
+          validation. {settings?.standardParallelRuns ?? 4} by default
+          {cores ? `; this computer has ${cores} logical cores, the most it can run at once` : ""}.
+          More at once finish sooner but leave less of the computer for other work. A block
+          already running keeps its number until it ends.
+          {error ? <span className="mt-1 block text-destructive">{error}</span> : null}
+        </>
+      }
+    >
+      {settings && value !== null ? (
+        <>
+          <NumberField
+            integer
+            value={value}
+            onChange={(v) => setValue(Math.min(settings.cores, Math.max(1, Math.round(v))))}
+            label="Parallel runs"
+            title={`1 to ${settings.cores}`}
+            className="h-8 w-[72px] text-[12.5px]"
+          />
+          <span className="text-[12px] text-muted-foreground">of {settings.cores}</span>
+          {value !== settings.standardParallelRuns ? (
+            <Button size="sm" variant="outline" onClick={() => setValue(settings.standardParallelRuns)}>
+              Default ({settings.standardParallelRuns})
+            </Button>
+          ) : null}
+        </>
+      ) : (
+        <span className="text-[12px] text-muted-foreground">…</span>
+      )}
+    </Setting>
   );
 }
 
@@ -155,6 +230,8 @@ export default function Settings() {
               {project ? "Open another project" : "Open a project"}
             </Button>
           </Setting>
+
+          <ParallelRuns />
 
           <Setting
             icon={KeyRound}

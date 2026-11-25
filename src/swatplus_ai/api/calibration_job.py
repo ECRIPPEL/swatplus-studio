@@ -75,11 +75,15 @@ class CalibrationJob:
         block: str,
         *,
         on_end: Callable[[JobStatus], None] | None = None,
+        after: Callable[[], None] | None = None,
     ) -> bool:
         """Run ``config`` in ``root`` up to ``block``; False when a block runs already.
 
-        ``on_end`` gets the block's last status, however it ended (the server
-        keeps it in the project's record); an exception it raises is logged.
+        ``after`` runs once the block has ended well, before the job says so
+        (the post-processing of a calibration's last block); an exception it
+        raises ends the job as failed, the block's runs kept. ``on_end`` gets
+        the block's last status, however it ended (the server keeps it in the
+        project's record); an exception it raises is logged.
         """
         with self._lock:
             if self._status.state == "running":
@@ -90,7 +94,7 @@ class CalibrationJob:
             )
             cancel = self._cancel
         thread = threading.Thread(
-            target=self._run, args=(config, Path(root), block, cancel, on_end), daemon=True
+            target=self._run, args=(config, Path(root), block, cancel, on_end, after), daemon=True
         )
         thread.start()
         return True
@@ -115,6 +119,7 @@ class CalibrationJob:
         block: str,
         cancel: threading.Event,
         on_end: Callable[[JobStatus], None] | None = None,
+        after: Callable[[], None] | None = None,
     ) -> None:
         try:
             run_calibration(config, root=root, stop_after=block, cancel=cancel)
@@ -124,7 +129,14 @@ class CalibrationJob:
             _log.exception("calibration block %s failed", block)
             self._finish("failed", str(exc))
         else:
-            self._finish("done")
+            try:
+                if after is not None:
+                    after()
+            except Exception as exc:  # the runs are kept; the post-processing can run again
+                _log.exception("post-processing after %s failed", block)
+                self._finish("failed", f"post-processing: {exc}")
+            else:
+                self._finish("done")
         if on_end is not None:
             try:
                 on_end(self.status())

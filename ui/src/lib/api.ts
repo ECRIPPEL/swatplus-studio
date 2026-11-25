@@ -49,6 +49,10 @@ import type {
   StationChange,
   RunSetup,
   RunChoice,
+  RunDraft,
+  ComputerSettings,
+  EvaluationSource,
+  CalibrationFinal,
   RunStatus,
   DownloadChoice,
   LlmProvider,
@@ -223,6 +227,21 @@ export async function startRun(choice: RunChoice): Promise<RunStatus> {
   return postJson<RunStatus>("/api/run", choice);
 }
 
+/** Keep the Run screen as it is, until SWAT+ runs (the project's files do not change). */
+export async function saveRunDraft(draft: RunDraft & { executable: string | null }): Promise<void> {
+  await postJson<{ saved: boolean }>("/api/run/draft", draft);
+}
+
+/** This computer's settings: the runs at once. */
+export async function getComputerSettings(): Promise<ComputerSettings> {
+  return fetchJson<ComputerSettings>("/api/settings/computer");
+}
+
+/** Keep the runs at once of this computer (1 to its logical cores). */
+export async function setParallelRuns(parallelRuns: number): Promise<ComputerSettings> {
+  return postJson<ComputerSettings>("/api/settings/computer", { parallelRuns });
+}
+
 /** Where the run is: the year being simulated, or how it ended. */
 export async function getRunStatus(): Promise<RunStatus> {
   return fetchJson<RunStatus>("/api/run/status");
@@ -293,16 +312,32 @@ export async function getSoils(): Promise<LanduseClass[]> {
   return fetchJson<LanduseClass[]>("/api/soils");
 }
 
-export async function getGauges(): Promise<GaugeFit[]> {
-  return fetchJson<GaugeFit[]>("/api/gauges");
+export async function getGauges(source = "last"): Promise<GaugeFit[]> {
+  return fetchJson<GaugeFit[]>(`/api/gauges?${new URLSearchParams({ source }).toString()}`);
+}
+
+/** What the Evaluation can show: the last run, and each calibrated model. */
+export async function getEvaluationSources(): Promise<EvaluationSource[]> {
+  return fetchJson<EvaluationSource[]>("/api/evaluation/sources");
+}
+
+/** The final ranges and the calibrated model of the screen's calibration. */
+export async function getCalibrationFinal(): Promise<CalibrationFinal> {
+  return fetchJson<CalibrationFinal>("/api/calibration/final");
+}
+
+/** Post-process the screen's calibration again (its last block finished). */
+export async function postprocessCalibration(): Promise<CalibrationFinal> {
+  return postJson<CalibrationFinal>("/api/calibration/postprocess", {});
 }
 
 /** Paired flows of one gauge; without a gauge the server picks the first that pairs. */
 export async function getHydrograph(
   gauge?: string,
-  timestep: Timestep = "monthly"
+  timestep: Timestep = "monthly",
+  source = "last"
 ): Promise<HydrographPoint[]> {
-  const params = new URLSearchParams({ timestep });
+  const params = new URLSearchParams({ timestep, source });
   if (gauge) params.set("gauge", gauge);
   return fetchJson<HydrographPoint[]>(`/api/hydrograph?${params.toString()}`);
 }

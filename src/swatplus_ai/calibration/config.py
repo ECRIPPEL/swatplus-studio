@@ -53,6 +53,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from swatplus_ai.calibration.criteria import Criteria, Step
 from swatplus_ai.calibration.morris import GROUPS
 from swatplus_ai.observed.gauges import ChannelPosition
+from swatplus_ai.runner.keep import KeptOutput, check_kept
 from swatplus_ai.runner.sampling import ParameterRange, SamplingMethod
 
 _NAME = r"^[A-Za-z0-9][A-Za-z0-9_.-]*$"
@@ -183,9 +184,11 @@ class CalibrationConfig(_Model):
     iterations: tuple[IterationConfig, ...] = Field(min_length=1)
     validation: ValidationConfig | None = None
     narrowing: dict[str, tuple[float, float]] | None = None
+    keep: tuple[KeptOutput, ...] = ()  # what every run keeps (the Run screen's Keep column)
 
     @model_validator(mode="after")
     def _consistent(self) -> Self:
+        check_kept(self.keep)
         for group, (low, high) in (self.narrowing or {}).items():
             if group not in GROUPS:
                 raise ValueError(f"narrowing: unknown Morris class {group!r}; use one of {GROUPS}")

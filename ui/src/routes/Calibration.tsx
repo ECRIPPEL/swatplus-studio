@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import StopButton from "@/components/StopButton";
+import CalibrationFinalCard from "@/components/CalibrationFinalCard";
 import { Link } from "react-router-dom";
 import { AlertTriangle, ArrowRight, ChevronDown, ChevronRight, Loader2, Lock, Play, RotateCcw, Sliders } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -579,6 +580,13 @@ function CalibrationBody({
         />
       ) : null}
       {view.validation ? <ValidationCard view={view} /> : null}
+      {/* After the last block; always on the mock data, whose last block never ends. */}
+      {own && raw.length && (MOCK || raw[raw.length - 1].status === "finished") ? (
+        <CalibrationFinalCard
+          finishedAt={`${raw.length}|${job?.state ?? ""}|${job?.block ?? ""}`}
+          disabled={running >= 0}
+        />
+      ) : null}
       {setup !== null && !nothingRan ? (
         <NewCalibration folder={view.folder} disabled={running >= 0} onConfirm={startOver} />
       ) : null}

@@ -131,3 +131,63 @@ def test_serve_help_lists_observed() -> None:
     result = CliRunner().invoke(root_app, ["serve", "--help"])
     assert result.exit_code == 0
     assert "--observed" in _ANSI.sub("", result.stdout)
+
+
+def test_a_calibrated_model_scores_its_mean_and_draws_its_band(tmp_path: Path) -> None:
+    import json
+    import shutil
+
+    from swatplus_ai.observed import check_channels, read_gauge_index
+    from swatplus_ai.parser.outputs.series import series_cache_dir
+    from swatplus_ai.parser.txtinout import TxtInOutProject
+
+    project = Path(shutil.copytree(MINIMAL, tmp_path / "TxtInOut"))
+    obs = Path(shutil.copytree(OBS_DIR, tmp_path / "obs"))
+    for name in ("cha002_obs_daily_11110000.csv", "cha002_obs_mon_11110000.csv"):
+        (obs / name).rename(obs / name.replace("cha002", "cha001"))
+    listing = (obs / "obs_index.csv").read_text(encoding="utf-8")
+    listing = listing.replace("TEST,11110000,2,inlet", "TEST,11110000,1,outlet")
+    listing = listing.replace("cha002_obs_", "cha001_obs_")
+    (obs / "obs_index.csv").write_text(listing, encoding="utf-8")  # on the one channel
+    index = read_gauge_index(obs)
+    gauge = index.gauges[0]
+    channel = check_channels(index.gauges, TxtInOutProject.read(project)).names[gauge.code]
+    observed = gauge.read_series("daily").flow.dropna()
+    days = observed.index[:30]
+    cache = series_cache_dir(project)
+    cache.mkdir(parents=True)
+    pd.DataFrame(
+        {
+            "date": days,
+            "unit": 1,
+            "name": channel,
+            "flo_out": observed.loc[days].to_numpy() * 1.1,
+            "flo_out_p025": observed.loc[days].to_numpy() * 0.5,
+            "flo_out_p975": observed.loc[days].to_numpy() * 2.0,
+        }
+    ).to_parquet(cache / "channel_sdmorph_day.calibrated-v1.parquet", index=False)
+    meta = {"id": "calibrated-v1", "label": "Calibrated model v1 (2 accepted runs)",
+            "calibration": "v1", "accepted": 2}  # fmt: skip
+    (cache / "calibrated-v1.json").write_text(json.dumps(meta), encoding="utf-8")
+
+    client = TestClient(server.create_app(project, observed=obs))
+    sources = client.get("/api/evaluation/sources").json()
+    assert [s["label"] for s in sources] == [
+        "Last run (Run SWAT+)",
+        "Calibrated model v1 (2 accepted runs)",
+    ]
+    res = client.get(
+        "/api/hydrograph",
+        params={"gauge": gauge.code, "timestep": "daily", "source": "calibrated-v1"},
+    )
+    assert res.status_code == 200, res.text
+    points = res.json()
+    assert len(points) == 30
+    first = points[0]
+    assert first["simulated"] == pytest.approx(first["observed"] * 1.1)
+    assert first["low"] <= first["observed"] <= first["high"]
+    fits = client.get("/api/gauges", params={"source": "calibrated-v1"}).json()
+    scored = next(f for f in fits if f["code"] == gauge.code and f["timestep"] == "daily")
+    assert scored["nPairs"] == 30 and scored["pbias"] == pytest.approx(-10.0, abs=0.01)
+    missing = client.get("/api/hydrograph", params={"source": "calibrated-v9"})
+    assert missing.status_code == 404

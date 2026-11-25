@@ -54,6 +54,11 @@ import type {
   StationChange,
   RunSetup,
   RunChoice,
+  RunDraft,
+  KeepOptions,
+  ComputerSettings,
+  EvaluationSource,
+  CalibrationFinal,
   RunStatus,
 } from "./types";
 
@@ -375,6 +380,39 @@ const MOCK_PRINT_ROWS: [string, string][] = [
   ["gwflow_obs", "nnny"], ["gwflow_pump", "nnny"],
 ];
 
+// What Keep offers per print.prt row: the output columns SWAT+ writes and the
+// objects of the Mobile18-sized mock project.
+const ids = (prefix: string, n: number, width: number) =>
+  Array.from({ length: n }, (_, i) => `${prefix}${String(i + 1).padStart(width, "0")}`);
+const KEEP_VARIABLES: Record<string, string[]> = {
+  wb: ["precip", "snofall", "snomlt", "surq_gen", "latq", "wateryld", "perc", "et", "ecanopy", "eplant", "esoil", "surq_cont", "cn", "sw_ave", "pet", "qtile", "irr"],
+  nb: ["grzn", "grzp", "lab_min_p", "act_sta_p", "fertn", "fertp", "fixn", "denit", "act_nit_n", "act_sta_n", "nuptake", "puptake"],
+  ls: ["sedyld", "sedorgn", "sedorgp", "surqno3", "latno3", "surqsolp", "usle", "sedmin", "tileno3"],
+  pw: ["lai", "bioms", "yield", "residue", "sol_tmp", "strsw", "strsa", "strstmp", "strsn", "strsp", "tmx", "tmn", "tmpav", "solrad", "wndspd", "rhum", "phubase0"],
+  channel_sd: ["flo_in", "flo_out", "precip", "evap", "seep", "sed_in", "sed_out", "orgn_out", "sedp_out", "no3_out", "solp_out", "nh3_out", "no2_out", "water_temp"],
+  aquifer: ["flo", "dep_wt", "stor", "rchrg", "seep", "revap", "no3_st", "minp", "orgn", "orgp", "flo_cha", "flo_res", "flo_ls"],
+};
+// The rows the server can keep (runner/keep.py KEEPABLE); a basin row has one object.
+const KEEP_OBJECTS: Record<string, string[]> = {
+  basin: [],
+  lsunit: ids("rtu", 47, 3),
+  hru: ids("hru", 1312, 4),
+  channel: ids("cha", 47, 2),
+  aquifer: ids("aqu", 94, 2),
+  reservoir: ids("res", 3, 1),
+};
+const KEEPABLE = new Set([
+  "basin_wb", "basin_nb", "basin_ls", "basin_pw", "lsunit_wb", "lsunit_nb", "lsunit_ls", "lsunit_pw",
+  "hru_wb", "hru_nb", "hru_ls", "hru_pw", "channel_sd", "aquifer", "reservoir",
+]);
+function mockKeepOptions(name: string): KeepOptions | null {
+  if (!KEEPABLE.has(name)) return null;
+  const family = name.split("_")[0];
+  const suffix = name.slice(family.length + 1);
+  const variables = KEEP_VARIABLES[name] ?? KEEP_VARIABLES[suffix] ?? KEEP_VARIABLES.aquifer;
+  return { variables, objects: KEEP_OBJECTS[family] ?? [] };
+}
+
 const MOCK_RUN_SETUP: RunSetup = {
   // None chosen yet: the user browses to the executable (pickExecutable below).
   executables: [],
@@ -395,20 +433,63 @@ const MOCK_RUN_SETUP: RunSetup = {
     avann: flags[3] === "y",
   })),
   options: { csvout: true, cropYld: true, mgtout: true, hydcon: false, fdcout: false },
+  keepOptions: Object.fromEntries(
+    MOCK_PRINT_ROWS.flatMap(([name]) => {
+      const options = mockKeepOptions(name);
+      return options ? [[name, options]] : [];
+    })
+  ),
 };
+
+// The mock keeps the screen's draft and the executable in memory, as the server keeps them on disk.
+let mockRunDraft: RunDraft | null = null;
+let mockExecutable: string | null = null;
+let mockParallelRuns = 4;
+const MOCK_CORES = 8;
 
 const MOCK_RUN_SECONDS = 24;
 let mockRun: { startedAt: number; stoppedAt: number | null } | null = null;
 
 export async function getRunSetup(): Promise<RunSetup> {
   await sleep(300);
-  return MOCK_RUN_SETUP;
+  return {
+    ...MOCK_RUN_SETUP,
+    executable: mockExecutable,
+    executables: mockExecutable ? [{ path: mockExecutable, label: mockExecutable.split("\\").pop() ?? "", revision: null }] : [],
+    draft: mockRunDraft,
+  };
 }
 
-export async function startRun(_choice: RunChoice): Promise<RunStatus> {
+export async function saveRunDraft(draft: RunDraft & { executable: string | null }): Promise<void> {
+  await sleep(60);
+  const { executable, ...rest } = draft;
+  if (executable) mockExecutable = executable;
+  mockRunDraft = rest;
+}
+
+export async function startRun(choice: RunChoice): Promise<RunStatus> {
   await sleep(300);
+  const { executable, ...rest } = choice;
+  mockExecutable = executable;
+  // the files hold the choice now: the setup is what ran, and the draft goes
+  Object.assign(MOCK_RUN_SETUP, { start: rest.start, end: rest.end, warmupYears: rest.warmupYears, step: rest.step, outputs: rest.outputs, options: rest.options });
+  mockRunDraft = null;
   mockRun = { startedAt: Date.now(), stoppedAt: null };
   return getRunStatus();
+}
+
+export async function getComputerSettings(): Promise<ComputerSettings> {
+  await sleep(120);
+  return { parallelRuns: mockParallelRuns, standardParallelRuns: 4, cores: MOCK_CORES };
+}
+
+export async function setParallelRuns(parallelRuns: number): Promise<ComputerSettings> {
+  await sleep(120);
+  if (!Number.isInteger(parallelRuns) || parallelRuns < 1 || parallelRuns > MOCK_CORES) {
+    throw new Error(`runs at once must be a whole number from 1 to ${MOCK_CORES}`);
+  }
+  mockParallelRuns = parallelRuns;
+  return getComputerSettings();
 }
 
 export async function pickExecutable(): Promise<string | null> {
@@ -512,7 +593,7 @@ export async function getFindings(): Promise<Finding[]> {
 
 // Mock gauges: the outlet, scored daily and monthly from the last mock
 // iteration, so the Evaluation screen has rows to show offline.
-export async function getGauges(): Promise<GaugeFit[]> {
+export async function getGauges(_source = "last"): Promise<GaugeFit[]> {
   await sleep(300);
   const last = (iterationsData as IterationResult[]).at(-1);
   const points = hydrographData as HydrographPoint[];
@@ -533,10 +614,52 @@ export async function getGauges(): Promise<GaugeFit[]> {
 
 export async function getHydrograph(
   _gauge?: string,
-  _timestep: Timestep = "monthly"
+  _timestep: Timestep = "monthly",
+  source = "last"
 ): Promise<HydrographPoint[]> {
   await sleep(400);
-  return hydrographData as HydrographPoint[];
+  const points = hydrographData as HydrographPoint[];
+  if (source === "last") return points;
+  // the calibrated model: closer to the observed, inside a band around it
+  return points.map((p, i) => {
+    const mean = 0.6 * p.simulated + 0.4 * p.observed;
+    const spread = 0.25 + 0.15 * Math.sin(i / 9);
+    return { ...p, simulated: mean, low: mean * (1 - spread), high: mean * (1 + spread * 1.3) };
+  });
+}
+
+const MOCK_SOURCES: EvaluationSource[] = [
+  { id: "last", label: "Last run (Run SWAT+)", accepted: null },
+  { id: "calibrated-v1", label: "Calibrated model v1 (73 accepted runs)", accepted: 73 },
+];
+
+export async function getEvaluationSources(): Promise<EvaluationSource[]> {
+  await sleep(150);
+  return MOCK_SOURCES;
+}
+
+const MOCK_FINAL: CalibrationFinal = {
+  calibration: "v1",
+  lastBlock: "iteration3/runs",
+  model: { id: "calibrated-v1", label: "Calibrated model v1 (73 accepted runs)", accepted: 73 },
+  ranges: [
+    { parameter: "cn2", change: "pctchg", initialMin: -25, initialMax: 25, finalMin: -18.4213, finalMax: 6.0312 },
+    { parameter: "esco", change: "absval", initialMin: 0.01, initialMax: 1, finalMin: 0.31207, finalMax: 0.71884 },
+    { parameter: "epco", change: "absval", initialMin: 0.01, initialMax: 1, finalMin: 0.05112, finalMax: 0.80931 },
+    { parameter: "perco", change: "absval", initialMin: 0.01, initialMax: 1, finalMin: 0.86102, finalMax: 0.98877 },
+    { parameter: "alpha_bf", change: "absval", initialMin: 0.001, initialMax: 0.3, finalMin: 0.13004, finalMax: 0.27129 },
+    { parameter: "surlag", change: "absval", initialMin: 1, initialMax: 24, finalMin: 2.41, finalMax: 17.8 },
+  ],
+};
+
+export async function getCalibrationFinal(): Promise<CalibrationFinal> {
+  await sleep(200);
+  return MOCK_FINAL;
+}
+
+export async function postprocessCalibration(): Promise<CalibrationFinal> {
+  await sleep(900);
+  return MOCK_FINAL;
 }
 
 export async function getIterations(): Promise<IterationResult[]> {

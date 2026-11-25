@@ -78,6 +78,7 @@ from swatplus_ai.runner.engine import (
     next_batch_dir,
     run_batch,
 )
+from swatplus_ai.runner.keep import KeptOutput, check_kept, read_kept
 from swatplus_ai.runner.prints import trim_print_prt
 from swatplus_ai.runner.sampling import ParameterRange, step_rng
 from swatplus_ai.runner.store import RunStore
@@ -139,9 +140,11 @@ class SensitivityConfig(BaseModel):
     observed_flow: Path | None = None  # channel,date,flow of (some of) the gauges
     workers: int | None = Field(default=None, ge=1)
     timeout_s: float | None = Field(default=None, gt=0)
+    keep: tuple[KeptOutput, ...] = ()  # what every run keeps (the Run screen's Keep column)
 
     @model_validator(mode="after")
     def _consistent(self) -> Self:
+        check_kept(self.keep)
         keys = [p.key for p in self.parameters]
         if len(set(keys)) != len(keys):
             raise ValueError(f"parameter keys must be distinct: {keys}")
@@ -243,7 +246,7 @@ def run_sensitivity(
         keys, config.trajectories, delta=config.delta, rng=step_rng(config.seed, f"{NAME}/morris")
     )
     sets = scale(design, config.parameters)
-    outputs = RunOutputs(gauges=config.gauges, positions=config.positions)
+    outputs = RunOutputs(gauges=config.gauges, positions=config.positions, kept=config.keep)
     if config.gauges:
         graph = TxtInOutProject.read(txtinout).topology.graph()
         flows = make_extractor(graph, outputs)
@@ -256,6 +259,8 @@ def run_sensitivity(
 
     def extract(worker: Path) -> dict[str, pd.DataFrame]:
         tables = dict(flows(worker)) if flows is not None else {}
+        if flows is None:  # make_extractor reads the kept outputs too
+            tables |= read_kept(worker, outputs.kept)
         tables["basin"] = _basin_terms(Path(worker) / "basin_wb_aa.txt")
         return tables
 

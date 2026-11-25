@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import {
   Area,
-  AreaChart,
+  ComposedChart,
   CartesianGrid,
   ResponsiveContainer,
   Tooltip as RTooltip,
@@ -38,8 +38,14 @@ import {
   type MetricKind,
   type MoriasiClass,
 } from "@/lib/moriasi";
-import { getGauges, getHydrograph, getObservedStations } from "@/lib/client";
-import type { GaugeFit, Timestep } from "@/lib/types";
+import { useSearchParams } from "react-router-dom";
+import {
+  getEvaluationSources,
+  getGauges,
+  getHydrograph,
+  getObservedStations,
+} from "@/lib/client";
+import type { GaugeFit, HydrographPoint, Timestep } from "@/lib/types";
 import { dataOf, useEndpoint } from "@/lib/useEndpoint";
 import { cn, formatNumber } from "@/lib/utils";
 
@@ -69,12 +75,42 @@ function rowClass(g: GaugeFit): MoriasiClass | null {
 
 const STEP_LABEL: Record<Timestep, string> = { daily: "Daily", monthly: "Monthly" };
 
+/**
+ * The p-factor (share of the observed inside the band) and the r-factor (the
+ * band's mean width over the standard deviation of the observed), over every point.
+ */
+function bandFactors(points: HydrographPoint[]): { p: number; r: number } | null {
+  const banded = points.filter(
+    (d) => Number.isFinite(d.low) && Number.isFinite(d.high) && Number.isFinite(d.observed)
+  );
+  if (banded.length < 2) return null;
+  const inside = banded.filter(
+    (d) => (d.low as number) <= d.observed && d.observed <= (d.high as number)
+  );
+  const mean = banded.reduce((n, d) => n + d.observed, 0) / banded.length;
+  const sd = Math.sqrt(
+    banded.reduce((n, d) => n + (d.observed - mean) ** 2, 0) / (banded.length - 1)
+  );
+  const width =
+    banded.reduce((n, d) => n + ((d.high as number) - (d.low as number)), 0) / banded.length;
+  return { p: inside.length / banded.length, r: sd > 0 ? width / sd : Number.NaN };
+}
+
 export default function EvaluationStreamflow() {
   // The observed stations are imported and paired on Home; this screen
   // reads them, and the gauges, each time it opens.
   const stations = dataOf(useEndpoint(getObservedStations));
 
-  const gaugesState = useEndpoint(getGauges);
+  // Whose results: the last Run SWAT+, or a calibrated model (?source=calibrated-v1).
+  const sources = dataOf(useEndpoint(getEvaluationSources));
+  const [params, setParams] = useSearchParams();
+  const wanted = params.get("source") ?? "last";
+  const source = sources?.some((s) => s.id === wanted) ? wanted : "last";
+  const chooseSource = (id: string) =>
+    setParams(id === "last" ? {} : { source: id }, { replace: true });
+  const calibrated = source !== "last";
+
+  const gaugesState = useEndpoint(() => getGauges(source), source);
   const gauges = dataOf(gaugesState);
 
   const [timestep, setTimestep] = useState<Timestep>("monthly");
@@ -91,10 +127,14 @@ export default function EvaluationStreamflow() {
   );
 
   const hydroState = useEndpoint(
-    () => getHydrograph(selected?.code, timestep),
-    `${selected?.code ?? ""}|${timestep}`
+    () => getHydrograph(selected?.code, timestep, source),
+    `${selected?.code ?? ""}|${timestep}|${source}`
   );
   const hydro = dataOf(hydroState);
+  const factors = useMemo(
+    () => (hydro && calibrated ? bandFactors(hydro) : null),
+    [hydro, calibrated]
+  );
 
   const metrics = useMemo(() => (selected ? metricViews(selected) : null), [selected]);
   // The channels of the gauges, offered first on the output plots.
@@ -110,7 +150,8 @@ export default function EvaluationStreamflow() {
 
   const hydroWindow = useMemo(() => {
     if (!hydro) return null;
-    return timestep === "daily" ? hydro.slice(-365) : hydro;
+    const shown = timestep === "daily" ? hydro.slice(-365) : hydro;
+    return shown.map((d) => ({ ...d, band: d.low !== undefined ? [d.low, d.high] : undefined }));
   }, [hydro, timestep]);
 
   // Gauges loaded, but none could be scored at this step (each row has a note).
@@ -122,7 +163,7 @@ export default function EvaluationStreamflow() {
       <PageHeader
         overline="Step 5 of 5"
         title="Evaluation"
-        desc="Evaluates the last run: water and nutrient balances, the fit to observed data and plant growth."
+        desc="Evaluates the last run, or a calibrated model: water and nutrient balances, the fit to observed data and plant growth."
       />
 
       <CollapsibleSection
@@ -130,7 +171,24 @@ export default function EvaluationStreamflow() {
         title="Streamflow at gauges"
         desc="Observed vs simulated flow and fit metrics"
       >
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {sources && sources.length > 1 ? (
+            <label className="mr-3 flex items-center gap-1.5 text-[12px] text-muted-foreground">
+              Results of
+              <select
+                value={source}
+                onChange={(e) => chooseSource(e.target.value)}
+                className="h-8 rounded-md border border-input bg-background px-2 text-[12.5px] text-foreground"
+                aria-label="Results of"
+              >
+                {sources.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : null}
           <span className="mr-1 text-[12px] text-muted-foreground">Time step</span>
           {(["daily", "monthly"] as const).map((step) => (
             <Button
@@ -190,33 +248,34 @@ export default function EvaluationStreamflow() {
               Observed vs simulated
               {selected ? ` · gauge ${selected.code} (${selected.channel ?? "channel unknown"})` : ""}
             </CardTitle>
-            <div className="text-[11.5px] text-muted-foreground">
-              {timestep === "daily"
-                ? "Daily discharge (m³/s) · last 365 days of the common window"
-                : "Monthly mean discharge (m³/s) · whole common window"}
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="text-[11.5px] text-muted-foreground">
+                {timestep === "daily"
+                  ? "Daily discharge (m³/s) · last 365 days of the common window"
+                  : "Monthly mean discharge (m³/s) · whole common window"}
+                {calibrated
+                  ? " · simulated: the mean of the accepted sets, with their 95 % band (2.5 to 97.5 percentiles)"
+                  : ""}
+              </div>
+              {factors ? (
+                <div
+                  className="rounded-md border border-border/70 bg-muted/30 px-2.5 py-1.5 font-mono text-[11.5px] tabular-nums"
+                  title="p-factor: the share of the observed values inside the band (1 is all). r-factor: the mean width of the band over the standard deviation of the observed (smaller is a narrower band). Over the whole common window."
+                >
+                  p-factor {formatNumber(factors.p, 2)} · r-factor {formatNumber(factors.r, 2)}
+                </div>
+              ) : null}
             </div>
           </CardHeader>
           <CardContent>
             <div className="h-[340px]">
               {hydroWindow ? (
                 <ResponsiveContainer width="100%" height="100%">
-                  <AreaChart
+                  <ComposedChart
                     data={hydroWindow}
                     margin={{ top: 8, right: 12, bottom: 4, left: 0 }}
                   >
                     <defs>
-                      <linearGradient id="obsFill" x1="0" y1="0" x2="0" y2="1">
-                        <stop
-                          offset="0%"
-                          stopColor="hsl(var(--chart-2))"
-                          stopOpacity={0.24}
-                        />
-                        <stop
-                          offset="100%"
-                          stopColor="hsl(var(--chart-2))"
-                          stopOpacity={0}
-                        />
-                      </linearGradient>
                       <linearGradient id="simFill" x1="0" y1="0" x2="0" y2="1">
                         <stop
                           offset="0%"
@@ -264,25 +323,38 @@ export default function EvaluationStreamflow() {
                         />
                       }
                     />
-                    <Area
-                      type="monotone"
-                      dataKey="observed"
-                      stroke="hsl(var(--chart-2))"
-                      strokeWidth={1.4}
-                      fill="url(#obsFill)"
-                      name="Observed"
-                      isAnimationActive={false}
-                    />
+                    {calibrated ? (
+                      <Area
+                        type="monotone"
+                        dataKey="band"
+                        stroke="none"
+                        fill="hsl(var(--primary))"
+                        fillOpacity={0.16}
+                        name="95 % band"
+                        isAnimationActive={false}
+                      />
+                    ) : null}
                     <Area
                       type="monotone"
                       dataKey="simulated"
                       stroke="hsl(var(--primary))"
                       strokeWidth={1.4}
-                      fill="url(#simFill)"
-                      name="Simulated"
+                      fill={calibrated ? "none" : "url(#simFill)"}
+                      name={calibrated ? "Simulated (mean)" : "Simulated"}
                       isAnimationActive={false}
                     />
-                  </AreaChart>
+                    {/* The observed: always a black dashed line, drawn over the simulated. */}
+                    <Area
+                      type="monotone"
+                      dataKey="observed"
+                      stroke={OBSERVED_STROKE}
+                      strokeWidth={1.4}
+                      strokeDasharray={OBSERVED_DASH}
+                      fill="none"
+                      name="Observed"
+                      isAnimationActive={false}
+                    />
+                  </ComposedChart>
                 </ResponsiveContainer>
               ) : (
                 <EndpointPlaceholder
@@ -293,8 +365,17 @@ export default function EvaluationStreamflow() {
               )}
             </div>
             <div className="mt-3 flex items-center gap-4 text-[11px] text-muted-foreground">
-              <LegendSwatch color="hsl(var(--chart-2))" label="Observed" />
-              <LegendSwatch color="hsl(var(--primary))" label="Simulated" />
+              <LegendSwatch color={OBSERVED_STROKE} label="Observed" dashed />
+              <LegendSwatch
+                color="hsl(var(--primary))"
+                label={calibrated ? "Simulated (mean of the accepted sets)" : "Simulated"}
+              />
+              {calibrated ? (
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="inline-block h-2.5 w-4 rounded-sm bg-primary/20" />
+                  95 % band
+                </span>
+              ) : null}
             </div>
           </CardContent>
         </Card>
@@ -442,12 +523,17 @@ function MoriasiMetricCard({
   );
 }
 
-function LegendSwatch({ color, label }: { color: string; label: string }) {
+// The observed series of the Evaluation's plots: a black dashed line (the
+// foreground colour, so it stays visible in the dark theme).
+const OBSERVED_STROKE = "hsl(var(--foreground))";
+const OBSERVED_DASH = "5 4";
+
+function LegendSwatch({ color, label, dashed = false }: { color: string; label: string; dashed?: boolean }) {
   return (
     <span className="inline-flex items-center gap-1.5">
       <span
-        className="inline-block h-[2px] w-3 rounded-full"
-        style={{ backgroundColor: color }}
+        className="inline-block h-0 w-4"
+        style={{ borderTop: `2px ${dashed ? "dashed" : "solid"} ${color}` }}
       />
       {label}
     </span>

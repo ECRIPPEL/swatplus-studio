@@ -78,7 +78,7 @@ from swatplus_ai.observed.long import read_flow_long
 from swatplus_ai.parser.basin_graph import BasinGraph
 from swatplus_ai.runner.engine import Configure, RunResult, next_batch_dir, run_batch
 from swatplus_ai.runner.prints import set_period
-from swatplus_ai.runner.sampling import ParameterRange, sample, step_rng
+from swatplus_ai.runner.sampling import DECIMALS, ParameterRange, sample, step_rng
 from swatplus_ai.runner.store import BatchMismatchError, RunStore
 
 CONFIG_NAME = "calibration.json"
@@ -162,6 +162,7 @@ def run_calibration(
         bfi_gauges=config.gauges.bfi,
         et_lsus=et_lsus or (),
         positions=config.gauges.positions,
+        kept=config.keep,
     )
     check_outputs(graph, outputs)
     observed = _restricted(observed, outputs)
@@ -556,8 +557,15 @@ def _by_run(store: RunStore, name: str, runs: list[int]) -> dict[int, pd.DataFra
 
 
 def _write(folder: Path, **tables: pd.DataFrame) -> None:
-    """Write the tables as CSV; ``scores`` last, since its presence marks the step as finished."""
+    """Write the tables as CSV; ``scores`` last, since its presence marks the step as finished.
+
+    The criteria of ``scores`` are written with :data:`DECIMALS` decimal
+    places, like the parameter values; acceptance was decided before, on
+    the values in full.
+    """
     for name, table in tables.items():
+        if name == "scores":
+            table = table.round({m: DECIMALS for m in METRICS if m in table.columns})
         table.to_csv(folder / f"{name}.csv", index=False)
 
 

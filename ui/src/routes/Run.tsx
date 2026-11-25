@@ -22,11 +22,20 @@ import ModelOptionsCard, {
   type Requirement,
 } from "@/components/ModelOptionsCard";
 import NumberField from "@/components/NumberField";
+import KeepCell, {
+  DAILY_ALL_WARNING,
+  KEEP_ALL,
+  formatBytes,
+  keepsAllDaily,
+  keptBytes,
+} from "@/components/KeepPicker";
 import { useProject } from "@/lib/project";
-import { getRunSetup, getRunStatus, pickExecutable, startRun, stopRun } from "@/lib/client";
+import { getRunSetup, getRunStatus, pickExecutable, saveRunDraft, startRun, stopRun } from "@/lib/client";
 import type {
+  KeepChoice,
   PrintObject,
   PrintOptions,
+  RunDraft,
   RunSetup,
   RunStatus,
 } from "@/lib/types";
@@ -120,6 +129,20 @@ const OPTIONS: { key: keyof PrintOptions; label: string; field: string }[] = [
   { key: "fdcout", label: "Flow duration curves", field: "fdcout" },
 ];
 
+// The draft's rows over the project's print.prt rows (a row the project no longer has is left out).
+function withDraft(rows: PrintObject[], draft: PrintObject[] | undefined): PrintObject[] {
+  if (!draft) return rows;
+  const kept = new Map(draft.map((r) => [r.name, r]));
+  return rows.map((r) => kept.get(r.name) ?? r);
+}
+
+// How long the screen waits after a change before keeping it.
+const DRAFT_DELAY_MS = 400;
+// The runs of a calibration block by default, for the size of what a block keeps.
+const BLOCK_RUNS = 250;
+// What a block may keep before the screen warns about the size.
+const LARGE_BLOCK_BYTES = 1e9;
+
 // Whether the print.prt table is shown, remembered in this browser.
 const DETAIL_KEY = "swatplusai.section.run-outputs.open";
 
@@ -167,24 +190,75 @@ export default function Run() {
     setDetailOpen(!detailOpen);
   };
   const poll = useRef<number | null>(null);
+  // The screen is kept as it changes (a draft in the project's settings), so leaving
+  // the tab loses nothing; the project's files change only when SWAT+ runs.
+  const [draftKept, setDraftKept] = useState(false);
+  const lastKept = useRef<string | null>(null);
+  const pendingDraft = useRef<(RunDraft & { executable: string | null }) | null>(null);
 
   useEffect(() => {
     getRunSetup().then(
       (s) => {
+        const d = s.draft ?? null;
+        const known = new Set(s.modelOptions.map((o) => o.key));
         setSetup(s);
-        setOutputs(s.outputs);
-        setOptions(s.options);
+        setOutputs(withDraft(s.outputs, d?.outputs));
+        setOptions(d?.options ?? s.options);
         setExecutable(s.executable ?? "");
-        setStart(s.start);
-        setEnd(s.end);
-        setWarmup(s.warmupYears);
-        setStep(s.step);
-        setModelValues(Object.fromEntries(s.modelOptions.map((o) => [o.key, o.value])));
+        setStart(d?.start ?? s.start);
+        setEnd(d?.end ?? s.end);
+        setWarmup(d?.warmupYears ?? s.warmupYears);
+        setStep(d?.step ?? s.step);
+        setModelValues({
+          ...Object.fromEntries(s.modelOptions.map((o) => [o.key, o.value])),
+          ...Object.fromEntries(Object.entries(d?.modelOptions ?? {}).filter(([k]) => known.has(k))),
+        });
+        setDraftKept(d !== null);
       },
       (err: unknown) => setError(err instanceof Error ? err.message : String(err))
     );
     getRunStatus().then(setStatus, () => undefined);
   }, []);
+
+  useEffect(() => {
+    if (!setup || !options) return;
+    const draft = {
+      executable: executable || null,
+      start,
+      end,
+      warmupYears: warmup,
+      step,
+      modelOptions: modelValues,
+      outputs,
+      options,
+    };
+    const text = JSON.stringify(draft);
+    if (lastKept.current === null) {
+      lastKept.current = text; // the screen as it was read
+      return;
+    }
+    if (text === lastKept.current) return;
+    pendingDraft.current = draft;
+    const timer = window.setTimeout(() => {
+      pendingDraft.current = null;
+      saveRunDraft(draft).then(
+        () => {
+          lastKept.current = text;
+          setDraftKept(true);
+        },
+        () => undefined // a half-typed date: kept once it is whole again
+      );
+    }, DRAFT_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, [setup, executable, start, end, warmup, step, modelValues, outputs, options]);
+
+  // A change made just before leaving the tab is kept too.
+  useEffect(
+    () => () => {
+      if (pendingDraft.current) void saveRunDraft(pendingDraft.current).catch(() => undefined);
+    },
+    []
+  );
 
   const running = status?.state === "running" || status?.state === "reading";
   useEffect(() => {
@@ -200,15 +274,25 @@ export default function Run() {
   const toggle = (name: string, step: Step) =>
     setOutputs((rows) => rows.map((r) => (r.name === name ? { ...r, [step]: !r[step] } : r)));
 
+  const setKeep = (name: string, keep: KeepChoice) =>
+    setOutputs((rows) => rows.map((r) => (r.name === name ? { ...r, keep } : r)));
+
   const setColumn = (step: Step, value: boolean, names: string[]) =>
     setOutputs((rows) => rows.map((r) => (names.includes(r.name) ? { ...r, [step]: value } : r)));
 
+  // The recommended outputs: what SWAT+ai reads after Run SWAT+. The runs of a batch keep
+  // only the basin's averages of them (the Evaluation's balances, a few kB a run).
   const tickWhatWeRead = () => {
     setOutputs((rows) =>
       rows.map((r) => {
         const steps = SWATAI_READS[r.name];
         if (!steps) return r;
-        return { ...r, ...Object.fromEntries(steps.map((s) => [s, true])) };
+        const keep = r.keep ?? KEEP_ALL;
+        return {
+          ...r,
+          ...Object.fromEntries(steps.map((s) => [s, true])),
+          keep: { ...keep, kept: r.name.startsWith("basin_") },
+        };
       })
     );
     setOptions((o) => (o ? { ...o, cropYld: true, mgtout: true } : o));
@@ -328,6 +412,16 @@ export default function Run() {
     return steps + (options && !options.cropYld ? 1 : 0) + (options && !options.mgtout ? 1 : 0);
   }, [outputs, options]);
   const heavyDaily = outputs.some((r) => r.daily && /^(hru|lsunit|channel)/.test(r.name));
+  const keepOptions = setup?.keepOptions;
+  const dailyAll = keepOptions
+    ? outputs.filter((r) => keepsAllDaily(r, keepOptions[r.name])).map((r) => r.name)
+    : [];
+  // What each run of a batch keeps, over the printed years, and a block of the standard 250 runs.
+  const printedYears = Math.max(0, years - warmup);
+  const keptPerRun = keepOptions
+    ? outputs.reduce((n, r) => n + keptBytes(r, keepOptions[r.name], printedYears), 0)
+    : 0;
+  const keptPerBlock = keptPerRun * BLOCK_RUNS;
 
   const exeName = executable.split(/[\\/]/).pop() ?? executable;
   const exeRevision = /(?:rev|swatplus[-_]?)(\d+(?:\.\d+)+)/i.exec(exeName)?.[1] ?? null;
@@ -361,6 +455,12 @@ export default function Run() {
         }
       />
 
+      {draftKept ? (
+        <p className="-mt-3 text-[12px] text-muted-foreground">
+          Your changes are kept as you make them. They are written to the project&apos;s files
+          (time.sim, print.prt, codes.bsn) when SWAT+ runs here.
+        </p>
+      ) : null}
       {error ? <p className="text-[12.5px] text-destructive">{error}</p> : null}
       {status && status.state !== "idle" ? <RunProgress status={status} /> : null}
 
@@ -566,6 +666,37 @@ export default function Run() {
               basin.
             </p>
           ) : null}
+          {keepOptions && keptPerRun > 0 ? (
+            <p
+              className={cn(
+                "mt-1.5 flex items-start gap-1.5 text-[11.5px]",
+                keptPerBlock > LARGE_BLOCK_BYTES
+                  ? "text-amber-700 dark:text-amber-300"
+                  : "text-muted-foreground"
+              )}
+            >
+              {keptPerBlock > LARGE_BLOCK_BYTES ? (
+                <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+              ) : null}
+              <span>
+                Keep: every run of a sensitivity analysis, a calibration or a validation keeps about{" "}
+                {formatBytes(keptPerRun)} of these outputs; a block of {BLOCK_RUNS} runs about{" "}
+                {formatBytes(keptPerBlock)}.
+                {keptPerBlock > LARGE_BLOCK_BYTES
+                  ? " That is a lot of disk: choose fewer variables or objects in the Keep column if you do not need them all."
+                  : ""}
+              </span>
+            </p>
+          ) : null}
+          {dailyAll.length ? (
+            <p className="mt-1.5 flex items-start gap-1.5 text-[11.5px] text-amber-700 dark:text-amber-300">
+              <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+              <span>
+                {dailyAll.length} daily {dailyAll.length === 1 ? "output keeps" : "outputs keep"} All (
+                {dailyAll.join(", ")}). {DAILY_ALL_WARNING}
+              </span>
+            </p>
+          ) : null}
 
           <button
             type="button"
@@ -589,6 +720,9 @@ export default function Run() {
               <p className="mb-1 mt-3 text-[11.5px] text-muted-foreground">
                 Tick a group to print all its objects, or open it to choose them. A dot marks what
                 SWAT+ai reads.
+                {keepOptions
+                  ? " Keep: what every run of a sensitivity analysis, a calibration or a validation keeps of a printed output (All unless you choose some)."
+                  : ""}
               </p>
               <table className="w-full text-[12.5px]">
                 <thead>
@@ -599,6 +733,7 @@ export default function Run() {
                         {s.label}
                       </th>
                     ))}
+                    {keepOptions ? <th className="w-[330px] py-2 pl-3 font-medium">Keep</th> : null}
                   </tr>
                 </thead>
                 {grouped.map((g) => {
@@ -638,6 +773,7 @@ export default function Run() {
                             </td>
                           );
                         })}
+                        {keepOptions ? <td /> : null}
                       </tr>
                       {open
                         ? g.rows.map((r) => (
@@ -664,6 +800,16 @@ export default function Run() {
                                   />
                                 </td>
                               ))}
+                              {keepOptions ? (
+                                <td className="py-1 pl-3">
+                                  <KeepCell
+                                    row={r}
+                                    options={keepOptions[r.name]}
+                                    disabled={running}
+                                    onChange={(keep) => setKeep(r.name, keep)}
+                                  />
+                                </td>
+                              ) : null}
                             </tr>
                           ))
                         : null}
