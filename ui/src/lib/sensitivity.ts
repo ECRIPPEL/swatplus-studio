@@ -7,7 +7,7 @@
 // The server keeps the parameters and the design per project and runs one
 // analysis at a time (GET /api/sensitivity, POST /api/sensitivity/start and
 // /stop); the analysis writes its CSV tables in its folder. The mock
-// (VITE_USE_MOCK=1) holds a finished analysis of the URU example and runs a
+// (VITE_USE_MOCK=1) holds a finished analysis of the Robit example and runs a
 // new one in a few seconds.
 
 import catalogData from "@/mock/parameter_catalog.json";
@@ -57,7 +57,7 @@ export interface ScreeningJob {
 }
 
 export interface ScreeningResponse {
-  // "basin.wateryld", "cha033.nse_daily"
+  // "basin.wateryld", "cha63.nse_daily"
   id: string;
   label: string;
   group: string;
@@ -195,7 +195,7 @@ export async function stopSensitivity(): Promise<ScreeningView> {
   return mockView();
 }
 
-// ---- the mock: the URU example ----
+// ---- the mock: the Robit example ----
 
 const CATALOG = catalogData as CatalogParameter[];
 
@@ -227,13 +227,10 @@ const STANDARD: ScreeningParameter[] = [
   standard("surlag", "absval", 1, 24),
 ];
 
-const GAUGES: ScreeningGauge[] = [
-  { channelId: 33, code: "74100000", observed: true },
-  { channelId: 73, code: "71498000", observed: true },
-];
+const GAUGES: ScreeningGauge[] = [{ channelId: 63, code: "syntheticDailyFlow", observed: true }];
 
 // What moves each kind of response, by parameter (0 to 1), and how much of it
-// depends on the other parameters (sigma / mu*): a plausible URU screening.
+// depends on the other parameters (sigma / mu*): a plausible screening, made up.
 const WEIGHT: Record<string, Record<string, number>> = {
   cn2: { yield: 0.9, et: 0.35, surq: 1, latq: 0.3, perc: 0.7, flow: 0.85, fit: 0.9 },
   awc: { yield: 0.55, et: 0.6, surq: 0.4, latq: 0.35, perc: 0.6, flow: 0.5, fit: 0.45 },
@@ -252,7 +249,7 @@ const RATIO: Record<string, number> = {
 };
 
 const RESPONSES: { term: string; label: string; unit: string | null; kind: string; scale: number; fit?: boolean }[] = [
-  { term: "q_mean", label: "Mean flow", unit: "m³/s", kind: "flow", scale: 900 },
+  { term: "q_mean", label: "Mean flow", unit: "m³/s", kind: "flow", scale: 0.33 },
   { term: "nse_daily", label: "NSE, daily", unit: null, kind: "fit", scale: 0.55, fit: true },
   { term: "nse_monthly", label: "NSE, monthly", unit: null, kind: "fit", scale: 0.4, fit: true },
   { term: "kge_daily", label: "KGE, daily", unit: null, kind: "fit", scale: 0.45, fit: true },
@@ -294,7 +291,7 @@ function mockResult(setup: ScreeningSetup, finishedAt: string): ScreeningResult 
     unit: "mm",
   }));
   for (const g of GAUGES) {
-    const group = `cha${String(g.channelId).padStart(3, "0")}`;
+    const group = `cha${String(g.channelId).padStart(2, "0")}`; // Robit's channel names have two digits
     for (const r of RESPONSES) {
       responses.push({ id: `${group}.${r.term}`, label: r.label, group, groupLabel: `Gauge ${g.code} (${group})`, unit: r.unit });
     }
@@ -303,10 +300,9 @@ function mockResult(setup: ScreeningSetup, finishedAt: string): ScreeningResult 
   for (const response of responses) {
     const term = response.id.split(".")[1];
     const spec = BASIN.find((b) => b.term === term) ?? RESPONSES.find((r) => r.term === term)!;
-    const upstream = response.group === "cha073" ? 0.35 : 1;
     const rows = setup.parameters.map((p) => {
       const weight = (WEIGHT[p.key]?.[spec.kind] ?? 0.15) * jitter(`${p.key}|${response.id}`);
-      const mu = weight * spec.scale * (response.group === "basin" ? 1 : upstream);
+      const mu = weight * spec.scale;
       const sigma = mu * (RATIO[p.key] ?? 0.7) * jitter(`${response.id}|${p.key}`);
       return {
         parameter: p.key,
@@ -321,7 +317,7 @@ function mockResult(setup: ScreeningSetup, finishedAt: string): ScreeningResult 
   }
   const runs = setup.trajectories * (setup.parameters.length + 1);
   return {
-    folder: "C:/SWAT/URU/Scenarios/Default/TxtInOut/swatplusai/runs/sensitivity_v1",
+    folder: "C:/SWAT/Robit/swatplusai/runs/sensitivity/v1",
     finishedAt,
     runs,
     ok: runs,
@@ -365,7 +361,7 @@ function mockView(): ScreeningView {
       done,
       ok: done,
       total,
-      folder: "C:/SWAT/URU/Scenarios/Default/TxtInOut/swatplusai/runs/sensitivity_v2",
+      folder: "C:/SWAT/Robit/swatplusai/runs/sensitivity/v2",
       startedAt: new Date(mock.started).toISOString(),
       finishedAt,
       error: null,
@@ -377,7 +373,7 @@ function mockView(): ScreeningView {
   return {
     setup: structuredClone(mock.setup),
     standard: STANDARD.map((p) => ({ ...p })),
-    executable: "C:/SWAT/URU/swatplus-61.0.2.61-ifx-win_amd64-Rel.exe",
+    executable: "C:/SWAT/Robit/swatplus-62-ifo-win_amd64-Rel.exe",
     workers: 23,
     gauges: GAUGES,
     job,

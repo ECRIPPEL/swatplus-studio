@@ -1,0 +1,1194 @@
+{
+ "channels": [
+  {
+   "id": 1,
+   "name": "cha01",
+   "lat": 11.67936,
+   "lon": 37.45338,
+   "areaKm2": 0.179,
+   "subbasin": 1,
+   "to": [
+    9
+   ],
+   "outfall": false,
+   "subbasinOutlet": false
+  },
+  {
+   "id": 2,
+   "name": "cha02",
+   "lat": 11.67978,
+   "lon": 37.45475,
+   "areaKm2": 0.142,
+   "subbasin": 1,
+   "to": [
+    9
+   ],
+   "outfall": false,
+   "subbasinOutlet": false
+  },
+  {
+   "id": 3,
+   "name": "cha03",
+   "lat": 11.67748,
+   "lon": 37.45573,
+   "areaKm2": 9.72,
+   "subbasin": 1,
+   "to": [
+    13
+   ],
+   "outfall": false,
+   "subbasinOutlet": false
+  },
+  {
+   "id": 4,
+   "name": "cha04",
+   "lat": 11.67641,
+   "lon": 37.45917,
+   "areaKm2": 9.188,
+   "subbasin": 1,
+   "to": [
+    3
+   ],
+   "outfall": false,
+   "subbasinOutlet": false
+  },
+  {
+   "id": 5,
+   "name": "cha05",
+   "lat": 11.67602,
+   "lon": 37.46151,
+   "areaKm2": 6.71,
+   "subbasin": 2,
+   "to": [
+    4
+   ],
+   "outfall": false,
+   "subbasinOutlet": true
+  },
+  {
+   "id": 6,
+   "name": "cha06",
+   "lat": 11.67481,
+   "lon": 37.46427,
+   "areaKm2": 6.507,
+   "subbasin": 2,
+   "to": [
+    5
+   ],
+   "outfall": false,
+   "subbasinOutlet": false
+  },
+  {
+   "id": 7,
+   "name": "cha07",
+   "lat": 11.67547,
+   "lon": 37.46014,
+   "areaKm2": 2.422,
+   "subbasin": 4,
+   "to": [
+    4
+   ],
+   "outfall": false,
+   "subbasinOutlet": true
+  },
+  {
+   "id": 8,
+   "name": "cha08",
+   "lat": 11.67986,
+   "lon": 37.44512,
+   "areaKm2": 0.45,
+   "subbasin": 1,
+   "to": [
+    16
+   ],
+   "outfall": false,
+   "subbasinOutlet": false
+  },
+  {
+   "id": 9,
+   "name": "cha09",
+   "lat": 11.67841,
+   "lon": 37.45352,
+   "areaKm2": 0.346,
+   "subbasin": 1,
+   "to": [
+    13
+   ],
+   "outfall": false,
+   "subbasinOutlet": false
+  },
+  {
+   "id": 10,
+   "name": "cha10",
+   "lat": 11.67837,
+   "lon": 37.4454,
+   "areaKm2": 0.179,
+   "subbasin": 1,
+   "to": [
+    16
+   ],
+   "outfall": false,
+   "subbasinOutlet": false
+  },
+  {
+   "id": 11,
+   "name": "cha11",
+   "lat": 11.6763,
+   "lon": 37.46371,
+   "areaKm2": 0.123,
+   "subbasin": 2,
+   "to": [
+    5
+   ],
+   "outfall": false,
+   "subbasinOutlet": false
+  },
+  {
+   "id": 12,
+   "name": "cha12",
+   "lat": 11.67695,
+   "lon": 37.45821,
+   "areaKm2": 0.184,
+   "subbasin": 1,
+   "to": [
+    3
+   ],
+   "outfall": false,
+   "subbasinOutlet": false
+  },
+  {
+   "id": 13,
+   "name": "cha13",
+   "lat": 11.67594,
+   "lon": 37.44721,
+   "areaKm2": 10.571,
+   "subbasin": 1,
+   "to": [
+    21
+   ],
+   "outfall": false,
+   "subbasinOutlet": false
+  },
+  {
+   "id": 14,
+   "name": "cha14",
+   "lat": 11.6709,
+   "lon": 37.46815,
+   "areaKm2": 5.91,
+   "subbasin": 2,
+   "to": [
+    6
+   ],
+   "outfall": false,
+   "subbasinOutlet": false
+  },
+  {
+   "id": 15,
+   "name": "cha15",
+   "lat": 11.67046,
+   "lon": 37.46292,
+   "areaKm2": 2.275,
+   "subbasin": 4,
+   "to": [
+    7
+   ],
+   "outfall": false,
+   "subbasinOutlet": false
+  },
+  {
+   "id": 16,
+   "name": "cha16",
+   "lat": 11.67564,
+   "lon": 37.44253,
+   "areaKm2": 0.789,
+   "subbasin": 1,
+   "to": [
+    21
+   ],
+   "outfall": false,
+   "subbasinOutlet": false
+  },
+  {
+   "id": 17,
+   "name": "cha17",
+   "lat": 11.6737,
+   "lon": 37.45988,
+   "areaKm2": 0.14,
+   "subbasin": 4,
+   "to": [
+    7
+   ],
+   "outfall": false,
+   "subbasinOutlet": false
+  },
+  {
+   "id": 18,
+   "name": "cha18",
+   "lat": 11.67225,
+   "lon": 37.46731,
+   "areaKm2": 0.454,
+   "subbasin": 2,
+   "to": [
+    6
+   ],
+   "outfall": false,
+   "subbasinOutlet": false
+  },
+  {
+   "id": 19,
+   "name": "cha19",
+   "lat": 11.67244,
+   "lon": 37.45163,
+   "areaKm2": 0.145,
+   "subbasin": 3,
+   "to": [
+    25
+   ],
+   "outfall": false,
+   "subbasinOutlet": false
+  },
+  {
+   "id": 20,
+   "name": "cha20",
+   "lat": 11.67339,
+   "lon": 37.45231,
+   "areaKm2": 0.237,
+   "subbasin": 3,
+   "to": [
+    25
+   ],
+   "outfall": false,
+   "subbasinOutlet": false
+  },
+  {
+   "id": 21,
+   "name": "cha21",
+   "lat": 11.67251,
+   "lon": 37.44007,
+   "areaKm2": 11.444,
+   "subbasin": 1,
+   "to": [
+    39
+   ],
+   "outfall": false,
+   "subbasinOutlet": true
+  },
+  {
+   "id": 22,
+   "name": "cha22",
+   "lat": 11.67101,
+   "lon": 37.43912,
+   "areaKm2": 3.441,
+   "subbasin": 3,
+   "to": [
+    39
+   ],
+   "outfall": false,
+   "subbasinOutlet": true
+  },
+  {
+   "id": 23,
+   "name": "cha23",
+   "lat": 11.67075,
+   "lon": 37.43981,
+   "areaKm2": 3.28,
+   "subbasin": 3,
+   "to": [
+    22
+   ],
+   "outfall": false,
+   "subbasinOutlet": false
+  },
+  {
+   "id": 24,
+   "name": "cha24",
+   "lat": 11.67008,
+   "lon": 37.44242,
+   "areaKm2": 3.124,
+   "subbasin": 3,
+   "to": [
+    23
+   ],
+   "outfall": false,
+   "subbasinOutlet": false
+  },
+  {
+   "id": 25,
+   "name": "cha25",
+   "lat": 11.67188,
+   "lon": 37.44915,
+   "areaKm2": 0.481,
+   "subbasin": 3,
+   "to": [
+    34
+   ],
+   "outfall": false,
+   "subbasinOutlet": false
+  },
+  {
+   "id": 26,
+   "name": "cha26",
+   "lat": 11.66912,
+   "lon": 37.44092,
+   "areaKm2": 0.137,
+   "subbasin": 3,
+   "to": [
+    23
+   ],
+   "outfall": false,
+   "subbasinOutlet": false
+  },
+  {
+   "id": 27,
+   "name": "cha27",
+   "lat": 11.67039,
+   "lon": 37.44875,
+   "areaKm2": 0.131,
+   "subbasin": 3,
+   "to": [
+    34
+   ],
+   "outfall": false,
+   "subbasinOutlet": false
+  },
+  {
+   "id": 28,
+   "name": "cha28",
+   "lat": 11.67091,
+   "lon": 37.47049,
+   "areaKm2": 0.176,
+   "subbasin": 2,
+   "to": [
+    18
+   ],
+   "outfall": false,
+   "subbasinOutlet": false
+  },
+  {
+   "id": 29,
+   "name": "cha29",
+   "lat": 11.67158,
+   "lon": 37.46952,
+   "areaKm2": 0.107,
+   "subbasin": 2,
+   "to": [
+    18
+   ],
+   "outfall": false,
+   "subbasinOutlet": false
+  },
+  {
+   "id": 30,
+   "name": "cha30",
+   "lat": 11.67171,
+   "lon": 37.44173,
+   "areaKm2": 0.158,
+   "subbasin": 3,
+   "to": [
+    22
+   ],
+   "outfall": false,
+   "subbasinOutlet": false
+  },
+  {
+   "id": 31,
+   "name": "cha31",
+   "lat": 11.66821,
+   "lon": 37.47174,
+   "areaKm2": 5.53,
+   "subbasin": 2,
+   "to": [
+    14
+   ],
+   "outfall": false,
+   "subbasinOutlet": false
+  },
+  {
+   "id": 32,
+   "name": "cha32",
+   "lat": 11.66672,
+   "lon": 37.47367,
+   "areaKm2": 5.085,
+   "subbasin": 2,
+   "to": [
+    31
+   ],
+   "outfall": false,
+   "subbasinOutlet": false
+  },
+  {
+   "id": 33,
+   "name": "cha33",
+   "lat": 11.66793,
+   "lon": 37.44629,
+   "areaKm2": 2.319,
+   "subbasin": 3,
+   "to": [
+    24
+   ],
+   "outfall": false,
+   "subbasinOutlet": false
+  },
+  {
+   "id": 34,
+   "name": "cha34",
+   "lat": 11.6701,
+   "lon": 37.44614,
+   "areaKm2": 0.671,
+   "subbasin": 3,
+   "to": [
+    24
+   ],
+   "outfall": false,
+   "subbasinOutlet": false
+  },
+  {
+   "id": 35,
+   "name": "cha35",
+   "lat": 11.66849,
+   "lon": 37.4738,
+   "areaKm2": 0.36,
+   "subbasin": 2,
+   "to": [
+    31
+   ],
+   "outfall": false,
+   "subbasinOutlet": false
+  },
+  {
+   "id": 36,
+   "name": "cha36",
+   "lat": 11.66958,
+   "lon": 37.47613,
+   "areaKm2": 0.157,
+   "subbasin": 2,
+   "to": [
+    35
+   ],
+   "outfall": false,
+   "subbasinOutlet": false
+  },
+  {
+   "id": 37,
+   "name": "cha37",
+   "lat": 11.6682,
+   "lon": 37.47078,
+   "areaKm2": 0.092,
+   "subbasin": 2,
+   "to": [
+    14
+   ],
+   "outfall": false,
+   "subbasinOutlet": false
+  },
+  {
+   "id": 38,
+   "name": "cha38",
+   "lat": 11.66863,
+   "lon": 37.47586,
+   "areaKm2": 0.158,
+   "subbasin": 2,
+   "to": [
+    35
+   ],
+   "outfall": false,
+   "subbasinOutlet": false
+  },
+  {
+   "id": 39,
+   "name": "cha39",
+   "lat": 11.66843,
+   "lon": 37.43748,
+   "areaKm2": 15.096,
+   "subbasin": 5,
+   "to": [
+    64
+   ],
+   "outfall": false,
+   "subbasinOutlet": false
+  },
+  {
+   "id": 40,
+   "name": "cha40",
+   "lat": 11.66511,
+   "lon": 37.47561,
+   "areaKm2": 4.816,
+   "subbasin": 2,
+   "to": [
+    32
+   ],
+   "outfall": false,
+   "subbasinOutlet": false
+  },
+  {
+   "id": 41,
+   "name": "cha41",
+   "lat": 11.6643,
+   "lon": 37.47685,
+   "areaKm2": 4.615,
+   "subbasin": 2,
+   "to": [
+    40
+   ],
+   "outfall": false,
+   "subbasinOutlet": false
+  },
+  {
+   "id": 42,
+   "name": "cha42",
+   "lat": 11.66397,
+   "lon": 37.46612,
+   "areaKm2": 1.423,
+   "subbasin": 4,
+   "to": [
+    15
+   ],
+   "outfall": false,
+   "subbasinOutlet": false
+  },
+  {
+   "id": 43,
+   "name": "cha43",
+   "lat": 11.6647,
+   "lon": 37.45057,
+   "areaKm2": 2.03,
+   "subbasin": 3,
+   "to": [
+    33
+   ],
+   "outfall": false,
+   "subbasinOutlet": false
+  },
+  {
+   "id": 44,
+   "name": "cha44",
+   "lat": 11.66424,
+   "lon": 37.46653,
+   "areaKm2": 0.306,
+   "subbasin": 4,
+   "to": [
+    15
+   ],
+   "outfall": false,
+   "subbasinOutlet": false
+  },
+  {
+   "id": 45,
+   "name": "cha45",
+   "lat": 11.66456,
+   "lon": 37.47423,
+   "areaKm2": 0.166,
+   "subbasin": 2,
+   "to": [
+    32
+   ],
+   "outfall": false,
+   "subbasinOutlet": false
+  },
+  {
+   "id": 46,
+   "name": "cha46",
+   "lat": 11.66608,
+   "lon": 37.45469,
+   "areaKm2": 0.183,
+   "subbasin": 3,
+   "to": [
+    58
+   ],
+   "outfall": false,
+   "subbasinOutlet": false
+  },
+  {
+   "id": 47,
+   "name": "cha47",
+   "lat": 11.66513,
+   "lon": 37.45511,
+   "areaKm2": 0.117,
+   "subbasin": 3,
+   "to": [
+    58
+   ],
+   "outfall": false,
+   "subbasinOutlet": false
+  },
+  {
+   "id": 48,
+   "name": "cha48",
+   "lat": 11.66525,
+   "lon": 37.4774,
+   "areaKm2": 0.144,
+   "subbasin": 2,
+   "to": [
+    40
+   ],
+   "outfall": false,
+   "subbasinOutlet": false
+  },
+  {
+   "id": 49,
+   "name": "cha49",
+   "lat": 11.66584,
+   "lon": 37.43626,
+   "areaKm2": 0.089,
+   "subbasin": 5,
+   "to": [
+    64
+   ],
+   "outfall": false,
+   "subbasinOutlet": false
+  },
+  {
+   "id": 50,
+   "name": "cha50",
+   "lat": 11.66618,
+   "lon": 37.4485,
+   "areaKm2": 0.142,
+   "subbasin": 3,
+   "to": [
+    33
+   ],
+   "outfall": false,
+   "subbasinOutlet": false
+  },
+  {
+   "id": 51,
+   "name": "cha51",
+   "lat": 11.66362,
+   "lon": 37.47727,
+   "areaKm2": 4.356,
+   "subbasin": 2,
+   "to": [
+    41
+   ],
+   "outfall": false,
+   "subbasinOutlet": false
+  },
+  {
+   "id": 52,
+   "name": "cha52",
+   "lat": 11.66119,
+   "lon": 37.47893,
+   "areaKm2": 3.954,
+   "subbasin": 2,
+   "to": [
+    51
+   ],
+   "outfall": false,
+   "subbasinOutlet": false
+  },
+  {
+   "id": 53,
+   "name": "cha53",
+   "lat": 11.6618,
+   "lon": 37.46668,
+   "areaKm2": 1.231,
+   "subbasin": 4,
+   "to": [
+    42
+   ],
+   "outfall": false,
+   "subbasinOutlet": false
+  },
+  {
+   "id": 54,
+   "name": "cha54",
+   "lat": 11.66309,
+   "lon": 37.45374,
+   "areaKm2": 1.365,
+   "subbasin": 3,
+   "to": [
+    43
+   ],
+   "outfall": false,
+   "subbasinOutlet": false
+  },
+  {
+   "id": 55,
+   "name": "cha55",
+   "lat": 11.66133,
+   "lon": 37.45485,
+   "areaKm2": 0.422,
+   "subbasin": 3,
+   "to": [
+    54
+   ],
+   "outfall": false,
+   "subbasinOutlet": false
+  },
+  {
+   "id": 56,
+   "name": "cha56",
+   "lat": 11.66297,
+   "lon": 37.45553,
+   "areaKm2": 0.917,
+   "subbasin": 3,
+   "to": [
+    54
+   ],
+   "outfall": false,
+   "subbasinOutlet": false
+  },
+  {
+   "id": 57,
+   "name": "cha57",
+   "lat": 11.65972,
+   "lon": 37.45789,
+   "areaKm2": 0.4,
+   "subbasin": 3,
+   "to": [
+    56
+   ],
+   "outfall": false,
+   "subbasinOutlet": false
+  },
+  {
+   "id": 58,
+   "name": "cha58",
+   "lat": 11.66404,
+   "lon": 37.45388,
+   "areaKm2": 0.366,
+   "subbasin": 3,
+   "to": [
+    43
+   ],
+   "outfall": false,
+   "subbasinOutlet": false
+  },
+  {
+   "id": 59,
+   "name": "cha59",
+   "lat": 11.66194,
+   "lon": 37.46696,
+   "areaKm2": 0.093,
+   "subbasin": 4,
+   "to": [
+    42
+   ],
+   "outfall": false,
+   "subbasinOutlet": false
+  },
+  {
+   "id": 60,
+   "name": "cha60",
+   "lat": 11.66213,
+   "lon": 37.47631,
+   "areaKm2": 0.232,
+   "subbasin": 2,
+   "to": [
+    41
+   ],
+   "outfall": false,
+   "subbasinOutlet": false
+  },
+  {
+   "id": 61,
+   "name": "cha61",
+   "lat": 11.66231,
+   "lon": 37.45939,
+   "areaKm2": 0.448,
+   "subbasin": 3,
+   "to": [
+    56
+   ],
+   "outfall": false,
+   "subbasinOutlet": false
+  },
+  {
+   "id": 62,
+   "name": "cha62",
+   "lat": 11.66364,
+   "lon": 37.48057,
+   "areaKm2": 0.393,
+   "subbasin": 2,
+   "to": [
+    51
+   ],
+   "outfall": false,
+   "subbasinOutlet": false
+  },
+  {
+   "id": 63,
+   "name": "cha63",
+   "lat": 11.66105,
+   "lon": 37.4272,
+   "areaKm2": 16.749,
+   "subbasin": 7,
+   "to": [],
+   "outfall": true,
+   "subbasinOutlet": true
+  },
+  {
+   "id": 64,
+   "name": "cha64",
+   "lat": 11.66338,
+   "lon": 37.43228,
+   "areaKm2": 15.44,
+   "subbasin": 5,
+   "to": [
+    63
+   ],
+   "outfall": false,
+   "subbasinOutlet": true
+  },
+  {
+   "id": 65,
+   "name": "cha65",
+   "lat": 11.65854,
+   "lon": 37.43946,
+   "areaKm2": 1.222,
+   "subbasin": 6,
+   "to": [
+    63
+   ],
+   "outfall": false,
+   "subbasinOutlet": true
+  },
+  {
+   "id": 66,
+   "name": "cha66",
+   "lat": 11.66045,
+   "lon": 37.46642,
+   "areaKm2": 0.895,
+   "subbasin": 4,
+   "to": [
+    53
+   ],
+   "outfall": false,
+   "subbasinOutlet": false
+  },
+  {
+   "id": 67,
+   "name": "cha67",
+   "lat": 11.65557,
+   "lon": 37.46768,
+   "areaKm2": 0.747,
+   "subbasin": 4,
+   "to": [
+    66
+   ],
+   "outfall": false,
+   "subbasinOutlet": false
+  },
+  {
+   "id": 68,
+   "name": "cha68",
+   "lat": 11.65884,
+   "lon": 37.46945,
+   "areaKm2": 0.32,
+   "subbasin": 4,
+   "to": [
+    53
+   ],
+   "outfall": false,
+   "subbasinOutlet": false
+  },
+  {
+   "id": 69,
+   "name": "cha69",
+   "lat": 11.65781,
+   "lon": 37.45515,
+   "areaKm2": 0.198,
+   "subbasin": 3,
+   "to": [
+    55
+   ],
+   "outfall": false,
+   "subbasinOutlet": false
+  },
+  {
+   "id": 70,
+   "name": "cha70",
+   "lat": 11.65923,
+   "lon": 37.4667,
+   "areaKm2": 0.093,
+   "subbasin": 4,
+   "to": [
+    66
+   ],
+   "outfall": false,
+   "subbasinOutlet": false
+  },
+  {
+   "id": 71,
+   "name": "cha71",
+   "lat": 11.65958,
+   "lon": 37.45555,
+   "areaKm2": 0.09,
+   "subbasin": 3,
+   "to": [
+    55
+   ],
+   "outfall": false,
+   "subbasinOutlet": false
+  },
+  {
+   "id": 72,
+   "name": "cha72",
+   "lat": 11.6574,
+   "lon": 37.48074,
+   "areaKm2": 3.173,
+   "subbasin": 2,
+   "to": [
+    52
+   ],
+   "outfall": false,
+   "subbasinOutlet": false
+  },
+  {
+   "id": 73,
+   "name": "cha73",
+   "lat": 11.65877,
+   "lon": 37.48225,
+   "areaKm2": 0.412,
+   "subbasin": 2,
+   "to": [
+    52
+   ],
+   "outfall": false,
+   "subbasinOutlet": false
+  },
+  {
+   "id": 74,
+   "name": "cha74",
+   "lat": 11.65905,
+   "lon": 37.48458,
+   "areaKm2": 0.121,
+   "subbasin": 2,
+   "to": [
+    73
+   ],
+   "outfall": false,
+   "subbasinOutlet": false
+  },
+  {
+   "id": 75,
+   "name": "cha75",
+   "lat": 11.65756,
+   "lon": 37.48528,
+   "areaKm2": 0.213,
+   "subbasin": 2,
+   "to": [
+    73
+   ],
+   "outfall": false,
+   "subbasinOutlet": false
+  },
+  {
+   "id": 76,
+   "name": "cha76",
+   "lat": 11.65497,
+   "lon": 37.48199,
+   "areaKm2": 1.976,
+   "subbasin": 8,
+   "to": [
+    72
+   ],
+   "outfall": false,
+   "subbasinOutlet": true
+  },
+  {
+   "id": 77,
+   "name": "cha77",
+   "lat": 11.6516,
+   "lon": 37.486,
+   "areaKm2": 1.598,
+   "subbasin": 8,
+   "to": [
+    76
+   ],
+   "outfall": false,
+   "subbasinOutlet": false
+  },
+  {
+   "id": 78,
+   "name": "cha78",
+   "lat": 11.65306,
+   "lon": 37.47953,
+   "areaKm2": 1.03,
+   "subbasin": 9,
+   "to": [
+    72
+   ],
+   "outfall": false,
+   "subbasinOutlet": true
+  },
+  {
+   "id": 79,
+   "name": "cha79",
+   "lat": 11.65118,
+   "lon": 37.48298,
+   "areaKm2": 0.272,
+   "subbasin": 8,
+   "to": [
+    76
+   ],
+   "outfall": false,
+   "subbasinOutlet": false
+  },
+  {
+   "id": 80,
+   "name": "cha80",
+   "lat": 11.65603,
+   "lon": 37.45103,
+   "areaKm2": 0.115,
+   "subbasin": 6,
+   "to": [
+    65
+   ],
+   "outfall": false,
+   "subbasinOutlet": false
+  },
+  {
+   "id": 81,
+   "name": "cha81",
+   "lat": 11.65602,
+   "lon": 37.45034,
+   "areaKm2": 0.089,
+   "subbasin": 6,
+   "to": [
+    65
+   ],
+   "outfall": false,
+   "subbasinOutlet": false
+  },
+  {
+   "id": 82,
+   "name": "cha82",
+   "lat": 11.65138,
+   "lon": 37.46949,
+   "areaKm2": 0.128,
+   "subbasin": 4,
+   "to": [
+    67
+   ],
+   "outfall": false,
+   "subbasinOutlet": false
+  },
+  {
+   "id": 83,
+   "name": "cha83",
+   "lat": 11.65206,
+   "lon": 37.46963,
+   "areaKm2": 0.111,
+   "subbasin": 4,
+   "to": [
+    67
+   ],
+   "outfall": false,
+   "subbasinOutlet": false
+  },
+  {
+   "id": 84,
+   "name": "cha84",
+   "lat": 11.64863,
+   "lon": 37.48918,
+   "areaKm2": 0.676,
+   "subbasin": 8,
+   "to": [
+    77
+   ],
+   "outfall": false,
+   "subbasinOutlet": false
+  },
+  {
+   "id": 85,
+   "name": "cha85",
+   "lat": 11.64843,
+   "lon": 37.47694,
+   "areaKm2": 0.3,
+   "subbasin": 9,
+   "to": [
+    78
+   ],
+   "outfall": false,
+   "subbasinOutlet": false
+  },
+  {
+   "id": 86,
+   "name": "cha86",
+   "lat": 11.64871,
+   "lon": 37.47859,
+   "areaKm2": 0.281,
+   "subbasin": 9,
+   "to": [
+    78
+   ],
+   "outfall": false,
+   "subbasinOutlet": false
+  },
+  {
+   "id": 87,
+   "name": "cha87",
+   "lat": 11.65055,
+   "lon": 37.49206,
+   "areaKm2": 0.289,
+   "subbasin": 8,
+   "to": [
+    77
+   ],
+   "outfall": false,
+   "subbasinOutlet": false
+  },
+  {
+   "id": 88,
+   "name": "cha88",
+   "lat": 11.64809,
+   "lon": 37.48973,
+   "areaKm2": 0.378,
+   "subbasin": 8,
+   "to": [
+    84
+   ],
+   "outfall": false,
+   "subbasinOutlet": false
+  },
+  {
+   "id": 89,
+   "name": "cha89",
+   "lat": 11.64811,
+   "lon": 37.49276,
+   "areaKm2": 0.222,
+   "subbasin": 8,
+   "to": [
+    88
+   ],
+   "outfall": false,
+   "subbasinOutlet": false
+  },
+  {
+   "id": 90,
+   "name": "cha90",
+   "lat": 11.64673,
+   "lon": 37.48878,
+   "areaKm2": 0.286,
+   "subbasin": 8,
+   "to": [
+    84
+   ],
+   "outfall": false,
+   "subbasinOutlet": false
+  },
+  {
+   "id": 91,
+   "name": "cha91",
+   "lat": 11.64729,
+   "lon": 37.49111,
+   "areaKm2": 0.139,
+   "subbasin": 8,
+   "to": [
+    88
+   ],
+   "outfall": false,
+   "subbasinOutlet": false
+  }
+ ],
+ "reservoirs": [],
+ "gauges": [
+  {
+   "code": "syntheticDailyFlow",
+   "name": "syntheticDailyFlow",
+   "channelId": 63
+  }
+ ],
+ "subbasins": 9
+}

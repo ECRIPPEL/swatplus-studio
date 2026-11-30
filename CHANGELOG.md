@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **The UI's example data come from the Robit example that ships with SWAT+.** The mock screens (`VITE_USE_MOCK=1`) show the Robit project: its calibration (six blocks, with the runs of the annual blocks and the annual calibration's hydrograph), the basin, subbasin and HRU balances, the LAI curves, the river network, soils, land use, project summary and model options, all read through the app's own routes on a copy of the project. The other mock screens use its station (`syntheticDailyFlow` on `cha63`), its folders and the size of its flows.
+
 ## [1.2.0] - 2026-11-25
 
 ### Added

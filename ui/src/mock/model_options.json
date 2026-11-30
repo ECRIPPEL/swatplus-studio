@@ -1,0 +1,331 @@
+{
+ "modelOptions": [
+  {
+   "key": "gampt",
+   "group": "Water",
+   "label": "Surface runoff",
+   "text": "How rainfall becomes surface runoff in the HRUs.",
+   "where": "codes.bsn gampt",
+   "value": "0",
+   "choices": [
+    {
+     "value": "0",
+     "label": "Curve number",
+     "needs": []
+    },
+    {
+     "value": "1",
+     "label": "Green-Ampt infiltration",
+     "needs": [
+      {
+       "kind": "subdaily",
+       "text": "a sub-daily time step (Period) with sub-daily precipitation: Green-Ampt reads the rainfall of each step of the day",
+       "file": null,
+       "met": true
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "key": "pet",
+   "group": "Water",
+   "label": "Potential ET",
+   "text": "The potential evapotranspiration method.",
+   "where": "codes.bsn pet",
+   "value": "1",
+   "choices": [
+    {
+     "value": "0",
+     "label": "Priestley-Taylor",
+     "needs": [
+      {
+       "kind": "note",
+       "text": "Uses solar radiation; a station without it takes the weather generator's.",
+       "file": null,
+       "met": true
+      }
+     ]
+    },
+    {
+     "value": "1",
+     "label": "Penman-Monteith",
+     "needs": [
+      {
+       "kind": "note",
+       "text": "Uses solar radiation, humidity and wind; a station without them takes the weather generator's.",
+       "file": null,
+       "met": true
+      }
+     ]
+    },
+    {
+     "value": "2",
+     "label": "Hargreaves",
+     "needs": [
+      {
+       "kind": "note",
+       "text": "Uses the temperature only.",
+       "file": null,
+       "met": true
+      }
+     ]
+    },
+    {
+     "value": "3",
+     "label": "Read from files",
+     "needs": [
+      {
+       "kind": "file",
+       "text": "the list of PET files (file.cio climate line)",
+       "file": "pet.cli",
+       "met": false
+      },
+      {
+       "kind": "condition",
+       "text": "weather stations that name a PET file (weather-sta.cli pet)",
+       "file": null,
+       "met": false
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "key": "crack",
+   "group": "Water",
+   "label": "Crack flow",
+   "text": "Water that flows through soil cracks.",
+   "where": "codes.bsn crack",
+   "value": "0",
+   "choices": [
+    {
+     "value": "0",
+     "label": "Off",
+     "needs": []
+    },
+    {
+     "value": "1",
+     "label": "On",
+     "needs": []
+    }
+   ]
+  },
+  {
+   "key": "lapse",
+   "group": "Water",
+   "label": "Elevation lapse",
+   "text": "Adjusts precipitation and temperature for the elevation of each HRU against its station.",
+   "where": "codes.bsn lapse",
+   "value": "0",
+   "choices": [
+    {
+     "value": "0",
+     "label": "Off",
+     "needs": []
+    },
+    {
+     "value": "1",
+     "label": "On",
+     "needs": []
+    }
+   ]
+  },
+  {
+   "key": "tiledrain",
+   "group": "Water",
+   "label": "Tile drainage",
+   "text": "The equation of tile flow, in HRUs with tile drains.",
+   "where": "codes.bsn tiledrain",
+   "value": "0",
+   "choices": [
+    {
+     "value": "0",
+     "label": "Drawdown days",
+     "needs": []
+    },
+    {
+     "value": "1",
+     "label": "DRAINMOD",
+     "needs": []
+    }
+   ]
+  },
+  {
+   "key": "wtable",
+   "group": "Water",
+   "label": "Water table",
+   "text": "How the depth of the shallow water table is computed.",
+   "where": "codes.bsn wtable",
+   "value": "0",
+   "choices": [
+    {
+     "value": "0",
+     "label": "Original routine",
+     "needs": []
+    },
+    {
+     "value": "1",
+     "label": "DRAINMOD routine",
+     "needs": []
+    }
+   ]
+  },
+  {
+   "key": "carbon",
+   "group": "Plants and soil",
+   "label": "Soil carbon model",
+   "text": "The soil carbon model. The Century carbon outputs print only with Century on.",
+   "where": "codes.bsn carbon",
+   "value": "0",
+   "choices": [
+    {
+     "value": "0",
+     "label": "Static soil carbon",
+     "needs": []
+    },
+    {
+     "value": "1",
+     "label": "C-FARM, one carbon pool",
+     "needs": []
+    },
+    {
+     "value": "2",
+     "label": "Century",
+     "needs": [
+      {
+       "kind": "note",
+       "text": "carb_coefs.cbn is optional: without it SWAT+ uses its own coefficients. Tick the HRU carbon rows in Outputs to print to get the carbon files.",
+       "file": "carb_coefs.cbn",
+       "met": true
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "key": "nostress",
+   "group": "Plants and soil",
+   "label": "Plant stress",
+   "text": "Which stresses limit plant growth.",
+   "where": "codes.bsn nostress",
+   "value": "0",
+   "choices": [
+    {
+     "value": "0",
+     "label": "All stresses",
+     "needs": []
+    },
+    {
+     "value": "1",
+     "label": "No plant stress",
+     "needs": []
+    },
+    {
+     "value": "2",
+     "label": "No nutrient stress",
+     "needs": []
+    }
+   ]
+  },
+  {
+   "key": "soil_p",
+   "group": "Plants and soil",
+   "label": "Soil phosphorus model",
+   "text": "The soil P model. SWAT+ 61.0.2.61 does not use this option yet.",
+   "where": "codes.bsn soil_p",
+   "value": "0",
+   "choices": [
+    {
+     "value": "0",
+     "label": "Original",
+     "needs": []
+    },
+    {
+     "value": "1",
+     "label": "Vadas and White (2010)",
+     "needs": []
+    }
+   ]
+  },
+  {
+   "key": "rte_cha",
+   "group": "Channels",
+   "label": "Channel routing",
+   "text": "How water is routed through the channels.",
+   "where": "codes.bsn rte_cha",
+   "value": "0",
+   "choices": [
+    {
+     "value": "0",
+     "label": "Variable storage",
+     "needs": []
+    },
+    {
+     "value": "1",
+     "label": "Muskingum",
+     "needs": []
+    }
+   ]
+  },
+  {
+   "key": "qual2e",
+   "group": "Channels",
+   "label": "In-stream nutrients",
+   "text": "How nutrients change in the channels.",
+   "where": "codes.bsn qual2e (24th value)",
+   "value": "1",
+   "choices": [
+    {
+     "value": "0",
+     "label": "QUAL2E",
+     "needs": []
+    },
+    {
+     "value": "1",
+     "label": "Simplified",
+     "needs": []
+    }
+   ]
+  },
+  {
+   "key": "atmodep",
+   "group": "Climate",
+   "label": "Atmospheric deposition",
+   "text": "Nitrogen deposited from the air with rain and as dry deposition.",
+   "where": "file.cio climate: atmodep.cli",
+   "value": "off",
+   "choices": [
+    {
+     "value": "off",
+     "label": "Off",
+     "needs": []
+    },
+    {
+     "value": "on",
+     "label": "On",
+     "needs": [
+      {
+       "kind": "file",
+       "text": "the deposition stations and their data",
+       "file": "atmodep.cli",
+       "met": false
+      },
+      {
+       "kind": "condition",
+       "text": "weather stations that name a deposition station (weather-sta.cli atmo_dep)",
+       "file": null,
+       "met": false
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "precipitation": [
+  {
+   "file": "robpcp.pcp",
+   "tstep": 0
+  }
+ ]
+}

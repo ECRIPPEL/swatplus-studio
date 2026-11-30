@@ -1,0 +1,20 @@
+[
+ {
+  "className": "agrl_lum",
+  "name": "agrl_lum",
+  "pct": 88.98,
+  "areaKm2": 14.91
+ },
+ {
+  "className": "past_lum",
+  "name": "past_lum",
+  "pct": 9.26,
+  "areaKm2": 1.55
+ },
+ {
+  "className": "frst_lum",
+  "name": "frst_lum",
+  "pct": 1.76,
+  "areaKm2": 0.3
+ }
+]

@@ -9,9 +9,10 @@
 // The server keeps it per project (GET / POST /api/calibration/setup) and
 // lists the parameters of the project's cal_parms.cal
 // (GET /api/calibration/parameters); the mock (VITE_USE_MOCK=1) keeps a
-// setup of the URU example in memory.
+// setup of the Robit example in memory.
 
 import catalogData from "@/mock/parameter_catalog.json";
+import { MOCK_ET_IMPORT } from "./etMock";
 import type { CalibrationScale, ChannelPosition } from "./types";
 import { formatNumber } from "./utils";
 
@@ -287,8 +288,8 @@ function fromCatalog(
   };
 }
 
-// The standard set of the URU example (HMSCal): 14 parameters from the
-// annual scale on, 4 routing parameters added at the daily scale.
+// The standard set (HMSCal): 14 parameters from the annual scale on, 4
+// routing parameters added at the daily scale.
 const STANDARD_ANNUAL: SetupParameter[] = [
   fromCatalog("cn2", "pctchg", -25, 25),
   fromCatalog("awc", "pctchg", -25, 25),
@@ -313,38 +314,35 @@ const STANDARD_DAILY: SetupParameter[] = [
   fromCatalog("ovn", "pctchg", -50, 50),
 ];
 
-// The four ANA gauges of the URU example (HMSCal obs_index.csv and bfi_targets.csv).
-const URU_STATIONS: SetupStation[] = [
-  [74100000, 33, "outlet", null, null, true, false],
-  [71498000, 73, "inlet", 3700, 0.5602, false, true],
-  [73350000, 79, "middle", 1500, 0.5203, false, true],
-  [70200000, 194, "inlet", 2800, 0.5055, false, true],
-].map(([code, channel, position, area, bfi, rc, bfiOn]) => ({
-  code: String(code),
-  name: null,
-  channelId: channel as number,
-  channelName: `cha${String(channel).padStart(3, "0")}`,
-  position: position as ChannelPosition,
-  areaKm2: area as number | null,
-  firstDate: "1980-01-01",
-  lastDate: "2024-12-31",
-  subbasinOutlet: true,
-  catchmentKm2: (area as number | null) ?? 189000,
-  aquifers: 4,
-  observedBfi: bfi as number | null,
-  rc: rc as boolean,
-  fit: rc as boolean,
-  bfi: bfiOn as boolean,
-}));
+// The Robit example's one station, at its outlet: its observed flow and BFI.
+const ROBIT_STATIONS: SetupStation[] = [
+  {
+    code: "syntheticDailyFlow",
+    name: "syntheticDailyFlow",
+    channelId: 63,
+    channelName: "cha63",
+    position: "outlet" as ChannelPosition,
+    areaKm2: null,
+    firstDate: "1993-01-01",
+    lastDate: "1997-12-31",
+    subbasinOutlet: true,
+    catchmentKm2: 16.8,
+    aquifers: 9,
+    observedBfi: 0.281,
+    rc: true,
+    fit: true,
+    bfi: true,
+  },
+];
 
 function standardSetup(): CalibrationSetup {
   return {
-    stations: URU_STATIONS.map((s) => ({ ...s })),
+    stations: ROBIT_STATIONS.map((s) => ({ ...s })),
     criteria: { fit: true, bfi: true, et: false },
-    // the mock Home holds MODIS ET from 2001: outside URU's 1980s period
-    et: { file: "et_monthly_lsu.csv", source: "modis", lsus: 395, firstDate: "2001-01-01", lastDate: "2012-12-31" },
-    window: { start: "1980-01-01", end: "1989-12-31" },
-    printed: { start: "1980-01-01", end: "1989-12-31" },
+    // the mock Home holds MODIS ET from 2001: outside Robit's 1993-1997 window
+    et: { file: "et_monthly_lsu.csv", source: "modis", lsus: MOCK_ET_IMPORT.lsus, firstDate: "2001-01-01", lastDate: "2012-12-31" },
+    window: { start: "1993-01-01", end: "1997-12-31" },
+    printed: { start: "1993-01-01", end: "2013-12-31" },
     scales: {
       annual: { own: STANDARD_ANNUAL.map((p) => ({ ...p })), dropped: [] },
       monthly: { own: [], dropped: [] },

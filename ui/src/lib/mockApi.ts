@@ -107,13 +107,13 @@ export async function setProjectName(name: string): Promise<ProjectMeta> {
   } catch {
     // Private window: the name stays until the next reload.
   }
-  return mockProject(storedProjectPath() ?? "C:\\SWAT\\URU");
+  return mockProject(storedProjectPath() ?? "C:\\SWAT\\Robit");
 }
 
 export async function pickProjectFolder(): Promise<string | null> {
   // Stands in for the Windows folder dialog.
   await sleep(400);
-  return "C:\\SWAT\\URU";
+  return "C:\\SWAT\\Robit";
 }
 
 // The mock setup check walks through made-up file and rule names, so the
@@ -422,7 +422,7 @@ const MOCK_RUN_SETUP: RunSetup = {
   end: "2021-12-31",
   warmupYears: 1,
   step: 0,
-  // read from the URU project's codes.bsn and file.cio
+  // read from the Robit example's codes.bsn and file.cio
   modelOptions: modelOptionsData.modelOptions as RunSetup["modelOptions"],
   precipitation: modelOptionsData.precipitation,
   outputs: MOCK_PRINT_ROWS.map(([name, flags]) => ({
@@ -494,7 +494,7 @@ export async function setParallelRuns(parallelRuns: number): Promise<ComputerSet
 
 export async function pickExecutable(): Promise<string | null> {
   await sleep(300);
-  return "C:\\SWAT\\URU\\swatplus-61.0.2.61-ifx-win_amd64-Rel.exe";
+  return "C:\\SWAT\\Robit\\swatplus-62-ifo-win_amd64-Rel.exe";
 }
 
 export async function stopRun(): Promise<RunStatus> {
@@ -600,7 +600,7 @@ export async function getGauges(_source = "last"): Promise<GaugeFit[]> {
   const window = { windowStart: points[0]?.date ?? null, windowEnd: points.at(-1)?.date ?? null };
   return (["daily", "monthly"] as const).map((timestep) => ({
     code: "MOCK0001",
-    channel: "cha033",
+    channel: "cha63",
     timestep,
     ...window,
     nPairs: timestep === "daily" ? points.length : Math.round(points.length / 30),
@@ -667,12 +667,11 @@ export async function getIterations(): Promise<IterationResult[]> {
   return iterationsData as IterationResult[];
 }
 
-// A calibration caught mid-way, built from the URU thesis results: blocks 1
-// to 3 finished, block 4 running, blocks 5 and 6 and the validation waiting.
-// With ?example=new in the address the mock starts a new calibration
-// instead (every block waiting, the standard setup): "Run" starts the next
-// block, which finishes a few seconds later with the thesis results; block
-// 4 then runs on, as in the example data. ?example=progress goes back.
+// The Robit example's calibration, its six blocks finished. With
+// ?example=new in the address the mock starts a new calibration instead
+// (every block waiting, the standard setup): "Run" starts the next block,
+// which finishes a few seconds later with the example's results.
+// ?example=progress goes back.
 const EXAMPLE_CALIBRATION = calibrationData as CalibrationView;
 const MOCK_BLOCK_SECONDS = 8;
 let mockCalibrationMode: "progress" | "new" = "progress";
@@ -815,11 +814,12 @@ export async function newCalibration(): Promise<CalibrationView> {
   return mockCalibration;
 }
 
-// Mock runs and hydrograph of a finished block: the thesis CAL1 runs (block "cal-annual").
+// Mock runs and hydrograph of a finished block: the Robit example's annual blocks
+// (the runs of "iteration1/morris" and "iteration1/runs", the hydrograph of the second).
 export async function getCalibrationRuns(block: string): Promise<CalibrationRuns> {
   await sleep(250);
   const runs = (calibrationRunsData as unknown as Record<string, CalibrationRuns>)[block];
-  if (!runs) throw new Error(`the example data has the runs of the annual calibration only, not of ${block}`);
+  if (!runs) throw new Error(`the example data has the runs of the annual blocks only, not of ${block}`);
   return runs;
 }
 
@@ -830,7 +830,7 @@ export async function getCalibrationHydrograph(block: string): Promise<Calibrati
   return hydro;
 }
 
-// Mock balance: URU average annual outputs for the basin, its subbasins and a sample of HRUs.
+// Mock balance: Robit average annual outputs for the basin, its subbasins and the largest HRU of each land use.
 const balances = balanceData as unknown as BalanceOptions & { views: Record<string, BalanceView> };
 
 export async function getBalanceOptions(): Promise<BalanceOptions> {
@@ -850,7 +850,7 @@ export async function getLanduse(): Promise<LanduseClass[]> {
   return landuseData as LanduseClass[];
 }
 
-// The URU basin's 211 channels (chandeg.con) and their links, as the server draws them.
+// The Robit example's 91 channels (chandeg.con) and their links, as the server draws them.
 export async function getBasinNetwork(): Promise<BasinNetwork> {
   await sleep(200);
   return networkData as BasinNetwork;
@@ -1059,7 +1059,7 @@ export function ctxForRoute(pathname: string): RouteContext {
       route: "setup",
       title: "Setup context",
       placeholder: "Ask about a finding, a rule, or a fix…",
-      items: ["15 findings", "2 errors", "URU basin"],
+      items: ["15 findings", "2 errors", "Robit basin"],
       suggestions: [
         "Why is pcp04 flagged with gaps?",
         "Explain the warmup-period rule.",
@@ -1085,7 +1085,7 @@ export function ctxForRoute(pathname: string): RouteContext {
       route: "evaluation",
       title: "Evaluation context",
       placeholder: "Ask about residuals, Moriasi, or a gauge…",
-      items: ["NSE 0.58", "PBIAS −8.3%", "cha033"],
+      items: ["NSE 0.58", "PBIAS −8.3%", "cha63"],
       suggestions: [
         "Why is the daily NSE lower than the monthly one?",
         "Is PBIAS of −8.3% good or satisfactory?",
@@ -1096,17 +1096,17 @@ export function ctxForRoute(pathname: string): RouteContext {
   return {
     route: "home",
     title: "Project context",
-    placeholder: "Ask about URU Basin, the model, or where to start…",
-    items: ["URU basin", "subtropical", "ready"],
+    placeholder: "Ask about the Robit basin, the model, or where to start…",
+    items: ["Robit basin", "tropical highland", "ready"],
     suggestions: [
-      "Summarize URU basin for me.",
+      "Summarize the Robit basin for me.",
       "What should I do next?",
       "Is the warmup long enough for this biome?",
     ],
   };
 }
 
-// Mock LAI curves: a 1978-1981 URU run with the hru_pw monthly flag on.
+// Mock LAI curves: the Robit example's run (1993-2013 printed) with the hru_pw monthly flag on.
 export async function getLaiCurves(): Promise<LaiCurves> {
   await sleep(250);
   return laiData as unknown as LaiCurves;
@@ -1153,19 +1153,15 @@ export async function clearObservedEt(): Promise<void> {
 }
 
 // --- Validation ---------------------------------------------------------------------
-// URU-like: calibration v2 (2000-2009, 46 accepted sets) validated once over
-// 2010-2019; a new validation runs for MOCK_VALIDATION_SECONDS.
+// Made up: calibration v2 (46 accepted sets) validated once over 2010-2019 at
+// the Robit example's station; a new validation runs for MOCK_VALIDATION_SECONDS.
 
 const MOCK_VALIDATION_STATIONS = [
-  { code: "ANA-74100000", name: "Uruguaiana", channelId: 33, coverage: 0.97 },
-  { code: "ANA-73960000", name: "Itaqui", channelId: 37, coverage: 0.91 },
-  { code: "ANA-73550000", name: "Passo São Borja", channelId: 60, coverage: 0.84 },
+  { code: "syntheticDailyFlow", name: "syntheticDailyFlow", channelId: 63, coverage: 0.97 },
 ];
 
 const MOCK_CALIBRATION_METRICS: Record<string, ValidationGauge["calibration"]> = {
-  "ANA-74100000": { nse: 0.81, kge: 0.78, pbias: -4.2, r2: 0.84 },
-  "ANA-73960000": { nse: 0.74, kge: 0.71, pbias: 6.8, r2: 0.77 },
-  "ANA-73550000": { nse: 0.63, kge: 0.66, pbias: 11.4, r2: 0.68 },
+  syntheticDailyFlow: { nse: 0.81, kge: 0.78, pbias: -4.2, r2: 0.84 },
 };
 
 function mockHydrograph(scale: number, seed: number): ValidationHydroPoint[] {
@@ -1218,7 +1214,7 @@ function mockValidationResult(id: string, sets: number, accepted: number): Valid
       };
     }),
     hydrographs: Object.fromEntries(
-      MOCK_VALIDATION_STATIONS.map((s, i) => [s.code, mockHydrograph(4200 / (i + 1), 7 + i * 11)])
+      MOCK_VALIDATION_STATIONS.map((s, i) => [s.code, mockHydrograph(0.33 / (i + 1), 7 + i * 11)])
     ),
   };
 }

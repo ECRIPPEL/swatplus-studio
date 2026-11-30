@@ -17,11 +17,11 @@
     "id": "f002",
     "severity": "error",
     "ruleId": "routing.orphan_channel",
-    "title": "Channel cha019 has no downstream receiver",
-    "location": "chandeg.con · cha019",
-    "evidence": "dsobj_typ = 'null', dsobj = 0 for cha019 but cha019 is not flagged as outfall in object.cnt",
-    "explanation": "A non-outfall channel with a null downstream object will silently drop all water routed to it. The outfall detector found a single outlet at cha033; cha019 should route into it.",
-    "suggestion": "In QSWAT+, re-run stream delineation or manually set cha019.dsobj → cha033 in chandeg.con.",
+    "title": "Channel cha19 has no downstream receiver",
+    "location": "chandeg.con · cha19",
+    "evidence": "dsobj_typ = 'null', dsobj = 0 for cha19 but cha19 is not flagged as outfall in object.cnt",
+    "explanation": "A non-outfall channel with a null downstream object will silently drop all water routed to it. The outfall detector found a single outlet at cha63; cha19 should route into it.",
+    "suggestion": "In QSWAT+, re-run stream delineation or manually set cha19.dsobj → cha63 in chandeg.con.",
     "citations": [
       { "id": "c3", "label": "SWAT+ I/O spec — chandeg.con", "source": "SWAT+ Input/Output Documentation rev. 61" }
     ]
@@ -85,7 +85,7 @@
     "title": "Baseflow index of 0.71 is high for this land use mix",
     "location": "basin_wb_aa.txt · perc / (perc + surq)",
     "evidence": "perc = 412 mm/yr · surq = 168 mm/yr · bfi = 0.71",
-    "explanation": "A BFI of 0.71 would be typical for a deeply permeable sandy basin. URU's dominant soil is clay-loam, which typically yields BFI ≈ 0.4–0.55.",
+    "explanation": "A BFI of 0.71 would be typical for a deeply permeable sandy basin. The basin's dominant soil is clay-loam, which typically yields BFI ≈ 0.4–0.55.",
     "suggestion": "Lower CN2 by 5–8% and raise SURLAG; also verify the soils.sol layer 1 K_sat is not orders-of-magnitude off.",
     "citations": [
       { "id": "c9", "label": "Arnold 2012 §4.4", "source": "Arnold et al., Trans. ASABE 55(4), 2012" }
@@ -108,10 +108,10 @@
     "id": "f009",
     "severity": "info",
     "ruleId": "routing.outfall_detected",
-    "title": "Basin outfall auto-detected: cha033",
+    "title": "Basin outfall auto-detected: cha63",
     "location": "chandeg.con · topology",
-    "evidence": "cha033 is the only channel with no downstream receiver",
-    "explanation": "Modules 2 and 3 will default their evaluation channel to cha033. Change with `--channel` if a nested gauge is the target.",
+    "evidence": "cha63 is the only channel with no downstream receiver",
+    "explanation": "Modules 2 and 3 will default their evaluation channel to cha63. Change with `--channel` if a nested gauge is the target.",
     "suggestion": "No action required.",
     "citations": []
   },

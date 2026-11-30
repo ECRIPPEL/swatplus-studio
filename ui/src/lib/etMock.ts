@@ -1,8 +1,8 @@
-// Mock ET by landscape unit (VITE_USE_MOCK=1): the mock basin's 211
+// Mock ET by landscape unit (VITE_USE_MOCK=1): the Robit example's 91
 // channels, each with a floodplain and an upslope LSU (LSUID = channel * 10
 // + 1 or 2, as QSWAT+ numbers them), a simulated run over 2001-2010 and an
-// observed MODIS file over 2001-2012. The simulated ET peaks in summer
-// (December, January) as in southern Brazil; each LSU has its own bias.
+// observed MODIS file over 2001-2012, all made up. The simulated ET peaks in
+// August, after the main rains; each LSU has its own bias.
 
 import networkData from "@/mock/network.json";
 import type { EtComparison, EtImport, EtLsu, EtSeriesList } from "./types";
@@ -42,7 +42,7 @@ const LSUS: MockLsu[] = (networkData as { channels: { id: number; subbasin: numb
         channel: c.id,
         subbasin: c.subbasin,
         landscape: floodplain ? "floodplain" : "upslope",
-        areaKm2: round(floodplain ? 4 + 60 * r : 40 + 900 * unit(`area${lsu}`)),
+        areaKm2: round(floodplain ? 0.01 + 0.05 * r : 0.03 + 0.12 * unit(`area${lsu}`)),
         base: 62 + 20 * unit(`base${lsu}`) + (floodplain ? 8 : 0),
         bias: (floodplain ? 0.12 : -0.02) + 0.36 * (unit(`bias${lsu}`) - 0.5),
         observed: unit(`obs${lsu}`) > 0.06, // a few small LSUs the source saw too little of
@@ -51,13 +51,13 @@ const LSUS: MockLsu[] = (networkData as { channels: { id: number; subbasin: numb
 );
 
 function sim(l: MockLsu, year: number, month: number): number {
-  const season = 1 + 0.5 * Math.cos((2 * Math.PI * (month - 1)) / 12);
+  const season = 1 + 0.5 * Math.cos((2 * Math.PI * (month - 8)) / 12);
   const wet = 0.9 + 0.2 * unit(`wet${year}`);
   return round(l.base * season * wet);
 }
 
 function obs(l: MockLsu, year: number, month: number): number {
-  const season = 1 + 0.42 * Math.cos((2 * Math.PI * (month - 1.4)) / 12);
+  const season = 1 + 0.42 * Math.cos((2 * Math.PI * (month - 8.4)) / 12);
   const noise = 0.92 + 0.16 * unit(`n${l.lsu}-${year}-${month}`);
   return round(((l.base * season) / (1 + l.bias)) * noise);
 }
@@ -71,7 +71,7 @@ function months(span: { first: number; last: number }): [number, number][] {
 const iso = (y: number, m: number) => `${y}-${String(m).padStart(2, "0")}-01`;
 
 export const MOCK_ET_IMPORT: EtImport = {
-  file: "C:/Weather Extractor/uru/evapotranspiration/et_monthly_lsu.csv",
+  file: "C:/Weather Extractor/robit/evapotranspiration/et_monthly_lsu.csv",
   source: "modis",
   valueColumn: "modis_et_mm",
   coverageColumn: "modis_valid_fraction",
