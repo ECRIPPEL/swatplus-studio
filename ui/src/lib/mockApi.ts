@@ -360,28 +360,28 @@ export async function importObserved(
   return mockObserved;
 }
 
-// The Run tab: the Mobile18 print.prt (SWAT+ Editor v4.0.1, rev. 62) and
-// no SWAT+ executable chosen yet.
+// The Run tab: the Robit example's print.prt (SWAT+ Editor v4.0.1, rev. 62)
+// and no SWAT+ executable chosen yet.
 const MOCK_PRINT_ROWS: [string, string][] = [
-  ["basin_wb", "nyyy"], ["basin_nb", "nnyy"], ["basin_ls", "nnyy"], ["basin_pw", "nnyy"],
+  ["basin_wb", "nnyy"], ["basin_nb", "nnyy"], ["basin_ls", "nnyy"], ["basin_pw", "nnyy"],
   ["basin_aqu", "nnyy"], ["basin_res", "nnyy"], ["basin_cha", "nnyy"], ["basin_sd_cha", "nnyy"],
   ["basin_psc", "nnyy"], ["region_wb", "nnyy"], ["region_nb", "nnyy"], ["region_ls", "nnyy"],
   ["region_pw", "nnyy"], ["region_aqu", "nnyy"], ["region_res", "nnyy"], ["region_sd_cha", "nnyy"],
-  ["region_psc", "nnyy"], ["water_allo", "nnyy"], ["lsunit_wb", "nyyy"], ["lsunit_nb", "nyyy"],
+  ["region_psc", "nnyy"], ["water_allo", "nnyy"], ["lsunit_wb", "nyyy"], ["lsunit_nb", "nnyy"],
   ["lsunit_ls", "nnyy"], ["lsunit_pw", "nnyy"], ["hru_wb", "nnyy"], ["hru_nb", "nnyy"],
-  ["hru_ls", "nnyy"], ["hru_pw", "nnyy"], ["hru-lte_wb", "nnyy"], ["hru-lte_nb", "nnyy"],
-  ["hru-lte_ls", "nnyy"], ["hru-lte_pw", "nnyy"], ["channel", "nnyy"], ["channel_sd", "nyyy"],
+  ["hru_ls", "nnyy"], ["hru_pw", "nyyy"], ["hru-lte_wb", "nnyy"], ["hru-lte_nb", "nnyy"],
+  ["hru-lte_ls", "nnyy"], ["hru-lte_pw", "nnyy"], ["channel", "nnyy"], ["channel_sd", "yyyy"],
   ["aquifer", "nyyy"], ["reservoir", "nnyy"], ["recall", "nnyy"], ["hyd", "nnyy"], ["ru", "nnyy"],
-  ["pest", "nnyy"], ["basin_salt", "nnny"], ["hru_salt", "nnny"], ["ru_salt", "nnny"],
-  ["aqu_salt", "nnny"], ["channel_salt", "nnny"], ["res_salt", "nnny"], ["wetland_salt", "nnny"],
-  ["basin_cs", "nnny"], ["hru_cs", "nnny"], ["ru_cs", "nnny"], ["aqu_cs", "nnny"],
-  ["channel_cs", "nnny"], ["res_cs", "nnny"], ["wetland_cs", "nnny"], ["gwflow_wb", "nnny"],
-  ["gwflow_flux", "nnny"], ["gwflow_heat", "nnny"], ["gwflow_solute", "nnny"],
-  ["gwflow_obs", "nnny"], ["gwflow_pump", "nnny"],
+  ["pest", "nnyy"], ["basin_salt", "nnnn"], ["hru_salt", "nnnn"], ["ru_salt", "nnnn"],
+  ["aqu_salt", "nnnn"], ["channel_salt", "nnnn"], ["res_salt", "nnnn"], ["wetland_salt", "nnnn"],
+  ["basin_cs", "nnnn"], ["hru_cs", "nnnn"], ["ru_cs", "nnnn"], ["aqu_cs", "nnnn"],
+  ["channel_cs", "nnnn"], ["res_cs", "nnnn"], ["wetland_cs", "nnnn"], ["gwflow_wb", "nnnn"],
+  ["gwflow_flux", "nnnn"], ["gwflow_heat", "nnnn"], ["gwflow_solute", "nnnn"],
+  ["gwflow_obs", "nnnn"], ["gwflow_pump", "nnnn"],
 ];
 
 // What Keep offers per print.prt row: the output columns SWAT+ writes and the
-// objects of the Mobile18-sized mock project.
+// objects of the Robit example.
 const ids = (prefix: string, n: number, width: number) =>
   Array.from({ length: n }, (_, i) => `${prefix}${String(i + 1).padStart(width, "0")}`);
 const KEEP_VARIABLES: Record<string, string[]> = {
@@ -395,10 +395,10 @@ const KEEP_VARIABLES: Record<string, string[]> = {
 // The rows the server can keep (runner/keep.py KEEPABLE); a basin row has one object.
 const KEEP_OBJECTS: Record<string, string[]> = {
   basin: [],
-  lsunit: ids("rtu", 47, 3),
-  hru: ids("hru", 1312, 4),
-  channel: ids("cha", 47, 2),
-  aquifer: ids("aqu", 94, 2),
+  lsunit: ids("rtu", 181, 3),
+  hru: ids("hru", 295, 4),
+  channel: ids("cha", 91, 2),
+  aquifer: ids("aqu", 19, 2),
   reservoir: ids("res", 3, 1),
 };
 const KEEPABLE = new Set([
@@ -418,9 +418,9 @@ const MOCK_RUN_SETUP: RunSetup = {
   executables: [],
   executable: null,
   projectRevision: "62",
-  start: "2020-01-01",
-  end: "2021-12-31",
-  warmupYears: 1,
+  start: "1990-01-01",
+  end: "2013-12-31",
+  warmupYears: 3,
   step: 0,
   // read from the Robit example's codes.bsn and file.cio
   modelOptions: modelOptionsData.modelOptions as RunSetup["modelOptions"],
@@ -432,7 +432,7 @@ const MOCK_RUN_SETUP: RunSetup = {
     yearly: flags[2] === "y",
     avann: flags[3] === "y",
   })),
-  options: { csvout: true, cropYld: true, mgtout: true, hydcon: false, fdcout: false },
+  options: { csvout: true, cropYld: false, mgtout: false, hydcon: false, fdcout: false },
   keepOptions: Object.fromEntries(
     MOCK_PRINT_ROWS.flatMap(([name]) => {
       const options = mockKeepOptions(name);
@@ -512,12 +512,13 @@ export async function getRunStatus(): Promise<RunStatus> {
   }
   const end = mockRun.stoppedAt ?? Date.now();
   const seconds = (end - mockRun.startedAt) / 1000;
-  const years = 2;
+  const first = Number(MOCK_RUN_SETUP.start.slice(0, 4));
+  const years = Number(MOCK_RUN_SETUP.end.slice(0, 4)) - first + 1;
   const fraction = Math.min(1, seconds / MOCK_RUN_SECONDS);
   const yearIndex = Math.min(years, Math.floor(fraction * years) + 1);
   const finished = fraction >= 1;
   const day = Math.max(1, Math.round((fraction * years - (yearIndex - 1)) * 365));
-  const date = new Date(Date.UTC(2019 + yearIndex, 0, day));
+  const date = new Date(Date.UTC(first - 1 + yearIndex, 0, day));
   const shown = date.toISOString().slice(0, 10);
   const log = [
     "                  SWAT+               ",
@@ -527,7 +528,7 @@ export async function getRunStatus(): Promise<RunStatus> {
   ];
   return {
     state: mockRun.stoppedAt !== null ? "stopped" : finished ? "done" : "running",
-    year: 2019 + yearIndex,
+    year: first - 1 + yearIndex,
     yearIndex,
     years,
     fraction,

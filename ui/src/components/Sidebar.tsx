@@ -92,7 +92,7 @@ function navClass(isActive: boolean, small = false): string {
     "group relative flex w-full items-center gap-2.5 rounded-lg px-2.5 font-medium transition-all",
     small ? "h-8 text-[12px]" : "h-9 text-[13px]",
     isActive
-      ? "bg-zinc-700 text-white shadow-card dark:bg-zinc-600"
+      ? "bg-white/[0.12] text-white shadow-card"
       : "text-muted-foreground hover:bg-accent/70 hover:text-foreground"
   );
 }
@@ -139,7 +139,9 @@ export default function Sidebar() {
     : (assistant?.model ??
       (assistant?.provider === "mock" ? "no API key configured" : "default model"));
   return (
-    <aside className="flex h-full w-[232px] shrink-0 flex-col border-r border-border/70 bg-card/60">
+    <>
+    {/* Dark navy in both themes; its windows open outside it, in the app's theme. */}
+    <aside className="dark sidebar-navy flex h-full w-[232px] shrink-0 flex-col border-r border-border/70">
       <button
         type="button"
         onClick={() => setAboutOpen(true)}
@@ -294,8 +296,9 @@ export default function Sidebar() {
           <span className="truncate">{connected ? "change the API key" : "click to add an API key"}</span>
         </div>
       </button>
-      {keyOpen ? <AssistantKeyDialog info={assistant} onClose={() => setKeyOpen(false)} /> : null}
-      {aboutOpen ? <AboutDialog onClose={() => setAboutOpen(false)} /> : null}
     </aside>
+    {keyOpen ? <AssistantKeyDialog info={assistant} onClose={() => setKeyOpen(false)} /> : null}
+    {aboutOpen ? <AboutDialog onClose={() => setAboutOpen(false)} /> : null}
+    </>
   );
 }

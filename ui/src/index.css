@@ -5,6 +5,8 @@
 @layer base {
   :root {
     --background: 0 0% 100%;
+    /* The screens' page, a light gray under the white boxes. */
+    --canvas: 220 14% 96%;
     --foreground: 240 10% 3.9%;
     --card: 0 0% 100%;
     --card-foreground: 240 10% 3.9%;
@@ -49,6 +51,7 @@
 
   .dark {
     --background: 240 10% 3.9%;
+    --canvas: 240 10% 3.9%;
     --foreground: 0 0% 98%;
     --card: 240 8% 6.5%;
     --card-foreground: 0 0% 98%;
@@ -85,6 +88,20 @@
     --warning: 38 92% 58%;
     --shadow-card: 0 1px 2px rgb(0 0 0 / 0.4), inset 0 0 0 1px rgb(255 255 255 / 0.03);
     --shadow-pop: 0 16px 40px -12px rgb(0 0 0 / 0.6);
+  }
+
+  /* The sidebar, dark navy in both themes (it also carries the dark class). */
+  .sidebar-navy {
+    --card: 217 42% 16%;
+    --card-foreground: 210 30% 96%;
+    --foreground: 210 30% 96%;
+    --muted: 217 36% 19%;
+    --muted-foreground: 215 20% 68%;
+    --accent: 217 34% 21%;
+    --accent-foreground: 210 30% 96%;
+    --border: 217 30% 23%;
+    background: linear-gradient(180deg, hsl(216 48% 14%), hsl(220 55% 9%));
+    color: hsl(var(--foreground));
   }
 }
 

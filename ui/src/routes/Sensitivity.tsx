@@ -1,7 +1,18 @@
 import { useEffect, useMemo, useState } from "react";
 import StopButton from "@/components/StopButton";
 import { Link } from "react-router-dom";
-import { CheckCircle2, ListPlus, Loader2, Play, RotateCcw, Square, X, XCircle } from "lucide-react";
+import {
+  ChartScatter,
+  CheckCircle2,
+  ListPlus,
+  Loader2,
+  Play,
+  RotateCcw,
+  Settings,
+  Square,
+  X,
+  XCircle,
+} from "lucide-react";
 import {
   CartesianGrid,
   LabelList,
@@ -46,7 +57,40 @@ import { cn, formatNumber } from "@/lib/utils";
 // project's cal_parms.cal. SWAT+ runs r (p + 1) times with the program and
 // the period of Run SWAT+; the chart shows, for one response at a time,
 // how much each parameter moves it (mu*) and how much that depends on the
-// other parameters (sigma).
+// other parameters (sigma). Two tabs under the title: the Configuration
+// (parameters and the Morris design) and the Results.
+
+type Tab = "configuration" | "results";
+
+function TabButton({
+  active,
+  onClick,
+  icon: Icon,
+  children,
+}: {
+  active: boolean;
+  onClick: () => void;
+  icon: typeof Play;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      role="tab"
+      aria-selected={active}
+      onClick={onClick}
+      className={cn(
+        "-mb-px flex items-center gap-2 border-b-2 px-1 pb-2.5 pt-1 text-[13px] font-medium transition-colors",
+        active
+          ? "border-primary text-foreground"
+          : "border-transparent text-muted-foreground hover:text-foreground"
+      )}
+    >
+      <Icon className="h-4 w-4" strokeWidth={1.75} />
+      {children}
+    </button>
+  );
+}
 
 const CLASSES = [
   { group: HIGH_INTERACTION, label: "High importance, with interaction", color: "hsl(var(--morris-interaction))", shape: "diamond" as const },
@@ -60,6 +104,8 @@ export default function Sensitivity() {
   const [setup, setSetup] = useState<ScreeningSetup | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
+  // The tab chosen here; until then the Results when there are some, else the Configuration.
+  const [tab, setTab] = useState<Tab | null>(null);
 
   useEffect(() => {
     getSensitivity().then(
@@ -84,6 +130,7 @@ export default function Sensitivity() {
   const issues = useMemo(() => (setup ? setupIssues(setup) : []), [setup]);
   const runs = setup ? setup.trajectories * (setup.parameters.length + 1) : 0;
   const blocked = issues[0] ?? (!view?.executable ? "Choose the SWAT+ program on Run SWAT+ first." : null);
+  const shown: Tab = tab ?? (view?.result ? "results" : "configuration");
 
   const start = async () => {
     if (!setup) return;
@@ -109,7 +156,6 @@ export default function Sensitivity() {
       <PageHeader
         overline="Step 2 of 5"
         title="Sensitivity Analysis"
-        desc="Morris screening (LH-OAT): SWAT+ runs r (p + 1) times, moving one parameter at a time, to show which parameters move the water balance and the flow."
         actions={
           running ? (
             <StopButton onStop={stop} />
@@ -127,11 +173,24 @@ export default function Sensitivity() {
         }
       />
 
+      <div role="tablist" aria-label="Sensitivity analysis" className="-mt-2 flex gap-6 border-b border-border/70">
+        <TabButton
+          active={shown === "configuration"}
+          onClick={() => setTab("configuration")}
+          icon={Settings}
+        >
+          Configuration
+        </TabButton>
+        <TabButton active={shown === "results"} onClick={() => setTab("results")} icon={ChartScatter}>
+          Results ({running ? "Running" : view?.result ? "Completed" : "Not run yet"})
+        </TabButton>
+      </div>
+
       {loadError ? <p className="text-[12.5px] text-destructive">{loadError}</p> : null}
       {error ? <p className="text-[12.5px] text-destructive">{error}</p> : null}
       {view && view.job.state !== "idle" ? <JobProgress job={view.job} /> : null}
 
-      {setup && view ? (
+      {shown === "results" ? null : setup && view ? (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
           <Card className="min-w-0 shadow-card lg:col-span-2">
             <CardHeader className="pb-2">
@@ -199,12 +258,15 @@ export default function Sensitivity() {
             <CardHeader className="pb-2">
               <CardTitle className="text-[14px] font-semibold">Morris design</CardTitle>
               <div className="text-[11.5px] text-muted-foreground">
-                Each trajectory starts at a random point and moves every parameter once.
+                Morris screening (LH-OAT): SWAT+ runs r (p + 1) times, moving one parameter at a time,
+                to show which parameters move the water balance and the flow.
               </div>
             </CardHeader>
             <CardContent className="space-y-3 text-[12.5px]">
               <label className="flex items-center justify-between gap-3">
-                <span>Trajectories (r)</span>
+                <span title="Each trajectory starts at a random point and moves every parameter once.">
+                  Trajectories (r)
+                </span>
                 <NumberField
                   integer
                   value={setup.trajectories}
@@ -270,7 +332,7 @@ export default function Sensitivity() {
         <Skeleton className="h-[360px] w-full rounded-xl" />
       ) : null}
 
-      {view?.result ? (
+      {shown !== "results" ? null : view?.result ? (
         <MorrisResult result={view.result} />
       ) : view ? (
         <Card className="shadow-card">

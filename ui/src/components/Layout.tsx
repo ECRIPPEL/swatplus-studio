@@ -17,7 +17,7 @@ export default function Layout() {
           <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
             {/* No top bar: each screen's own header names it, and the theme
                 and Settings are in the sidebar. */}
-            <main className="min-w-0 flex-1 overflow-auto px-8 pb-24 pt-8">
+            <main className="min-w-0 flex-1 overflow-auto bg-[hsl(var(--canvas))] px-8 pb-24 pt-8">
               <Workspace />
             </main>
           </div>

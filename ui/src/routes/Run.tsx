@@ -2,33 +2,33 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import StopButton from "@/components/StopButton";
 import { Link } from "react-router-dom";
 import {
+  CalendarDays,
+  Check,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
+  FileCode2,
+  FileText,
   Loader2,
   Play,
+  SlidersHorizontal,
   Square,
+  SquareTerminal,
   TriangleAlert,
   XCircle,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import PageHeader from "@/components/PageHeader";
 import ModelOptionsCard, {
   optionIssues,
   precipitationAtOtherSteps,
   RequirementsDialog,
+  switchValues,
   TIME_STEPS,
   type Requirement,
 } from "@/components/ModelOptionsCard";
 import NumberField from "@/components/NumberField";
-import KeepCell, {
-  DAILY_ALL_WARNING,
-  KEEP_ALL,
-  formatBytes,
-  keepsAllDaily,
-  keptBytes,
-} from "@/components/KeepPicker";
+import KeepCell, { KEEP_ALL, formatBytes, keptBytes } from "@/components/KeepPicker";
 import { useProject } from "@/lib/project";
 import { getRunSetup, getRunStatus, pickExecutable, saveRunDraft, startRun, stopRun } from "@/lib/client";
 import type {
@@ -41,10 +41,13 @@ import type {
 } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-// The Run tab, in the order of work: the SWAT+ program of this computer,
-// the period, what SWAT+ prints (a summary and one recommended choice; the
-// print.prt table, as the SWAT+ Editor offers it, opens on demand), one
-// button and the run's progress.
+// The Run tab: four white boxes on the gray page, each an icon, a title (its
+// explanation on hover), one line of what it holds and "Details >". The
+// simulation period first, as a bar of the warm-up and the printed years;
+// then the SWAT+ program, what SWAT+ prints (the print.prt table, as the
+// SWAT+ Editor offers it, opens under it) and the model options (they open
+// under their line). One button runs SWAT+, with its state under it; the
+// run's progress shows above the boxes.
 
 type Step = "daily" | "monthly" | "yearly" | "avann";
 const STEPS: { key: Step; label: string }[] = [
@@ -140,28 +143,209 @@ function withDraft(rows: PrintObject[], draft: PrintObject[] | undefined): Print
 const DRAFT_DELAY_MS = 400;
 // The runs of a calibration block by default, for the size of what a block keeps.
 const BLOCK_RUNS = 250;
-// What a block may keep before the screen warns about the size.
-const LARGE_BLOCK_BYTES = 1e9;
 
-// Whether the print.prt table is shown, remembered in this browser.
-const DETAIL_KEY = "swatplusai.section.run-outputs.open";
+// Whether the print.prt table and the model options are open, remembered in this browser.
+const OUTPUTS_KEY = "swatplusai.section.run-outputs.open";
+const OPTIONS_KEY = "swatplusai.section.run-options.open";
 
-function readDetailOpen(): boolean {
-  try {
-    return window.localStorage.getItem(DETAIL_KEY) === "1";
-  } catch {
-    return false;
-  }
+function useOpenPart(key: string): [boolean, (open: boolean) => void] {
+  const [open, setOpen] = useState(() => {
+    try {
+      return window.localStorage.getItem(key) === "1";
+    } catch {
+      return false;
+    }
+  });
+  const set = (next: boolean) => {
+    try {
+      window.localStorage.setItem(key, next ? "1" : "0");
+    } catch {
+      // The part just starts closed again next time.
+    }
+    setOpen(next);
+  };
+  return [open, set];
 }
 
-function StepTitle({ n, children }: { n: number; children: React.ReactNode }) {
+// The options named in the line of Model options, with every switch that is on.
+const SUMMARY_OPTIONS = ["gampt", "pet", "rte_cha"];
+
+const PERIOD_HINT =
+  "The years SWAT+ simulates (time.sim). The warm-up years are simulated but not printed: they let the model settle (print.prt nyskip). The time step is how often SWAT+ computes within a day.";
+const PROGRAM_HINT =
+  "The SWAT+ executable that runs the model. Browse to the one you use; the dialog opens in the SWAT+ Editor's executables when it is installed.";
+const OUTPUTS_HINT =
+  "SWAT+ only writes the results you ask for (print.prt). The recommended choice covers what the Evaluation screen, the balances and the plots of this app need.";
+const OPTIONS_HINT =
+  "The SWAT+ switches of codes.bsn and file.cio, written when SWAT+ runs. Hover a name for what it does. The files as they were first are kept in swatplusai/runs/simulation/original; the calibration and the sensitivity analysis run with the options as they are in the project.";
+
+function stepText(step: number): string {
+  if (step <= 1) return "daily time step";
+  const known: Record<number, string> = {
+    24: "hourly time step",
+    48: "30-minute time step",
+    96: "15-minute time step",
+  };
+  return known[step] ?? `${step} steps a day`;
+}
+
+const span = (a: number, b: number) => (a === b ? `${a}` : `${a} – ${b}`);
+const yearsText = (n: number) => `${n} year${n === 1 ? "" : "s"}`;
+
+function TextButton({ className, ...props }: React.ButtonHTMLAttributes<HTMLButtonElement>) {
   return (
-    <CardTitle className="flex items-center gap-2 text-[14px] font-semibold">
-      <span className="flex h-5 w-5 items-center justify-center rounded-full bg-muted font-mono text-[10.5px] text-muted-foreground">
-        {n}
-      </span>
+    <button
+      type="button"
+      {...props}
+      className={cn(
+        "shrink-0 text-[12.5px] font-medium text-primary underline decoration-primary/30 underline-offset-4 transition-colors hover:decoration-primary disabled:pointer-events-none disabled:opacity-50",
+        className
+      )}
+    />
+  );
+}
+
+// What a part lacks, in an amber box.
+function Callout({ children, title }: { children: React.ReactNode; title?: string }) {
+  return (
+    <div
+      title={title}
+      className="mt-3 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[12.5px] text-amber-950 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100"
+    >
+      <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
+      <span>{children}</span>
+    </div>
+  );
+}
+
+// A small framed label: a name with its value or its count.
+function Chip({ children, title }: { children: React.ReactNode; title?: string }) {
+  return (
+    <span
+      title={title}
+      className="inline-flex items-center gap-1.5 rounded-md border border-border/80 bg-background px-2 py-1 text-[12px]"
+    >
       {children}
-    </CardTitle>
+    </span>
+  );
+}
+
+// A small rounded label of a state: green when right, amber when it needs a look.
+function StateBadge({
+  good,
+  children,
+  title,
+}: {
+  good: boolean;
+  children: React.ReactNode;
+  title?: string;
+}) {
+  return (
+    <span
+      title={title}
+      className={cn(
+        "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium",
+        good
+          ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+          : "bg-amber-500/15 text-amber-800 dark:text-amber-300"
+      )}
+    >
+      {good ? <Check className="h-3 w-3" /> : <TriangleAlert className="h-3 w-3" />}
+      {children}
+    </span>
+  );
+}
+
+// One part of the Run tab: a white box with an icon, a title (its explanation on
+// hover) and "Details >" on the right, which opens what is under the part's line
+// (the ">" points down while it is open).
+function Part({
+  icon: Icon,
+  title,
+  hint,
+  open,
+  onOpen,
+  disabled,
+  summary,
+  notes,
+  children,
+}: {
+  icon: typeof Play;
+  title: string;
+  hint: string;
+  open: boolean;
+  onOpen: (open: boolean) => void;
+  disabled?: boolean;
+  summary: React.ReactNode;
+  notes?: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  return (
+    <section className="rounded-xl border border-border/70 bg-card p-5 shadow-card">
+      <div className="flex items-center justify-between gap-4">
+        <div className="flex min-w-0 items-center gap-2.5" title={hint}>
+          <Icon className="h-4 w-4 shrink-0 text-muted-foreground" strokeWidth={1.75} />
+          <h2 className="truncate text-[15px] font-semibold tracking-[-0.01em]">{title}</h2>
+        </div>
+        <Button
+          variant="outline"
+          size="sm"
+          className="h-8 shrink-0 gap-1 px-3 text-[12.5px]"
+          onClick={() => onOpen(!open)}
+          disabled={disabled}
+          aria-expanded={open}
+          aria-label={`${title} details`}
+        >
+          Details
+          <ChevronRight className={cn("h-3.5 w-3.5 transition-transform", open && "rotate-90")} />
+        </Button>
+      </div>
+      <div className="mt-3">{summary}</div>
+      {notes}
+      {open ? <div className="mt-5 border-t pt-5">{children}</div> : null}
+    </section>
+  );
+}
+
+// The simulated years as one bar: the warm-up in gray, the printed years in green.
+function PeriodBar({ first, years, warmup }: { first: number; years: number; warmup: number }) {
+  const warm = Math.min(warmup, years);
+  const printedFrom = first + warm;
+  const last = first + years - 1;
+  return (
+    <>
+      <div
+        className="mt-4 flex h-2 gap-1.5"
+        role="img"
+        aria-label={`${warm ? `Warm-up ${span(first, printedFrom - 1)}, ` : ""}outputs ${span(printedFrom, last)}`}
+      >
+        {warm ? (
+          <div
+            className="h-full rounded-full bg-muted-foreground/25"
+            style={{ width: `${(warm / years) * 100}%` }}
+          />
+        ) : null}
+        <div className="h-full flex-1 rounded-full bg-emerald-600/85 dark:bg-emerald-500/80" />
+      </div>
+      <div className="mt-2.5 flex flex-wrap gap-x-8 gap-y-1 text-[12px] text-muted-foreground">
+        {warm ? (
+          <span className="flex items-center gap-1.5" title="Simulated but not printed: the years let the model settle.">
+            <span className="h-2 w-2 rounded-full bg-muted-foreground/25" />
+            <span>
+              Warm-up: <span className="tabular-nums text-foreground">{span(first, printedFrom - 1)}</span>{" "}
+              ({yearsText(warm)})
+            </span>
+          </span>
+        ) : null}
+        <span className="flex items-center gap-1.5" title="The years SWAT+ prints.">
+          <span className="h-2 w-2 rounded-full bg-emerald-600/85 dark:bg-emerald-500/80" />
+          <span>
+            Outputs: <span className="tabular-nums text-foreground">{span(printedFrom, last)}</span>{" "}
+            ({yearsText(years - warm)})
+          </span>
+        </span>
+      </div>
+    </>
   );
 }
 
@@ -180,19 +364,13 @@ export default function Run() {
   const [status, setStatus] = useState<RunStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [unfolded, setUnfolded] = useState<Record<string, boolean>>({});
-  const [detailOpen, setDetailOpen] = useState(readDetailOpen);
-  const toggleDetail = () => {
-    try {
-      window.localStorage.setItem(DETAIL_KEY, detailOpen ? "0" : "1");
-    } catch {
-      // The table just starts closed again next time.
-    }
-    setDetailOpen(!detailOpen);
-  };
+  const [outputsOpen, setOutputsOpen] = useOpenPart(OUTPUTS_KEY);
+  const [optionsOpen, setOptionsOpen] = useOpenPart(OPTIONS_KEY);
+  const [editingPeriod, setEditingPeriod] = useState(false);
+  const [programOpen, setProgramOpen] = useState(false);
   const poll = useRef<number | null>(null);
   // The screen is kept as it changes (a draft in the project's settings), so leaving
   // the tab loses nothing; the project's files change only when SWAT+ runs.
-  const [draftKept, setDraftKept] = useState(false);
   const lastKept = useRef<string | null>(null);
   const pendingDraft = useRef<(RunDraft & { executable: string | null }) | null>(null);
 
@@ -213,7 +391,6 @@ export default function Run() {
           ...Object.fromEntries(s.modelOptions.map((o) => [o.key, o.value])),
           ...Object.fromEntries(Object.entries(d?.modelOptions ?? {}).filter(([k]) => known.has(k))),
         });
-        setDraftKept(d !== null);
       },
       (err: unknown) => setError(err instanceof Error ? err.message : String(err))
     );
@@ -244,7 +421,6 @@ export default function Run() {
       saveRunDraft(draft).then(
         () => {
           lastKept.current = text;
-          setDraftKept(true);
         },
         () => undefined // a half-typed date: kept once it is whole again
       );
@@ -404,18 +580,21 @@ export default function Run() {
     () => STEPS.map((s) => ({ ...s, count: outputs.filter((r) => r[s.key]).length })),
     [outputs]
   );
-  const missing = useMemo(() => {
-    const steps = outputs.reduce(
-      (n, r) => n + (SWATAI_READS[r.name] ?? []).filter((step) => !r[step]).length,
-      0
-    );
-    return steps + (options && !options.cropYld ? 1 : 0) + (options && !options.mgtout ? 1 : 0);
-  }, [outputs, options]);
+  const missingNames = useMemo(
+    () => [
+      ...outputs.flatMap((r) =>
+        (SWATAI_READS[r.name] ?? [])
+          .filter((step) => !r[step])
+          .map((step) => `${r.name} ${STEPS.find((s) => s.key === step)?.label.toLowerCase()}`)
+      ),
+      ...(options && !options.cropYld ? ["crop yields (crop_yld)"] : []),
+      ...(options && !options.mgtout ? ["management operations log (mgtout)"] : []),
+    ],
+    [outputs, options]
+  );
+  const missing = missingNames.length;
   const heavyDaily = outputs.some((r) => r.daily && /^(hru|lsunit|channel)/.test(r.name));
   const keepOptions = setup?.keepOptions;
-  const dailyAll = keepOptions
-    ? outputs.filter((r) => keepsAllDaily(r, keepOptions[r.name])).map((r) => r.name)
-    : [];
   // What each run of a batch keeps, over the printed years, and a block of the standard 250 runs.
   const printedYears = Math.max(0, years - warmup);
   const keptPerRun = keepOptions
@@ -428,170 +607,407 @@ export default function Run() {
   const revisionMismatch =
     exeRevision && setup?.projectRevision && !exeRevision.startsWith(setup.projectRevision);
 
+  // The labels of Model options: the main methods, every switch that is on, and how many changed here.
+  const modelOptions = setup?.modelOptions ?? [];
+  const valueOf = (key: string, fallback: string) => modelValues[key] ?? fallback;
+  const optionChips = [
+    ...SUMMARY_OPTIONS.flatMap((key) => {
+      const o = modelOptions.find((m) => m.key === key);
+      const value = o?.choices.find((c) => c.value === valueOf(o.key, o.value))?.label;
+      return o && value ? [{ label: o.label, value }] : [];
+    }),
+    ...modelOptions.flatMap((o) => {
+      const toggle = switchValues(o);
+      return toggle && valueOf(o.key, o.value) === toggle.on ? [{ label: o.label, value: "On" }] : [];
+    }),
+  ];
+  const changedOptions = modelOptions.filter(
+    (o) => valueOf(o.key, o.value) !== (initialValues[o.key] ?? o.value)
+  ).length;
+
+  const firstYear = start ? Number(start.slice(0, 4)) : null;
+  const lastYear = end ? Number(end.slice(0, 4)) : null;
+  const wholeYears = start.slice(5) === "01-01" && end.slice(5) === "12-31";
+  const keepNote = `Keep: every run of a sensitivity analysis, a calibration or a validation keeps about ${formatBytes(keptPerRun)} of these outputs; a block of ${BLOCK_RUNS} runs about ${formatBytes(keptPerBlock)}.`;
+  const revisionMatch =
+    exeRevision && setup?.projectRevision && exeRevision.startsWith(setup.projectRevision);
+  // What stops the run, if anything (the Run button's state under it).
+  const blocker =
+    periodProblem ?? optionProblems[0] ?? (!executable ? "Choose a SWAT+ program first." : null);
+
   return (
-    <div className="mx-auto max-w-[1280px] space-y-6">
+    <div className="mx-auto max-w-[1280px]">
       <PageHeader
         overline="Step 2 of 5"
         title="Run SWAT+"
         desc="Runs the model simulation one time."
         actions={
-          running ? (
-            <StopButton onStop={stop} />
-          ) : (
-            <Button
-              className="gap-1.5"
-              onClick={() => void run()}
-              disabled={!setup || !executable || periodProblem !== null || optionProblems.length > 0}
-              title={
-                periodProblem ??
-                optionProblems[0] ??
-                (!executable ? "Choose a SWAT+ program first." : undefined)
-              }
-            >
-              <Play className="h-3.5 w-3.5" />
-              Run SWAT+
-            </Button>
-          )
+          <div className="flex flex-col items-end gap-2">
+            {running ? (
+              <StopButton onStop={stop} />
+            ) : (
+              <Button
+                className="gap-1.5"
+                onClick={() => void run()}
+                disabled={!setup || blocker !== null}
+                title={blocker ?? undefined}
+              >
+                <Play className="h-3.5 w-3.5" />
+                Run SWAT+
+              </Button>
+            )}
+            {setup && !running ? (
+              <StateBadge good={blocker === null} title={blocker ?? undefined}>
+                {blocker === null ? "Ready to run" : !executable ? "No SWAT+ program" : "Not ready"}
+              </StateBadge>
+            ) : null}
+          </div>
         }
       />
+      {error ? <p className="mt-3 text-[12.5px] text-destructive">{error}</p> : null}
 
-      {draftKept ? (
-        <p className="-mt-3 text-[12px] text-muted-foreground">
-          Your changes are kept as you make them. They are written to the project&apos;s files
-          (time.sim, print.prt, codes.bsn) when SWAT+ runs here.
-        </p>
-      ) : null}
-      {error ? <p className="text-[12.5px] text-destructive">{error}</p> : null}
-      {status && status.state !== "idle" ? <RunProgress status={status} /> : null}
+      <div className="mt-6 space-y-3">
+        {status && status.state !== "idle" ? <RunProgress status={status} /> : null}
 
-      <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-        <Card className="min-w-0 shadow-card">
-          <CardHeader className="pb-2">
-            <StepTitle n={1}>SWAT+ program</StepTitle>
-            <div className="text-[11.5px] text-muted-foreground">
-              The SWAT+ executable that runs the model. Browse to the one you use; the dialog
-              opens in the SWAT+ Editor&apos;s executables when it is installed.
-            </div>
-          </CardHeader>
-          <CardContent className="space-y-2">
-            <div className="flex items-center gap-2">
-              {executable ? (
-                <div className="min-w-0 flex-1">
-                  <div className="truncate text-[12.5px] font-medium">{exeName}</div>
-                  <div className="truncate font-mono text-[11px] text-muted-foreground" title={executable}>
-                    {executable}
-                  </div>
+        <Part
+          icon={CalendarDays}
+          title="Simulation period"
+          hint={PERIOD_HINT}
+          open={editingPeriod || periodProblem !== null}
+          onOpen={setEditingPeriod}
+          disabled={!setup || periodProblem !== null}
+          summary={
+            setup ? (
+              <>
+                <div className="flex flex-wrap items-center gap-3">
+                  <span className="text-[24px] font-semibold leading-none tracking-[-0.02em] tabular-nums">
+                    {firstYear ?? "…"} – {lastYear ?? "…"}
+                  </span>
+                  <span className="rounded-md bg-muted px-2 py-0.5 text-[11.5px] text-muted-foreground">
+                    {!wholeYears && start && end ? `${start} to ${end} · ` : ""}
+                    {years > 0 ? `${yearsText(years)} · ` : ""}
+                    {stepText(step)}
+                  </span>
                 </div>
-              ) : (
-                <p className="flex-1 text-[12.5px] text-muted-foreground">
-                  {setup ? "No SWAT+ executable chosen yet." : "Reading the project…"}
-                </p>
-              )}
-              <Button
-                size="sm"
-                variant="outline"
-                className="h-9 shrink-0"
-                onClick={() => void chooseExecutable()}
+                {periodProblem ? (
+                  <p className="mt-3 text-[12.5px] text-destructive">{periodProblem}</p>
+                ) : firstYear !== null ? (
+                  <PeriodBar first={firstYear} years={years} warmup={warmup} />
+                ) : null}
+              </>
+            ) : (
+              <p className="text-[12.5px] text-muted-foreground">Reading the project…</p>
+            )
+          }
+        >
+          <div className="grid max-w-[760px] grid-cols-[minmax(0,1fr)_minmax(0,1fr)_100px_minmax(0,0.9fr)] gap-3 text-[12.5px]">
+            <label className="space-y-1">
+              <span className="text-[11px] text-muted-foreground">First day</span>
+              <input
+                type="date"
+                value={start}
+                onChange={(e) => setStart(e.target.value)}
                 disabled={running}
+                className="h-9 w-full rounded-md border border-input bg-background px-2 font-mono text-[12px]"
+              />
+            </label>
+            <label className="space-y-1">
+              <span className="text-[11px] text-muted-foreground">Last day</span>
+              <input
+                type="date"
+                value={end}
+                onChange={(e) => setEnd(e.target.value)}
+                disabled={running}
+                className="h-9 w-full rounded-md border border-input bg-background px-2 font-mono text-[12px]"
+              />
+            </label>
+            <label className="space-y-1">
+              <span className="text-[11px] text-muted-foreground">Warm-up years</span>
+              <NumberField
+                integer
+                value={warmup}
+                onChange={(v) => setWarmup(Math.max(0, v))}
+                disabled={running}
+                label="Warm-up years"
+                title="Years simulated before SWAT+ prints (print.prt nyskip)"
+                className="h-9 w-full text-[12px]"
+              />
+            </label>
+            <label className="space-y-1">
+              <span className="text-[11px] text-muted-foreground">Time step</span>
+              <select
+                value={step <= 1 ? 0 : step}
+                onChange={(e) => chooseStep(Number(e.target.value))}
+                disabled={running}
+                title="time.sim step: the number of steps in a day"
+                className="h-9 w-full rounded-md border border-input bg-background px-2 text-[12px]"
+              >
+                {[...TIME_STEPS, ...(TIME_STEPS.some((t) => t.value === step) || step <= 1 ? [] : [{ value: step, label: `${step} steps a day` }])].map((t) => (
+                  <option key={t.value} value={t.value}>
+                    {t.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+        </Part>
+
+        <Part
+          icon={SquareTerminal}
+          title="SWAT+ program"
+          hint={PROGRAM_HINT}
+          open={programOpen}
+          onOpen={setProgramOpen}
+          summary={
+            <div className="flex items-center gap-3">
+              <FileCode2 className="h-5 w-5 shrink-0 text-muted-foreground" strokeWidth={1.5} />
+              <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+                {executable ? (
+                  <span className="truncate font-mono text-[13px] font-medium" title={executable}>
+                    {exeName}
+                  </span>
+                ) : (
+                  <span className="text-[13px] text-muted-foreground">
+                    {setup ? "No SWAT+ executable chosen yet." : "Reading the project…"}
+                  </span>
+                )}
+                {revisionMatch ? (
+                  <StateBadge good>Rev. {exeRevision}, as the project</StateBadge>
+                ) : revisionMismatch ? (
+                  <StateBadge good={false}>
+                    Rev. {exeRevision}; the project was written for rev. {setup?.projectRevision}
+                  </StateBadge>
+                ) : null}
+              </div>
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-8 shrink-0 px-3 text-[12.5px]"
+                onClick={() => void chooseExecutable()}
+                disabled={!setup || running}
               >
                 Browse…
               </Button>
             </div>
-            {revisionMismatch ? (
-              <div className="flex items-start gap-1.5 text-[12px] text-amber-700 dark:text-amber-300">
-                <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                The project was written for SWAT+ rev. {setup?.projectRevision}; this executable is
-                rev. {exeRevision}.
-              </div>
-            ) : null}
-          </CardContent>
-        </Card>
-        <Card className="min-w-0 shadow-card">
-          <CardHeader className="pb-2">
-            <StepTitle n={2}>Period</StepTitle>
-            <div className="text-[11.5px] text-muted-foreground">
-              The warm-up years are simulated but not printed: they let the model settle. The
-              time step is how often SWAT+ computes within a day.
-            </div>
-          </CardHeader>
-          <CardContent className="space-y-2 text-[12.5px]">
-            {setup ? (
+          }
+        >
+          <div
+            className={cn("text-[12px] text-muted-foreground", executable && "truncate")}
+            title={executable || undefined}
+          >
+            {executable ? (
               <>
-                <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_88px_minmax(0,0.9fr)] gap-2">
-                  <label className="space-y-1">
-                    <span className="text-[11px] text-muted-foreground">First day</span>
-                    <input
-                      type="date"
-                      value={start}
-                      onChange={(e) => setStart(e.target.value)}
-                      disabled={running}
-                      className="h-9 w-full rounded-md border border-input bg-background px-2 font-mono text-[12px]"
-                    />
-                  </label>
-                  <label className="space-y-1">
-                    <span className="text-[11px] text-muted-foreground">Last day</span>
-                    <input
-                      type="date"
-                      value={end}
-                      onChange={(e) => setEnd(e.target.value)}
-                      disabled={running}
-                      className="h-9 w-full rounded-md border border-input bg-background px-2 font-mono text-[12px]"
-                    />
-                  </label>
-                  <label className="space-y-1">
-                    <span className="text-[11px] text-muted-foreground">Warm-up years</span>
-                    <NumberField
-                      integer
-                      value={warmup}
-                      onChange={(v) => setWarmup(Math.max(0, v))}
-                      disabled={running}
-                      label="Warm-up years"
-                      title="Years simulated before SWAT+ prints (print.prt nyskip)"
-                      className="h-9 w-full text-[12px]"
-                    />
-                  </label>
-                  <label className="space-y-1">
-                    <span className="text-[11px] text-muted-foreground">Time step</span>
-                    <select
-                      value={step <= 1 ? 0 : step}
-                      onChange={(e) => chooseStep(Number(e.target.value))}
-                      disabled={running}
-                      title="time.sim step: the number of steps in a day"
-                      className="h-9 w-full rounded-md border border-input bg-background px-2 text-[12px]"
-                    >
-                      {[...TIME_STEPS, ...(TIME_STEPS.some((t) => t.value === step) || step <= 1 ? [] : [{ value: step, label: `${step} steps a day` }])].map((t) => (
-                        <option key={t.value} value={t.value}>
-                          {t.label}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                </div>
-                {periodProblem ? (
-                  <div className="text-[12px] text-destructive">{periodProblem}</div>
-                ) : (
-                  <div className="text-muted-foreground">
-                    {years} year{years === 1 ? "" : "s"} simulated
-                    {step > 1 ? `, ${step} steps a day` : ", daily"}; outputs printed from{" "}
-                    {Number(start.slice(0, 4)) + warmup}.
-                  </div>
-                )}
+                File path: <span className="font-mono">{executable}</span>
               </>
             ) : (
-              <div className="text-muted-foreground">…</div>
+              "Browse to the SWAT+ executable you use; the dialog opens in the SWAT+ Editor's executables when it is installed."
             )}
-          </CardContent>
-        </Card>
-      </div>
-
-      <Card className="shadow-card">
-        <CardHeader className="pb-2">
-          <StepTitle n={3}>Model options</StepTitle>
-          <div className="text-[11.5px] text-muted-foreground" title="The files as they were first are kept in swatplusai/runs/simulation/original. The calibration and the sensitivity analysis run with the options as they are in the project.">
-            Written to codes.bsn and file.cio when SWAT+ runs. Hover a name for what it does.
           </div>
-        </CardHeader>
-        <CardContent className="space-y-3">
+        </Part>
+
+        <Part
+          icon={FileText}
+          title="Outputs to print"
+          hint={OUTPUTS_HINT}
+          open={outputsOpen}
+          onOpen={setOutputsOpen}
+          summary={
+            <div className="flex flex-wrap gap-2">
+              {printed.map((s) => (
+                <Chip key={s.key}>
+                  {s.label}
+                  <span
+                    className={cn(
+                      "rounded-full px-1.5 text-[11px] font-medium tabular-nums",
+                      s.count ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground"
+                    )}
+                  >
+                    {s.count}
+                  </span>
+                </Chip>
+              ))}
+            </div>
+          }
+          notes={
+            missing ? (
+              <Callout
+                title={`Not ticked: ${missingNames.join(", ")}. SWAT+ai reads them after a run; without them some checks, balances or plots stay empty.`}
+              >
+                {missing} recommended {missing === 1 ? "output" : "outputs"} missing.
+                <TextButton className="ml-2" onClick={tickWhatWeRead} disabled={running}>
+                  Add missing outputs
+                </TextButton>
+              </Callout>
+            ) : null
+          }
+        >
+          <p className="text-[12px] text-muted-foreground">
+            Tick a group to print all its objects, or open it to choose them. A dot marks what
+            SWAT+ai reads.
+            {keepOptions
+              ? " Keep: what every run of a sensitivity analysis, a calibration or a validation keeps of a printed output (All unless you choose some)."
+              : ""}
+          </p>
+          {keepOptions && keptPerRun > 0 ? (
+            <p className="mt-1 text-[12px] text-muted-foreground">{keepNote}</p>
+          ) : null}
+          {heavyDaily ? (
+            <p className="mt-1 text-[12px] text-muted-foreground">
+              Daily outputs of every HRU, landscape unit or channel can take several GB on a large
+              basin.
+            </p>
+          ) : null}
+          <table className="mt-3 w-full text-[12.5px]">
+            <thead>
+              <tr className="border-b text-left text-[10.5px] uppercase tracking-[0.1em] text-muted-foreground">
+                <th className="py-2 pr-3 font-medium">Object</th>
+                {STEPS.map((s) => (
+                  <th key={s.key} className="w-[96px] py-2 text-center font-medium">
+                    {s.label}
+                  </th>
+                ))}
+                {keepOptions ? <th className="w-[330px] py-2 pl-3 font-medium">Keep</th> : null}
+              </tr>
+            </thead>
+            {grouped.map((g) => {
+              const open = unfolded[g.label] ?? false;
+              const names = g.rows.map((r) => r.name);
+              return (
+                <tbody key={g.label}>
+                  <tr className="border-b bg-muted/30">
+                    <td className="py-1.5 pr-3">
+                      <button
+                        type="button"
+                        className="flex items-center gap-1 text-[11.5px] font-medium"
+                        onClick={() => setUnfolded((u) => ({ ...u, [g.label]: !open }))}
+                      >
+                        {open ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+                        {g.label}
+                        <span className="font-normal text-muted-foreground">· {g.rows.length}</span>
+                      </button>
+                    </td>
+                    {STEPS.map((s) => {
+                      const all = g.rows.every((r) => r[s.key]);
+                      const some = g.rows.some((r) => r[s.key]);
+                      return (
+                        <td key={s.key} className="py-1.5 text-center">
+                          <input
+                            type="checkbox"
+                            className="h-3.5 w-3.5 accent-[hsl(var(--primary))]"
+                            ref={(el) => {
+                              // Part of the group ticked: neither on nor off.
+                              if (el) el.indeterminate = some && !all;
+                            }}
+                            checked={all}
+                            onChange={() => setColumn(s.key, !all, names)}
+                            disabled={running}
+                            aria-label={`${s.label}: every ${g.label} object`}
+                          />
+                        </td>
+                      );
+                    })}
+                    {keepOptions ? <td /> : null}
+                  </tr>
+                  {open
+                    ? g.rows.map((r) => (
+                        <tr key={r.name} className="border-b last:border-0">
+                          <td className="py-1.5 pl-5 pr-3">
+                            <span className="font-mono text-[12px]">{r.name}</span>
+                            {SWATAI_READS[r.name] ? (
+                              <span
+                                className="ml-1.5 inline-block h-1.5 w-1.5 rounded-full bg-primary align-middle"
+                                title={`SWAT+ai reads it (${SWATAI_READS[r.name].join(", ")})`}
+                              />
+                            ) : null}
+                            <span className="ml-2 text-[11.5px] text-muted-foreground">{describe(r.name)}</span>
+                          </td>
+                          {STEPS.map((s) => (
+                            <td key={s.key} className="py-1.5 text-center">
+                              <input
+                                type="checkbox"
+                                className="h-3.5 w-3.5 accent-[hsl(var(--primary))]"
+                                checked={r[s.key]}
+                                onChange={() => toggle(r.name, s.key)}
+                                disabled={running}
+                                aria-label={`${r.name} ${s.label}`}
+                              />
+                            </td>
+                          ))}
+                          {keepOptions ? (
+                            <td className="py-1 pl-3">
+                              <KeepCell
+                                row={r}
+                                options={keepOptions[r.name]}
+                                disabled={running}
+                                onChange={(keep) => setKeep(r.name, keep)}
+                              />
+                            </td>
+                          ) : null}
+                        </tr>
+                      ))
+                    : null}
+                </tbody>
+              );
+            })}
+          </table>
+
+          {options ? (
+            <div className="mt-5">
+              <div className="mb-2 text-[10.5px] font-medium uppercase tracking-[0.12em] text-muted-foreground">
+                Other outputs
+              </div>
+              <div className="flex flex-wrap gap-x-6 gap-y-2">
+                {OPTIONS.map((o) => (
+                  <label key={o.key} className="flex cursor-pointer items-center gap-2 text-[12.5px]">
+                    <input
+                      type="checkbox"
+                      className="h-3.5 w-3.5 accent-[hsl(var(--primary))]"
+                      checked={options[o.key]}
+                      onChange={() => setOptions({ ...options, [o.key]: !options[o.key] })}
+                      disabled={running}
+                    />
+                    {o.label}
+                    <span className="font-mono text-[11px] text-muted-foreground">{o.field}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+          ) : null}
+        </Part>
+
+        <Part
+          icon={SlidersHorizontal}
+          title="Model options"
+          hint={OPTIONS_HINT}
+          open={optionsOpen}
+          onOpen={setOptionsOpen}
+          summary={
+            setup ? (
+              <div className="flex flex-wrap items-center gap-2">
+                {optionChips.map((c) => (
+                  <Chip key={c.label}>
+                    <span className="text-muted-foreground">{c.label}:</span>
+                    {c.value}
+                  </Chip>
+                ))}
+                {changedOptions ? (
+                  <span
+                    className="ml-1 flex items-center gap-1.5 text-[12px] text-primary"
+                    title="Changed here: written to codes.bsn and file.cio when SWAT+ runs"
+                  >
+                    <span className="h-1.5 w-1.5 rounded-full bg-primary" />
+                    {changedOptions} changed
+                  </span>
+                ) : null}
+              </div>
+            ) : (
+              <span className="text-[12.5px] text-muted-foreground">…</span>
+            )
+          }
+          notes={optionProblems.map((p) => (
+            <Callout key={p}>{p}</Callout>
+          ))}
+        >
           {setup ? (
             <ModelOptionsCard
               options={setup.modelOptions}
@@ -602,246 +1018,10 @@ export default function Run() {
               disabled={running}
               onChange={(key, value) => setModelValues((now) => ({ ...now, [key]: value }))}
             />
-          ) : (
-            <div className="text-[12.5px] text-muted-foreground">…</div>
-          )}
-          {optionProblems.length ? (
-            <ul className="space-y-0.5 text-[12px] text-amber-700 dark:text-amber-300">
-              {optionProblems.map((p) => (
-                <li key={p}>{p}</li>
-              ))}
-            </ul>
           ) : null}
-        </CardContent>
-      </Card>
+        </Part>
+      </div>
 
-      <Card className="shadow-card">
-        <CardHeader className="pb-2">
-          <StepTitle n={4}>Outputs to print</StepTitle>
-          <div className="text-[11.5px] text-muted-foreground">
-            SWAT+ only writes the results you ask for. The recommended choice covers what the
-            Evaluation screen, the balances and the plots of this app need.
-          </div>
-        </CardHeader>
-        <CardContent>
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-3 rounded-lg border border-border/70 bg-muted/30 px-4 py-3">
-            {missing === 0 ? (
-              <div className="flex min-w-[240px] flex-1 items-center gap-2 text-[12.5px]">
-                <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
-                Everything SWAT+ai reads will be printed.
-              </div>
-            ) : (
-              <div className="flex min-w-[240px] flex-1 items-start gap-2 text-[12.5px]">
-                <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
-                <span>
-                  {missing} {missing === 1 ? "output" : "outputs"} that SWAT+ai reads{" "}
-                  {missing === 1 ? "is" : "are"} not ticked: some checks, balances or plots would
-                  stay empty after this run.
-                </span>
-              </div>
-            )}
-            <Button
-              size="sm"
-              variant={missing === 0 ? "outline" : "default"}
-              className="shrink-0"
-              onClick={tickWhatWeRead}
-              disabled={running || missing === 0}
-            >
-              {missing === 0 ? "Recommended outputs ticked" : "Tick the recommended outputs"}
-            </Button>
-          </div>
-
-          <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1 text-[12px] text-muted-foreground">
-            <span>Objects printed:</span>
-            {printed.map((s) => (
-              <span key={s.key}>
-                {s.label.toLowerCase()}{" "}
-                <span className="font-mono tabular-nums text-foreground">{s.count}</span>
-              </span>
-            ))}
-          </div>
-          {heavyDaily ? (
-            <p className="mt-1.5 text-[11.5px] text-amber-700 dark:text-amber-300">
-              Daily outputs of every HRU, landscape unit or channel can take several GB on a large
-              basin.
-            </p>
-          ) : null}
-          {keepOptions && keptPerRun > 0 ? (
-            <p
-              className={cn(
-                "mt-1.5 flex items-start gap-1.5 text-[11.5px]",
-                keptPerBlock > LARGE_BLOCK_BYTES
-                  ? "text-amber-700 dark:text-amber-300"
-                  : "text-muted-foreground"
-              )}
-            >
-              {keptPerBlock > LARGE_BLOCK_BYTES ? (
-                <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-              ) : null}
-              <span>
-                Keep: every run of a sensitivity analysis, a calibration or a validation keeps about{" "}
-                {formatBytes(keptPerRun)} of these outputs; a block of {BLOCK_RUNS} runs about{" "}
-                {formatBytes(keptPerBlock)}.
-                {keptPerBlock > LARGE_BLOCK_BYTES
-                  ? " That is a lot of disk: choose fewer variables or objects in the Keep column if you do not need them all."
-                  : ""}
-              </span>
-            </p>
-          ) : null}
-          {dailyAll.length ? (
-            <p className="mt-1.5 flex items-start gap-1.5 text-[11.5px] text-amber-700 dark:text-amber-300">
-              <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-              <span>
-                {dailyAll.length} daily {dailyAll.length === 1 ? "output keeps" : "outputs keep"} All (
-                {dailyAll.join(", ")}). {DAILY_ALL_WARNING}
-              </span>
-            </p>
-          ) : null}
-
-          <button
-            type="button"
-            onClick={toggleDetail}
-            aria-expanded={detailOpen}
-            className="mt-4 flex w-full items-center gap-1.5 border-t pt-3 text-left text-[12.5px] font-medium text-muted-foreground transition-colors hover:text-foreground"
-          >
-            {detailOpen ? (
-              <ChevronDown className="h-3.5 w-3.5" />
-            ) : (
-              <ChevronRight className="h-3.5 w-3.5" />
-            )}
-            {detailOpen ? "Hide the full list" : "Choose the outputs one by one"}
-            <span className="font-normal">
-              · every object of print.prt, as in the SWAT+ Editor
-            </span>
-          </button>
-
-          {detailOpen ? (
-            <>
-              <p className="mb-1 mt-3 text-[11.5px] text-muted-foreground">
-                Tick a group to print all its objects, or open it to choose them. A dot marks what
-                SWAT+ai reads.
-                {keepOptions
-                  ? " Keep: what every run of a sensitivity analysis, a calibration or a validation keeps of a printed output (All unless you choose some)."
-                  : ""}
-              </p>
-              <table className="w-full text-[12.5px]">
-                <thead>
-                  <tr className="border-b text-left text-[10.5px] uppercase tracking-[0.1em] text-muted-foreground">
-                    <th className="py-2 pr-3 font-medium">Object</th>
-                    {STEPS.map((s) => (
-                      <th key={s.key} className="w-[96px] py-2 text-center font-medium">
-                        {s.label}
-                      </th>
-                    ))}
-                    {keepOptions ? <th className="w-[330px] py-2 pl-3 font-medium">Keep</th> : null}
-                  </tr>
-                </thead>
-                {grouped.map((g) => {
-                  const open = unfolded[g.label] ?? false;
-                  const names = g.rows.map((r) => r.name);
-                  return (
-                    <tbody key={g.label}>
-                      <tr className="border-b bg-muted/30">
-                        <td className="py-1.5 pr-3">
-                          <button
-                            type="button"
-                            className="flex items-center gap-1 text-[11.5px] font-medium"
-                            onClick={() => setUnfolded((u) => ({ ...u, [g.label]: !open }))}
-                          >
-                            {open ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
-                            {g.label}
-                            <span className="font-normal text-muted-foreground">· {g.rows.length}</span>
-                          </button>
-                        </td>
-                        {STEPS.map((s) => {
-                          const all = g.rows.every((r) => r[s.key]);
-                          const some = g.rows.some((r) => r[s.key]);
-                          return (
-                            <td key={s.key} className="py-1.5 text-center">
-                              <input
-                                type="checkbox"
-                                className="h-3.5 w-3.5 accent-[hsl(var(--primary))]"
-                                ref={(el) => {
-                                  // Part of the group ticked: neither on nor off.
-                                  if (el) el.indeterminate = some && !all;
-                                }}
-                                checked={all}
-                                onChange={() => setColumn(s.key, !all, names)}
-                                disabled={running}
-                                aria-label={`${s.label}: every ${g.label} object`}
-                              />
-                            </td>
-                          );
-                        })}
-                        {keepOptions ? <td /> : null}
-                      </tr>
-                      {open
-                        ? g.rows.map((r) => (
-                            <tr key={r.name} className="border-b last:border-0">
-                              <td className="py-1.5 pl-5 pr-3">
-                                <span className="font-mono text-[12px]">{r.name}</span>
-                                {SWATAI_READS[r.name] ? (
-                                  <span
-                                    className="ml-1.5 inline-block h-1.5 w-1.5 rounded-full bg-primary align-middle"
-                                    title={`SWAT+ai reads it (${SWATAI_READS[r.name].join(", ")})`}
-                                  />
-                                ) : null}
-                                <span className="ml-2 text-[11.5px] text-muted-foreground">{describe(r.name)}</span>
-                              </td>
-                              {STEPS.map((s) => (
-                                <td key={s.key} className="py-1.5 text-center">
-                                  <input
-                                    type="checkbox"
-                                    className="h-3.5 w-3.5 accent-[hsl(var(--primary))]"
-                                    checked={r[s.key]}
-                                    onChange={() => toggle(r.name, s.key)}
-                                    disabled={running}
-                                    aria-label={`${r.name} ${s.label}`}
-                                  />
-                                </td>
-                              ))}
-                              {keepOptions ? (
-                                <td className="py-1 pl-3">
-                                  <KeepCell
-                                    row={r}
-                                    options={keepOptions[r.name]}
-                                    disabled={running}
-                                    onChange={(keep) => setKeep(r.name, keep)}
-                                  />
-                                </td>
-                              ) : null}
-                            </tr>
-                          ))
-                        : null}
-                    </tbody>
-                  );
-                })}
-              </table>
-
-              {options ? (
-                <div className="mt-4 border-t pt-3">
-                  <div className="mb-2 text-[11.5px] font-medium">Other outputs</div>
-                  <div className="flex flex-wrap gap-x-6 gap-y-2">
-                    {OPTIONS.map((o) => (
-                      <label key={o.key} className="flex cursor-pointer items-center gap-2 text-[12.5px]">
-                        <input
-                          type="checkbox"
-                          className="h-3.5 w-3.5 accent-[hsl(var(--primary))]"
-                          checked={options[o.key]}
-                          onChange={() => setOptions({ ...options, [o.key]: !options[o.key] })}
-                          disabled={running}
-                        />
-                        {o.label}
-                        <span className="font-mono text-[11px] text-muted-foreground">{o.field}</span>
-                      </label>
-                    ))}
-                  </div>
-                </div>
-              ) : null}
-            </>
-          ) : null}
-        </CardContent>
-      </Card>
       {stepNotice ? (
         <RequirementsDialog
           title={stepNotice.title}
@@ -869,72 +1049,70 @@ function RunProgress({ status }: { status: RunStatus }) {
   const fraction =
     status.state === "done" || status.state === "reading" ? 1 : (status.fraction ?? 0);
   return (
-    <Card className="shadow-card">
-      <CardContent className="space-y-2 p-4">
-        <div className="flex items-center justify-between gap-3 text-[13px]">
-          <div className="flex items-center gap-2 font-medium">
-            {status.state === "running" ? (
-              <>
-                <Loader2 className="h-4 w-4 animate-spin text-primary" />
-                Running SWAT+ · year {status.yearIndex} of {status.years}
-                {status.year ? ` (${status.year})` : ""}
-              </>
-            ) : status.state === "reading" ? (
-              <>
-                <Loader2 className="h-4 w-4 animate-spin text-primary" />
-                SWAT+ finished · reading the new outputs
-              </>
-            ) : status.state === "done" ? (
-              <>
-                <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-                SWAT+ finished in {elapsed(status)}
-              </>
-            ) : status.state === "stopped" ? (
-              <>
-                <Square className="h-4 w-4 text-muted-foreground" />
-                Stopped after {elapsed(status)}
-              </>
-            ) : (
-              <>
-                <XCircle className="h-4 w-4 text-destructive" />
-                SWAT+ stopped with an error
-              </>
-            )}
-          </div>
-          <div className="flex items-center gap-3">
-            {status.state === "running" ? (
-              <span className="font-mono text-[12px] tabular-nums text-muted-foreground">{elapsed(status)}</span>
-            ) : null}
-            {status.state === "done" ? (
-              <Button asChild size="sm">
-                <Link to="/evaluation/streamflow">Open Evaluation</Link>
-              </Button>
-            ) : null}
-          </div>
+    <section className="space-y-2 rounded-xl border border-border/70 bg-card p-5 shadow-card">
+      <div className="flex items-center justify-between gap-3 text-[13px]">
+        <div className="flex items-center gap-2 font-medium">
+          {status.state === "running" ? (
+            <>
+              <Loader2 className="h-4 w-4 animate-spin text-primary" />
+              Running SWAT+ · year {status.yearIndex} of {status.years}
+              {status.year ? ` (${status.year})` : ""}
+            </>
+          ) : status.state === "reading" ? (
+            <>
+              <Loader2 className="h-4 w-4 animate-spin text-primary" />
+              SWAT+ finished · reading the new outputs
+            </>
+          ) : status.state === "done" ? (
+            <>
+              <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+              SWAT+ finished in {elapsed(status)}
+            </>
+          ) : status.state === "stopped" ? (
+            <>
+              <Square className="h-4 w-4 text-muted-foreground" />
+              Stopped after {elapsed(status)}
+            </>
+          ) : (
+            <>
+              <XCircle className="h-4 w-4 text-destructive" />
+              SWAT+ stopped with an error
+            </>
+          )}
         </div>
-        <div className="h-1.5 overflow-hidden rounded-full bg-muted">
-          <div
-            className={cn(
-              "h-full rounded-full transition-[width] duration-500",
-              status.state === "failed" ? "bg-destructive" : "bg-primary"
-            )}
-            style={{ width: `${Math.max(2, fraction * 100)}%` }}
-          />
+        <div className="flex items-center gap-3">
+          {status.state === "running" ? (
+            <span className="font-mono text-[12px] tabular-nums text-muted-foreground">{elapsed(status)}</span>
+          ) : null}
+          {status.state === "done" ? (
+            <Button asChild size="sm">
+              <Link to="/evaluation/streamflow">Open Evaluation</Link>
+            </Button>
+          ) : null}
         </div>
-        {status.error ? <p className="text-[12px] text-destructive">{status.error}</p> : null}
-        <button
-          type="button"
-          onClick={() => setShowLog((v) => !v)}
-          className="text-[11.5px] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
-        >
-          {showLog ? "Hide the SWAT+ messages" : "Show the SWAT+ messages"}
-        </button>
-        {showLog ? (
-          <pre className="max-h-40 overflow-auto rounded-md bg-muted px-3 py-2 font-mono text-[11px] leading-relaxed">
-            {status.log.join("\n")}
-          </pre>
-        ) : null}
-      </CardContent>
-    </Card>
+      </div>
+      <div className="h-1.5 overflow-hidden rounded-full bg-muted">
+        <div
+          className={cn(
+            "h-full rounded-full transition-[width] duration-500",
+            status.state === "failed" ? "bg-destructive" : "bg-primary"
+          )}
+          style={{ width: `${Math.max(2, fraction * 100)}%` }}
+        />
+      </div>
+      {status.error ? <p className="text-[12px] text-destructive">{status.error}</p> : null}
+      <button
+        type="button"
+        onClick={() => setShowLog((v) => !v)}
+        className="text-[11.5px] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+      >
+        {showLog ? "Hide the SWAT+ messages" : "Show the SWAT+ messages"}
+      </button>
+      {showLog ? (
+        <pre className="max-h-40 overflow-auto rounded-md bg-muted px-3 py-2 font-mono text-[11px] leading-relaxed">
+          {status.log.join("\n")}
+        </pre>
+      ) : null}
+    </section>
   );
 }

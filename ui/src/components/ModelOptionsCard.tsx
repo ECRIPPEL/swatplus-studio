@@ -24,7 +24,7 @@ const GROUP_TEXT: Record<string, string> = {
   Climate: "Inputs from the atmosphere",
 };
 
-// The boxes in three columns of about the same height: Water (six options),
+// The groups in three columns of about the same height: Water (six options),
 // Plants and soil (three), Channels and Climate (three); a group not listed
 // joins the last column.
 const COLUMNS: string[][] = [["Water"], ["Plants and soil"], ["Channels", "Climate"]];
@@ -204,17 +204,11 @@ export default function ModelOptionsCard({
   ).filter((c) => c.length);
   return (
     <>
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+      <div className="grid grid-cols-1 gap-x-10 gap-y-5 md:grid-cols-2 xl:grid-cols-3">
         {columns.map((column) => (
-          <div key={column.join("|")} className="flex min-w-0 flex-col gap-3">
-        {column.map((group, index) => (
-          <section
-            key={group}
-            className={cn(
-              "min-w-0 rounded-lg border border-border/70 px-3 pb-1.5 pt-2",
-              index === column.length - 1 && "flex-1"
-            )}
-          >
+          <div key={column.join("|")} className="flex min-w-0 flex-col gap-5">
+        {column.map((group) => (
+          <section key={group} className="min-w-0">
             <div
               className="mb-0.5 text-[10.5px] font-medium uppercase tracking-[0.12em] text-muted-foreground"
               title={GROUP_TEXT[group]}
@@ -263,7 +257,7 @@ export default function ModelOptionsCard({
 }
 
 /** An option whose two choices are Off and On shows as a switch. */
-function switchValues(option: ModelOption): { off: string; on: string } | null {
+export function switchValues(option: ModelOption): { off: string; on: string } | null {
   const [a, b] = option.choices;
   if (option.choices.length !== 2 || a.label !== "Off" || b.label !== "On") return null;
   return { off: a.value, on: b.value };
