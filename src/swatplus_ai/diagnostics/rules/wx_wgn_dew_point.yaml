@@ -1,5 +1,11 @@
 id: wx.wgn_dew_point
 severity: warning
+origin: swatplus_ai
+category: physical
+parameters:
+  humidity_low: {value: 0.25, unit: "fraction", label: "Lowest mean relative humidity in a wet month"}
+  wet_days: {value: 10.0, unit: "days", label: "Wet days that make a month wet"}
+  cold_station: {value: 5.0, unit: "°C", label: "Mean temperature below which humidity-like values may be dew points"}
 stage: [setup]
 requires: [weather_sta]
 check: wx_wgn_dew_point

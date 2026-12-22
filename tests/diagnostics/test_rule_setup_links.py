@@ -138,7 +138,7 @@ def test_files_in_the_folder_that_swatplus_will_not_use(
     )
     project = _with_slot(project, "reservoir", 3, None)
     (f,) = _findings(project, "setup.unused_inputs")
-    assert (f.severity, f.location) == ("warning", "file.cio")
+    assert (f.severity, f.location) == ("info", "file.cio")
     assert f.message == (
         "2 input file(s) in the project folder that SWAT+ will not use: reservoir.con (null in "
         "file.cio; 1 object(s), 1 connection(s) of other objects lead to them), hydrology.res "

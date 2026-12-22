@@ -1,5 +1,12 @@
 id: lu.hru_cn
 severity: warning
+origin: swatplus_check_editor_original
+category: empirical_screening
+caveat: >-
+  A screening range of the SWAT+ Editor's model check, for a typical agricultural basin: a basin outside it is worth a look, not necessarily wrong.
+parameters:
+  low: {value: 35.0, unit: "curve number", label: "Lowest curve number of an HRU"}
+  high: {value: 98.0, unit: "curve number", label: "Highest curve number of an HRU"}
 stage: [evaluation]
 requires: [outputs.hru_wb_aa]
 check: lu_hru_cn

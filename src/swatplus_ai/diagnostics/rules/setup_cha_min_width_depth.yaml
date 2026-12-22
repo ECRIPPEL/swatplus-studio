@@ -1,5 +1,7 @@
 id: setup.cha.min_width_depth
 severity: warning
+origin: swatplus_ai
+category: physical
 stage: [setup]
 requires: [hyd_sed_lte_cha]
 check: setup_cha_min_width_depth

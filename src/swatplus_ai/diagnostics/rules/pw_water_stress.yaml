@@ -1,5 +1,11 @@
 id: pw.water_stress
 severity: warning
+origin: swatplus_check_editor_original
+category: empirical_screening
+caveat: >-
+  A screening range of the SWAT+ Editor's model check, for a typical agricultural basin: a basin outside it is worth a look, not necessarily wrong.
+parameters:
+  high: {value: 80.0, unit: "days", label: "Most water stress"}
 stage: [evaluation]
 requires: [outputs.basin_pw_aa]
 check: pw_water_stress

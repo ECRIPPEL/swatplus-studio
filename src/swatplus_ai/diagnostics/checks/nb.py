@@ -22,16 +22,13 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from swatplus_ai.diagnostics.checks._basin import basin_values, editor_warning
-from swatplus_ai.diagnostics.registry import CheckResult, register_check
+from swatplus_ai.diagnostics.registry import CheckResult, register_check, threshold
 
 if TYPE_CHECKING:
     from swatplus_ai.parser.txtinout import TxtInOutProject
 
 _NB = "basin_nb_aa"
 
-_DENIT_RATIO_LOW = 0.01
-_DENIT_RATIO_HIGH = 0.4
-_UPTAKE_RATIO_LOW = 0.5
 
 # Warning texts, verbatim from get_ncycle() and get_pcycle().
 _MSG_DENIT_ZERO = (
@@ -56,10 +53,10 @@ def nb_denitrification(project: TxtInOutProject) -> CheckResult | None:
     if fertn == 0:
         return None
     ratio = denit / fertn
-    if ratio < _DENIT_RATIO_LOW:
-        message, limit = _MSG_DENIT_LOW, f"below {_DENIT_RATIO_LOW:g}"
-    elif ratio > _DENIT_RATIO_HIGH:
-        message, limit = _MSG_DENIT_HIGH, f"above {_DENIT_RATIO_HIGH:g}"
+    if ratio < threshold("low"):
+        message, limit = _MSG_DENIT_LOW, f"below {threshold('low'):g}"
+    elif ratio > threshold("high"):
+        message, limit = _MSG_DENIT_HIGH, f"above {threshold('high'):g}"
     else:
         return None
     return editor_warning(
@@ -87,14 +84,14 @@ def _uptake(
         return None
     taken = plant[1][uptake]
     ratio = taken / applied_kg
-    if ratio >= _UPTAKE_RATIO_LOW:
+    if ratio >= threshold("low"):
         return None
     return editor_warning(
         _NB,
         name,
         message,
         f"plant {nutrient} uptake / applied fertilizer {nutrient} = {ratio:.3f}, below "
-        f"{_UPTAKE_RATIO_LOW:g}; basin_pw_aa {uptake} {taken:.2f} kg/ha, {applied} "
+        f"{threshold('low'):g}; basin_pw_aa {uptake} {taken:.2f} kg/ha, {applied} "
         f"{applied_kg:.2f} kg/ha",
         ratio=ratio,
         uptake=taken,

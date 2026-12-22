@@ -1,5 +1,11 @@
 id: wx.observed_vs_wgn
 severity: warning
+origin: swatplus_ai
+category: empirical_screening
+caveat: >-
+  The generator's statistics come from another period or another station: a difference can be real climate.
+parameters:
+  high: {value: 0.3, unit: "fraction", label: "Largest difference of annual precipitation from the generator's"}
 stage: [setup]
 requires: [weather_sta]
 check: wx_observed_vs_wgn

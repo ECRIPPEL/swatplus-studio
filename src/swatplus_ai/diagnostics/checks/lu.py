@@ -18,7 +18,7 @@ import calendar
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
-from swatplus_ai.diagnostics.registry import CheckResult, register_check
+from swatplus_ai.diagnostics.registry import CheckResult, register_check, threshold
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -126,16 +126,7 @@ _LS_COLUMNS = ("sedyld", "surqno3", "sedorgn")
 _PW_COLUMNS = ("bioms", "yield")
 _MAX_HRUS_LISTED = 20
 
-_LU_CN_HIGH, _LU_CN_LOW = 95.0, 35.0
-_HRU_CN_HIGH, _HRU_CN_LOW = 98.0, 35.0
-_ET_LOW, _ET_HIGH = 0.31, 0.98
-_SURQ_HIGH, _SURQ_LOW = 0.5, 0.01
 _SURQ_CN_SLOPE, _SURQ_CN_INTERCEPT, _WYLD_FRACTION = 0.0129, 0.2857, 0.26
-_EXPECTED_HIGH, _EXPECTED_LOW = 1.5, 0.5
-_NO3_HIGH = 80.0
-_BIOMASS_HIGH, _BIOMASS_LOW = 50.0, 1.0
-_AREA_LOW = 0.05
-_PRECIP_HIGH, _PRECIP_LOW = 3400.0, 65.0
 
 _MSG_LOOKUP = (
     "Could not successfully lookup landuse name for {}. SWAT+ Check expects landuse.lum names "
@@ -257,8 +248,8 @@ def lu_cn(project: TxtInOutProject) -> list[CheckResult]:
         return _low_high(
             row,
             row["cn"],
-            low=_LU_CN_LOW,
-            high=_LU_CN_HIGH,
+            low=threshold("low"),
+            high=threshold("high"),
             low_text=f"{k} curve number may be too low",
             high_text=f"{k} curve number may be too high",
             detail=f"cn = {row['cn']:.1f}, {{}}",
@@ -277,18 +268,18 @@ def lu_et_ratio(project: TxtInOutProject) -> list[CheckResult]:
         if prec == 0:
             return None
         amounts = f"et {et:.1f}, precip {prec:.1f}, irr {irr:.1f} mm"
-        if et / prec < _ET_LOW:
+        if et / prec < threshold("low"):
             return _lu_warning(
                 row,
                 f"{k} ET less than 31% of irrigation water + precipitation",
-                f"et / precip = {et / prec:.3f}, below {_ET_LOW:g}; {amounts}",
+                f"et / precip = {et / prec:.3f}, below {threshold('low'):g}; {amounts}",
                 ratio=et / prec,
             )
-        if prec + irr != 0 and et / (prec + irr) > _ET_HIGH:
+        if prec + irr != 0 and et / (prec + irr) > threshold("high"):
             return _lu_warning(
                 row,
                 f"{k} ET more than 98% of irrigation water + precipitation",
-                f"et / (precip + irr) = {et / (prec + irr):.3f}, above {_ET_HIGH:g}; {amounts}",
+                f"et / (precip + irr) = {et / (prec + irr):.3f}, above {threshold('high'):g}; {amounts}",
                 ratio=et / (prec + irr),
             )
         return None
@@ -308,8 +299,8 @@ def lu_surq_ratio(project: TxtInOutProject) -> list[CheckResult]:
         return _low_high(
             row,
             ratio,
-            low=_SURQ_LOW,
-            high=_SURQ_HIGH,
+            low=threshold("low"),
+            high=threshold("high"),
             low_text=f"{k} less than 1% of precipitation in runoff",
             high_text=f"{k} more than 1/2 precipitation is runoff",
             detail=f"surq_cont / precip = {ratio:.3f}, {{}}; surq_cont {surq:.1f}, "
@@ -333,8 +324,8 @@ def lu_surq_vs_cn(project: TxtInOutProject) -> list[CheckResult]:
         return _low_high(
             row,
             ratio,
-            low=_EXPECTED_LOW,
-            high=_EXPECTED_HIGH,
+            low=threshold("low"),
+            high=threshold("high"),
             low_text=f"{k} surface runoff may be too low",
             high_text=f"{k} surface runoff may be excessive",
             detail=f"surq_cont / expected = {ratio:.3f}, {{}}; surq_cont {surq:.1f} mm, "
@@ -352,12 +343,12 @@ def lu_no3_yield(project: TxtInOutProject) -> list[CheckResult]:
 
     def test(row: Any) -> CheckResult | None:
         k, no3 = row["land_use"], row["surqno3"]
-        if no3 <= _NO3_HIGH:
+        if no3 <= threshold("high"):
             return None
         return _lu_warning(
             row,
             f"{k} nitrate yield may be too high {no3:.2f} kg/ha",
-            f"surqno3 above {_NO3_HIGH:g}",
+            f"surqno3 above {threshold('high'):g}",
             no3=no3,
         )
 
@@ -373,8 +364,8 @@ def lu_biomass(project: TxtInOutProject) -> list[CheckResult]:
         return _low_high(
             row,
             biom,
-            low=_BIOMASS_LOW,
-            high=_BIOMASS_HIGH,
+            low=threshold("low"),
+            high=threshold("high"),
             low_text=f"{k} biomass may be too low {biom:.2f} t/ha",
             high_text=f"{k} biomass may be too high {biom:.2f} t/ha",
             detail="bioms {} t/ha",
@@ -390,12 +381,12 @@ def lu_area(project: TxtInOutProject) -> list[CheckResult]:
 
     def test(row: Any) -> CheckResult | None:
         k, area = row["land_use"], row["area"]
-        if area >= _AREA_LOW:
+        if area >= threshold("low"):
             return None
         return _lu_warning(
             row,
             f"{k} HRU area is less than 5 hectares, is this necessary?",
-            f"area = {area:.4f} ha, below {_AREA_LOW:g}",
+            f"area = {area:.4f} ha, below {threshold('low'):g}",
             area=area,
         )
 
@@ -411,8 +402,8 @@ def lu_precip(project: TxtInOutProject) -> list[CheckResult]:
         return _low_high(
             row,
             prec,
-            low=_PRECIP_LOW,
-            high=_PRECIP_HIGH,
+            low=threshold("low"),
+            high=threshold("high"),
             low_text=f"{k} precipitation less than 65mm/yr",
             high_text=f"{k} precipitation greater than 3400mm/yr",
             detail=f"precip = {prec:.1f} mm, {{}}",
@@ -433,13 +424,13 @@ def lu_hru_cn(project: TxtInOutProject) -> list[CheckResult]:
     for text, chosen, limit in (
         (
             "Curve number may be too high (>98) for the following HRUs: {}",
-            wb[wb["cn"] > _HRU_CN_HIGH],
-            f"above {_HRU_CN_HIGH:g}",
+            wb[wb["cn"] > threshold("high")],
+            f"above {threshold('high'):g}",
         ),
         (
             "Curve number may be too low (<35) for the following HRUs: {}",
-            wb[wb["cn"] < _HRU_CN_LOW],
-            f"below {_HRU_CN_LOW:g}",
+            wb[wb["cn"] < threshold("low")],
+            f"below {threshold('low'):g}",
         ),
     ):
         if chosen.empty:

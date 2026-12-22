@@ -1,5 +1,12 @@
 id: wb.precip_range
 severity: warning
+origin: swatplus_check_editor_original
+category: empirical_screening
+caveat: >-
+  Desert and very wet tropical basins can be outside the range.
+parameters:
+  low: {value: 65.0, unit: "mm/yr", label: "Lowest annual precipitation"}
+  high: {value: 3400.0, unit: "mm/yr", label: "Highest annual precipitation"}
 stage: [evaluation]
 requires: [outputs.basin_wb_aa]
 check: wb_precip_range

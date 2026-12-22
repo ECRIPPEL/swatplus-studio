@@ -1,5 +1,7 @@
 id: lu.lai_curve
 severity: info
+origin: swatplus_ai
+category: characterization
 stage: [evaluation]
 requires: [hru_con, hru_data]
 check: lu_lai_curve

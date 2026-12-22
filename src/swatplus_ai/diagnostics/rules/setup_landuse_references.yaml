@@ -1,5 +1,7 @@
 id: setup.landuse_references
 severity: error
+origin: swatplus_ai
+category: structural
 stage: [setup]
 requires: [landuse_lum]
 check: setup_landuse_references

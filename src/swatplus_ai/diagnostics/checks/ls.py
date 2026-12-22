@@ -31,15 +31,12 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from swatplus_ai.diagnostics.checks._basin import basin_values, editor_warning, low_high
-from swatplus_ai.diagnostics.registry import CheckResult, register_check
+from swatplus_ai.diagnostics.registry import CheckResult, register_check, threshold
 
 if TYPE_CHECKING:
     from swatplus_ai.parser.txtinout import TxtInOutProject
 
 _LS = "basin_ls_aa"
-
-_N_LOSS_HIGH = 0.4  # of the applied fertilizer N
-_N_LOSS_LOW = 0.1
 
 # Warning texts, verbatim from get_landscape().
 _MSG_N_LOSS_HIGH = "Total nitrogen losses are greater than 40% of applied N"
@@ -48,42 +45,31 @@ _MSG_N_LOSS_LOW = (
     "areas. Likely fine in unmanaged areas or forest dominated watersheds."
 )
 
-# (low, high, low text, high text) for the single-column checks.
-_LIMITS: dict[str, tuple[float, float, str, str]] = {
+# (low text, high text) of the single-column checks; their limits are the
+# rules' thresholds (low, high).
+_TEXTS: dict[str, tuple[str, str]] = {
     "surqno3": (
-        0.15,
-        4.7,
         "Nitrate losses in surface runoff may be low",
         "Nitrate losses in surface runoff may be high",
     ),
     "sedorgn": (
-        0.3,
-        33.0,
         "Organic/Particulate nitrogen losses in surface runoff may be low",
         "Organic/Particulate nitrogen losses in surface runoff may be high",
     ),
     "surqsolp": (
-        0.025,
-        1.2,
         "Soluble phosphorus losses in surface runoff may be low",
         "Soluble phosphorus losses in surface runoff may be high",
     ),
     "sedorgp": (
-        0.0,
-        14.0,
         "Organic/Particulate phosphorus losses in surface runoff may be low",
         "Organic/Particulate phosphorus losses in surface runoff may be high",
     ),
 }
 _N_SOLUBILITY = (
-    0.1,
-    0.85,
     "Solubility ratio for nitrogen in runoff is low",
     "Solubility ratio for nitrogen in runoff is high",
 )
 _P_SOLUBILITY = (
-    0.13,
-    0.95,
     "Solubility ratio for phosphorus in runoff is low, may indicate a problem",
     "Solubility ratio for phosphorus in runoff is high, may be ok in uncultivated areas",
 )
@@ -103,10 +89,10 @@ def ls_n_total(project: TxtInOutProject) -> CheckResult | None:
     if fertn == 0:
         return None
     total = values["sedorgn"] + values["surqno3"] + values["lat3no3"]
-    if total > _N_LOSS_HIGH * fertn:
-        message, limit = _MSG_N_LOSS_HIGH, f"above {_N_LOSS_HIGH:g} x fertn"
-    elif total < _N_LOSS_LOW * fertn:
-        message, limit = _MSG_N_LOSS_LOW, f"below {_N_LOSS_LOW:g} x fertn"
+    if total > threshold("high") * fertn:
+        message, limit = _MSG_N_LOSS_HIGH, f"above {threshold('high'):g} x fertn"
+    elif total < threshold("low") * fertn:
+        message, limit = _MSG_N_LOSS_LOW, f"below {threshold('low'):g} x fertn"
     else:
         return None
     return editor_warning(
@@ -126,8 +112,8 @@ def _single(project: TxtInOutProject, column: str) -> CheckResult | None:
     if isinstance(basin, CheckResult):
         return basin
     name, values = basin
-    low, high, low_text, high_text = _LIMITS[column]
-    hit = low_high(values[column], low, high, low_text, high_text)
+    low_text, high_text = _TEXTS[column]
+    hit = low_high(values[column], threshold("low"), threshold("high"), low_text, high_text)
     if hit is None:
         return None
     message, limit = hit
@@ -169,7 +155,7 @@ def _solubility(
     nutrient: str,
     soluble: str,
     particulate: str,
-    limits: tuple[float, float, str, str],
+    texts: tuple[str, str],
 ) -> CheckResult | None:
     basin = basin_values(project, _LS, (soluble, particulate))
     if isinstance(basin, CheckResult):
@@ -179,8 +165,8 @@ def _solubility(
     if total == 0:
         return None
     ratio = values[soluble] / total
-    low, high, low_text, high_text = limits
-    hit = low_high(ratio, low, high, low_text, high_text)
+    low_text, high_text = texts
+    hit = low_high(ratio, threshold("low"), threshold("high"), low_text, high_text)
     if hit is None:
         return None
     message, limit = hit

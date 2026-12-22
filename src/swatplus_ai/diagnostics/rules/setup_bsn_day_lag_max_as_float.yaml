@@ -1,5 +1,7 @@
 id: setup.bsn.day_lag_max_as_float
 severity: warning
+origin: swatplus_ai
+category: numerical
 stage: [setup]
 requires: [parameters_bsn]
 check: setup_bsn_day_lag_max_as_float

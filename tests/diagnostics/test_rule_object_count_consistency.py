@@ -69,7 +69,7 @@ def test_a_count_of_zero_switches_the_objects_off(clean_setup_project: TxtInOutP
     project = _counts(clean_setup_project, res=0)
     assert _findings(project) == []
     (f,) = _findings(project, "setup.unused_inputs")
-    assert f.severity == "warning"
+    assert f.severity == "info"
     assert "reservoir.con (object.cnt counts 0 res objects, so SWAT+ reads none of its 1 rows" in (
         f.message
     )

@@ -1,5 +1,7 @@
 id: cal.failed_runs
 severity: warning
+origin: swatplus_ai
+category: calibration_diagnostics
 stage: [calibration]
 requires: [calibration]
 check: cal_failed_runs

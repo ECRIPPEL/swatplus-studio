@@ -49,6 +49,8 @@ export const {
   importObservedDownloads,
   revealObservedFolder,
   setAssistantKey,
+  getRuleSettings,
+  saveRuleSettings,
   chooseAssistant,
   signInChatGPT,
   cancelChatGPTSignIn,

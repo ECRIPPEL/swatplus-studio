@@ -57,26 +57,18 @@ from typing import TYPE_CHECKING, Any
 
 import pandas as pd
 
-from swatplus_ai.diagnostics.registry import CheckResult, register_check
+from swatplus_ai.diagnostics.registry import CheckResult, register_check, threshold
 
 if TYPE_CHECKING:
     from swatplus_ai.parser.txtinout import TxtInOutProject
 
 
 # Thresholds from get_hyd() in the Editor's get_swatplus_check.py.
-_PRECIP_LOW_MM = 65.0
-_PRECIP_HIGH_MM = 3400.0
-_SURQ_RATIO_HIGH = 0.78
-_SURQ_RATIO_LOW = 0.31
-_GW_RATIO_HIGH = 0.69
-_GW_RATIO_LOW = 0.22
 # "Jimmy Williams equations": expected water yield and the CN-based
 # share of it that leaves as surface runoff.
 _WYLD_PRECIP_FRACTION = 0.26
 _SURQ_CN_SLOPE = 0.0129
 _SURQ_CN_INTERCEPT = 0.2857
-_EXPECTED_RATIO_HIGH = 1.5
-_EXPECTED_RATIO_LOW = 0.5
 
 # Warning texts, verbatim from get_hyd().
 _MSG_PRECIP_LOW = "Precipitation too small. (< 65mm)"
@@ -217,10 +209,10 @@ def wb_precip_range(project: TxtInOutProject) -> CheckResult | None:
         return basin
     name, values = basin
     precip = values["precip"]
-    if precip < _PRECIP_LOW_MM:
-        message, limit = _MSG_PRECIP_LOW, f"below {_PRECIP_LOW_MM:g} mm"
-    elif precip > _PRECIP_HIGH_MM:
-        message, limit = _MSG_PRECIP_HIGH, f"above {_PRECIP_HIGH_MM:g} mm"
+    if precip < threshold("low"):
+        message, limit = _MSG_PRECIP_LOW, f"below {threshold('low'):g} mm"
+    elif precip > threshold("high"):
+        message, limit = _MSG_PRECIP_HIGH, f"above {threshold('high'):g} mm"
     else:
         return None
     return _warning(
@@ -242,10 +234,10 @@ def wb_surq_ratio(project: TxtInOutProject) -> CheckResult | None:
     if total_flow <= 0:
         return None
     ratio = surq / total_flow
-    if ratio > _SURQ_RATIO_HIGH:
-        message, limit = _MSG_SURQ_RATIO_HIGH, f"above {_SURQ_RATIO_HIGH:g}"
-    elif ratio < _SURQ_RATIO_LOW:
-        message, limit = _MSG_SURQ_RATIO_LOW, f"below {_SURQ_RATIO_LOW:g}"
+    if ratio > threshold("high"):
+        message, limit = _MSG_SURQ_RATIO_HIGH, f"above {threshold('high'):g}"
+    elif ratio < threshold("low"):
+        message, limit = _MSG_SURQ_RATIO_LOW, f"below {threshold('low'):g}"
     else:
         return None
     return _warning(
@@ -272,10 +264,10 @@ def wb_gw_ratio(project: TxtInOutProject) -> CheckResult | None:
     if total_flow <= 0:
         return None
     ratio = return_flow / total_flow
-    if ratio > _GW_RATIO_HIGH:
-        message, limit = _MSG_GW_RATIO_HIGH, f"above {_GW_RATIO_HIGH:g}"
-    elif ratio < _GW_RATIO_LOW:
-        message, limit = _MSG_GW_RATIO_LOW, f"below {_GW_RATIO_LOW:g}"
+    if ratio > threshold("high"):
+        message, limit = _MSG_GW_RATIO_HIGH, f"above {threshold('high'):g}"
+    elif ratio < threshold("low"):
+        message, limit = _MSG_GW_RATIO_LOW, f"below {threshold('low'):g}"
     else:
         return None
     return _warning(
@@ -343,10 +335,10 @@ def wb_water_yield_ratio(project: TxtInOutProject) -> CheckResult | None:
     if expected == 0:
         return None
     ratio = total_flow / expected
-    if ratio > _EXPECTED_RATIO_HIGH:
-        message, limit = _MSG_WYLD_HIGH, f"above {_EXPECTED_RATIO_HIGH:g}"
-    elif ratio < _EXPECTED_RATIO_LOW:
-        message, limit = _MSG_WYLD_LOW, f"below {_EXPECTED_RATIO_LOW:g}"
+    if ratio > threshold("high"):
+        message, limit = _MSG_WYLD_HIGH, f"above {threshold('high'):g}"
+    elif ratio < threshold("low"):
+        message, limit = _MSG_WYLD_LOW, f"below {threshold('low'):g}"
     else:
         return None
     return _warning(
@@ -379,10 +371,10 @@ def wb_surq_vs_cn(project: TxtInOutProject) -> CheckResult | None:
     if expected == 0:
         return None
     ratio = surq / expected
-    if ratio > _EXPECTED_RATIO_HIGH:
-        message, limit = _MSG_SURQ_HIGH, f"above {_EXPECTED_RATIO_HIGH:g}"
-    elif ratio < _EXPECTED_RATIO_LOW:
-        message, limit = _MSG_SURQ_LOW, f"below {_EXPECTED_RATIO_LOW:g}"
+    if ratio > threshold("high"):
+        message, limit = _MSG_SURQ_HIGH, f"above {threshold('high'):g}"
+    elif ratio < threshold("low"):
+        message, limit = _MSG_SURQ_LOW, f"below {threshold('low'):g}"
     else:
         return None
     return _warning(

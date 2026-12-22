@@ -142,17 +142,72 @@ def _span(years: set[int]) -> str:
     return str(low) if low == high else f"{low}-{high}"
 
 
+def _from_crop_yields(project: TxtInOutProject) -> list[CheckResult]:
+    """Without ``mgt_out.txt``: the plants harvested some year with a zero yield, by year.
+
+    In ``basin_crop_yld_yr.txt`` a positive harvested area means a harvest
+    operation ran that year (SWAT+ adds the HRU area at each harvest), so a
+    zero yield next to it is unambiguous: the harvest removed nothing. Only
+    an exact zero is reported; low but positive yields need crop reference
+    values the project does not carry. The cause needs the log.
+    """
+    frame = project.outputs.basin_crop_yld_yr
+    if frame is None:
+        return []
+    stale = frame.attrs.get("listed_in_files_out") is False
+    note = (
+        " basin_crop_yld_yr.txt is not listed in files_out.out, so it may come"
+        " from an earlier run than the other outputs."
+        if stale
+        else ""
+    )
+    results: list[CheckResult] = []
+    harvested = frame[frame["harv_area_ha"] > 0]
+    for plant, rows in harvested.groupby("plant_name", sort=False):
+        zero = rows[rows["yield_t"] == 0]
+        if zero.empty:
+            continue
+        years = [int(y) for y in zero["year"]]
+        span = f"{years[0]}" if len(years) == 1 else f"{years[0]}-{years[-1]}"
+        area = round(float(zero["harv_area_ha"].sum()))
+        text = (
+            f"{plant} was harvested in {len(years)} of its {len(rows)} harvest years ({span},"
+            f" {area} ha summed over those harvests) with a zero yield: the harvest ran but"
+            " removed nothing. The plant may not have grown before it (planting date, heat"
+            " units) or the harvest operation may not fit the crop. For the cause of each"
+            f" harvest, print the management log (mgtout in print.prt).{note}"
+        )
+        results.append(
+            CheckResult(
+                location=f"basin_crop_yld_yr.txt:{plant}",
+                evidence={
+                    "text": text,
+                    "plant": str(plant),
+                    "years_zero": len(years),
+                    "years_harvested": len(rows),
+                    "span": span,
+                    "area_ha": area,
+                    "stale_note": note,
+                    "listed_in_files_out": frame.attrs.get("listed_in_files_out"),
+                },
+            )
+        )
+    return results
+
+
 @register_check("mgt_harvest_zero_yield")
 def mgt_harvest_zero_yield(project: TxtInOutProject) -> list[CheckResult]:
     """One result per plant with harvests that removed nothing, split by cause.
 
-    A harvest line carries the plant biomass taken before the harvest:
-    zero biomass means the plant had not grown; biomass without yield
-    points to the harvest itself (harvest index, harvest type or timing).
+    From the management log (``mgt_out.txt``): a harvest line carries the
+    plant biomass taken before the harvest, so zero biomass means the plant
+    had not grown, and biomass without yield points to the harvest itself
+    (harvest index, harvest type or timing). Without the log, from the
+    yearly crop yields (``basin_crop_yld_yr.txt``), with no cause.
     """
     log = _log(project)
     if log is None:
-        return []
+        return _from_crop_yields(project)
     summary, note = log
     results: list[CheckResult] = []
     for plant, tally in summary.harvests.items():
@@ -170,19 +225,26 @@ def mgt_harvest_zero_yield(project: TxtInOutProject) -> list[CheckResult]:
                 f"{tally.no_biomass} with no plant biomass, so the plant had not grown"
                 " before the harvest"
             )
+        context = _harvest_context(project, plant) if tally.with_biomass else ""
+        span = _span(tally.years)
+        text = (
+            f"{zero} of {plant}'s {tally.events} harvests removed nothing ({len(tally.hrus)}"
+            f" HRUs, {span}): {'; '.join(causes)}.{context}{note}"
+        )
         results.append(
             CheckResult(
                 location=f"{MGT_OUT}:{plant}",
                 evidence={
+                    "text": text,
                     "plant": plant,
                     "zero": zero,
                     "harvests": tally.events,
                     "no_biomass": tally.no_biomass,
                     "with_biomass": tally.with_biomass,
                     "hrus": len(tally.hrus),
-                    "span": _span(tally.years),
+                    "span": span,
                     "causes": "; ".join(causes),
-                    "context": _harvest_context(project, plant) if tally.with_biomass else "",
+                    "context": context,
                     "stale_note": note,
                 },
             )

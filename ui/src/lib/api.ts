@@ -55,6 +55,8 @@ import type {
   DownloadChoice,
   AiChoice,
   LlmProvider,
+  RuleChoices,
+  RuleSettings,
   SignOutInfo,
 } from "./types";
 
@@ -228,6 +230,16 @@ export async function cancelChatGPTSignIn(): Promise<void> {
 /** Sign out of ChatGPT: the AI is off until the user chooses another. */
 export async function signOutChatGPT(): Promise<SignOutInfo> {
   return postJson<SignOutInfo>("/api/assistant/chatgpt/sign-out", {});
+}
+
+/** Every Setup Check rule with the open project's choices (on or off, thresholds). */
+export async function getRuleSettings(): Promise<RuleSettings> {
+  return fetchJson<RuleSettings>("/api/rules/settings");
+}
+
+/** Keep the project's choices about the rules; refused (with the reason) when a limit is out of order. */
+export async function saveRuleSettings(choices: RuleChoices): Promise<RuleSettings> {
+  return postJson<RuleSettings>("/api/rules/settings", choices);
 }
 
 /** The SWAT+ executables found, the simulation period and the print.prt choices. */

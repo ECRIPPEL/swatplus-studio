@@ -20,18 +20,13 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from swatplus_ai.diagnostics.checks._basin import basin_values, editor_warning
-from swatplus_ai.diagnostics.registry import CheckResult, register_check
+from swatplus_ai.diagnostics.registry import CheckResult, register_check, threshold
 
 if TYPE_CHECKING:
     from swatplus_ai.parser.txtinout import TxtInOutProject
 
 _PW = "basin_pw_aa"
 
-_NUTRIENT_STRESS_HIGH = 60.0
-_NUTRIENT_STRESS_LOW = 1.0
-_WATER_STRESS_HIGH = 80.0
-_YIELD_LOW = 0.5
-_BIOMASS_LOW = 1.0
 
 # Warning texts, verbatim from get_pg().
 _MSG_P_STRESS_HIGH = "More than 100 days of phosphorus stress"
@@ -51,10 +46,10 @@ def _nutrient_stress(
         return basin
     name, values = basin
     stress = values[column]
-    if stress > _NUTRIENT_STRESS_HIGH:
-        message, limit = high_message, f"above {_NUTRIENT_STRESS_HIGH:g}"
-    elif stress < _NUTRIENT_STRESS_LOW:
-        message, limit = low_message, f"below {_NUTRIENT_STRESS_LOW:g}"
+    if stress > threshold("high"):
+        message, limit = high_message, f"above {threshold('high'):g}"
+    elif stress < threshold("low"):
+        message, limit = low_message, f"below {threshold('low'):g}"
     else:
         return None
     return editor_warning(
@@ -82,13 +77,13 @@ def pw_water_stress(project: TxtInOutProject) -> CheckResult | None:
         return basin
     name, values = basin
     stress = values["strsw"]
-    if stress <= _WATER_STRESS_HIGH:
+    if stress <= threshold("high"):
         return None
     return editor_warning(
         _PW,
         name,
         _MSG_WATER_STRESS_HIGH,
-        f"strsw = {stress:.2f}, above {_WATER_STRESS_HIGH:g}",
+        f"strsw = {stress:.2f}, above {threshold('high'):g}",
         strsw=stress,
     )
 
@@ -101,10 +96,14 @@ def pw_yield(project: TxtInOutProject) -> CheckResult | None:
         return basin
     name, values = basin
     value = values["yield"]
-    if value >= _YIELD_LOW:
+    if value >= threshold("low"):
         return None
     return editor_warning(
-        _PW, name, _MSG_YIELD_LOW, f"yield = {value:.3f} kg/ha, below {_YIELD_LOW:g}", yld=value
+        _PW,
+        name,
+        _MSG_YIELD_LOW,
+        f"yield = {value:.3f} kg/ha, below {threshold('low'):g}",
+        yld=value,
     )
 
 
@@ -116,12 +115,12 @@ def pw_biomass(project: TxtInOutProject) -> CheckResult | None:
         return basin
     name, values = basin
     value = values["bioms"]
-    if value >= _BIOMASS_LOW:
+    if value >= threshold("low"):
         return None
     return editor_warning(
         _PW,
         name,
         _MSG_BIOMASS_LOW,
-        f"bioms = {value:.3f} kg/ha, below {_BIOMASS_LOW:g}",
+        f"bioms = {value:.3f} kg/ha, below {threshold('low'):g}",
         bioms=value,
     )

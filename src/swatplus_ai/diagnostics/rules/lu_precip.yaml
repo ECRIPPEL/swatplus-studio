@@ -1,5 +1,12 @@
 id: lu.precip
 severity: warning
+origin: swatplus_check_editor_original
+category: empirical_screening
+caveat: >-
+  A screening range of the SWAT+ Editor's model check, for a typical agricultural basin: a basin outside it is worth a look, not necessarily wrong.
+parameters:
+  low: {value: 65.0, unit: "mm/yr", label: "Lowest annual precipitation"}
+  high: {value: 3400.0, unit: "mm/yr", label: "Highest annual precipitation"}
 stage: [evaluation]
 requires: [outputs.hru_wb_aa, outputs.hru_ls_aa, outputs.hru_pw_aa, hru_con, hru_data]
 check: lu_precip

@@ -1,5 +1,9 @@
 id: mgt.plant_already_growing
 severity: warning
+origin: swatplus_ai
+category: run_configuration
+caveat: >-
+  The schedule may be meant this way (a perennial planted again).
 stage: [evaluation]
 requires: [outputs.folder]
 check: mgt_plant_already_growing

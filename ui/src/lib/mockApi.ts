@@ -2,6 +2,7 @@ import modelOptionsData from "@/mock/model_options.json";
 import projectData from "@/mock/project.json";
 import findingsData from "@/mock/findings.json";
 import evaluationData from "@/mock/evaluation.json";
+import ruleSettingsData from "@/mock/rule_settings.json";
 import iterationsData from "@/mock/iterations.json";
 import balanceData from "@/mock/balance.json";
 import calibrationData from "@/mock/calibration.json";
@@ -52,6 +53,8 @@ import type {
   DownloadChoice,
   AiChoice,
   LlmProvider,
+  RuleChoices,
+  RuleSettings,
   SignOutInfo,
   StationChange,
   RunSetup,
@@ -349,6 +352,50 @@ export async function signOutChatGPT(): Promise<SignOutInfo> {
   mockChoice = "off";
   mockSignedInBefore = true;
   return { ...mockInfo(), signOut: { revoked: true } };
+}
+
+// The Setup Check rules: the server's answer for a project without choices
+// (written by scripts/mock_rule_settings.py), with the choices made here.
+let mockRuleChoices: RuleChoices = { disabled: [], thresholds: {} };
+
+function mockRuleView(choices: RuleChoices): RuleSettings {
+  const base = ruleSettingsData as unknown as RuleSettings;
+  const rules = base.rules.map((r) => ({
+    ...r,
+    enabled: !choices.disabled.includes(r.id),
+    parameters: r.parameters.map((p) => ({
+      ...p,
+      value: choices.thresholds[r.id]?.[p.name] ?? p.default,
+    })),
+  }));
+  const changed =
+    choices.disabled.length > 0 ||
+    rules.some((r) => r.parameters.some((p) => p.value !== p.default));
+  return { rules, changed };
+}
+
+export async function getRuleSettings(): Promise<RuleSettings> {
+  await sleep(200);
+  return mockRuleView(mockRuleChoices);
+}
+
+export async function saveRuleSettings(choices: RuleChoices): Promise<RuleSettings> {
+  await sleep(150);
+  const view = mockRuleView(choices);
+  const problems = view.rules.flatMap((r) => {
+    const value = Object.fromEntries(r.parameters.map((p) => [p.name, p.value]));
+    return r.parameters
+      .filter((p) => p.name === "low" || p.name.endsWith("_low"))
+      .flatMap((p) => {
+        const high = p.name.slice(0, -3) + "high";
+        return high in value && value[p.name] > value[high]
+          ? [`${r.id}: ${p.name} (${value[p.name]}) is above ${high} (${value[high]})`]
+          : [];
+      });
+  });
+  if (problems.length) throw new Error(problems.join("; "));
+  mockRuleChoices = choices;
+  return view;
 }
 
 export async function getObservedStations(): Promise<ObservedStations> {

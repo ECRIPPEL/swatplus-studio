@@ -1,5 +1,12 @@
 id: lu.et_ratio
 severity: warning
+origin: swatplus_check_editor_original
+category: empirical_screening
+caveat: >-
+  A screening range of the SWAT+ Editor's model check, for a typical agricultural basin: a basin outside it is worth a look, not necessarily wrong.
+parameters:
+  low: {value: 0.31, unit: "fraction of precipitation", label: "Lowest ET over precipitation"}
+  high: {value: 0.98, unit: "fraction of precipitation + irrigation", label: "Highest ET over precipitation + irrigation"}
 stage: [evaluation]
 requires: [outputs.hru_wb_aa, outputs.hru_ls_aa, outputs.hru_pw_aa, hru_con, hru_data]
 check: lu_et_ratio

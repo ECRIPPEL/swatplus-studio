@@ -1,5 +1,12 @@
 id: instream.phosphorus
 severity: warning
+origin: swatplus_check_editor_original
+category: empirical_screening
+caveat: >-
+  A screening range of the SWAT+ Editor's model check, for a typical agricultural basin: a basin outside it is worth a look, not necessarily wrong.
+parameters:
+  low: {value: -50.0, unit: "% change in the channels", label: "Largest phosphorus loss in the channels"}
+  high: {value: 10.0, unit: "% change in the channels", label: "Largest phosphorus gain in the channels"}
 stage: [evaluation]
 requires: [outputs.basin_sd_cha_aa, outputs.channel_sd_aa]
 check: instream_phosphorus

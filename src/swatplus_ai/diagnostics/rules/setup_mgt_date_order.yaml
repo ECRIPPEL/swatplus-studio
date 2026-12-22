@@ -1,5 +1,7 @@
 id: setup.mgt_date_order
 severity: warning
+origin: swatplus_ai
+category: structural
 stage: [setup]
 requires: [management_sch]
 check: setup_mgt_date_order

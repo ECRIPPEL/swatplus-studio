@@ -1,5 +1,7 @@
 id: setup.files_present
 severity: error
+origin: swatplus_ai
+category: structural
 stage: [setup]
 requires: []
 check: setup_files_present

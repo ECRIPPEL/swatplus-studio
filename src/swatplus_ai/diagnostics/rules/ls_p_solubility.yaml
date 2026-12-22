@@ -1,5 +1,12 @@
 id: ls.p_solubility
 severity: warning
+origin: swatplus_check_editor_original
+category: empirical_screening
+caveat: >-
+  A screening range of the SWAT+ Editor's model check, for a typical agricultural basin: a basin outside it is worth a look, not necessarily wrong.
+parameters:
+  low: {value: 0.13, unit: "fraction", label: "Lowest soluble share of the P in surface runoff"}
+  high: {value: 0.95, unit: "fraction", label: "Highest soluble share of the P in surface runoff"}
 stage: [evaluation]
 requires: [outputs.basin_ls_aa]
 check: ls_p_solubility

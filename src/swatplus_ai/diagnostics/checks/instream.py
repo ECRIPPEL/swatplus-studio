@@ -28,15 +28,10 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from swatplus_ai.diagnostics.checks.psrc import point_source_loads
-from swatplus_ai.diagnostics.registry import CheckResult, register_check
+from swatplus_ai.diagnostics.registry import CheckResult, register_check, threshold
 
 if TYPE_CHECKING:
     from swatplus_ai.parser.txtinout import TxtInOutProject
-
-_EROSION_HIGH = 50.0
-_DEPOSITION_HIGH = 95.0
-_LITTLE = 2.0
-_LOSS, _GAIN = -50.0, 10.0
 
 
 def _row(project: TxtInOutProject, output: str) -> Any | None:
@@ -81,7 +76,7 @@ def instream_sediment(project: TxtInOutProject) -> list[CheckResult]:
     results = []
     if change > 0:
         share = change / (upland + change) * 100
-        if share > _EROSION_HIGH:
+        if share > threshold("erosion_high"):
             results.append(
                 _warning(
                     "More than 50% of sediment is from instream processes",
@@ -91,7 +86,7 @@ def instream_sediment(project: TxtInOutProject) -> list[CheckResult]:
             )
     else:
         share = -change / upland * 100
-        if share > _DEPOSITION_HIGH:
+        if share > threshold("deposition_high"):
             results.append(
                 _warning(
                     "More than 95% of sediment is deposited instream",
@@ -103,7 +98,7 @@ def instream_sediment(project: TxtInOutProject) -> list[CheckResult]:
         results.append(
             _warning("No in-stream sediment modification; this is unusual", numbers, share=0.0)
         )
-    elif -_LITTLE < share < _LITTLE:
+    elif -threshold("change_low") < share < threshold("change_low"):
         kind = "erosion" if change > 0 else "deposition"
         results.append(
             _warning(
@@ -137,10 +132,10 @@ def _nutrient(
     if load == 0:
         return None
     ratio = (mineral_change + organic_change) / load * 100
-    if ratio < _LOSS:
-        text, limit = loss_text, f"below {_LOSS:g} %"
-    elif ratio > _GAIN:
-        text, limit = gain_text, f"above {_GAIN:g} %"
+    if ratio < threshold("low"):
+        text, limit = loss_text, f"below {threshold('low'):g} %"
+    elif ratio > threshold("high"):
+        text, limit = gain_text, f"above {threshold('high'):g} %"
     else:
         return None
     where = f" at {loads.outlet}" if loads.outlet else ""

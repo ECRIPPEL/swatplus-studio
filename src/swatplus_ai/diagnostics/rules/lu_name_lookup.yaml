@@ -1,5 +1,7 @@
 id: lu.name_lookup
 severity: warning
+origin: swatplus_check_editor_original
+category: structural
 stage: [evaluation]
 requires: [outputs.hru_wb_aa, outputs.hru_ls_aa, outputs.hru_pw_aa, hru_con, hru_data]
 check: lu_name_lookup

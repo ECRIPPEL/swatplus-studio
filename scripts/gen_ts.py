@@ -55,6 +55,7 @@ from swatplus_ai.api.models import (  # noqa: E402
     LaiCurvesVM,
     LanduseSlice,
     ProjectMeta,
+    RuleSettingsVM,
     SetupCheckStatusVM,
 )
 
@@ -74,6 +75,7 @@ _MODELS = [
     (LaiCurvesVM, "validation"),
     (LanduseSlice, "validation"),
     (ProjectMeta, "validation"),
+    (RuleSettingsVM, "validation"),  # brings RuleSettingVM and ThresholdVM
     (SetupCheckStatusVM, "validation"),
 ]
 

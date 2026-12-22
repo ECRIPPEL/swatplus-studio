@@ -1,5 +1,9 @@
 id: wb.et_precip_ratio
 severity: warning
+origin: swatplus_check_editor_original
+category: physical
+caveat: >-
+  ET above precipitation is possible with irrigation or water brought in from elsewhere.
 stage: [evaluation]
 requires: [outputs.basin_wb_aa]
 check: wb_et_precip_ratio

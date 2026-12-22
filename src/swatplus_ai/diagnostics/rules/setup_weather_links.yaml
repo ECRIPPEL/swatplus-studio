@@ -1,5 +1,7 @@
 id: setup.weather_links
 severity: error
+origin: swatplus_ai
+category: structural
 stage: [setup]
 requires: [weather_sta]
 check: setup_weather_links

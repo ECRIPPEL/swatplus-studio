@@ -181,7 +181,19 @@ def render_project_settings(txtinout: Path) -> str:
     if setup is not None:
         lines.append(_period(setup))
         lines.append(_outputs(setup))
+    lines.extend(_rule_changes(txtinout))
     return "\n".join(lines)
+
+
+def _rule_changes(txtinout: Path) -> list[str]:
+    """The Setup Check rules the project turned off or whose thresholds it changed; none if none."""
+    from swatplus_ai.diagnostics.engine import DiagnosticEngine
+    from swatplus_ai.diagnostics.rule_settings import describe_changes, read_rule_settings
+
+    settings = read_rule_settings(txtinout)
+    if settings.empty:
+        return []
+    return describe_changes(DiagnosticEngine.from_builtin_rules().rules, settings)
 
 
 __all__ = ["render_app_guide", "render_project_settings"]

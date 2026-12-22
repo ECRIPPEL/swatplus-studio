@@ -1,5 +1,7 @@
 id: psrc.not_present
 severity: info
+origin: swatplus_check_editor_original
+category: characterization
 stage: [evaluation]
 requires: [outputs.channel_sd_aa]
 check: psrc_not_present

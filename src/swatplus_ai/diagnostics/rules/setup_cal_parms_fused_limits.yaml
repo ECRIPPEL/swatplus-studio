@@ -1,5 +1,7 @@
 id: setup.cal_parms.fused_limits
 severity: warning
+origin: swatplus_ai
+category: numerical
 stage: [setup]
 requires: [cal_parms_cal]
 check: setup_cal_parms_fused_limits

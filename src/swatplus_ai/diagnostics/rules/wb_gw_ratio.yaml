@@ -1,5 +1,12 @@
 id: wb.gw_ratio
 severity: warning
+origin: swatplus_check_editor_original
+category: empirical_screening
+caveat: >-
+  The share of baseflow depends on climate and geology: a karst or deep-aquifer basin can be outside the range with a correct model.
+parameters:
+  low: {value: 0.22, unit: "fraction of total flow", label: "Lowest groundwater share"}
+  high: {value: 0.69, unit: "fraction of total flow", label: "Highest groundwater share"}
 stage: [evaluation]
 requires: [outputs.basin_wb_aa, outputs.aquifer_aa, aquifer_con, object_cnt]
 check: wb_gw_ratio

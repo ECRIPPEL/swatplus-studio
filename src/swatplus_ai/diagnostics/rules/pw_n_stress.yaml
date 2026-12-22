@@ -1,5 +1,12 @@
 id: pw.n_stress
 severity: warning
+origin: swatplus_check_editor_original
+category: empirical_screening
+caveat: >-
+  A screening range of the SWAT+ Editor's model check, for a typical agricultural basin: a basin outside it is worth a look, not necessarily wrong.
+parameters:
+  low: {value: 1.0, unit: "days", label: "Least nitrogen stress"}
+  high: {value: 60.0, unit: "days", label: "Most nitrogen stress"}
 stage: [evaluation]
 requires: [outputs.basin_pw_aa]
 check: pw_n_stress

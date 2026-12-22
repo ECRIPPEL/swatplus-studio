@@ -1,5 +1,11 @@
 id: nb.p_uptake
 severity: warning
+origin: swatplus_check_editor_original
+category: empirical_screening
+caveat: >-
+  A screening range of the SWAT+ Editor's model check, for a typical agricultural basin: a basin outside it is worth a look, not necessarily wrong.
+parameters:
+  low: {value: 0.5, unit: "fraction of applied fertilizer P", label: "Lowest plant P uptake over the applied P"}
 stage: [evaluation]
 requires: [outputs.basin_nb_aa, outputs.basin_pw_aa]
 check: nb_p_uptake

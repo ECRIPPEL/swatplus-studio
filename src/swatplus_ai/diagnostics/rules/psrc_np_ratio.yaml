@@ -1,5 +1,12 @@
 id: psrc.np_ratio
 severity: warning
+origin: swatplus_check_editor_original
+category: empirical_screening
+caveat: >-
+  A screening range of the SWAT+ Editor's model check, for a typical agricultural basin: a basin outside it is worth a look, not necessarily wrong.
+parameters:
+  low: {value: 2.8, unit: "N:P", label: "Lowest N:P ratio of inlets and point sources"}
+  high: {value: 8.8, unit: "N:P", label: "Highest N:P ratio of inlets and point sources"}
 stage: [evaluation]
 requires: [outputs.channel_sd_aa]
 check: psrc_np_ratio

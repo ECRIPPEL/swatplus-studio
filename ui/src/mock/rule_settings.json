@@ -1,0 +1,2128 @@
+{
+ "rules": [
+  {
+   "id": "cal.acceptance",
+   "origin": "swatplus_ai",
+   "originLabel": "SWAT+ai",
+   "category": "calibration_diagnostics",
+   "categoryLabel": "Calibration diagnostics",
+   "severity": "info",
+   "stages": [
+    "calibration"
+   ],
+   "description": "One result per finished calibration step: accepted runs, why the others were rejected, the best run.",
+   "caveat": null,
+   "enabled": true,
+   "parameters": []
+  },
+  {
+   "id": "cal.failed_runs",
+   "origin": "swatplus_ai",
+   "originLabel": "SWAT+ai",
+   "category": "calibration_diagnostics",
+   "categoryLabel": "Calibration diagnostics",
+   "severity": "warning",
+   "stages": [
+    "calibration"
+   ],
+   "description": "One result per step with failed or timed-out runs, with their most common messages.",
+   "caveat": null,
+   "enabled": true,
+   "parameters": []
+  },
+  {
+   "id": "cal.morris_classes",
+   "origin": "swatplus_ai",
+   "originLabel": "SWAT+ai",
+   "category": "calibration_diagnostics",
+   "categoryLabel": "Calibration diagnostics",
+   "severity": "info",
+   "stages": [
+    "calibration"
+   ],
+   "description": "One result per finished Morris screening: the parameters by class, with mu* and sigma.",
+   "caveat": null,
+   "enabled": true,
+   "parameters": []
+  },
+  {
+   "id": "cal.narrowing",
+   "origin": "swatplus_ai",
+   "originLabel": "SWAT+ai",
+   "category": "calibration_diagnostics",
+   "categoryLabel": "Calibration diagnostics",
+   "severity": "info",
+   "stages": [
+    "calibration"
+   ],
+   "description": "One result per finished calibration step: each parameter's tested, accepted and narrowed range.",
+   "caveat": null,
+   "enabled": true,
+   "parameters": []
+  },
+  {
+   "id": "cal.plan",
+   "origin": "swatplus_ai",
+   "originLabel": "SWAT+ai",
+   "category": "calibration_diagnostics",
+   "categoryLabel": "Calibration diagnostics",
+   "severity": "info",
+   "stages": [
+    "calibration"
+   ],
+   "description": "One result: the configuration, iteration by iteration, and where the calibration stands.",
+   "caveat": null,
+   "enabled": true,
+   "parameters": []
+  },
+  {
+   "id": "cal.step_progress",
+   "origin": "swatplus_ai",
+   "originLabel": "SWAT+ai",
+   "category": "calibration_diagnostics",
+   "categoryLabel": "Calibration diagnostics",
+   "severity": "info",
+   "stages": [
+    "calibration"
+   ],
+   "description": "One result per step that started and has not finished: running (info) or stopped (warning).",
+   "caveat": null,
+   "enabled": true,
+   "parameters": []
+  },
+  {
+   "id": "cal.validation",
+   "origin": "swatplus_ai",
+   "originLabel": "SWAT+ai",
+   "category": "calibration_diagnostics",
+   "categoryLabel": "Calibration diagnostics",
+   "severity": "info",
+   "stages": [
+    "calibration"
+   ],
+   "description": "One result for a finished validation: how many accepted sets stay accepted (warning when none).",
+   "caveat": null,
+   "enabled": true,
+   "parameters": []
+  },
+  {
+   "id": "chan.routing_topology",
+   "origin": "swatplus_ai",
+   "originLabel": "SWAT+ai",
+   "category": "structural",
+   "categoryLabel": "Structural consistency",
+   "severity": "error",
+   "stages": [
+    "setup"
+   ],
+   "description": "Flag fractions that do not sum to 1, connections to missing ids and routing loops.",
+   "caveat": null,
+   "enabled": true,
+   "parameters": []
+  },
+  {
+   "id": "gauge.streamflow_fit",
+   "origin": "swatplus_ai",
+   "originLabel": "SWAT+ai",
+   "category": "observational",
+   "categoryLabel": "Observational consistency",
+   "severity": "info",
+   "stages": [
+    "evaluation"
+   ],
+   "description": "One result per gauge and time step that could be scored.",
+   "caveat": "The Moriasi et al. (2015) ratings are general guidance for watershed models; they say nothing about why a fit is poor.",
+   "enabled": true,
+   "parameters": []
+  },
+  {
+   "id": "hru.can_max_uniform",
+   "origin": "swatplus_ai",
+   "originLabel": "SWAT+ai",
+   "category": "empirical_screening",
+   "categoryLabel": "Empirical screening",
+   "severity": "warning",
+   "stages": [
+    "setup",
+    "calibration"
+   ],
+   "description": "Warn when every HRU has the same can_max across several plant communities.",
+   "caveat": "A uniform value can be the modeller's choice; it is often left by the Editor's setup.",
+   "enabled": true,
+   "parameters": []
+  },
+  {
+   "id": "hru.fk_consistency",
+   "origin": "swatplus_ai",
+   "originLabel": "SWAT+ai",
+   "category": "structural",
+   "categoryLabel": "Structural consistency",
+   "severity": "error",
+   "stages": [
+    "setup"
+   ],
+   "description": "Flag hru-data.hru names (land use, soil, topography, hydrology...) with no match.",
+   "caveat": null,
+   "enabled": true,
+   "parameters": []
+  },
+  {
+   "id": "instream.nitrogen",
+   "origin": "swatplus_check_editor_original",
+   "originLabel": "SWAT+ Editor model check",
+   "category": "empirical_screening",
+   "categoryLabel": "Empirical screening",
+   "severity": "warning",
+   "stages": [
+    "evaluation"
+   ],
+   "description": "The channels lose more than 50 % or gain more than 10 % of the nitrogen load.",
+   "caveat": "A screening range of the SWAT+ Editor's model check, for a typical agricultural basin: a basin outside it is worth a look, not necessarily wrong.",
+   "enabled": true,
+   "parameters": [
+    {
+     "name": "low",
+     "label": "Largest nitrogen loss in the channels",
+     "unit": "% change in the channels",
+     "default": -50.0,
+     "value": -50.0
+    },
+    {
+     "name": "high",
+     "label": "Largest nitrogen gain in the channels",
+     "unit": "% change in the channels",
+     "default": 10.0,
+     "value": 10.0
+    }
+   ]
+  },
+  {
+   "id": "instream.phosphorus",
+   "origin": "swatplus_check_editor_original",
+   "originLabel": "SWAT+ Editor model check",
+   "category": "empirical_screening",
+   "categoryLabel": "Empirical screening",
+   "severity": "warning",
+   "stages": [
+    "evaluation"
+   ],
+   "description": "The channels lose more than 50 % or gain more than 10 % of the phosphorus load.",
+   "caveat": "A screening range of the SWAT+ Editor's model check, for a typical agricultural basin: a basin outside it is worth a look, not necessarily wrong.",
+   "enabled": true,
+   "parameters": [
+    {
+     "name": "low",
+     "label": "Largest phosphorus loss in the channels",
+     "unit": "% change in the channels",
+     "default": -50.0,
+     "value": -50.0
+    },
+    {
+     "name": "high",
+     "label": "Largest phosphorus gain in the channels",
+     "unit": "% change in the channels",
+     "default": 10.0,
+     "value": 10.0
+    }
+   ]
+  },
+  {
+   "id": "instream.sediment",
+   "origin": "swatplus_check_editor_original",
+   "originLabel": "SWAT+ Editor model check",
+   "category": "empirical_screening",
+   "categoryLabel": "Empirical screening",
+   "severity": "warning",
+   "stages": [
+    "evaluation"
+   ],
+   "description": "Sediment mostly from the channels, mostly deposited, or hardly changed by them.",
+   "caveat": "A screening range of the SWAT+ Editor's model check, for a typical agricultural basin: a basin outside it is worth a look, not necessarily wrong.",
+   "enabled": true,
+   "parameters": [
+    {
+     "name": "erosion_high",
+     "label": "Highest channel erosion",
+     "unit": "% of the sediment yield",
+     "default": 50.0,
+     "value": 50.0
+    },
+    {
+     "name": "deposition_high",
+     "label": "Highest channel deposition",
+     "unit": "% of the sediment yield",
+     "default": 95.0,
+     "value": 95.0
+    },
+    {
+     "name": "change_low",
+     "label": "Smallest channel change counted as one",
+     "unit": "% of the sediment yield",
+     "default": 2.0,
+     "value": 2.0
+    }
+   ]
+  },
+  {
+   "id": "ls.n_solubility",
+   "origin": "swatplus_check_editor_original",
+   "originLabel": "SWAT+ Editor model check",
+   "category": "empirical_screening",
+   "categoryLabel": "Empirical screening",
+   "severity": "warning",
+   "stages": [
+    "evaluation"
+   ],
+   "description": "Nitrate share of the N in surface runoff above 0.85 or below 0.1.",
+   "caveat": "A screening range of the SWAT+ Editor's model check, for a typical agricultural basin: a basin outside it is worth a look, not necessarily wrong.",
+   "enabled": true,
+   "parameters": [
+    {
+     "name": "low",
+     "label": "Lowest nitrate share of the N in surface runoff",
+     "unit": "fraction",
+     "default": 0.1,
+     "value": 0.1
+    },
+    {
+     "name": "high",
+     "label": "Highest nitrate share of the N in surface runoff",
+     "unit": "fraction",
+     "default": 0.85,
+     "value": 0.85
+    }
+   ]
+  },
+  {
+   "id": "ls.n_total",
+   "origin": "swatplus_check_editor_original",
+   "originLabel": "SWAT+ Editor model check",
+   "category": "empirical_screening",
+   "categoryLabel": "Empirical screening",
+   "severity": "warning",
+   "stages": [
+    "evaluation"
+   ],
+   "description": "Total N losses above 40 % or below 10 % of the applied fertilizer N.",
+   "caveat": "A screening range of the SWAT+ Editor's model check, for a typical agricultural basin: a basin outside it is worth a look, not necessarily wrong.",
+   "enabled": true,
+   "parameters": [
+    {
+     "name": "low",
+     "label": "Lowest N losses over the applied N",
+     "unit": "fraction of applied fertilizer N",
+     "default": 0.1,
+     "value": 0.1
+    },
+    {
+     "name": "high",
+     "label": "Highest N losses over the applied N",
+     "unit": "fraction of applied fertilizer N",
+     "default": 0.4,
+     "value": 0.4
+    }
+   ]
+  },
+  {
+   "id": "ls.no3_surq",
+   "origin": "swatplus_check_editor_original",
+   "originLabel": "SWAT+ Editor model check",
+   "category": "empirical_screening",
+   "categoryLabel": "Empirical screening",
+   "severity": "warning",
+   "stages": [
+    "evaluation"
+   ],
+   "description": "Nitrate in surface runoff above 4.7 or below 0.15 kg/ha.",
+   "caveat": "A screening range of the SWAT+ Editor's model check, for a typical agricultural basin: a basin outside it is worth a look, not necessarily wrong.",
+   "enabled": true,
+   "parameters": [
+    {
+     "name": "low",
+     "label": "Lowest nitrate in surface runoff",
+     "unit": "kg/ha",
+     "default": 0.15,
+     "value": 0.15
+    },
+    {
+     "name": "high",
+     "label": "Highest nitrate in surface runoff",
+     "unit": "kg/ha",
+     "default": 4.7,
+     "value": 4.7
+    }
+   ]
+  },
+  {
+   "id": "ls.orgn",
+   "origin": "swatplus_check_editor_original",
+   "originLabel": "SWAT+ Editor model check",
+   "category": "empirical_screening",
+   "categoryLabel": "Empirical screening",
+   "severity": "warning",
+   "stages": [
+    "evaluation"
+   ],
+   "description": "Organic N with sediment above 33 or below 0.3 kg/ha.",
+   "caveat": "A screening range of the SWAT+ Editor's model check, for a typical agricultural basin: a basin outside it is worth a look, not necessarily wrong.",
+   "enabled": true,
+   "parameters": [
+    {
+     "name": "low",
+     "label": "Lowest organic N with sediment",
+     "unit": "kg/ha",
+     "default": 0.3,
+     "value": 0.3
+    },
+    {
+     "name": "high",
+     "label": "Highest organic N with sediment",
+     "unit": "kg/ha",
+     "default": 33.0,
+     "value": 33.0
+    }
+   ]
+  },
+  {
+   "id": "ls.orgp",
+   "origin": "swatplus_check_editor_original",
+   "originLabel": "SWAT+ Editor model check",
+   "category": "empirical_screening",
+   "categoryLabel": "Empirical screening",
+   "severity": "warning",
+   "stages": [
+    "evaluation"
+   ],
+   "description": "Organic P with sediment above 14 or below 0 kg/ha.",
+   "caveat": "A screening range of the SWAT+ Editor's model check, for a typical agricultural basin: a basin outside it is worth a look, not necessarily wrong.",
+   "enabled": true,
+   "parameters": [
+    {
+     "name": "low",
+     "label": "Lowest organic P with sediment",
+     "unit": "kg/ha",
+     "default": 0.0,
+     "value": 0.0
+    },
+    {
+     "name": "high",
+     "label": "Highest organic P with sediment",
+     "unit": "kg/ha",
+     "default": 14.0,
+     "value": 14.0
+    }
+   ]
+  },
+  {
+   "id": "ls.p_solubility",
+   "origin": "swatplus_check_editor_original",
+   "originLabel": "SWAT+ Editor model check",
+   "category": "empirical_screening",
+   "categoryLabel": "Empirical screening",
+   "severity": "warning",
+   "stages": [
+    "evaluation"
+   ],
+   "description": "Soluble share of the P in surface runoff above 0.95 or below 0.13.",
+   "caveat": "A screening range of the SWAT+ Editor's model check, for a typical agricultural basin: a basin outside it is worth a look, not necessarily wrong.",
+   "enabled": true,
+   "parameters": [
+    {
+     "name": "low",
+     "label": "Lowest soluble share of the P in surface runoff",
+     "unit": "fraction",
+     "default": 0.13,
+     "value": 0.13
+    },
+    {
+     "name": "high",
+     "label": "Highest soluble share of the P in surface runoff",
+     "unit": "fraction",
+     "default": 0.95,
+     "value": 0.95
+    }
+   ]
+  },
+  {
+   "id": "ls.solp_surq",
+   "origin": "swatplus_check_editor_original",
+   "originLabel": "SWAT+ Editor model check",
+   "category": "empirical_screening",
+   "categoryLabel": "Empirical screening",
+   "severity": "warning",
+   "stages": [
+    "evaluation"
+   ],
+   "description": "Soluble P in surface runoff above 1.2 or below 0.025 kg/ha.",
+   "caveat": "A screening range of the SWAT+ Editor's model check, for a typical agricultural basin: a basin outside it is worth a look, not necessarily wrong.",
+   "enabled": true,
+   "parameters": [
+    {
+     "name": "low",
+     "label": "Lowest soluble P in surface runoff",
+     "unit": "kg/ha",
+     "default": 0.025,
+     "value": 0.025
+    },
+    {
+     "name": "high",
+     "label": "Highest soluble P in surface runoff",
+     "unit": "kg/ha",
+     "default": 1.2,
+     "value": 1.2
+    }
+   ]
+  },
+  {
+   "id": "lu.area",
+   "origin": "swatplus_check_editor_original",
+   "originLabel": "SWAT+ Editor model check",
+   "category": "empirical_screening",
+   "categoryLabel": "Empirical screening",
+   "severity": "warning",
+   "stages": [
+    "evaluation"
+   ],
+   "description": "A land use whose HRUs add up to less than 0.05 ha (text: 5 hectares).",
+   "caveat": "A screening range of the SWAT+ Editor's model check, for a typical agricultural basin: a basin outside it is worth a look, not necessarily wrong.",
+   "enabled": true,
+   "parameters": [
+    {
+     "name": "low",
+     "label": "Smallest total area of a land use",
+     "unit": "ha",
+     "default": 0.05,
+     "value": 0.05
+    }
+   ]
+  },
+  {
+   "id": "lu.biomass",
+   "origin": "swatplus_check_editor_original",
+   "originLabel": "SWAT+ Editor model check",
+   "category": "empirical_screening",
+   "categoryLabel": "Empirical screening",
+   "severity": "warning",
+   "stages": [
+    "evaluation"
+   ],
+   "description": "Biomass above 50 or below 1 t/ha.",
+   "caveat": "A screening range of the SWAT+ Editor's model check, for a typical agricultural basin: a basin outside it is worth a look, not necessarily wrong.",
+   "enabled": true,
+   "parameters": [
+    {
+     "name": "low",
+     "label": "Lowest biomass",
+     "unit": "t/ha",
+     "default": 1.0,
+     "value": 1.0
+    },
+    {
+     "name": "high",
+     "label": "Highest biomass",
+     "unit": "t/ha",
+     "default": 50.0,
+     "value": 50.0
+    }
+   ]
+  },
+  {
+   "id": "lu.cn",
+   "origin": "swatplus_check_editor_original",
+   "originLabel": "SWAT+ Editor model check",
+   "category": "empirical_screening",
+   "categoryLabel": "Empirical screening",
+   "severity": "warning",
+   "stages": [
+    "evaluation"
+   ],
+   "description": "A land use's curve number above 95 or below 35.",
+   "caveat": "A screening range of the SWAT+ Editor's model check, for a typical agricultural basin: a basin outside it is worth a look, not necessarily wrong.",
+   "enabled": true,
+   "parameters": [
+    {
+     "name": "low",
+     "label": "Lowest curve number of a land use",
+     "unit": "curve number",
+     "default": 35.0,
+     "value": 35.0
+    },
+    {
+     "name": "high",
+     "label": "Highest curve number of a land use",
+     "unit": "curve number",
+     "default": 95.0,
+     "value": 95.0
+    }
+   ]
+  },
+  {
+   "id": "lu.et_ratio",
+   "origin": "swatplus_check_editor_original",
+   "originLabel": "SWAT+ Editor model check",
+   "category": "empirical_screening",
+   "categoryLabel": "Empirical screening",
+   "severity": "warning",
+   "stages": [
+    "evaluation"
+   ],
+   "description": "ET below 31 % of precipitation or above 98 % of irrigation + precipitation.",
+   "caveat": "A screening range of the SWAT+ Editor's model check, for a typical agricultural basin: a basin outside it is worth a look, not necessarily wrong.",
+   "enabled": true,
+   "parameters": [
+    {
+     "name": "low",
+     "label": "Lowest ET over precipitation",
+     "unit": "fraction of precipitation",
+     "default": 0.31,
+     "value": 0.31
+    },
+    {
+     "name": "high",
+     "label": "Highest ET over precipitation + irrigation",
+     "unit": "fraction of precipitation + irrigation",
+     "default": 0.98,
+     "value": 0.98
+    }
+   ]
+  },
+  {
+   "id": "lu.hru_cn",
+   "origin": "swatplus_check_editor_original",
+   "originLabel": "SWAT+ Editor model check",
+   "category": "empirical_screening",
+   "categoryLabel": "Empirical screening",
+   "severity": "warning",
+   "stages": [
+    "evaluation"
+   ],
+   "description": "The HRUs whose curve number is above 98 or below 35.",
+   "caveat": "A screening range of the SWAT+ Editor's model check, for a typical agricultural basin: a basin outside it is worth a look, not necessarily wrong.",
+   "enabled": true,
+   "parameters": [
+    {
+     "name": "low",
+     "label": "Lowest curve number of an HRU",
+     "unit": "curve number",
+     "default": 35.0,
+     "value": 35.0
+    },
+    {
+     "name": "high",
+     "label": "Highest curve number of an HRU",
+     "unit": "curve number",
+     "default": 98.0,
+     "value": 98.0
+    }
+   ]
+  },
+  {
+   "id": "lu.lai_curve",
+   "origin": "swatplus_ai",
+   "originLabel": "SWAT+ai",
+   "category": "characterization",
+   "categoryLabel": "Model characterization",
+   "severity": "info",
+   "stages": [
+    "evaluation"
+   ],
+   "description": "One info result per land use: its mean LAI by calendar month and its plants.",
+   "caveat": null,
+   "enabled": true,
+   "parameters": []
+  },
+  {
+   "id": "lu.name_lookup",
+   "origin": "swatplus_check_editor_original",
+   "originLabel": "SWAT+ Editor model check",
+   "category": "structural",
+   "categoryLabel": "Structural consistency",
+   "severity": "warning",
+   "stages": [
+    "evaluation"
+   ],
+   "description": "An HRU of the outputs whose land use cannot be looked up.",
+   "caveat": null,
+   "enabled": true,
+   "parameters": []
+  },
+  {
+   "id": "lu.no3_yield",
+   "origin": "swatplus_check_editor_original",
+   "originLabel": "SWAT+ Editor model check",
+   "category": "empirical_screening",
+   "categoryLabel": "Empirical screening",
+   "severity": "warning",
+   "stages": [
+    "evaluation"
+   ],
+   "description": "Nitrate in surface runoff above 80 kg/ha.",
+   "caveat": "A screening range of the SWAT+ Editor's model check, for a typical agricultural basin: a basin outside it is worth a look, not necessarily wrong.",
+   "enabled": true,
+   "parameters": [
+    {
+     "name": "high",
+     "label": "Highest nitrate in surface runoff",
+     "unit": "kg/ha",
+     "default": 80.0,
+     "value": 80.0
+    }
+   ]
+  },
+  {
+   "id": "lu.precip",
+   "origin": "swatplus_check_editor_original",
+   "originLabel": "SWAT+ Editor model check",
+   "category": "empirical_screening",
+   "categoryLabel": "Empirical screening",
+   "severity": "warning",
+   "stages": [
+    "evaluation"
+   ],
+   "description": "A land use's precipitation above 3400 or below 65 mm per year.",
+   "caveat": "A screening range of the SWAT+ Editor's model check, for a typical agricultural basin: a basin outside it is worth a look, not necessarily wrong.",
+   "enabled": true,
+   "parameters": [
+    {
+     "name": "low",
+     "label": "Lowest annual precipitation",
+     "unit": "mm/yr",
+     "default": 65.0,
+     "value": 65.0
+    },
+    {
+     "name": "high",
+     "label": "Highest annual precipitation",
+     "unit": "mm/yr",
+     "default": 3400.0,
+     "value": 3400.0
+    }
+   ]
+  },
+  {
+   "id": "lu.surq_ratio",
+   "origin": "swatplus_check_editor_original",
+   "originLabel": "SWAT+ Editor model check",
+   "category": "empirical_screening",
+   "categoryLabel": "Empirical screening",
+   "severity": "warning",
+   "stages": [
+    "evaluation"
+   ],
+   "description": "Surface runoff above half or below 1 % of precipitation.",
+   "caveat": "A screening range of the SWAT+ Editor's model check, for a typical agricultural basin: a basin outside it is worth a look, not necessarily wrong.",
+   "enabled": true,
+   "parameters": [
+    {
+     "name": "low",
+     "label": "Lowest surface runoff over precipitation",
+     "unit": "fraction of precipitation",
+     "default": 0.01,
+     "value": 0.01
+    },
+    {
+     "name": "high",
+     "label": "Highest surface runoff over precipitation",
+     "unit": "fraction of precipitation",
+     "default": 0.5,
+     "value": 0.5
+    }
+   ]
+  },
+  {
+   "id": "lu.surq_vs_cn",
+   "origin": "swatplus_check_editor_original",
+   "originLabel": "SWAT+ Editor model check",
+   "category": "empirical_screening",
+   "categoryLabel": "Empirical screening",
+   "severity": "warning",
+   "stages": [
+    "evaluation"
+   ],
+   "description": "Surface runoff above 1.5 or below 0.5 times the CN-based expectation.",
+   "caveat": "A screening range of the SWAT+ Editor's model check, for a typical agricultural basin: a basin outside it is worth a look, not necessarily wrong.",
+   "enabled": true,
+   "parameters": [
+    {
+     "name": "low",
+     "label": "Lowest surface runoff over its CN-based expectation",
+     "unit": "ratio to the expected value",
+     "default": 0.5,
+     "value": 0.5
+    },
+    {
+     "name": "high",
+     "label": "Highest surface runoff over its CN-based expectation",
+     "unit": "ratio to the expected value",
+     "default": 1.5,
+     "value": 1.5
+    }
+   ]
+  },
+  {
+   "id": "mgt.harvest_zero_yield",
+   "origin": "swatplus_ai",
+   "originLabel": "SWAT+ai",
+   "category": "physical",
+   "categoryLabel": "Physical consistency",
+   "severity": "warning",
+   "stages": [
+    "evaluation"
+   ],
+   "description": "One result per plant with harvests that removed nothing, split by cause.",
+   "caveat": null,
+   "enabled": true,
+   "parameters": []
+  },
+  {
+   "id": "mgt.plant_already_growing",
+   "origin": "swatplus_ai",
+   "originLabel": "SWAT+ai",
+   "category": "run_configuration",
+   "categoryLabel": "Run configuration",
+   "severity": "warning",
+   "stages": [
+    "evaluation"
+   ],
+   "description": "One result per plant whose scheduled planting SWAT+ skipped.",
+   "caveat": "The schedule may be meant this way (a perennial planted again).",
+   "enabled": true,
+   "parameters": []
+  },
+  {
+   "id": "nb.denitrification",
+   "origin": "swatplus_check_editor_original",
+   "originLabel": "SWAT+ Editor model check",
+   "category": "empirical_screening",
+   "categoryLabel": "Empirical screening",
+   "severity": "warning",
+   "stages": [
+    "evaluation"
+   ],
+   "description": "Denitrification zero, or below 1 % / above 40 % of the applied fertilizer N.",
+   "caveat": "A screening range of the SWAT+ Editor's model check, for a typical agricultural basin: a basin outside it is worth a look, not necessarily wrong.",
+   "enabled": true,
+   "parameters": [
+    {
+     "name": "low",
+     "label": "Lowest denitrification over the applied N",
+     "unit": "fraction of applied fertilizer N",
+     "default": 0.01,
+     "value": 0.01
+    },
+    {
+     "name": "high",
+     "label": "Highest denitrification over the applied N",
+     "unit": "fraction of applied fertilizer N",
+     "default": 0.4,
+     "value": 0.4
+    }
+   ]
+  },
+  {
+   "id": "nb.n_uptake",
+   "origin": "swatplus_check_editor_original",
+   "originLabel": "SWAT+ Editor model check",
+   "category": "empirical_screening",
+   "categoryLabel": "Empirical screening",
+   "severity": "warning",
+   "stages": [
+    "evaluation"
+   ],
+   "description": "Plant N uptake below half the applied fertilizer N.",
+   "caveat": "A screening range of the SWAT+ Editor's model check, for a typical agricultural basin: a basin outside it is worth a look, not necessarily wrong.",
+   "enabled": true,
+   "parameters": [
+    {
+     "name": "low",
+     "label": "Lowest plant N uptake over the applied N",
+     "unit": "fraction of applied fertilizer N",
+     "default": 0.5,
+     "value": 0.5
+    }
+   ]
+  },
+  {
+   "id": "nb.p_uptake",
+   "origin": "swatplus_check_editor_original",
+   "originLabel": "SWAT+ Editor model check",
+   "category": "empirical_screening",
+   "categoryLabel": "Empirical screening",
+   "severity": "warning",
+   "stages": [
+    "evaluation"
+   ],
+   "description": "Plant P uptake below half the applied fertilizer P.",
+   "caveat": "A screening range of the SWAT+ Editor's model check, for a typical agricultural basin: a basin outside it is worth a look, not necessarily wrong.",
+   "enabled": true,
+   "parameters": [
+    {
+     "name": "low",
+     "label": "Lowest plant P uptake over the applied P",
+     "unit": "fraction of applied fertilizer P",
+     "default": 0.5,
+     "value": 0.5
+    }
+   ]
+  },
+  {
+   "id": "psrc.flow_without_load",
+   "origin": "swatplus_check_editor_original",
+   "originLabel": "SWAT+ Editor model check",
+   "category": "structural",
+   "categoryLabel": "Structural consistency",
+   "severity": "warning",
+   "stages": [
+    "evaluation"
+   ],
+   "description": "Inlets and point sources that bring flow but no sediment, phosphorus or nitrogen.",
+   "caveat": null,
+   "enabled": true,
+   "parameters": []
+  },
+  {
+   "id": "psrc.load_without_flow",
+   "origin": "swatplus_check_editor_original",
+   "originLabel": "SWAT+ Editor model check",
+   "category": "structural",
+   "categoryLabel": "Structural consistency",
+   "severity": "warning",
+   "stages": [
+    "evaluation"
+   ],
+   "description": "Inlets and point sources that bring sediment, phosphorus or nitrogen but no flow.",
+   "caveat": null,
+   "enabled": true,
+   "parameters": []
+  },
+  {
+   "id": "psrc.not_present",
+   "origin": "swatplus_check_editor_original",
+   "originLabel": "SWAT+ Editor model check",
+   "category": "characterization",
+   "categoryLabel": "Model characterization",
+   "severity": "info",
+   "stages": [
+    "evaluation"
+   ],
+   "description": "No inlet or point source load at all (reported at info severity).",
+   "caveat": null,
+   "enabled": true,
+   "parameters": []
+  },
+  {
+   "id": "psrc.np_ratio",
+   "origin": "swatplus_check_editor_original",
+   "originLabel": "SWAT+ Editor model check",
+   "category": "empirical_screening",
+   "categoryLabel": "Empirical screening",
+   "severity": "warning",
+   "stages": [
+    "evaluation"
+   ],
+   "description": "The inlet and point-source N:P ratio above 8.8 or below 2.8.",
+   "caveat": "A screening range of the SWAT+ Editor's model check, for a typical agricultural basin: a basin outside it is worth a look, not necessarily wrong.",
+   "enabled": true,
+   "parameters": [
+    {
+     "name": "low",
+     "label": "Lowest N:P ratio of inlets and point sources",
+     "unit": "N:P",
+     "default": 2.8,
+     "value": 2.8
+    },
+    {
+     "name": "high",
+     "label": "Highest N:P ratio of inlets and point sources",
+     "unit": "N:P",
+     "default": 8.8,
+     "value": 8.8
+    }
+   ]
+  },
+  {
+   "id": "psrc.share",
+   "origin": "swatplus_check_editor_original",
+   "originLabel": "SWAT+ Editor model check",
+   "category": "empirical_screening",
+   "categoryLabel": "Empirical screening",
+   "severity": "warning",
+   "stages": [
+    "evaluation"
+   ],
+   "description": "Inlets and point sources above 30 % of flow, 55 % of P, 20 % of N or 30 % of sediment.",
+   "caveat": "A screening range of the SWAT+ Editor's model check, for a typical agricultural basin: a basin outside it is worth a look, not necessarily wrong.",
+   "enabled": true,
+   "parameters": [
+    {
+     "name": "flow_high",
+     "label": "Highest share of the flow",
+     "unit": "% of the basin's total",
+     "default": 30.0,
+     "value": 30.0
+    },
+    {
+     "name": "phosphorus_high",
+     "label": "Highest share of the phosphorus",
+     "unit": "% of the basin's total",
+     "default": 55.0,
+     "value": 55.0
+    },
+    {
+     "name": "nitrogen_high",
+     "label": "Highest share of the nitrogen",
+     "unit": "% of the basin's total",
+     "default": 20.0,
+     "value": 20.0
+    },
+    {
+     "name": "sediment_high",
+     "label": "Highest share of the sediment",
+     "unit": "% of the basin's total",
+     "default": 30.0,
+     "value": 30.0
+    }
+   ]
+  },
+  {
+   "id": "pw.biomass",
+   "origin": "swatplus_check_editor_original",
+   "originLabel": "SWAT+ Editor model check",
+   "category": "empirical_screening",
+   "categoryLabel": "Empirical screening",
+   "severity": "warning",
+   "stages": [
+    "evaluation"
+   ],
+   "description": "Basin biomass below 1.",
+   "caveat": "A screening range of the SWAT+ Editor's model check, for a typical agricultural basin: a basin outside it is worth a look, not necessarily wrong.",
+   "enabled": true,
+   "parameters": [
+    {
+     "name": "low",
+     "label": "Lowest basin biomass",
+     "unit": "as SWAT+ writes it (kg/ha)",
+     "default": 1.0,
+     "value": 1.0
+    }
+   ]
+  },
+  {
+   "id": "pw.n_stress",
+   "origin": "swatplus_check_editor_original",
+   "originLabel": "SWAT+ Editor model check",
+   "category": "empirical_screening",
+   "categoryLabel": "Empirical screening",
+   "severity": "warning",
+   "stages": [
+    "evaluation"
+   ],
+   "description": "Nitrogen stress above 60 (text: 100 days) or below 1.",
+   "caveat": "A screening range of the SWAT+ Editor's model check, for a typical agricultural basin: a basin outside it is worth a look, not necessarily wrong.",
+   "enabled": true,
+   "parameters": [
+    {
+     "name": "low",
+     "label": "Least nitrogen stress",
+     "unit": "days",
+     "default": 1.0,
+     "value": 1.0
+    },
+    {
+     "name": "high",
+     "label": "Most nitrogen stress",
+     "unit": "days",
+     "default": 60.0,
+     "value": 60.0
+    }
+   ]
+  },
+  {
+   "id": "pw.p_stress",
+   "origin": "swatplus_check_editor_original",
+   "originLabel": "SWAT+ Editor model check",
+   "category": "empirical_screening",
+   "categoryLabel": "Empirical screening",
+   "severity": "warning",
+   "stages": [
+    "evaluation"
+   ],
+   "description": "Phosphorus stress above 60 (text: 100 days) or below 1.",
+   "caveat": "A screening range of the SWAT+ Editor's model check, for a typical agricultural basin: a basin outside it is worth a look, not necessarily wrong.",
+   "enabled": true,
+   "parameters": [
+    {
+     "name": "low",
+     "label": "Least phosphorus stress",
+     "unit": "days",
+     "default": 1.0,
+     "value": 1.0
+    },
+    {
+     "name": "high",
+     "label": "Most phosphorus stress",
+     "unit": "days",
+     "default": 60.0,
+     "value": 60.0
+    }
+   ]
+  },
+  {
+   "id": "pw.water_stress",
+   "origin": "swatplus_check_editor_original",
+   "originLabel": "SWAT+ Editor model check",
+   "category": "empirical_screening",
+   "categoryLabel": "Empirical screening",
+   "severity": "warning",
+   "stages": [
+    "evaluation"
+   ],
+   "description": "Water stress above 80 (text: 100 days).",
+   "caveat": "A screening range of the SWAT+ Editor's model check, for a typical agricultural basin: a basin outside it is worth a look, not necessarily wrong.",
+   "enabled": true,
+   "parameters": [
+    {
+     "name": "high",
+     "label": "Most water stress",
+     "unit": "days",
+     "default": 80.0,
+     "value": 80.0
+    }
+   ]
+  },
+  {
+   "id": "pw.yield",
+   "origin": "swatplus_check_editor_original",
+   "originLabel": "SWAT+ Editor model check",
+   "category": "empirical_screening",
+   "categoryLabel": "Empirical screening",
+   "severity": "warning",
+   "stages": [
+    "evaluation"
+   ],
+   "description": "Basin yield below 0.5.",
+   "caveat": "A screening range of the SWAT+ Editor's model check, for a typical agricultural basin: a basin outside it is worth a look, not necessarily wrong.",
+   "enabled": true,
+   "parameters": [
+    {
+     "name": "low",
+     "label": "Lowest basin yield",
+     "unit": "as SWAT+ writes it (kg/ha)",
+     "default": 0.5,
+     "value": 0.5
+    }
+   ]
+  },
+  {
+   "id": "res.evaporation",
+   "origin": "swatplus_check_editor_original",
+   "originLabel": "SWAT+ Editor model check",
+   "category": "empirical_screening",
+   "categoryLabel": "Empirical screening",
+   "severity": "warning",
+   "stages": [
+    "evaluation"
+   ],
+   "description": "Evaporation below 5 % (text: 2%) or above 50 % (text: 30%) of the stored water.",
+   "caveat": "A screening range of the SWAT+ Editor's model check, for a typical agricultural basin: a basin outside it is worth a look, not necessarily wrong.",
+   "enabled": true,
+   "parameters": [
+    {
+     "name": "low",
+     "label": "Lowest evaporation",
+     "unit": "% of the stored water",
+     "default": 5.0,
+     "value": 5.0
+    },
+    {
+     "name": "high",
+     "label": "Highest evaporation",
+     "unit": "% of the stored water",
+     "default": 50.0,
+     "value": 50.0
+    }
+   ]
+  },
+  {
+   "id": "res.nitrogen_trapping",
+   "origin": "swatplus_check_editor_original",
+   "originLabel": "SWAT+ Editor model check",
+   "category": "empirical_screening",
+   "categoryLabel": "Empirical screening",
+   "severity": "warning",
+   "stages": [
+    "evaluation"
+   ],
+   "description": "Nitrogen trapping efficiency below 7 % or above 72 %.",
+   "caveat": "A screening range of the SWAT+ Editor's model check, for a typical agricultural basin: a basin outside it is worth a look, not necessarily wrong.",
+   "enabled": true,
+   "parameters": [
+    {
+     "name": "low",
+     "label": "Lowest nitrogen trapping efficiency",
+     "unit": "%",
+     "default": 7.0,
+     "value": 7.0
+    },
+    {
+     "name": "high",
+     "label": "Highest nitrogen trapping efficiency",
+     "unit": "%",
+     "default": 72.0,
+     "value": 72.0
+    }
+   ]
+  },
+  {
+   "id": "res.phosphorus_trapping",
+   "origin": "swatplus_check_editor_original",
+   "originLabel": "SWAT+ Editor model check",
+   "category": "empirical_screening",
+   "categoryLabel": "Empirical screening",
+   "severity": "warning",
+   "stages": [
+    "evaluation"
+   ],
+   "description": "Phosphorus trapping efficiency below 18 % or above 82 %.",
+   "caveat": "A screening range of the SWAT+ Editor's model check, for a typical agricultural basin: a basin outside it is worth a look, not necessarily wrong.",
+   "enabled": true,
+   "parameters": [
+    {
+     "name": "low",
+     "label": "Lowest phosphorus trapping efficiency",
+     "unit": "%",
+     "default": 18.0,
+     "value": 18.0
+    },
+    {
+     "name": "high",
+     "label": "Highest phosphorus trapping efficiency",
+     "unit": "%",
+     "default": 82.0,
+     "value": 82.0
+    }
+   ]
+  },
+  {
+   "id": "res.sediment_trapping",
+   "origin": "swatplus_check_editor_original",
+   "originLabel": "SWAT+ Editor model check",
+   "category": "empirical_screening",
+   "categoryLabel": "Empirical screening",
+   "severity": "warning",
+   "stages": [
+    "evaluation"
+   ],
+   "description": "Sediment trapping efficiency below 40 % or above 98 %.",
+   "caveat": "A screening range of the SWAT+ Editor's model check, for a typical agricultural basin: a basin outside it is worth a look, not necessarily wrong.",
+   "enabled": true,
+   "parameters": [
+    {
+     "name": "low",
+     "label": "Lowest sediment trapping efficiency",
+     "unit": "%",
+     "default": 40.0,
+     "value": 40.0
+    },
+    {
+     "name": "high",
+     "label": "Highest sediment trapping efficiency",
+     "unit": "%",
+     "default": 98.0,
+     "value": 98.0
+    }
+   ]
+  },
+  {
+   "id": "res.seepage",
+   "origin": "swatplus_check_editor_original",
+   "originLabel": "SWAT+ Editor model check",
+   "category": "empirical_screening",
+   "categoryLabel": "Empirical screening",
+   "severity": "warning",
+   "stages": [
+    "evaluation"
+   ],
+   "description": "Seepage above 25 % (text: 10%) of the stored water.",
+   "caveat": "A screening range of the SWAT+ Editor's model check, for a typical agricultural basin: a basin outside it is worth a look, not necessarily wrong.",
+   "enabled": true,
+   "parameters": [
+    {
+     "name": "high",
+     "label": "Highest seepage",
+     "unit": "% of the stored water",
+     "default": 25.0,
+     "value": 25.0
+    }
+   ]
+  },
+  {
+   "id": "setup.bsn.day_lag_max_as_float",
+   "origin": "swatplus_ai",
+   "originLabel": "SWAT+ai",
+   "category": "numerical",
+   "categoryLabel": "Numerical consistency",
+   "severity": "warning",
+   "stages": [
+    "setup"
+   ],
+   "description": "Warn when parameters.bsn day_lag_max was serialized as a float.",
+   "caveat": null,
+   "enabled": true,
+   "parameters": []
+  },
+  {
+   "id": "setup.cal_parms.fused_limits",
+   "origin": "swatplus_ai",
+   "originLabel": "SWAT+ai",
+   "category": "numerical",
+   "categoryLabel": "Numerical consistency",
+   "severity": "warning",
+   "stages": [
+    "setup"
+   ],
+   "description": "Warn about cal_parms.cal rows whose two limits have no blank between them.",
+   "caveat": null,
+   "enabled": true,
+   "parameters": []
+  },
+  {
+   "id": "setup.cha.min_width_depth",
+   "origin": "swatplus_ai",
+   "originLabel": "SWAT+ai",
+   "category": "physical",
+   "categoryLabel": "Physical consistency",
+   "severity": "warning",
+   "stages": [
+    "setup"
+   ],
+   "description": "Warn about hyd-sed-lte.cha widths or depths below 0.001 m.",
+   "caveat": null,
+   "enabled": true,
+   "parameters": []
+  },
+  {
+   "id": "setup.files_present",
+   "origin": "swatplus_ai",
+   "originLabel": "SWAT+ai",
+   "category": "structural",
+   "categoryLabel": "Structural consistency",
+   "severity": "error",
+   "stages": [
+    "setup"
+   ],
+   "description": "List the input files and data the project is missing, in one finding.",
+   "caveat": null,
+   "enabled": true,
+   "parameters": []
+  },
+  {
+   "id": "setup.hru.data_ids",
+   "origin": "swatplus_ai",
+   "originLabel": "SWAT+ai",
+   "category": "structural",
+   "categoryLabel": "Structural consistency",
+   "severity": "error",
+   "stages": [
+    "setup"
+   ],
+   "description": "Report hru-data.hru ids that make SWAT+ skip, overwrite or leave out records.",
+   "caveat": null,
+   "enabled": true,
+   "parameters": []
+  },
+  {
+   "id": "setup.hru.few_per_subbasin",
+   "origin": "swatplus_ai",
+   "originLabel": "SWAT+ai",
+   "category": "run_configuration",
+   "categoryLabel": "Run configuration",
+   "severity": "warning",
+   "stages": [
+    "setup"
+   ],
+   "description": "Warn when the subbasins have few HRUs on average.",
+   "caveat": "The number of HRUs is a choice of the delineation; few HRUs is right for a homogeneous basin.",
+   "enabled": true,
+   "parameters": [
+    {
+     "name": "low",
+     "label": "Fewest HRUs per subbasin on average",
+     "unit": "HRUs per subbasin",
+     "default": 10.0,
+     "value": 10.0
+    }
+   ]
+  },
+  {
+   "id": "setup.landuse_references",
+   "origin": "swatplus_ai",
+   "originLabel": "SWAT+ai",
+   "category": "structural",
+   "categoryLabel": "Structural consistency",
+   "severity": "error",
+   "stages": [
+    "setup"
+   ],
+   "description": "Flag land-use references to a plant community, schedule, CN table or practice not defined.",
+   "caveat": null,
+   "enabled": true,
+   "parameters": []
+  },
+  {
+   "id": "setup.mgt_date_order",
+   "origin": "swatplus_ai",
+   "originLabel": "SWAT+ai",
+   "category": "structural",
+   "categoryLabel": "Structural consistency",
+   "severity": "warning",
+   "stages": [
+    "setup"
+   ],
+   "description": "Flag scheduled operations that run later than written, or never.",
+   "caveat": null,
+   "enabled": true,
+   "parameters": []
+  },
+  {
+   "id": "setup.mgt_decision_tables",
+   "origin": "swatplus_ai",
+   "originLabel": "SWAT+ai",
+   "category": "structural",
+   "categoryLabel": "Structural consistency",
+   "severity": "error",
+   "stages": [
+    "setup"
+   ],
+   "description": "Flag automatic operations of a schedule whose decision table lum.dtl does not have.",
+   "caveat": null,
+   "enabled": true,
+   "parameters": []
+  },
+  {
+   "id": "setup.object_count_consistency",
+   "origin": "swatplus_ai",
+   "originLabel": "SWAT+ai",
+   "category": "structural",
+   "categoryLabel": "Structural consistency",
+   "severity": "error",
+   "stages": [
+    "setup"
+   ],
+   "description": "Compare the object.cnt counts with the .con rows and with its obj total.",
+   "caveat": null,
+   "enabled": true,
+   "parameters": []
+  },
+  {
+   "id": "setup.pet_method_vs_climate",
+   "origin": "swatplus_ai",
+   "originLabel": "SWAT+ai",
+   "category": "run_configuration",
+   "categoryLabel": "Run configuration",
+   "severity": "warning",
+   "stages": [
+    "setup"
+   ],
+   "description": "Warn when the weather the PET method reads is generated at every station.",
+   "caveat": null,
+   "enabled": true,
+   "parameters": []
+  },
+  {
+   "id": "setup.printed_years_vs_observed",
+   "origin": "swatplus_ai",
+   "originLabel": "SWAT+ai",
+   "category": "run_configuration",
+   "categoryLabel": "Run configuration",
+   "severity": "warning",
+   "stages": [
+    "setup"
+   ],
+   "description": "Warn when printed years have no observed streamflow or no observed precipitation.",
+   "caveat": null,
+   "enabled": true,
+   "parameters": []
+  },
+  {
+   "id": "setup.reservoir_connections",
+   "origin": "swatplus_ai",
+   "originLabel": "SWAT+ai",
+   "category": "structural",
+   "categoryLabel": "Structural consistency",
+   "severity": "warning",
+   "stages": [
+    "setup"
+   ],
+   "description": "Warn about reservoirs that no channel flows into, or that have no channel as outlet.",
+   "caveat": null,
+   "enabled": true,
+   "parameters": []
+  },
+  {
+   "id": "setup.sft.plant_layout",
+   "origin": "swatplus_ai",
+   "originLabel": "SWAT+ai",
+   "category": "numerical",
+   "categoryLabel": "Numerical consistency",
+   "severity": "warning",
+   "stages": [
+    "setup"
+   ],
+   "description": "Warn about plant soft-calibration group layouts SWAT+ reads differently.",
+   "caveat": null,
+   "enabled": true,
+   "parameters": []
+  },
+  {
+   "id": "setup.sim_period_sanity",
+   "origin": "swatplus_ai",
+   "originLabel": "SWAT+ai",
+   "category": "run_configuration",
+   "categoryLabel": "Run configuration",
+   "severity": "error",
+   "stages": [
+    "setup"
+   ],
+   "description": "Catch an inverted year range, or a one-year run that ends before it starts.",
+   "caveat": null,
+   "enabled": true,
+   "parameters": []
+  },
+  {
+   "id": "setup.sol.null_values",
+   "origin": "swatplus_ai",
+   "originLabel": "SWAT+ai",
+   "category": "numerical",
+   "categoryLabel": "Numerical consistency",
+   "severity": "error",
+   "stages": [
+    "setup"
+   ],
+   "description": "Warn about the literal null in numeric soils.sol values.",
+   "caveat": null,
+   "enabled": true,
+   "parameters": []
+  },
+  {
+   "id": "setup.unused_inputs",
+   "origin": "swatplus_ai",
+   "originLabel": "SWAT+ai",
+   "category": "structural",
+   "categoryLabel": "Structural consistency",
+   "severity": "info",
+   "stages": [
+    "setup"
+   ],
+   "description": "List the input files in the project folder that SWAT+ will not use, in one finding.",
+   "caveat": null,
+   "enabled": true,
+   "parameters": []
+  },
+  {
+   "id": "setup.warmup_length",
+   "origin": "swatplus_ai",
+   "originLabel": "SWAT+ai",
+   "category": "run_configuration",
+   "categoryLabel": "Run configuration",
+   "severity": "warning",
+   "stages": [
+    "setup"
+   ],
+   "description": "Warn when the warm-up is under 3 years; an error when it covers the whole run.",
+   "caveat": "Three years is modelling practice; a basin with large stores (aquifers, reservoirs) may need more.",
+   "enabled": true,
+   "parameters": [
+    {
+     "name": "recommended",
+     "label": "Warm-up years recommended",
+     "unit": "years",
+     "default": 3.0,
+     "value": 3.0
+    }
+   ]
+  },
+  {
+   "id": "setup.weather_links",
+   "origin": "swatplus_ai",
+   "originLabel": "SWAT+ai",
+   "category": "structural",
+   "categoryLabel": "Structural consistency",
+   "severity": "error",
+   "stages": [
+    "setup"
+   ],
+   "description": "Flag weather station and weather generator names that are not defined.",
+   "caveat": null,
+   "enabled": true,
+   "parameters": []
+  },
+  {
+   "id": "wb.et_precip_ratio",
+   "origin": "swatplus_check_editor_original",
+   "originLabel": "SWAT+ Editor model check",
+   "category": "physical",
+   "categoryLabel": "Physical consistency",
+   "severity": "warning",
+   "stages": [
+    "evaluation"
+   ],
+   "description": "ET greater than precipitation.",
+   "caveat": "ET above precipitation is possible with irrigation or water brought in from elsewhere.",
+   "enabled": true,
+   "parameters": []
+  },
+  {
+   "id": "wb.gw_ratio",
+   "origin": "swatplus_check_editor_original",
+   "originLabel": "SWAT+ Editor model check",
+   "category": "empirical_screening",
+   "categoryLabel": "Empirical screening",
+   "severity": "warning",
+   "stages": [
+    "evaluation"
+   ],
+   "description": "Groundwater (aquifer return flow) share of total flow above 0.69 or below 0.22.",
+   "caveat": "The share of baseflow depends on climate and geology: a karst or deep-aquifer basin can be outside the range with a correct model.",
+   "enabled": true,
+   "parameters": [
+    {
+     "name": "low",
+     "label": "Lowest groundwater share",
+     "unit": "fraction of total flow",
+     "default": 0.22,
+     "value": 0.22
+    },
+    {
+     "name": "high",
+     "label": "Highest groundwater share",
+     "unit": "fraction of total flow",
+     "default": 0.69,
+     "value": 0.69
+    }
+   ]
+  },
+  {
+   "id": "wb.latq_vs_gw",
+   "origin": "swatplus_check_editor_original",
+   "originLabel": "SWAT+ Editor model check",
+   "category": "empirical_screening",
+   "categoryLabel": "Empirical screening",
+   "severity": "warning",
+   "stages": [
+    "evaluation"
+   ],
+   "description": "Lateral flow greater than groundwater (aquifer return) flow.",
+   "caveat": "Lateral flow above groundwater flow can be right in shallow soils over impermeable rock.",
+   "enabled": true,
+   "parameters": []
+  },
+  {
+   "id": "wb.precip_range",
+   "origin": "swatplus_check_editor_original",
+   "originLabel": "SWAT+ Editor model check",
+   "category": "empirical_screening",
+   "categoryLabel": "Empirical screening",
+   "severity": "warning",
+   "stages": [
+    "evaluation"
+   ],
+   "description": "Precipitation below 65 mm or above 3400 mm per year.",
+   "caveat": "Desert and very wet tropical basins can be outside the range.",
+   "enabled": true,
+   "parameters": [
+    {
+     "name": "low",
+     "label": "Lowest annual precipitation",
+     "unit": "mm/yr",
+     "default": 65.0,
+     "value": 65.0
+    },
+    {
+     "name": "high",
+     "label": "Highest annual precipitation",
+     "unit": "mm/yr",
+     "default": 3400.0,
+     "value": 3400.0
+    }
+   ]
+  },
+  {
+   "id": "wb.surq_ratio",
+   "origin": "swatplus_check_editor_original",
+   "originLabel": "SWAT+ Editor model check",
+   "category": "empirical_screening",
+   "categoryLabel": "Empirical screening",
+   "severity": "warning",
+   "stages": [
+    "evaluation"
+   ],
+   "description": "Surface runoff share of total flow above 0.78 or below 0.31.",
+   "caveat": "The share of surface runoff depends on soils, slopes and land use: a forested or very permeable basin can be outside the range with a correct model.",
+   "enabled": true,
+   "parameters": [
+    {
+     "name": "low",
+     "label": "Lowest surface runoff share",
+     "unit": "fraction of total flow",
+     "default": 0.31,
+     "value": 0.31
+    },
+    {
+     "name": "high",
+     "label": "Highest surface runoff share",
+     "unit": "fraction of total flow",
+     "default": 0.78,
+     "value": 0.78
+    }
+   ]
+  },
+  {
+   "id": "wb.surq_vs_cn",
+   "origin": "swatplus_check_editor_original",
+   "originLabel": "SWAT+ Editor model check",
+   "category": "empirical_screening",
+   "categoryLabel": "Empirical screening",
+   "severity": "warning",
+   "stages": [
+    "evaluation"
+   ],
+   "description": "Surface runoff more than 1.5 or less than 0.5 times the CN-based expectation.",
+   "caveat": "A screening range of the SWAT+ Editor's model check, for a typical agricultural basin: a basin outside it is worth a look, not necessarily wrong.",
+   "enabled": true,
+   "parameters": [
+    {
+     "name": "low",
+     "label": "Lowest surface runoff over its CN-based expectation",
+     "unit": "ratio to the expected value",
+     "default": 0.5,
+     "value": 0.5
+    },
+    {
+     "name": "high",
+     "label": "Highest surface runoff over its CN-based expectation",
+     "unit": "ratio to the expected value",
+     "default": 1.5,
+     "value": 1.5
+    }
+   ]
+  },
+  {
+   "id": "wb.water_yield_ratio",
+   "origin": "swatplus_check_editor_original",
+   "originLabel": "SWAT+ Editor model check",
+   "category": "empirical_screening",
+   "categoryLabel": "Empirical screening",
+   "severity": "warning",
+   "stages": [
+    "evaluation"
+   ],
+   "description": "Total flow more than 1.5 or less than 0.5 times 0.26 x precip.",
+   "caveat": "A screening range of the SWAT+ Editor's model check, for a typical agricultural basin: a basin outside it is worth a look, not necessarily wrong.",
+   "enabled": true,
+   "parameters": [
+    {
+     "name": "low",
+     "label": "Lowest water yield over 0.26 x precipitation",
+     "unit": "ratio to the expected value",
+     "default": 0.5,
+     "value": 0.5
+    },
+    {
+     "name": "high",
+     "label": "Highest water yield over 0.26 x precipitation",
+     "unit": "ratio to the expected value",
+     "default": 1.5,
+     "value": 1.5
+    }
+   ]
+  },
+  {
+   "id": "wx.lapse_elevations",
+   "origin": "swatplus_ai",
+   "originLabel": "SWAT+ai",
+   "category": "physical",
+   "categoryLabel": "Physical consistency",
+   "severity": "warning",
+   "stages": [
+    "setup"
+   ],
+   "description": "Warn when the elevation lapse rates rely on station elevations of 0.",
+   "caveat": null,
+   "enabled": true,
+   "parameters": [
+    {
+     "name": "elevation_low",
+     "label": "Mean HRU elevation above which a gauge at 0 m is reported",
+     "unit": "m",
+     "default": 100.0,
+     "value": 100.0
+    }
+   ]
+  },
+  {
+   "id": "wx.missing_data",
+   "origin": "swatplus_ai",
+   "originLabel": "SWAT+ai",
+   "category": "empirical_screening",
+   "categoryLabel": "Empirical screening",
+   "severity": "warning",
+   "stages": [
+    "setup"
+   ],
+   "description": "Warn about observed files with a simulated year more than 10% missing.",
+   "caveat": "The 10 % limit is modelling practice; the SWAT+ documentation gives none.",
+   "enabled": true,
+   "parameters": [
+    {
+     "name": "high",
+     "label": "Largest share of a year's days missing",
+     "unit": "fraction of a year's days",
+     "default": 0.1,
+     "value": 0.1
+    }
+   ]
+  },
+  {
+   "id": "wx.observed_ranges",
+   "origin": "swatplus_ai",
+   "originLabel": "SWAT+ai",
+   "category": "physical",
+   "categoryLabel": "Physical consistency",
+   "severity": "warning",
+   "stages": [
+    "setup"
+   ],
+   "description": "Warn about observed daily values that no station can measure.",
+   "caveat": null,
+   "enabled": true,
+   "parameters": []
+  },
+  {
+   "id": "wx.observed_vs_wgn",
+   "origin": "swatplus_ai",
+   "originLabel": "SWAT+ai",
+   "category": "empirical_screening",
+   "categoryLabel": "Empirical screening",
+   "severity": "warning",
+   "stages": [
+    "setup"
+   ],
+   "description": "Warn when a station's observed annual precipitation is far from its generator's.",
+   "caveat": "The generator's statistics come from another period or another station: a difference can be real climate.",
+   "enabled": true,
+   "parameters": [
+    {
+     "name": "high",
+     "label": "Largest difference of annual precipitation from the generator's",
+     "unit": "fraction",
+     "default": 0.3,
+     "value": 0.3
+    }
+   ]
+  },
+  {
+   "id": "wx.precipitation_density",
+   "origin": "swatplus_ai",
+   "originLabel": "SWAT+ai",
+   "category": "empirical_screening",
+   "categoryLabel": "Empirical screening",
+   "severity": "warning",
+   "stages": [
+    "setup"
+   ],
+   "description": "Warn when the basin has more than 250 km² per observed precipitation station.",
+   "caveat": "250 km² per station is the World Meteorological Organization's density for mountain regions; flat basins can do with fewer.",
+   "enabled": true,
+   "parameters": [
+    {
+     "name": "high",
+     "label": "Largest basin area per precipitation station",
+     "unit": "km² per station",
+     "default": 250.0,
+     "value": 250.0
+    }
+   ]
+  },
+  {
+   "id": "wx.source_consistency",
+   "origin": "swatplus_ai",
+   "originLabel": "SWAT+ai",
+   "category": "structural",
+   "categoryLabel": "Structural consistency",
+   "severity": "error",
+   "stages": [
+    "setup"
+   ],
+   "description": "Cross-check weather-sta.cli against each per-variable index.",
+   "caveat": null,
+   "enabled": true,
+   "parameters": []
+  },
+  {
+   "id": "wx.wgn_dew_point",
+   "origin": "swatplus_ai",
+   "originLabel": "SWAT+ai",
+   "category": "physical",
+   "categoryLabel": "Physical consistency",
+   "severity": "warning",
+   "stages": [
+    "setup"
+   ],
+   "description": "Warn about weather generator dew points that give an unrealistic humidity.",
+   "caveat": null,
+   "enabled": true,
+   "parameters": [
+    {
+     "name": "humidity_low",
+     "label": "Lowest mean relative humidity in a wet month",
+     "unit": "fraction",
+     "default": 0.25,
+     "value": 0.25
+    },
+    {
+     "name": "wet_days",
+     "label": "Wet days that make a month wet",
+     "unit": "days",
+     "default": 10.0,
+     "value": 10.0
+    },
+    {
+     "name": "cold_station",
+     "label": "Mean temperature below which humidity-like values may be dew points",
+     "unit": "°C",
+     "default": 5.0,
+     "value": 5.0
+    }
+   ]
+  },
+  {
+   "id": "wx.wgn_ranges",
+   "origin": "swatplus_ai",
+   "originLabel": "SWAT+ai",
+   "category": "empirical_screening",
+   "categoryLabel": "Empirical screening",
+   "severity": "warning",
+   "stages": [
+    "setup"
+   ],
+   "description": "Warn about weather generator statistics outside the documented ranges.",
+   "caveat": "The ranges are the documented ones of the weather generator's file; an extreme climate can be outside them.",
+   "enabled": true,
+   "parameters": [
+    {
+     "name": "tmp_max_ave_low",
+     "label": "tmp_max_ave: lowest",
+     "unit": "",
+     "default": -30.0,
+     "value": -30.0
+    },
+    {
+     "name": "tmp_max_ave_high",
+     "label": "tmp_max_ave: highest",
+     "unit": "",
+     "default": 50.0,
+     "value": 50.0
+    },
+    {
+     "name": "tmp_min_ave_low",
+     "label": "tmp_min_ave: lowest",
+     "unit": "",
+     "default": -40.0,
+     "value": -40.0
+    },
+    {
+     "name": "tmp_min_ave_high",
+     "label": "tmp_min_ave: highest",
+     "unit": "",
+     "default": 40.0,
+     "value": 40.0
+    },
+    {
+     "name": "tmp_max_sd_low",
+     "label": "tmp_max_sd: lowest",
+     "unit": "",
+     "default": 0.1,
+     "value": 0.1
+    },
+    {
+     "name": "tmp_max_sd_high",
+     "label": "tmp_max_sd: highest",
+     "unit": "",
+     "default": 100.0,
+     "value": 100.0
+    },
+    {
+     "name": "tmp_min_sd_low",
+     "label": "tmp_min_sd: lowest",
+     "unit": "",
+     "default": 0.1,
+     "value": 0.1
+    },
+    {
+     "name": "tmp_min_sd_high",
+     "label": "tmp_min_sd: highest",
+     "unit": "",
+     "default": 30.0,
+     "value": 30.0
+    },
+    {
+     "name": "pcp_ave_low",
+     "label": "pcp_ave: lowest",
+     "unit": "",
+     "default": 0.0,
+     "value": 0.0
+    },
+    {
+     "name": "pcp_ave_high",
+     "label": "pcp_ave: highest",
+     "unit": "",
+     "default": 600.0,
+     "value": 600.0
+    },
+    {
+     "name": "pcp_sd_low",
+     "label": "pcp_sd: lowest",
+     "unit": "",
+     "default": 0.1,
+     "value": 0.1
+    },
+    {
+     "name": "pcp_sd_high",
+     "label": "pcp_sd: highest",
+     "unit": "",
+     "default": 50.0,
+     "value": 50.0
+    },
+    {
+     "name": "pcp_skew_low",
+     "label": "pcp_skew: lowest",
+     "unit": "",
+     "default": -50.0,
+     "value": -50.0
+    },
+    {
+     "name": "pcp_skew_high",
+     "label": "pcp_skew: highest",
+     "unit": "",
+     "default": 20.0,
+     "value": 20.0
+    },
+    {
+     "name": "wet_dry_low",
+     "label": "wet_dry: lowest",
+     "unit": "",
+     "default": 0.0,
+     "value": 0.0
+    },
+    {
+     "name": "wet_dry_high",
+     "label": "wet_dry: highest",
+     "unit": "",
+     "default": 0.95,
+     "value": 0.95
+    },
+    {
+     "name": "wet_wet_low",
+     "label": "wet_wet: lowest",
+     "unit": "",
+     "default": 0.0,
+     "value": 0.0
+    },
+    {
+     "name": "wet_wet_high",
+     "label": "wet_wet: highest",
+     "unit": "",
+     "default": 0.95,
+     "value": 0.95
+    },
+    {
+     "name": "pcp_days_low",
+     "label": "pcp_days: lowest",
+     "unit": "",
+     "default": 0.0,
+     "value": 0.0
+    },
+    {
+     "name": "pcp_days_high",
+     "label": "pcp_days: highest",
+     "unit": "",
+     "default": 31.0,
+     "value": 31.0
+    },
+    {
+     "name": "pcp_hhr_low",
+     "label": "pcp_hhr: lowest",
+     "unit": "",
+     "default": 0.0,
+     "value": 0.0
+    },
+    {
+     "name": "pcp_hhr_high",
+     "label": "pcp_hhr: highest",
+     "unit": "",
+     "default": 125.0,
+     "value": 125.0
+    },
+    {
+     "name": "slr_ave_low",
+     "label": "slr_ave: lowest",
+     "unit": "",
+     "default": 0.0,
+     "value": 0.0
+    },
+    {
+     "name": "slr_ave_high",
+     "label": "slr_ave: highest",
+     "unit": "",
+     "default": 750.0,
+     "value": 750.0
+    },
+    {
+     "name": "dew_ave_low",
+     "label": "dew_ave: lowest",
+     "unit": "",
+     "default": -50.0,
+     "value": -50.0
+    },
+    {
+     "name": "dew_ave_high",
+     "label": "dew_ave: highest",
+     "unit": "",
+     "default": 25.0,
+     "value": 25.0
+    },
+    {
+     "name": "wnd_ave_low",
+     "label": "wnd_ave: lowest",
+     "unit": "",
+     "default": 0.0,
+     "value": 0.0
+    },
+    {
+     "name": "wnd_ave_high",
+     "label": "wnd_ave: highest",
+     "unit": "",
+     "default": 100.0,
+     "value": 100.0
+    }
+   ]
+  },
+  {
+   "id": "wx.wgn_solar",
+   "origin": "swatplus_ai",
+   "originLabel": "SWAT+ai",
+   "category": "physical",
+   "categoryLabel": "Physical consistency",
+   "severity": "warning",
+   "stages": [
+    "setup"
+   ],
+   "description": "Warn when a generator's mean solar radiation exceeds the most the latitude allows.",
+   "caveat": null,
+   "enabled": true,
+   "parameters": []
+  }
+ ],
+ "changed": false
+}

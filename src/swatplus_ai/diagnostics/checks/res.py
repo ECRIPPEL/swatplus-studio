@@ -26,7 +26,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
-from swatplus_ai.diagnostics.registry import CheckResult, register_check
+from swatplus_ai.diagnostics.registry import CheckResult, register_check, threshold
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -117,13 +117,13 @@ def res_sediment_trapping(project: TxtInOutProject) -> list[CheckResult]:
         (
             (
                 "Sediment trapping efficiency less than 40% at one or more reservoirs",
-                lambda v: v < 40,
-                "below 40 %",
+                lambda v: v < threshold("low"),
+                f"below {threshold('low'):g} %",
             ),
             (
                 "Sediment trapping efficiency greater than 98% at one or more reservoirs",
-                lambda v: v > 98,
-                "above 98 %",
+                lambda v: v > threshold("high"),
+                f"above {threshold('high'):g} %",
             ),
         ),
         "sediment trapping",
@@ -140,13 +140,13 @@ def res_nitrogen_trapping(project: TxtInOutProject) -> list[CheckResult]:
         (
             (
                 "Nitrogen trapping efficiency less than 7% at one or more reservoirs",
-                lambda v: v < 7,
-                "below 7 %",
+                lambda v: v < threshold("low"),
+                f"below {threshold('low'):g} %",
             ),
             (
                 "Nitrogen trapping efficiency greater than 72% at one or more reservoirs",
-                lambda v: v > 72,
-                "above 72 %",
+                lambda v: v > threshold("high"),
+                f"above {threshold('high'):g} %",
             ),
         ),
         "nitrogen trapping",
@@ -163,13 +163,13 @@ def res_phosphorus_trapping(project: TxtInOutProject) -> list[CheckResult]:
         (
             (
                 "Phosphorus trapping efficiency less than 18% at one or more reservoirs",
-                lambda v: v < 18,
-                "below 18 %",
+                lambda v: v < threshold("low"),
+                f"below {threshold('low'):g} %",
             ),
             (
                 "Phosphorus trapping efficiency greater than 82% at one or more reservoirs",
-                lambda v: v > 82,
-                "above 82 %",
+                lambda v: v > threshold("high"),
+                f"above {threshold('high'):g} %",
             ),
         ),
         "phosphorus trapping",
@@ -186,13 +186,13 @@ def res_evaporation(project: TxtInOutProject) -> list[CheckResult]:
         (
             (
                 "Evaporation losses are less than 2% at one or more reservoirs",
-                lambda v: v < 5,
-                "below 5 %",
+                lambda v: v < threshold("low"),
+                f"below {threshold('low'):g} %",
             ),
             (
                 "Evaporation losses are more than 30% at one or more reservoirs",
-                lambda v: v > 50,
-                "above 50 %",
+                lambda v: v > threshold("high"),
+                f"above {threshold('high'):g} %",
             ),
         ),
         "evap / flo_stor",
@@ -209,8 +209,8 @@ def res_seepage(project: TxtInOutProject) -> list[CheckResult]:
         (
             (
                 "Seepage losses are more than 10% at one or more reservoirs",
-                lambda v: v > 25,
-                "above 25 %",
+                lambda v: v > threshold("high"),
+                f"above {threshold('high'):g} %",
             ),
         ),
         "seep / flo_stor",

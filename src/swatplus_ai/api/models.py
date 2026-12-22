@@ -160,6 +160,52 @@ class HydrographPointVM(BaseModel):
     high: float | None = None
 
 
+class ThresholdVM(BaseModel):
+    """One threshold of a rule: its default and the value the project uses."""
+
+    model_config = _vm_config()
+
+    name: str
+    label: str
+    unit: str
+    default: float
+    value: float
+
+
+class RuleSettingVM(BaseModel):
+    """One rule as the Settings tab shows it, with the project's choices.
+
+    ``origin`` is ``swatplus_check_editor_original`` for the rules that
+    reproduce the SWAT+ Editor's model check, ``swatplus_ai`` for the app's
+    own; ``parameters`` are the limits it tests a value against (none for a
+    rule that only finds something or not).
+    """
+
+    model_config = _vm_config()
+
+    id: str
+    origin: Literal["swatplus_check_editor_original", "swatplus_ai"]
+    origin_label: str
+    category: str
+    category_label: str
+    severity: Literal["info", "warning", "error"]
+    stages: list[str]
+    description: str
+    caveat: str | None
+    enabled: bool
+    parameters: list[ThresholdVM]
+
+
+class RuleSettingsVM(BaseModel):
+    """Every rule with the open project's choices (``GET /api/rules/settings``)."""
+
+    model_config = _vm_config()
+
+    rules: list[RuleSettingVM]
+    changed: bool
+    """The project turned some rule off or changed some threshold."""
+
+
 class AssistantInfoVM(BaseModel):
     """Which LLM answers the UI's AI features (``GET /api/assistant``), and what is saved.
 
@@ -794,8 +840,11 @@ __all__ = [
     "NitrogenBalanceVM",
     "PhosphorusBalanceVM",
     "ProjectMeta",
+    "RuleSettingVM",
+    "RuleSettingsVM",
     "SensitivityBlockVM",
     "SensitivitySettingsVM",
     "Severity",
+    "ThresholdVM",
     "WaterBalanceVM",
 ]

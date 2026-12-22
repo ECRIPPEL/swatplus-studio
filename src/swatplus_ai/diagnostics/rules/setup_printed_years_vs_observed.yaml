@@ -1,5 +1,7 @@
 id: setup.printed_years_vs_observed
 severity: warning
+origin: swatplus_ai
+category: run_configuration
 stage: [setup]
 requires: [time_sim, print_prt]
 check: setup_printed_years_vs_observed

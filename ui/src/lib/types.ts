@@ -8,6 +8,9 @@ import type { FindingVM } from "./schemas";
 
 export type {
   AssistantInfoVM as AssistantInfo,
+  RuleSettingsVM as RuleSettings,
+  RuleSettingVM as RuleSetting,
+  ThresholdVM as RuleThreshold,
   Citation,
   FindingVM as Finding,
   GaugeFitVM as GaugeFit,
@@ -537,4 +540,10 @@ export interface ValidationChoice {
   calibration: string;
   period: ValidationPeriod;
   stations: string[];
+}
+
+// What the Settings tab sends to keep a project's choices about the rules.
+export interface RuleChoices {
+  disabled: string[];
+  thresholds: Record<string, Record<string, number>>;
 }

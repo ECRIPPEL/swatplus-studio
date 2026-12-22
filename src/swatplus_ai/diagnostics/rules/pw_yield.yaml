@@ -1,5 +1,11 @@
 id: pw.yield
 severity: warning
+origin: swatplus_check_editor_original
+category: empirical_screening
+caveat: >-
+  A screening range of the SWAT+ Editor's model check, for a typical agricultural basin: a basin outside it is worth a look, not necessarily wrong.
+parameters:
+  low: {value: 0.5, unit: "as SWAT+ writes it (kg/ha)", label: "Lowest basin yield"}
 stage: [evaluation]
 requires: [outputs.basin_pw_aa]
 check: pw_yield

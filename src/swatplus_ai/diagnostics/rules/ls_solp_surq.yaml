@@ -1,5 +1,12 @@
 id: ls.solp_surq
 severity: warning
+origin: swatplus_check_editor_original
+category: empirical_screening
+caveat: >-
+  A screening range of the SWAT+ Editor's model check, for a typical agricultural basin: a basin outside it is worth a look, not necessarily wrong.
+parameters:
+  low: {value: 0.025, unit: "kg/ha", label: "Lowest soluble P in surface runoff"}
+  high: {value: 1.2, unit: "kg/ha", label: "Highest soluble P in surface runoff"}
 stage: [evaluation]
 requires: [outputs.basin_ls_aa]
 check: ls_solp_surq

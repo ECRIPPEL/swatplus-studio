@@ -1,5 +1,12 @@
 id: res.phosphorus_trapping
 severity: warning
+origin: swatplus_check_editor_original
+category: empirical_screening
+caveat: >-
+  A screening range of the SWAT+ Editor's model check, for a typical agricultural basin: a basin outside it is worth a look, not necessarily wrong.
+parameters:
+  low: {value: 18.0, unit: "%", label: "Lowest phosphorus trapping efficiency"}
+  high: {value: 82.0, unit: "%", label: "Highest phosphorus trapping efficiency"}
 stage: [evaluation]
 requires: [outputs.reservoir_aa]
 check: res_phosphorus_trapping

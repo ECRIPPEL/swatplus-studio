@@ -1,5 +1,12 @@
 id: ls.orgn
 severity: warning
+origin: swatplus_check_editor_original
+category: empirical_screening
+caveat: >-
+  A screening range of the SWAT+ Editor's model check, for a typical agricultural basin: a basin outside it is worth a look, not necessarily wrong.
+parameters:
+  low: {value: 0.3, unit: "kg/ha", label: "Lowest organic N with sediment"}
+  high: {value: 33.0, unit: "kg/ha", label: "Highest organic N with sediment"}
 stage: [evaluation]
 requires: [outputs.basin_ls_aa]
 check: ls_orgn

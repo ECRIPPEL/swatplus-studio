@@ -7,6 +7,7 @@ import PageHeader from "@/components/PageHeader";
 import AboutDialog from "@/components/AboutDialog";
 import AssistantKeyDialog from "@/components/AssistantKeyDialog";
 import CalibrationOptionsPanel from "@/components/CalibrationOptionsPanel";
+import RuleSettingsPanel from "@/components/RuleSettingsPanel";
 import NumberField from "@/components/NumberField";
 import { useTheme } from "@/components/ThemeProvider";
 import { aiAvailable, useAssistantInfo } from "@/lib/assistant";
@@ -21,10 +22,11 @@ const THEMES = [
   { id: "system", label: "Same as Windows", icon: Monitor },
 ] as const;
 
-// The tabs of the screen; ?tab=calibration opens the second one.
+// The tabs of the screen; ?tab=calibration or ?tab=rules opens another one.
 const TABS = [
   { id: "general", label: "General" },
   { id: "calibration", label: "Calibration · advanced options" },
+  { id: "rules", label: "Setup Check rules" },
 ] as const;
 
 // What the screens remember in this browser: which sections are open.
@@ -148,7 +150,8 @@ export default function Settings() {
   const [layoutReset, setLayoutReset] = useState(false);
   const aiOn = aiAvailable(assistant);
   const [params, setParams] = useSearchParams();
-  const tab = params.get("tab") === "calibration" ? "calibration" : "general";
+  const asked = params.get("tab");
+  const tab = asked === "calibration" || asked === "rules" ? asked : "general";
 
   return (
     <div className="mx-auto max-w-[860px] space-y-6">
@@ -158,7 +161,9 @@ export default function Settings() {
         desc={
           tab === "general"
             ? "A few choices about how the app looks and works on this computer. Nothing here changes your SWAT+ project."
-            : "How a calibration searches for parameter values: runs, sampling, sensitivity analysis, when a run is accepted and how the ranges narrow. The standard method needs no change here."
+            : tab === "rules"
+              ? "Turn each rule of the Setup Check on or off, and change the limits of the rules that test a value against a range. The defaults are a starting point: an unusual basin or a modified SWAT+ may need others."
+              : "How a calibration searches for parameter values: runs, sampling, sensitivity analysis, when a run is accepted and how the ranges narrow. The standard method needs no change here."
         }
       />
 
@@ -182,6 +187,7 @@ export default function Settings() {
       </div>
 
       {tab === "calibration" ? <CalibrationOptionsPanel /> : null}
+      {tab === "rules" ? <RuleSettingsPanel /> : null}
 
       <Card className={cn("shadow-card", tab !== "general" && "hidden")}>
         <CardContent className="divide-y divide-border/60 px-5 py-1">

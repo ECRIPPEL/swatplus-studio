@@ -1,5 +1,7 @@
 id: setup.reservoir_connections
 severity: warning
+origin: swatplus_ai
+category: structural
 stage: [setup]
 requires: []
 check: setup_reservoir_connections

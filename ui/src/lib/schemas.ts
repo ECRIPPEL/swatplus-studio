@@ -714,6 +714,53 @@ export interface ProjectMeta {
   weatherStations: number;
 }
 /**
+ * One rule as the Settings tab shows it, with the project's choices.
+ *
+ * ``origin`` is ``swatplus_check_editor_original`` for the rules that
+ * reproduce the SWAT+ Editor's model check, ``swatplus_ai`` for the app's
+ * own; ``parameters`` are the limits it tests a value against (none for a
+ * rule that only finds something or not).
+ *
+ * This interface was referenced by `SwatplusAiApi`'s JSON-Schema
+ * via the `definition` "RuleSettingVM".
+ */
+export interface RuleSettingVM {
+  category: string;
+  categoryLabel: string;
+  caveat: string | null;
+  description: string;
+  enabled: boolean;
+  id: string;
+  origin: "swatplus_check_editor_original" | "swatplus_ai";
+  originLabel: string;
+  parameters: ThresholdVM[];
+  severity: "info" | "warning" | "error";
+  stages: string[];
+}
+/**
+ * One threshold of a rule: its default and the value the project uses.
+ *
+ * This interface was referenced by `SwatplusAiApi`'s JSON-Schema
+ * via the `definition` "ThresholdVM".
+ */
+export interface ThresholdVM {
+  default: number;
+  label: string;
+  name: string;
+  unit: string;
+  value: number;
+}
+/**
+ * Every rule with the open project's choices (``GET /api/rules/settings``).
+ *
+ * This interface was referenced by `SwatplusAiApi`'s JSON-Schema
+ * via the `definition` "RuleSettingsVM".
+ */
+export interface RuleSettingsVM {
+  changed: boolean;
+  rules: RuleSettingVM[];
+}
+/**
  * The setup check of the open project (``GET`` / ``POST /api/setup-check``).
  *
  * ``idle`` until the UI runs it; ``running`` while the project is read

@@ -16,7 +16,6 @@ from __future__ import annotations
 
 from swatplus_ai.diagnostics.checks import cal as _cal  # noqa: F401  (side-effect import)
 from swatplus_ai.diagnostics.checks import chan as _chan  # noqa: F401 — side-effect import
-from swatplus_ai.diagnostics.checks import crop as _crop  # noqa: F401  (side-effect import)
 from swatplus_ai.diagnostics.checks import gauge as _gauge  # noqa: F401  (side-effect import)
 from swatplus_ai.diagnostics.checks import hru as _hru  # noqa: F401 — side-effect import
 from swatplus_ai.diagnostics.checks import instream as _instream  # noqa: F401  (side-effect import)

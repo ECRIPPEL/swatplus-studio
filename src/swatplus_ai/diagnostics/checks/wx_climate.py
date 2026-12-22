@@ -30,7 +30,7 @@ from swatplus_ai.diagnostics.checks._climate import (
     used_generators,
     wgn_stations,
 )
-from swatplus_ai.diagnostics.registry import CheckResult, register_check
+from swatplus_ai.diagnostics.registry import CheckResult, register_check, threshold
 
 if TYPE_CHECKING:
     from swatplus_ai.parser.txtinout import TxtInOutProject
@@ -40,7 +40,6 @@ if TYPE_CHECKING:
 # wx.missing_data
 # ---------------------------------------------------------------------------
 
-MISSING_SHARE_LIMIT = 0.10  # modelling practice; the SWAT+ I/O docs give no limit
 _YEARS_NAMED = 6
 
 
@@ -75,7 +74,7 @@ def wx_missing_data(project: TxtInOutProject) -> list[CheckResult]:
             bad = [
                 (year, share)
                 for year, _, _ in years
-                if (share := data.missing_share.get(year, 1.0)) > MISSING_SHARE_LIMIT
+                if (share := data.missing_share.get(year, 1.0)) > threshold("high")
             ]
             if bad:
                 detail[filename] = bad
@@ -89,7 +88,7 @@ def wx_missing_data(project: TxtInOutProject) -> list[CheckResult]:
                     "variable": VARIABLE_NAMES[var],
                     "count": len(flagged),
                     "files": named(flagged),
-                    "limit": f"{MISSING_SHARE_LIMIT * 100:.0f}%",
+                    "limit": f"{threshold('high') * 100:g}%",
                     "years": {f: [y for y, _ in v] for f, v in detail.items()},
                 },
             ),
@@ -219,8 +218,6 @@ def setup_printed_years_vs_observed(project: TxtInOutProject) -> CheckResult | N
 # wx.precipitation_density
 # ---------------------------------------------------------------------------
 
-WMO_KM2_PER_STATION = 250.0  # WMO-No. 168 (2008), Table I.2.6: mountains, non-recording
-
 
 @register_check("wx_precipitation_density")
 def wx_precipitation_density(project: TxtInOutProject) -> CheckResult | None:
@@ -241,12 +238,13 @@ def wx_precipitation_density(project: TxtInOutProject) -> CheckResult | None:
     if not gauges or area <= 0.0:
         return None
     per_station = area / len(gauges)
-    if per_station <= WMO_KM2_PER_STATION:
+    if per_station <= threshold("high"):
         return None
     return CheckResult(
         location="weather-sta.cli",
         evidence={
             "km2_per_station": f"{per_station:,.0f}",
+            "limit": f"{threshold('high'):,.0f}",
             "area_km2": round(area, 1),
             "stations": len(gauges),
         },
@@ -256,10 +254,6 @@ def wx_precipitation_density(project: TxtInOutProject) -> CheckResult | None:
 # ---------------------------------------------------------------------------
 # wx.wgn_dew_point
 # ---------------------------------------------------------------------------
-
-HUMIDITY_TOO_DRY = 0.25  # in a month with 10 or more wet days
-WET_MONTH_DAYS = 10.0
-_COLD_STATION_C = 5.0
 
 
 @register_check("wx_wgn_dew_point")
@@ -285,7 +279,7 @@ def wx_wgn_dew_point(project: TxtInOutProject) -> CheckResult | None:
         dry = [
             MONTHS[i]
             for i, v in enumerate(rh)
-            if v < HUMIDITY_TOO_DRY and wgn.months[i].pcp_days >= WET_MONTH_DAYS
+            if v < threshold("humidity_low") and wgn.months[i].pcp_days >= threshold("wet_days")
         ]
         notes: list[str] = []
         if high:
@@ -293,11 +287,11 @@ def wx_wgn_dew_point(project: TxtInOutProject) -> CheckResult | None:
         if dry:
             lowest = min(rh[MONTHS.index(m)] for m in dry)
             notes.append(
-                f"as low as {lowest * 100:.0f}% in months with {WET_MONTH_DAYS:.0f} or more "
+                f"as low as {lowest * 100:.0f}% in months with {threshold('wet_days'):g} or more "
                 f"wet days ({', '.join(dry)})"
             )
         mean_t = sum((m.tmp_max_ave + m.tmp_min_ave) / 2.0 for m in wgn.months) / 12.0
-        if reads_as_humidity(wgn) and mean_t < _COLD_STATION_C:
+        if reads_as_humidity(wgn) and mean_t < threshold("cold_station"):
             notes.append(
                 "values between 0 and 1 in every month, read as humidity; at a mean "
                 f"temperature of {mean_t:.1f} °C they may be dew points"
@@ -316,22 +310,23 @@ def wx_wgn_dew_point(project: TxtInOutProject) -> CheckResult | None:
 # wx.wgn_ranges
 # ---------------------------------------------------------------------------
 
-# weather-wgn.cli monthly fields and their ranges in the SWAT+ I/O documentation.
-WGN_RANGES: tuple[tuple[str, float, float], ...] = (
-    ("tmp_max_ave", -30.0, 50.0),
-    ("tmp_min_ave", -40.0, 40.0),
-    ("tmp_max_sd", 0.1, 100.0),
-    ("tmp_min_sd", 0.1, 30.0),
-    ("pcp_ave", 0.0, 600.0),
-    ("pcp_sd", 0.1, 50.0),
-    ("pcp_skew", -50.0, 20.0),
-    ("wet_dry", 0.0, 0.95),
-    ("wet_wet", 0.0, 0.95),
-    ("pcp_days", 0.0, 31.0),
-    ("pcp_hhr", 0.0, 125.0),
-    ("slr_ave", 0.0, 750.0),
-    ("dew_ave", -50.0, 25.0),
-    ("wnd_ave", 0.0, 100.0),
+# weather-wgn.cli monthly fields checked; their ranges (the SWAT+ I/O documentation's)
+# are the rule's thresholds <field>_low and <field>_high.
+WGN_FIELDS: tuple[str, ...] = (
+    "tmp_max_ave",
+    "tmp_min_ave",
+    "tmp_max_sd",
+    "tmp_min_sd",
+    "pcp_ave",
+    "pcp_sd",
+    "pcp_skew",
+    "wet_dry",
+    "wet_wet",
+    "pcp_days",
+    "pcp_hhr",
+    "slr_ave",
+    "dew_ave",
+    "wnd_ave",
 )
 _DRY_MONTH_FIELDS = frozenset({"pcp_sd", "pcp_skew"})
 
@@ -352,7 +347,8 @@ def wx_wgn_ranges(project: TxtInOutProject) -> CheckResult | None:
         if wgn.name not in used:
             continue
         for i, month in enumerate(wgn.months):
-            for name, low, high in WGN_RANGES:
+            for name in WGN_FIELDS:
+                low, high = threshold(f"{name}_low"), threshold(f"{name}_high")
                 if name in _DRY_MONTH_FIELDS and month.pcp_ave <= 0.0:
                     continue
                 value = getattr(month, name)
@@ -456,7 +452,6 @@ def wx_observed_ranges(project: TxtInOutProject) -> list[CheckResult]:
 # wx.observed_vs_wgn
 # ---------------------------------------------------------------------------
 
-ANNUAL_PRECIP_DIFF = 0.30
 _MIN_VALID_DAYS = 365
 
 
@@ -491,7 +486,7 @@ def wx_observed_vs_wgn(project: TxtInOutProject) -> CheckResult | None:
             continue
         observed = data.valid_sum / data.valid_days * 365.25
         diff = (observed - expected) / expected
-        if abs(diff) > ANNUAL_PRECIP_DIFF:
+        if abs(diff) > threshold("high"):
             entry = by_file.setdefault(row.pcp, (observed, []))
             entry[1].append(f"{wgn.name} {expected:.0f} mm/yr ({diff * 100:+.0f}%)")
     details = [
@@ -502,15 +497,17 @@ def wx_observed_vs_wgn(project: TxtInOutProject) -> CheckResult | None:
         return None
     return CheckResult(
         location="weather-wgn.cli",
-        evidence={"count": len(details), "stations": named(details), "limit": "30%"},
+        evidence={
+            "count": len(details),
+            "stations": named(details),
+            "limit": f"{threshold('high') * 100:g}%",
+        },
     )
 
 
 # ---------------------------------------------------------------------------
 # wx.lapse_elevations
 # ---------------------------------------------------------------------------
-
-_LAPSE_OBJECT_ELEV_M = 100.0
 
 
 @register_check("wx_lapse_elevations")
@@ -543,7 +540,7 @@ def wx_lapse_elevations(project: TxtInOutProject) -> CheckResult | None:
         if row is None:
             continue
         mean = sum(elevs) / len(elevs)
-        if mean <= _LAPSE_OBJECT_ELEV_M:
+        if mean <= threshold("elevation_low"):
             continue
         for var, rate, unit in (("pcp", prm.plaps, "mm/day"), ("tmp", prm.tlaps, "°C")):
             value = getattr(row, var)

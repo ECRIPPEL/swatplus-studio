@@ -1,5 +1,9 @@
 id: hru.can_max_uniform
 severity: warning
+origin: swatplus_ai
+category: empirical_screening
+caveat: >-
+  A uniform value can be the modeller's choice; it is often left by the Editor's setup.
 stage: [setup, calibration]
 requires: [hru_data, hydrology_hyd, landuse_lum]
 check: hru_can_max_uniform

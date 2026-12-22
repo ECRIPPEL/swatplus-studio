@@ -23,20 +23,18 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-from swatplus_ai.diagnostics.registry import CheckResult, register_check
+from swatplus_ai.diagnostics.registry import CheckResult, register_check, threshold
 
 if TYPE_CHECKING:
     from swatplus_ai.parser.txtinout import TxtInOutProject
 
 _KINDS = ("flow", "sediment", "nitrogen", "phosphorus")
-_SHARE_LIMITS = {"flow": 30.0, "phosphorus": 55.0, "nitrogen": 20.0, "sediment": 30.0}
 _SHARE_TEXTS = {
     "flow": "Inlets/point sources contribute more than 30% of the total streamflow",
     "phosphorus": "Inlets/point sources contribute more than 55% of the total phosphorus",
     "nitrogen": "Inlets/point sources contribute more than 20% of the total nitrogen",
     "sediment": "Inlets/point sources contribute more than 30% of the total sediment",
 }
-_NP_HIGH, _NP_LOW = 8.8, 2.8
 
 
 @dataclass(frozen=True)
@@ -104,7 +102,7 @@ def psrc_share(project: TxtInOutProject) -> list[CheckResult]:
     results = []
     for kind in ("flow", "phosphorus", "nitrogen", "sediment"):
         share = loads.share(kind)
-        if share > _SHARE_LIMITS[kind]:
+        if share > threshold(f"{kind}_high"):
             results.append(
                 _result(
                     _SHARE_TEXTS[kind],
@@ -176,10 +174,13 @@ def psrc_np_ratio(project: TxtInOutProject) -> CheckResult | None:
     if p <= 0:
         return None
     ratio = n / p
-    if ratio > _NP_HIGH:
-        text, limit = "Inlets/point sources N:P ratio greater than 8.8", f"above {_NP_HIGH:g}"
-    elif ratio < _NP_LOW:
-        text, limit = "Inlets/point sources N:P ratio less than 2.8", f"below {_NP_LOW:g}"
+    if ratio > threshold("high"):
+        text, limit = (
+            "Inlets/point sources N:P ratio greater than 8.8",
+            f"above {threshold('high'):g}",
+        )
+    elif ratio < threshold("low"):
+        text, limit = "Inlets/point sources N:P ratio less than 2.8", f"below {threshold('low'):g}"
     else:
         return None
     return _result(text, f"N:P = {ratio:.2f}, {limit}; N {n:.4g}, P {p:.4g}", ratio=round(ratio, 4))

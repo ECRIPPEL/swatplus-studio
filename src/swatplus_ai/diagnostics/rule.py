@@ -12,9 +12,22 @@ The architecture doc sketches an inline YAML DSL (``check: et / precip
 not in [0.55, 0.90]``). That is deliberately replaced by a
 function-name-in-registry lookup here, because real rules (FK
 consistency, cycle detection, weather-gap analysis) cannot be expressed
-as one-line expressions without inventing a half-baked language. If a
-rule wants data-driven thresholds, add a ``params`` field and pass it to
-the check function — do not invent an expression parser.
+as one-line expressions without inventing a half-baked language. A rule
+that tests a value against limits declares them in ``parameters`` (each
+with its default, unit and label); the engine hands the values in force
+to the check (:func:`~swatplus_ai.diagnostics.registry.threshold`), and a
+project may change them or turn the rule off
+(:mod:`swatplus_ai.diagnostics.rule_settings`). Only thresholds go there:
+the constants of a formula and how many rows a finding names stay in the
+check's code.
+
+Three fields describe the rule for the screens and the assistant:
+
+* ``origin``: who made it. ``swatplus_check_editor_original`` for the
+  rules that reproduce the SWAT+ Editor's model check (its tests and its
+  texts, as the Editor has them), ``swatplus_ai`` for this app's own;
+* ``category``: the kind of evidence, independent of the severity;
+* ``caveat``: what a finding of the rule does not tell, in a sentence.
 
 Two fields point outside the rule:
 
@@ -40,6 +53,46 @@ from swatplus_ai.diagnostics.finding import REFERENCE_HANDLE_PATTERN, Severity
 
 Stage = Literal["setup", "calibration", "evaluation"]
 
+Origin = Literal["swatplus_check_editor_original", "swatplus_ai"]
+
+Category = Literal[
+    "structural",  # the files and their references hold together
+    "numerical",  # SWAT+ reads the values as written
+    "physical",  # physical limits and conservation of mass
+    "empirical_screening",  # ranges from the literature or the Editor
+    "observational",  # comparison with measured data
+    "characterization",  # an objective description of the model
+    "calibration_diagnostics",  # how the calibration process behaves
+    "run_configuration",  # the user's choices for a run, with known consequences
+]
+
+CATEGORY_LABELS: Final[dict[str, str]] = {
+    "structural": "Structural consistency",
+    "numerical": "Numerical consistency",
+    "physical": "Physical consistency",
+    "empirical_screening": "Empirical screening",
+    "observational": "Observational consistency",
+    "characterization": "Model characterization",
+    "calibration_diagnostics": "Calibration diagnostics",
+    "run_configuration": "Run configuration",
+}
+
+ORIGIN_LABELS: Final[dict[str, str]] = {
+    "swatplus_check_editor_original": "SWAT+ Editor model check",
+    "swatplus_ai": "SWAT+ai",
+}
+
+
+class Threshold(BaseModel):
+    """One limit a rule tests a value against: its default, unit and label."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    value: float
+    unit: str = ""
+    label: str = ""
+
+
 _HANDLE_RE: Final = re.compile(REFERENCE_HANDLE_PATTERN)
 _CITATION_MARKER: Final = "doc:"
 _URL_PREFIXES: Final = ("https://", "http://")
@@ -58,6 +111,15 @@ class Rule(BaseModel):
     message: str
     references: tuple[str, ...] = ()
     sources: tuple[str, ...] = ()
+    origin: Origin = "swatplus_ai"
+    category: Category | None = None
+    caveat: str | None = None
+    parameters: dict[str, Threshold] = Field(default_factory=dict)
+
+    @property
+    def defaults(self) -> dict[str, float]:
+        """The default value of each threshold."""
+        return {name: p.value for name, p in self.parameters.items()}
 
     @field_validator("references")
     @classmethod
@@ -92,4 +154,12 @@ class Rule(BaseModel):
         return cls.model_validate(raw)
 
 
-__all__ = ["Rule", "Stage"]
+__all__ = [
+    "CATEGORY_LABELS",
+    "ORIGIN_LABELS",
+    "Category",
+    "Origin",
+    "Rule",
+    "Stage",
+    "Threshold",
+]

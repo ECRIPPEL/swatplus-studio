@@ -1,5 +1,7 @@
 id: wx.observed_ranges
 severity: warning
+origin: swatplus_ai
+category: physical
 stage: [setup]
 requires: [weather_sta]
 check: wx_observed_ranges

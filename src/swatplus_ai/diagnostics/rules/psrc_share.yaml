@@ -1,5 +1,14 @@
 id: psrc.share
 severity: warning
+origin: swatplus_check_editor_original
+category: empirical_screening
+caveat: >-
+  A screening range of the SWAT+ Editor's model check, for a typical agricultural basin: a basin outside it is worth a look, not necessarily wrong.
+parameters:
+  flow_high: {value: 30.0, unit: "% of the basin's total", label: "Highest share of the flow"}
+  phosphorus_high: {value: 55.0, unit: "% of the basin's total", label: "Highest share of the phosphorus"}
+  nitrogen_high: {value: 20.0, unit: "% of the basin's total", label: "Highest share of the nitrogen"}
+  sediment_high: {value: 30.0, unit: "% of the basin's total", label: "Highest share of the sediment"}
 stage: [evaluation]
 requires: [outputs.channel_sd_aa]
 check: psrc_share

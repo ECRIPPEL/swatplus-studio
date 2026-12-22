@@ -1,5 +1,9 @@
 id: wx.lapse_elevations
 severity: warning
+origin: swatplus_ai
+category: physical
+parameters:
+  elevation_low: {value: 100.0, unit: "m", label: "Mean HRU elevation above which a gauge at 0 m is reported"}
 stage: [setup]
 requires: [weather_sta, hru_con]
 check: wx_lapse_elevations

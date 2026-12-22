@@ -21,6 +21,7 @@ from typing import Any, Final
 from swatplus_ai import __version__
 from swatplus_ai.diagnostics.engine import DiagnosticEngine
 from swatplus_ai.diagnostics.registry import get_check
+from swatplus_ai.diagnostics.rule import CATEGORY_LABELS, ORIGIN_LABELS, Rule
 
 __all__ = ["about", "rule_catalog"]
 
@@ -55,24 +56,30 @@ def _plain(text: str) -> str:
     return text.replace("``", "")
 
 
+def rule_description(rule: Rule) -> str:
+    """What the rule checks, in one sentence: the first paragraph of its check's docstring."""
+    doc = inspect.getdoc(get_check(rule.check)) or ""
+    description = _plain(doc.split("\n\n")[0])
+    # Ports of the SWAT+ Editor's model check say so at the start of their docstring.
+    if description.startswith(_EDITOR_PREFIX):
+        description = description[len(_EDITOR_PREFIX) :].strip()
+        description = description[:1].upper() + description[1:]
+    return description
+
+
 def rule_catalog() -> list[dict[str, Any]]:
     """Every built-in rule, by stage (setup, calibration, evaluation) and id."""
     rules: list[dict[str, Any]] = []
     for rule in DiagnosticEngine.from_builtin_rules().rules:
-        doc = inspect.getdoc(get_check(rule.check)) or ""
-        description = _plain(doc.split("\n\n")[0])
-        # Ports of the SWAT+ Editor's model check say so at the start of their docstring.
-        editor = description.startswith(_EDITOR_PREFIX)
-        if editor:
-            description = description[len(_EDITOR_PREFIX) :].strip()
-            description = description[:1].upper() + description[1:]
+        editor = rule.origin == "swatplus_check_editor_original"
         rules.append(
             {
                 "id": rule.id,
                 "severity": rule.severity,
                 "stages": list(rule.stage),
-                "description": description,
-                "origin": "SWAT+ Editor model check" if editor else None,
+                "description": rule_description(rule),
+                "origin": ORIGIN_LABELS[rule.origin] if editor else None,
+                "category": CATEGORY_LABELS.get(rule.category or "", None),
                 "sources": list(rule.sources),
             }
         )

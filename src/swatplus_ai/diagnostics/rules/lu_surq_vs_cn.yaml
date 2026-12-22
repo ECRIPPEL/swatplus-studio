@@ -1,5 +1,12 @@
 id: lu.surq_vs_cn
 severity: warning
+origin: swatplus_check_editor_original
+category: empirical_screening
+caveat: >-
+  A screening range of the SWAT+ Editor's model check, for a typical agricultural basin: a basin outside it is worth a look, not necessarily wrong.
+parameters:
+  low: {value: 0.5, unit: "ratio to the expected value", label: "Lowest surface runoff over its CN-based expectation"}
+  high: {value: 1.5, unit: "ratio to the expected value", label: "Highest surface runoff over its CN-based expectation"}
 stage: [evaluation]
 requires: [outputs.hru_wb_aa, outputs.hru_ls_aa, outputs.hru_pw_aa, hru_con, hru_data]
 check: lu_surq_vs_cn

@@ -1,5 +1,11 @@
 id: setup.hru.few_per_subbasin
 severity: warning
+origin: swatplus_ai
+category: run_configuration
+caveat: >-
+  The number of HRUs is a choice of the delineation; few HRUs is right for a homogeneous basin.
+parameters:
+  low: {value: 10.0, unit: "HRUs per subbasin", label: "Fewest HRUs per subbasin on average"}
 stage: [setup]
 requires: [hru_data, rout_unit_def, rout_unit_ele]
 check: setup_hru_few_per_subbasin

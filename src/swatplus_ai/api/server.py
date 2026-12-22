@@ -111,7 +111,10 @@ from swatplus_ai.api.et import (
 )
 from swatplus_ai.api.evaluation_routes import register_evaluation_routes
 from swatplus_ai.api.models import (
+    RuleSettingsVM,
+    RuleSettingVM,
     SetupCheckStatusVM,
+    ThresholdVM,
 )
 from swatplus_ai.api.network import basin_network
 from swatplus_ai.api.run_routes import (
@@ -135,6 +138,14 @@ from swatplus_ai.calibration.postprocess import (
 )
 from swatplus_ai.diagnostics import DiagnosticEngine
 from swatplus_ai.diagnostics.finding import Finding
+from swatplus_ai.diagnostics.rule import CATEGORY_LABELS, ORIGIN_LABELS
+from swatplus_ai.diagnostics.rule_settings import (
+    RuleSettings,
+    problems,
+    read_rule_settings,
+    values_in_force,
+    write_rule_settings,
+)
 from swatplus_ai.llm.interface import LLMBackend, LLMError
 from swatplus_ai.modules.chat import ChatSession, ChatStore
 from swatplus_ai.observed import (
@@ -1417,6 +1428,92 @@ def _project_app(
         payload = [to_finding_vm(f).model_dump(by_alias=True) for f in findings]
         return JSONResponse(content=payload)
 
+    # The first request converts a channel output to parquet; the UI asks
+    # for gauges and the hydrograph at once, so build one at a time.
+    series_lock = threading.Lock()
+    # The assistant's conversation, built on the first question.
+    chat_lock = asyncio.Lock()
+    chat_sessions: list[ChatSession] = []
+
+    def rule_settings_view() -> RuleSettingsVM:
+        """Every rule with this project's choices: on or off, and its thresholds in force."""
+        settings = read_rule_settings(project_path)
+        rows = []
+        for rule in DiagnosticEngine.from_builtin_rules().rules:
+            values = values_in_force(rule, settings)
+            rows.append(
+                RuleSettingVM(
+                    id=rule.id,
+                    origin=rule.origin,
+                    origin_label=ORIGIN_LABELS[rule.origin],
+                    category=rule.category or "",
+                    category_label=CATEGORY_LABELS.get(rule.category or "", ""),
+                    severity=rule.severity,
+                    stages=list(rule.stage),
+                    description=resources.rule_description(rule),
+                    caveat=rule.caveat,
+                    enabled=rule.id not in settings.disabled,
+                    parameters=[
+                        ThresholdVM(
+                            name=name,
+                            label=p.label or name,
+                            unit=p.unit,
+                            default=p.value,
+                            value=values[name],
+                        )
+                        for name, p in rule.parameters.items()
+                    ],
+                )
+            )
+        return RuleSettingsVM(rules=rows, changed=not settings.empty)
+
+    @app.get("/api/rules/settings")
+    def _rule_settings() -> JSONResponse:
+        return JSONResponse(content=rule_settings_view().model_dump(by_alias=True))
+
+    @app.post("/api/rules/settings")
+    async def _set_rule_settings(request: Request) -> JSONResponse:
+        """Keep the project's choices (rules off, thresholds changed); they travel with it.
+
+        A threshold equal to its default is not kept. The Setup Check uses
+        the choices from its next run; the assistant's findings on the
+        outputs are worked out again at once.
+        """
+        refused = json_only(request)
+        if refused is not None:
+            return refused
+        try:
+            ask = RuleSettings.model_validate(await request.json())
+        except ValueError as exc:
+            return JSONResponse(status_code=422, content={"detail": str(exc)})
+        rules = DiagnosticEngine.from_builtin_rules().rules
+        found = problems(rules, ask)
+        if found:
+            return JSONResponse(status_code=422, content={"detail": "; ".join(found)})
+        defaults = {r.id: r.defaults for r in rules}
+        kept = RuleSettings(
+            disabled=ask.disabled,
+            thresholds={
+                rule_id: {n: v for n, v in changed.items() if v != defaults[rule_id][n]}
+                for rule_id, changed in ask.thresholds.items()
+            },
+        )
+        try:
+            await asyncio.to_thread(write_rule_settings, project_path, kept)
+        except OSError as exc:
+            detail = f"cannot keep the rule settings in the project's swatplusai folder: {exc}"
+            return JSONResponse(status_code=503, content={"detail": detail})
+        if chat_sessions:
+
+            def evaluate_again() -> None:
+                with series_lock:
+                    chat_sessions[0].evaluation = tuple(
+                        DiagnosticEngine.from_builtin_rules().run(project, stage="evaluation")
+                    )
+
+            await asyncio.to_thread(evaluate_again)
+        return JSONResponse(content=rule_settings_view().model_dump(by_alias=True))
+
     @app.get("/api/landuse")
     def _landuse() -> JSONResponse:
         slices = to_landuse_slices(project)
@@ -1442,10 +1539,6 @@ def _project_app(
             detail = "/api/network needs chandeg.con (the channels and their coordinates)."
             return JSONResponse(status_code=501, content={"detail": detail})
         return JSONResponse(content=drawing)
-
-    # The first request converts a channel output to parquet; the UI asks
-    # for gauges and the hydrograph at once, so build one at a time.
-    series_lock = threading.Lock()
 
     register_evaluation_routes(
         app,
@@ -1721,9 +1814,6 @@ def _project_app(
             return refused
         await asyncio.to_thread(clear_et, project_path)
         return JSONResponse(content=None)
-
-    chat_lock = asyncio.Lock()
-    chat_sessions: list[ChatSession] = []
 
     def chat_session() -> ChatSession:
         # Built on the first question, so the evaluation rules (and, with

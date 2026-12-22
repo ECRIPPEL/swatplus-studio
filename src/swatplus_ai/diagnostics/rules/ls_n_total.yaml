@@ -1,5 +1,12 @@
 id: ls.n_total
 severity: warning
+origin: swatplus_check_editor_original
+category: empirical_screening
+caveat: >-
+  A screening range of the SWAT+ Editor's model check, for a typical agricultural basin: a basin outside it is worth a look, not necessarily wrong.
+parameters:
+  low: {value: 0.1, unit: "fraction of applied fertilizer N", label: "Lowest N losses over the applied N"}
+  high: {value: 0.4, unit: "fraction of applied fertilizer N", label: "Highest N losses over the applied N"}
 stage: [evaluation]
 requires: [outputs.basin_ls_aa, outputs.basin_nb_aa]
 check: ls_n_total

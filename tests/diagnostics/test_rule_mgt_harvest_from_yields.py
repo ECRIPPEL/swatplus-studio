@@ -1,4 +1,9 @@
-"""Tests for the ``crop.harvest_zero_yield`` evaluation rule."""
+"""``mgt.harvest_zero_yield`` without the management log: from the yearly crop yields.
+
+The rule merges the former ``crop.harvest_zero_yield``: with ``mgt_out.txt`` it
+gives the cause of each empty harvest (``test_rule_mgt.py``); without it, it
+reads ``basin_crop_yld_yr.txt`` and says how to get the cause.
+"""
 
 from __future__ import annotations
 
@@ -8,7 +13,7 @@ from swatplus_ai.diagnostics import DiagnosticEngine
 from swatplus_ai.diagnostics.finding import Finding
 from swatplus_ai.parser.txtinout import TxtInOutProject
 
-RULE = "crop.harvest_zero_yield"
+RULE = "mgt.harvest_zero_yield"
 
 
 def _with_yields(
@@ -60,8 +65,9 @@ def test_harvests_with_zero_yield_are_reported_per_plant(
         "wwht was harvested in 2 of its 2 harvest years (1980-1981, 100 ha summed over"
     )
     assert "files_out.out" not in wheat.message
+    assert "print the management log (mgtout in print.prt)" in wheat.message
     assert (soy.evidence["years_zero"], soy.evidence["span"]) == (1, "1980")
-    assert soy.sources[0].endswith("mgt_sched.f90#L289-L294")
+    assert any(s.endswith("mgt_sched.f90#L289-L294") for s in soy.sources)
 
 
 def test_a_file_from_an_earlier_run_is_said_so(clean_setup_project: TxtInOutProject) -> None:

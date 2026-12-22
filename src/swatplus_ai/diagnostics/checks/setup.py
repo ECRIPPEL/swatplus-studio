@@ -18,7 +18,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from swatplus_ai.diagnostics.registry import CheckResult, register_check
+from swatplus_ai.diagnostics.registry import CheckResult, register_check, threshold
 
 if TYPE_CHECKING:
     from swatplus_ai.parser.inputs.management_sch import ScheduledOp
@@ -560,7 +560,6 @@ def setup_sft_plant_layout(project: TxtInOutProject) -> CheckResult | None:
 
 
 WARMUP_MIN_YEARS = 1  # SWAT+ I/O docs, sw_init: "a warm-up period of at least 1 year"
-WARMUP_RECOMMENDED_YEARS = 3  # modelling practice: 3 or more
 
 
 @register_check("setup_warmup_length")
@@ -581,6 +580,7 @@ def setup_warmup_length(project: TxtInOutProject) -> CheckResult | None:
     ts = project.time_sim
     prt = project.print_prt
     nyskip = prt.nyskip
+    recommended = round(threshold("recommended"))  # modelling practice: 3 or more
     span = ts.yrc_end - ts.yrc_start + 1
     if span <= 0 or missing_defaults(project) & {"time.sim", "print.prt"}:
         return None  # inverted years, or SWAT+'s default period: other rules report them
@@ -588,7 +588,7 @@ def setup_warmup_length(project: TxtInOutProject) -> CheckResult | None:
         "nyskip": nyskip,
         "span": span,
         "minimum": WARMUP_MIN_YEARS,
-        "recommended": WARMUP_RECOMMENDED_YEARS,
+        "recommended": recommended,
     }
     if nyskip >= span:
         reason = (
@@ -601,7 +601,7 @@ def setup_warmup_length(project: TxtInOutProject) -> CheckResult | None:
             evidence={"reason": reason, **evidence},
             severity="error",
         )
-    if nyskip >= WARMUP_RECOMMENDED_YEARS:
+    if nyskip >= recommended:
         return None
     first_printed = ts.yrc_start + nyskip
     if nyskip == 0:
@@ -609,20 +609,20 @@ def setup_warmup_length(project: TxtInOutProject) -> CheckResult | None:
             "The run has no warm-up (print.prt nyskip = 0): the printed years start from the "
             "initial soil water, aquifer storage and plant cover of the input files. The SWAT+ "
             f"documentation recommends a warm-up of at least {WARMUP_MIN_YEARS} year, and "
-            f"{WARMUP_RECOMMENDED_YEARS} or more are modelling practice."
+            f"{recommended} or more are modelling practice."
         )
     else:
         years = f"{nyskip} year{'s' if nyskip > 1 else ''}"
         opening = (
             f"The run has a warm-up of {years} (print.prt nyskip = {nyskip}), the minimum the "
-            f"SWAT+ documentation recommends, but {WARMUP_RECOMMENDED_YEARS} or more are "
+            f"SWAT+ documentation recommends, but {recommended} or more are "
             "modelling practice for the soil water, aquifers and plants to move away from "
             "their initial values."
         )
-    earlier = WARMUP_RECOMMENDED_YEARS - nyskip
+    earlier = recommended - nyskip
     advice = (
         f" To keep the printed years, start the run {earlier} year{'s' if earlier > 1 else ''} "
-        f"earlier (time.sim) and set nyskip to {WARMUP_RECOMMENDED_YEARS}."
+        f"earlier (time.sim) and set nyskip to {recommended}."
     )
     daily = ""
     if prt.yrc_start > first_printed:
@@ -1048,7 +1048,6 @@ def setup_cha_min_width_depth(project: TxtInOutProject) -> CheckResult | None:
 # subbasins). The SWAT and QSWAT+ documentation gives no figure: QSWAT+'s
 # dominant options make one HRU per subbasin and its multiple-HRU
 # thresholds more; this is the modeller's rule of thumb.
-_FEW_HRUS_PER_SUBBASIN = 10
 
 
 def _hrus_per_subbasin(project: TxtInOutProject) -> dict[int, int]:
@@ -1084,7 +1083,7 @@ def setup_hru_few_per_subbasin(project: TxtInOutProject) -> CheckResult | None:
         return None
     hrus = sum(counts.values())
     mean = hrus / len(counts)
-    if mean >= _FEW_HRUS_PER_SUBBASIN:
+    if mean >= threshold("low"):
         return None
     area = _basin_area_km2(project)
     return CheckResult(
@@ -1093,7 +1092,7 @@ def setup_hru_few_per_subbasin(project: TxtInOutProject) -> CheckResult | None:
             "hrus": hrus,
             "subbasins": len(counts),
             "mean": round(mean, 1),
-            "threshold": _FEW_HRUS_PER_SUBBASIN,
+            "threshold": f"{threshold('low'):g}",
             "area_km2": round(area, 1),
             "subbasin_km2": round(area / len(counts), 1),
         },

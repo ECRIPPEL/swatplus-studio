@@ -1,5 +1,12 @@
 id: res.sediment_trapping
 severity: warning
+origin: swatplus_check_editor_original
+category: empirical_screening
+caveat: >-
+  A screening range of the SWAT+ Editor's model check, for a typical agricultural basin: a basin outside it is worth a look, not necessarily wrong.
+parameters:
+  low: {value: 40.0, unit: "%", label: "Lowest sediment trapping efficiency"}
+  high: {value: 98.0, unit: "%", label: "Highest sediment trapping efficiency"}
 stage: [evaluation]
 requires: [outputs.reservoir_aa]
 check: res_sediment_trapping

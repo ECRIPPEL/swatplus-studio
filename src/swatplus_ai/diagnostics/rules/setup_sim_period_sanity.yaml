@@ -1,5 +1,7 @@
 id: setup.sim_period_sanity
 severity: error
+origin: swatplus_ai
+category: run_configuration
 stage: [setup]
 requires: [time_sim]
 check: setup_sim_period_sanity

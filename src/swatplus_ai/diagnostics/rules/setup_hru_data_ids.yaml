@@ -1,5 +1,7 @@
 id: setup.hru.data_ids
 severity: error
+origin: swatplus_ai
+category: structural
 stage: [setup]
 requires: [hru_data]
 check: setup_hru_data_ids

@@ -57,8 +57,9 @@ from pydantic import BaseModel
 
 from swatplus_ai import telemetry
 from swatplus_ai.diagnostics.finding import Finding
-from swatplus_ai.diagnostics.registry import CheckResult, get_check
+from swatplus_ai.diagnostics.registry import CheckResult, get_check, thresholds_in_force
 from swatplus_ai.diagnostics.rule import Rule, Stage
+from swatplus_ai.diagnostics.rule_settings import RuleSettings, read_rule_settings, values_in_force
 
 if TYPE_CHECKING:
     from swatplus_ai.parser.txtinout import Progress, TxtInOutProject
@@ -265,9 +266,17 @@ def _internal_error_finding(rule: Rule, exc: Exception) -> Finding:
     )
 
 
-def _evaluate(rule: Rule, project: TxtInOutProject) -> list[Finding]:
-    """Run ``rule``'s check on ``project`` and wrap every result into a finding."""
-    result = get_check(rule.check)(project)
+def _evaluate(
+    rule: Rule, project: TxtInOutProject, settings: RuleSettings | None = None
+) -> list[Finding]:
+    """Run ``rule``'s check on ``project`` and wrap every result into a finding.
+
+    The check sees the rule's thresholds in force: its defaults, with the
+    project's changes over them (``settings``).
+    """
+    values = values_in_force(rule, settings or RuleSettings())
+    with thresholds_in_force(values):
+        result = get_check(rule.check)(project)
     if result is None:
         return []
     results = [result] if isinstance(result, CheckResult) else result
@@ -338,8 +347,13 @@ class DiagnosticEngine:
         *,
         stage: Stage = "setup",
         progress: Progress | None = None,
+        settings: RuleSettings | None = None,
     ) -> list[Finding]:
         """Run every rule matching ``stage`` and collect their findings.
+
+        ``settings`` are the project's choices about the rules (those it
+        turned off, the thresholds it changed); without them they are read
+        from the project's folder (``swatplusai/app/settings/rules.json``).
 
         A rule whose check raises, or whose message template cannot be
         filled, yields one internal-error finding instead of its results
@@ -348,7 +362,11 @@ class DiagnosticEngine:
         the stage.
         """
         findings: list[Finding] = []
-        staged = [rule for rule in self._rules if stage in rule.stage]
+        if settings is None:
+            settings = read_rule_settings(project.folder)
+        staged = [
+            rule for rule in self._rules if stage in rule.stage and rule.id not in settings.disabled
+        ]
         for i, rule in enumerate(staged):
             if progress is not None:
                 progress(i, len(staged), rule.id)
@@ -365,7 +383,7 @@ class DiagnosticEngine:
             t0 = time.perf_counter()
             error: str | None = None
             try:
-                rule_findings = _evaluate(rule, project)
+                rule_findings = _evaluate(rule, project, settings)
             except Exception as exc:
                 # Deliberately broad: whatever a check does wrong, the
                 # other rules' findings must still reach the user.

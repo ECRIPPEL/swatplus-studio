@@ -1,5 +1,12 @@
 id: res.evaporation
 severity: warning
+origin: swatplus_check_editor_original
+category: empirical_screening
+caveat: >-
+  A screening range of the SWAT+ Editor's model check, for a typical agricultural basin: a basin outside it is worth a look, not necessarily wrong.
+parameters:
+  low: {value: 5.0, unit: "% of the stored water", label: "Lowest evaporation"}
+  high: {value: 50.0, unit: "% of the stored water", label: "Highest evaporation"}
 stage: [evaluation]
 requires: [outputs.reservoir_aa]
 check: res_evaporation

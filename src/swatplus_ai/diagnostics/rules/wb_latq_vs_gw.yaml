@@ -1,5 +1,9 @@
 id: wb.latq_vs_gw
 severity: warning
+origin: swatplus_check_editor_original
+category: empirical_screening
+caveat: >-
+  Lateral flow above groundwater flow can be right in shallow soils over impermeable rock.
 stage: [evaluation]
 requires: [outputs.basin_wb_aa, outputs.aquifer_aa, aquifer_con, object_cnt]
 check: wb_latq_vs_gw

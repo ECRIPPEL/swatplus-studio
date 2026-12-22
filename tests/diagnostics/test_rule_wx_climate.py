@@ -124,7 +124,8 @@ def test_area_per_precipitation_station(clean_setup_project: TxtInOutProject) ->
     cnt = clean_setup_project.object_cnt.model_copy(update={"tot_area": 116_900.0})
     (f,) = _findings(clean_setup_project.model_copy(update={"object_cnt": cnt}), rule)
     assert f.message == (
-        "The basin has 1,169 km² per observed precipitation station. WMO (N° 168) minimum "
+        "The basin has 1,169 km² per observed precipitation station (limit in force: 250 km²)."
+        " WMO (N° 168) minimum "
         "network guideline: at most 250 km² per station in mountains, 575 km² in interior "
         "plains and hilly areas, 900 km² in coastal areas. Consider your study area's context "
         "for an adequate representation of rainfall."

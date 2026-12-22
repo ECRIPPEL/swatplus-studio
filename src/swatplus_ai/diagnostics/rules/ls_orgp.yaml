@@ -1,5 +1,12 @@
 id: ls.orgp
 severity: warning
+origin: swatplus_check_editor_original
+category: empirical_screening
+caveat: >-
+  A screening range of the SWAT+ Editor's model check, for a typical agricultural basin: a basin outside it is worth a look, not necessarily wrong.
+parameters:
+  low: {value: 0.0, unit: "kg/ha", label: "Lowest organic P with sediment"}
+  high: {value: 14.0, unit: "kg/ha", label: "Highest organic P with sediment"}
 stage: [evaluation]
 requires: [outputs.basin_ls_aa]
 check: ls_orgp

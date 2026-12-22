@@ -1,5 +1,12 @@
 id: wb.water_yield_ratio
 severity: warning
+origin: swatplus_check_editor_original
+category: empirical_screening
+caveat: >-
+  A screening range of the SWAT+ Editor's model check, for a typical agricultural basin: a basin outside it is worth a look, not necessarily wrong.
+parameters:
+  low: {value: 0.5, unit: "ratio to the expected value", label: "Lowest water yield over 0.26 x precipitation"}
+  high: {value: 1.5, unit: "ratio to the expected value", label: "Highest water yield over 0.26 x precipitation"}
 stage: [evaluation]
 requires: [outputs.basin_wb_aa, outputs.aquifer_aa, aquifer_con, object_cnt]
 check: wb_water_yield_ratio

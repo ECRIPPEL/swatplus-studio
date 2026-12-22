@@ -1,5 +1,7 @@
 id: cal.validation
 severity: info
+origin: swatplus_ai
+category: calibration_diagnostics
 stage: [calibration]
 requires: [calibration]
 check: cal_validation

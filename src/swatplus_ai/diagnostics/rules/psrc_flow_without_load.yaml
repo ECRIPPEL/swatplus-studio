@@ -1,5 +1,7 @@
 id: psrc.flow_without_load
 severity: warning
+origin: swatplus_check_editor_original
+category: structural
 stage: [evaluation]
 requires: [outputs.channel_sd_aa]
 check: psrc_flow_without_load

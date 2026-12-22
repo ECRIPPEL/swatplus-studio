@@ -1,5 +1,7 @@
 id: chan.routing_topology
 severity: error
+origin: swatplus_ai
+category: structural
 stage: [setup]
 requires: []
 check: chan_routing_topology

@@ -163,7 +163,6 @@ def test_from_builtin_rules_loads_module_1_set(clean_registry: None) -> None:
         "cal.step_progress",
         "cal.validation",
         "chan.routing_topology",
-        "crop.harvest_zero_yield",
         "gauge.streamflow_fit",
         "hru.can_max_uniform",
         "hru.fk_consistency",

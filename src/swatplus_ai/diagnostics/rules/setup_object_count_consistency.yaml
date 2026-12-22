@@ -1,5 +1,7 @@
 id: setup.object_count_consistency
 severity: error
+origin: swatplus_ai
+category: structural
 stage: [setup]
 requires: [object_cnt]
 check: setup_object_count_consistency

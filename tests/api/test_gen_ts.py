@@ -85,9 +85,12 @@ def test_gen_ts_emits_every_view_model() -> None:
         "HydrographPointVM",
         "LanduseSlice",
         "ProjectMeta",
+        "RuleSettingVM",
+        "RuleSettingsVM",
         "SensitivityBlockVM",
         "SensitivitySettingsVM",
         "SetupCheckStatusVM",
+        "ThresholdVM",
     }
 
 

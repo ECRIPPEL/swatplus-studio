@@ -1,5 +1,7 @@
 id: hru.fk_consistency
 severity: error
+origin: swatplus_ai
+category: structural
 stage: [setup]
 requires: [hru_data]
 check: hru_fk_consistency

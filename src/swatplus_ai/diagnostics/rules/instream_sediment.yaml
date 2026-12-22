@@ -1,5 +1,13 @@
 id: instream.sediment
 severity: warning
+origin: swatplus_check_editor_original
+category: empirical_screening
+caveat: >-
+  A screening range of the SWAT+ Editor's model check, for a typical agricultural basin: a basin outside it is worth a look, not necessarily wrong.
+parameters:
+  erosion_high: {value: 50.0, unit: "% of the sediment yield", label: "Highest channel erosion"}
+  deposition_high: {value: 95.0, unit: "% of the sediment yield", label: "Highest channel deposition"}
+  change_low: {value: 2.0, unit: "% of the sediment yield", label: "Smallest channel change counted as one"}
 stage: [evaluation]
 requires: [outputs.basin_sd_cha_aa, outputs.basin_ls_aa, rout_unit_con]
 check: instream_sediment
