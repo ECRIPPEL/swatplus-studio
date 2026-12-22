@@ -82,6 +82,7 @@ def test_gen_ts_emits_every_view_model() -> None:
         "EtSeriesVM",
         "FindingVM",
         "GaugeFitVM",
+        "HydrographPointVM",
         "LanduseSlice",
         "ProjectMeta",
         "SensitivityBlockVM",

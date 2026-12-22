@@ -11,7 +11,7 @@ SWAT+ai is software for the calibration and analysis of SWAT+ models. The progra
 
 ## Workflow
 
-Open a SWAT+ project (the SWAT+ Editor project folder or its TxtInOut), import the observed data on Home, and follow the four steps.
+Open a SWAT+ project (the SWAT+ Editor project folder or its TxtInOut), import the observed data on Home, and follow the five steps.
 
 Observed streamflow and evapotranspiration are imported once, on Home, and paired with the model's channels and landscape units automatically. It is recommended to use Weather Extractor (a QGIS plugin) to download USGS or ANA observed data. The plugin is available at <https://github.com/ECRIPPEL/weather-extractor> and can also download ET at the LSU level.
 
@@ -36,7 +36,11 @@ SWAT+ai offers the HMSCal method, a hierarchical multiscale calibration that sta
 ![Calibration](docs/images/calibration.png)
 *Fig. 04 - Calibration: the six HMSCal blocks, from the annual water balance to monthly and daily streamflow.*
 
-### 4. Evaluation
+### 4. Validation
+
+Runs the accepted parameter sets of a calibration over years it did not use, and shows how well they still fit.
+
+### 5. Evaluation
 
 Water, nitrogen, phosphorus and carbon balance diagrams for the basin, a subbasin or an HRU; observed against simulated streamflow with NSE, KGE, PBIAS, R² and the Moriasi et al. (2015) ratings; ET by landscape unit against MODIS or OpenET; plots of any printed output; LAI curves by land use.
 
@@ -53,7 +57,9 @@ Water, nitrogen, phosphorus and carbon balance diagrams for the basin, a subbasi
 
 SWAT+ai works fully without AI. However, the user has the option of including an OpenAI or Anthropic API key, or of signing in with a ChatGPT Plus or Pro account. The AI is connected to help explain the findings of the Setup Check and make the process faster. Each API request is a fixed question about one screen: SWAT+ai sends the findings, a short summary of the project and passages of the SWAT+ I/O documentation, and the answer cites those passages.
 
-To add your key, click the *AI assistant* box at the bottom of the sidebar (or open Settings), choose the provider and paste the key, or choose ChatGPT and sign in. **SWAT+ai is safe: it keeps your API key in the Windows Credential Manager and a ChatGPT session encrypted for your Windows user**, never in the project or in a plain file.
+To add your key, click the *AI assistant* box at the bottom of the sidebar (or open Settings), choose the provider and paste the key, or choose ChatGPT and sign in. SWAT+ai keeps your API key in the Windows Credential Manager and a ChatGPT session encrypted for your Windows user, never in the project.
+
+SWAT+ai answers with the AI you choose, and says before each question which one it is and how it is paid (your ChatGPT plan, or an API key billed per request). Signing out of ChatGPT or removing the key in use turns the AI off: another saved key is never used in its place until you choose it in the same box, where you can also turn the AI off.
 
 
 ## Installation

@@ -1,18 +1,16 @@
-// Real HTTP adapter — mirrors the surface of `./mockApi` so
+// Real HTTP adapter: mirrors the surface of `./mockApi` so
 // `./client` can pick one or the other transparently.
 //
-// Endpoints that the FastAPI `serve` subcommand does not implement yet
-// throw `EndpointNotImplementedError`. The calling component renders a
-// graceful placeholder. Today the server implements project, findings
-// and landuse; the rest (hydrograph, iterations, calibration parameters,
-// activity) exist only in the mock until the backend provides them.
+// An endpoint the server answers with HTTP 501 (data the project does not
+// have yet, such as observed flow or an output not printed) throws
+// `EndpointNotImplementedError`, and the calling component renders a
+// placeholder that says why.
 //
-// The AskBar has no real backend yet (no assistant endpoint), so
-// this adapter reports `assistantConnected = false`, gives route contexts
-// without any project-specific chips or suggestions, and rejects
-// `streamAssistantReply` with `AssistantNotConnectedError`. The canned
-// replies (and their invented citations) stay in `./mockApi`, where
-// they belong to the mock dataset.
+// The AskBar and the Setup Check's Ask the AI answer through the AI the
+// user chose in LLM access (`GET /api/assistant` says which, and how it is
+// paid); without one they stay disabled. The mock's canned replies (and
+// their invented citations) stay in `./mockApi`, where they belong to the
+// mock dataset.
 
 import type { ReplyMode, RouteContext } from "./mockApi";
 import type {
@@ -55,7 +53,9 @@ import type {
   CalibrationFinal,
   RunStatus,
   DownloadChoice,
+  AiChoice,
   LlmProvider,
+  SignOutInfo,
 } from "./types";
 
 export class EndpointNotImplementedError extends Error {
@@ -207,14 +207,27 @@ export async function setAssistantKey(
   return postJson<AssistantInfo>("/api/assistant/key", { provider, key });
 }
 
-/** Sign in with ChatGPT in the browser; resolves once the sign-in ends. */
-export async function signInChatGPT(): Promise<AssistantInfo> {
-  return postJson<AssistantInfo>("/api/assistant/chatgpt/sign-in", {});
+/** Answer with a credential already saved (no key typed again), or turn the AI off. */
+export async function chooseAssistant(provider: AiChoice): Promise<AssistantInfo> {
+  return postJson<AssistantInfo>("/api/assistant/provider", { provider });
 }
 
-/** Sign out of ChatGPT; a stored API key, if any, answers from then on. */
-export async function signOutChatGPT(): Promise<AssistantInfo> {
-  return postJson<AssistantInfo>("/api/assistant/chatgpt/sign-out", {});
+/**
+ * Sign in with ChatGPT in the browser; resolves once the sign-in ends. The
+ * account signed in last continues; `newAccount` registers another one.
+ */
+export async function signInChatGPT(newAccount = false): Promise<AssistantInfo> {
+  return postJson<AssistantInfo>("/api/assistant/chatgpt/sign-in", { newAccount });
+}
+
+/** Stop a ChatGPT sign-in that waits for the browser. */
+export async function cancelChatGPTSignIn(): Promise<void> {
+  await postJson<{ cancelled: boolean }>("/api/assistant/chatgpt/cancel", {});
+}
+
+/** Sign out of ChatGPT: the AI is off until the user chooses another. */
+export async function signOutChatGPT(): Promise<SignOutInfo> {
+  return postJson<SignOutInfo>("/api/assistant/chatgpt/sign-out", {});
 }
 
 /** The SWAT+ executables found, the simulation period and the print.prt choices. */

@@ -11,8 +11,19 @@ its rules follow OpenAI's guide for open-source clients
 * the client id issued on the callback is the one kept (never
   ``dynamic_agent_client``), and the granted scopes must include the plan
   scope before any request;
+* the account's registration (its issued client id and the ID token's
+  ``sub``) is kept apart from the tokens and outlives a sign-out: signing in
+  again to the same account reauthorizes that client (its id, the host id,
+  the email as ``login_hint``, no ``agent_name_hint``), refuses a callback
+  for another client and an ID token for another account, and only "Use
+  another ChatGPT account" registers a new client;
 * tokens: a one-hour access token and a rotating 30-day refresh token,
-  refreshed near expiry and saved together;
+  refreshed near expiry and saved together, one process at a time (a lock
+  file beside the session; a process that finds the session renewed by
+  another takes it instead of renewing it again);
+* sign-out: the refresh token is revoked, tried again with a growing pause
+  on a network failure or a 5xx answer, and the tokens are cleared whether
+  OpenAI confirmed it or not (the caller tells the user when it did not);
 * requests: ``POST /v1/responses`` with ``store: false`` and
   ``stream: true``, no ``temperature`` or ``max_output_tokens``, and the
   system text as ``instructions`` (system-role items are refused);
@@ -25,12 +36,17 @@ The session (tokens and the model picked for the account) is one file in
 the app's folder under the user's local app data, encrypted for the
 Windows user with DPAPI: the tokens are longer than a Windows credential
 can hold, so the credential store that keeps the API keys cannot take them.
+The accounts file (client ids and identities, no token) is kept the same
+way. Elsewhere (the CLI on Linux or macOS; the desktop app is Windows
+only) both are files only their owner can read, as the guide's storage
+section describes.
 """
 
 from __future__ import annotations
 
 import asyncio
 import base64
+import contextlib
 import dataclasses
 import hashlib
 import http.server
@@ -39,11 +55,12 @@ import os
 import secrets
 import socket
 import sys
+import threading
 import time
 import urllib.parse
 import uuid
 import webbrowser
-from collections.abc import AsyncIterator, Callable, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Sequence
 from pathlib import Path
 from typing import Any, ClassVar, Final
 
@@ -74,6 +91,8 @@ CALLBACK_PATH: Final = "/auth/callback"
 PREFERRED_PORT: Final = 1455
 SIGN_IN_TIMEOUT_S: Final = 300.0
 _REFRESH_MARGIN_S: Final = 120.0
+_REVOKE_ATTEMPTS: Final = 3
+_LOCK_TIMEOUT_S: Final = 60.0
 _PLAN_LIMIT_CODES: Final = frozenset(
     {"subscription_sharing_usage_limit_exceeded", "subscription_sharing_usage_unavailable"}
 )
@@ -98,6 +117,26 @@ class ChatGPTSession:
     email: str | None
     model: str
     saved_at: float
+
+
+@dataclasses.dataclass(frozen=True)
+class ChatGPTAccount:
+    """A ChatGPT account registered on this computer: the client OpenAI issued for it.
+
+    Kept apart from the tokens, and after a sign-out, so that signing in
+    again to the same account reuses its client instead of registering a
+    new one. ``subject`` is the ID token's ``sub``: the account's identity
+    (the email only helps the user recognise it, and is the ``login_hint``).
+    """
+
+    client_id: str
+    subject: str
+    email: str | None
+    registered_at: float
+
+
+class SignInCancelled(AuthError):
+    """The user cancelled the sign-in before the browser came back."""
 
 
 # ----- local storage ------------------------------------------------------------
@@ -139,6 +178,44 @@ else:  # the file is only readable by its owner (chmod 600 below)
 
     def _unprotect(data: bytes) -> bytes:
         return data
+
+
+if sys.platform == "win32":
+    import msvcrt
+
+    def _try_lock(fd: int) -> bool:
+        try:
+            os.lseek(fd, 0, os.SEEK_SET)
+            msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+        except OSError:
+            return False
+        return True
+
+    def _unlock(fd: int) -> None:
+        os.lseek(fd, 0, os.SEEK_SET)
+        msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+
+else:
+    import fcntl
+
+    def _try_lock(fd: int) -> bool:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            return False
+        return True
+
+    def _unlock(fd: int) -> None:
+        fcntl.flock(fd, fcntl.LOCK_UN)
+
+
+def _lock(fd: int, timeout: float) -> None:
+    """Wait for the lock on ``fd``; LLMError when another process keeps it past ``timeout``."""
+    deadline = time.monotonic() + timeout
+    while not _try_lock(fd):
+        if time.monotonic() > deadline:
+            raise LLMError("another SWAT+ai window is renewing the ChatGPT session; try again")
+        time.sleep(0.05)
 
 
 def app_data_dir() -> Path:
@@ -196,16 +273,74 @@ class SessionStore:
 
     def save(self, session: ChatGPTSession) -> None:
         """Replace the saved session in one step (written aside, then renamed)."""
-        self._folder.mkdir(parents=True, exist_ok=True)
-        data = self._protect(json.dumps(dataclasses.asdict(session)).encode("utf-8"))
-        partial = self.session_file.with_suffix(".tmp")
-        partial.write_bytes(data)
-        if sys.platform != "win32":
-            partial.chmod(0o600)
-        os.replace(partial, self.session_file)
+        self._write(self.session_file, json.dumps(dataclasses.asdict(session)))
 
     def clear(self) -> None:
+        """Forget the tokens; the accounts and the host id stay."""
         self.session_file.unlink(missing_ok=True)
+
+    def _write(self, path: Path, text: str) -> None:
+        self._folder.mkdir(parents=True, exist_ok=True)
+        partial = path.with_suffix(".tmp")
+        partial.write_bytes(self._protect(text.encode("utf-8")))
+        if sys.platform != "win32":
+            partial.chmod(0o600)
+        os.replace(partial, path)
+
+    @property
+    def accounts_file(self) -> Path:
+        return self._folder / "chatgpt_accounts.bin"
+
+    def accounts(self) -> list[ChatGPTAccount]:
+        """The accounts registered here, the latest last.
+
+        A session saved before the accounts were kept apart gives its own
+        account, written down then, so its client outlives a sign-out.
+        """
+        try:
+            raw = json.loads(self._unprotect(self.accounts_file.read_bytes()).decode("utf-8"))
+            return [ChatGPTAccount(**item) for item in raw]
+        except (OSError, ValueError, TypeError):
+            pass
+        session = self.load()
+        if session is None:
+            return []
+        account = ChatGPTAccount(
+            client_id=session.client_id,
+            subject=session.subject,
+            email=session.email,
+            registered_at=session.saved_at,
+        )
+        self._write_accounts([account])
+        return [account]
+
+    def last_account(self) -> ChatGPTAccount | None:
+        """The account signed in last, which the next sign-in reauthorizes."""
+        accounts = self.accounts()
+        return accounts[-1] if accounts else None
+
+    def remember(self, account: ChatGPTAccount) -> None:
+        """Keep ``account`` (latest last), replacing its earlier record."""
+        kept = [
+            a
+            for a in self.accounts()
+            if (a.client_id, a.subject) != (account.client_id, account.subject)
+        ]
+        self._write_accounts([*kept, account])
+
+    def _write_accounts(self, accounts: list[ChatGPTAccount]) -> None:
+        self._write(self.accounts_file, json.dumps([dataclasses.asdict(a) for a in accounts]))
+
+    @contextlib.contextmanager
+    def renewing(self, timeout: float = _LOCK_TIMEOUT_S) -> Iterator[None]:
+        """Hold this computer's lock on the session (one renewal at a time, across processes)."""
+        self._folder.mkdir(parents=True, exist_ok=True)
+        with open(self._folder / "chatgpt_session.lock", "a+b") as handle:
+            _lock(handle.fileno(), timeout)
+            try:
+                yield
+            finally:
+                _unlock(handle.fileno())
 
 
 # ----- sign-in ------------------------------------------------------------------
@@ -221,22 +356,44 @@ def code_challenge(verifier: str) -> str:
 
 
 def authorize_url(
-    *, host_id: str, redirect_uri: str, state: str, nonce: str, challenge: str
+    *,
+    host_id: str,
+    redirect_uri: str,
+    state: str,
+    nonce: str,
+    challenge: str,
+    client_id: str | None = None,
+    login_hint: str | None = None,
+    id_token_hint: str | None = None,
 ) -> str:
-    """The first-registration authorize URL; every value URL-encoded (spaces as %20)."""
-    params = {
-        "client_id": REGISTRATION_CLIENT_ID,
-        "agent_name_hint": APP_NAME,
-        "ext_agent_host_id": host_id,
-        "response_type": "code",
-        "redirect_uri": redirect_uri,
-        "scope": SCOPE,
-        "resource": RESOURCE,
-        "state": state,
-        "nonce": nonce,
-        "code_challenge_method": "S256",
-        "code_challenge": challenge,
-    }
+    """The authorize URL; every value URL-encoded (spaces as %20).
+
+    Without ``client_id``, a first registration (``dynamic_agent_client``
+    and the app's name); with the client issued to a registered account, a
+    reauthorization of that account, which leaves the name out and may
+    carry the account's email (``login_hint``) and its last ID token
+    (``id_token_hint``; never logged, it identifies the account).
+    """
+    params = {"client_id": client_id or REGISTRATION_CLIENT_ID}
+    if client_id is None:
+        params["agent_name_hint"] = APP_NAME
+    params.update(
+        {
+            "ext_agent_host_id": host_id,
+            "response_type": "code",
+            "redirect_uri": redirect_uri,
+            "scope": SCOPE,
+            "resource": RESOURCE,
+            "state": state,
+            "nonce": nonce,
+            "code_challenge_method": "S256",
+            "code_challenge": challenge,
+        }
+    )
+    if id_token_hint:
+        params["id_token_hint"] = id_token_hint
+    if login_hint:
+        params["login_hint"] = login_hint
     return f"{AUTH_URL}?{urllib.parse.urlencode(params, quote_via=urllib.parse.quote)}"
 
 
@@ -303,12 +460,18 @@ class _Callback:
             self._server = _LoopbackServer(("127.0.0.1", 0), Handler)
         self.redirect_uri = f"http://127.0.0.1:{self._server.server_port}{CALLBACK_PATH}"
 
-    def wait(self, timeout: float) -> dict[str, str]:
-        """The redirect's query parameters; AuthError when none comes within ``timeout``."""
-        self._server.timeout = 0.5
+    def wait(self, timeout: float, cancel: threading.Event | None = None) -> dict[str, str]:
+        """The redirect's query parameters; AuthError when none comes within ``timeout``.
+
+        :class:`SignInCancelled` when ``cancel`` is set first: the port is
+        closed, so a browser that comes back later finds nobody listening.
+        """
+        self._server.timeout = 0.25
         deadline = time.monotonic() + timeout
         try:
             while not self.params:
+                if cancel is not None and cancel.is_set():
+                    raise SignInCancelled("the ChatGPT sign-in was cancelled")
                 if time.monotonic() > deadline:
                     raise AuthError("the ChatGPT sign-in was not finished in the browser in time")
                 self._server.handle_request()
@@ -323,8 +486,23 @@ async def sign_in(
     client: httpx.AsyncClient,
     open_browser: Callable[[str], object] = webbrowser.open,
     timeout: float = SIGN_IN_TIMEOUT_S,
+    new_account: bool = False,
+    cancel: threading.Event | None = None,
 ) -> ChatGPTSession:
-    """Sign in with ChatGPT in the system browser, save the session and return it."""
+    """Sign in with ChatGPT in the system browser, save the session and return it.
+
+    The account signed in last is reauthorized with the client OpenAI
+    issued for it; with ``new_account`` (or none registered yet) a new
+    client is registered. Nothing is saved before the ID token is checked,
+    for a reauthorization including that it names the same account.
+    """
+    account = None if new_account else store.last_account()
+    current = store.load()
+    hint = (
+        current.id_token
+        if account is not None and current is not None and current.client_id == account.client_id
+        else None
+    )
     verifier = secrets.token_urlsafe(48)
     state = secrets.token_urlsafe(24)
     nonce = secrets.token_urlsafe(24)
@@ -336,20 +514,32 @@ async def sign_in(
             state=state,
             nonce=nonce,
             challenge=code_challenge(verifier),
+            client_id=None if account is None else account.client_id,
+            login_hint=None if account is None else account.email,
+            id_token_hint=hint or None,
         )
     )
-    params = await asyncio.to_thread(callback.wait, timeout)
+    params = await asyncio.to_thread(callback.wait, timeout, cancel)
     if params.get("state") != state:
         raise AuthError("the ChatGPT sign-in answer does not belong to this request; try again")
     if "error" in params:
         detail = params.get("error_description") or params["error"]
         raise AuthError(f"the ChatGPT sign-in was not completed: {detail}")
     code = params.get("code")
-    issued = params.get("client_id")
     if not code:
         raise AuthError("the ChatGPT sign-in returned no authorization code")
-    if not issued or issued == REGISTRATION_CLIENT_ID:
-        raise AuthError("OpenAI did not register SWAT+ai as a client (no client id came back)")
+    returned = params.get("client_id")
+    if account is not None:
+        # A reauthorization may leave the client id out; another one is refused.
+        if returned and returned != account.client_id:
+            raise AuthError(
+                "OpenAI answered for another registration of SWAT+ai; the sign-in was not used"
+            )
+        issued = account.client_id
+    else:
+        if not returned or returned == REGISTRATION_CLIENT_ID:
+            raise AuthError("OpenAI did not register SWAT+ai as a client (no client id came back)")
+        issued = returned
     tokens = await _token_request(
         client,
         {
@@ -363,12 +553,18 @@ async def sign_in(
     )
     id_token = _required(tokens, "id_token")
     claims = _id_token_claims(id_token, client_id=issued, nonce=nonce)
+    if account is not None and str(claims["sub"]) != account.subject:
+        raise AuthError(
+            "this is another ChatGPT account than the one SWAT+ai is registered with here; "
+            "to use it, choose Use another ChatGPT account"
+        )
     scope = str(tokens.get("scope") or params.get("scope") or "")
     if PLAN_SCOPE not in scope.split():
         raise AuthError(
             "this ChatGPT account did not allow its plan to be used here (a Plus or Pro plan is needed)"
         )
     access = _required(tokens, "access_token")
+    email = None if claims.get("email") is None else str(claims["email"])
     session = ChatGPTSession(
         client_id=issued,
         access_token=access,
@@ -377,13 +573,21 @@ async def sign_in(
         expires_at=time.time() + float(tokens.get("expires_in", 3600)),
         scope=scope,
         subject=str(claims["sub"]),
-        email=None if claims.get("email") is None else str(claims["email"]),
+        email=email,
         model="",
         saved_at=time.time(),
     )
     # Kept before the model is looked up: a catalog problem must not lose the
     # sign-in (and the client OpenAI just registered); the backend looks the
     # model up again on its first request.
+    store.remember(
+        ChatGPTAccount(
+            client_id=issued,
+            subject=session.subject,
+            email=email,
+            registered_at=time.time() if account is None else account.registered_at,
+        )
+    )
     store.save(session)
     try:
         session = dataclasses.replace(session, model=await _plan_model(client, access))
@@ -431,9 +635,19 @@ async def _token_request(client: httpx.AsyncClient, form: dict[str, str]) -> dic
     except httpx.HTTPError as exc:
         raise LLMError(f"cannot reach OpenAI's sign-in service: {type(exc).__name__}") from exc
     if response.status_code >= 400:
-        raise AuthError(
-            f"OpenAI's sign-in service answered HTTP {response.status_code}: {response.text[:300]}"
-        )
+        # The OAuth error's code and description only: the raw body is never repeated
+        # (it goes to the screen and the log, where nothing of a token may go).
+        try:
+            failure = response.json()
+        except ValueError:
+            failure = {}
+        reason = ""
+        if isinstance(failure, dict):
+            parts = [
+                str(failure.get(k))[:200] for k in ("error", "error_description") if failure.get(k)
+            ]
+            reason = ": " + " - ".join(parts) if parts else ""
+        raise AuthError(f"OpenAI's sign-in service answered HTTP {response.status_code}{reason}")
     try:
         body = response.json()
     except ValueError as exc:
@@ -507,27 +721,58 @@ async def refresh(
     return renewed
 
 
-async def sign_out(store: SessionStore, *, client: httpx.AsyncClient) -> bool:
-    """Revoke the session at OpenAI and forget it here; whether OpenAI confirmed it."""
+async def sign_out(
+    store: SessionStore,
+    *,
+    client: httpx.AsyncClient,
+    attempts: int = _REVOKE_ATTEMPTS,
+    pause: Callable[[float], Awaitable[None]] = asyncio.sleep,
+) -> bool:
+    """Revoke the session at OpenAI and forget its tokens here; whether OpenAI confirmed it.
+
+    A network failure or a 5xx answer is tried again (``attempts`` in all,
+    the pause doubling from half a second); any other answer than 200 is
+    final. The tokens are cleared either way; the account (its issued
+    client) and this computer's host id stay for the next sign-in. When
+    this returns False the caller tells the user that OpenAI did not
+    confirm it, and that the app can be disconnected in ChatGPT's settings.
+    """
     session = store.load()
     if session is None:
         store.clear()
         return True
+    store.accounts()  # a session from an earlier version writes its account down first
     confirmed = False
+    endpoint: str | None = None
     try:
-        config = (await client.get(OIDC_CONFIG_URL)).json()
-        response = await client.post(
-            str(config["revocation_endpoint"]),
-            data={
-                "token": session.refresh_token,
-                "token_type_hint": "refresh_token",
-                "client_id": session.client_id,
-            },
-        )
-        confirmed = response.status_code == 200
-    except (httpx.HTTPError, ValueError, KeyError, TypeError):
+        for attempt in range(attempts):
+            final = False
+            try:
+                if endpoint is None:
+                    config = await client.get(OIDC_CONFIG_URL)
+                    if config.status_code < 500:
+                        endpoint = str(config.json()["revocation_endpoint"])
+                if endpoint is not None:
+                    response = await client.post(
+                        endpoint,
+                        data={
+                            "token": session.refresh_token,
+                            "token_type_hint": "refresh_token",
+                            "client_id": session.client_id,
+                        },
+                    )
+                    confirmed = response.status_code == 200
+                    final = response.status_code < 500
+            except httpx.HTTPError:
+                final = False
+            if confirmed or final:
+                break
+            if attempt + 1 < attempts:
+                await pause(0.5 * 2**attempt)
+    except (ValueError, KeyError, TypeError):
         confirmed = False
-    store.clear()
+    finally:
+        store.clear()
     return confirmed
 
 
@@ -561,10 +806,31 @@ class ChatGPTBackend(_ResponsesProtocol):
         return self._session.model
 
     async def _fresh(self) -> None:
-        """Renew the access token near expiry, and find the model if the sign-in could not."""
+        """Renew the access token near expiry, and find the model if the sign-in could not.
+
+        One renewal at a time on this computer: under the session's lock the
+        saved session is read again, and one another process has renewed
+        already is taken instead of renewing its rotated refresh token.
+        """
         async with self._renewing:
             if self._session.expires_at - _REFRESH_MARGIN_S <= time.time():
-                self._session = await refresh(self._store, self._session, client=self._client)
+                held = self._store.renewing()
+                await asyncio.to_thread(held.__enter__)
+                try:
+                    kept = self._store.load()
+                    if (
+                        kept is not None
+                        and kept.client_id == self._session.client_id
+                        and kept.refresh_token != self._session.refresh_token
+                        and kept.expires_at - _REFRESH_MARGIN_S > time.time()
+                    ):
+                        self._session = kept
+                    else:
+                        self._session = await refresh(
+                            self._store, self._session, client=self._client
+                        )
+                finally:
+                    held.__exit__(None, None, None)
             if not self._session.model:
                 model = await _plan_model(self._client, self._session.access_token)
                 self._session = dataclasses.replace(self._session, model=model)
@@ -673,9 +939,11 @@ def stored_backend(store: SessionStore | None = None) -> ChatGPTBackend | None:
 
 
 __all__ = [
+    "ChatGPTAccount",
     "ChatGPTBackend",
     "ChatGPTSession",
     "SessionStore",
+    "SignInCancelled",
     "authorize_url",
     "code_challenge",
     "refresh",

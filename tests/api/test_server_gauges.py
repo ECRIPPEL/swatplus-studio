@@ -14,6 +14,7 @@ from typer.testing import CliRunner
 
 import swatplus_ai.api.server as server
 from swatplus_ai.cli import app as root_app
+from swatplus_ai.metrics import band_factors
 from swatplus_ai.observed import (
     GaugeFit,
     GaugeFitReport,
@@ -54,7 +55,10 @@ def test_gauges_lists_every_gauge_and_step(observed_client: TestClient) -> None:
     assert set(rows[0]) == {
         "code", "channel", "timestep", "windowStart", "windowEnd",
         "nPairs", "nse", "kge", "pbias", "r2", "note",
+        "pFactor", "rFactor", "bandNote",
     }  # fmt: skip
+    # The band's factors belong to a calibrated model: none for the last run.
+    assert all(r["pFactor"] is None and r["rFactor"] is None for r in rows)
 
 
 def test_gauges_carry_the_metric_values(
@@ -182,12 +186,54 @@ def test_a_calibrated_model_scores_its_mean_and_draws_its_band(tmp_path: Path) -
     )
     assert res.status_code == 200, res.text
     points = res.json()
-    assert len(points) == 30
+    # Every day of the common window: the 30 days of the band, and the day
+    # inside it with no observed value (null, not left out).
+    calendar = pd.date_range(days[0], days[-1], freq="D")
+    assert [p["date"] for p in points] == [d.date().isoformat() for d in calendar]
+    gaps = [p for p in points if p["observed"] is None]
+    assert len(points) - len(gaps) == 30
+    assert all(p["simulated"] is None and p["low"] is None for p in gaps)
     first = points[0]
     assert first["simulated"] == pytest.approx(first["observed"] * 1.1)
     assert first["low"] <= first["observed"] <= first["high"]
     fits = client.get("/api/gauges", params={"source": "calibrated-v1"}).json()
     scored = next(f for f in fits if f["code"] == gauge.code and f["timestep"] == "daily")
     assert scored["nPairs"] == 30 and scored["pbias"] == pytest.approx(-10.0, abs=0.01)
+    # The band's factors, computed by the server over the 30 pairs.
+    obs = observed.loc[days].to_numpy()
+    expected = band_factors(obs, obs * 0.5, obs * 2.0)
+    assert scored["pFactor"] == pytest.approx(expected.p_factor)
+    assert scored["rFactor"] == pytest.approx(expected.r_factor)
+    assert scored["bandNote"] is None
+    monthly = next(f for f in fits if f["code"] == gauge.code and f["timestep"] == "monthly")
+    assert monthly["pFactor"] is None
+    assert monthly["bandNote"] == "the calibrated model has no monthly flow"
     missing = client.get("/api/hydrograph", params={"source": "calibrated-v9"})
     assert missing.status_code == 404
+
+
+def test_hydrograph_keeps_the_calendar_across_a_gap(
+    monkeypatch: pytest.MonkeyPatch, observed_client: TestClient
+) -> None:
+    # 395 days from 2025-01-01, a constant simulated flow, and no observed
+    # value from 2025-03-02 to 2025-03-31: 365 pairs over 395 days.
+    days = pd.date_range("2025-01-01", periods=395, freq="D", name="date")
+    observed = pd.Series(1.0, index=days)
+    observed["2025-03-02":"2025-03-31"] = float("nan")
+    pairs = align_series(observed, pd.Series(2.0, index=days), timestep="daily")
+    assert pairs.n_pairs == 365
+
+    monkeypatch.setattr(server, "project_gauge_pairs", lambda *a, **k: pairs)
+    res = observed_client.get("/api/hydrograph", params={"gauge": "11110000", "timestep": "daily"})
+    assert res.status_code == 200
+    points = res.json()
+    assert len(points) == 395
+    assert points[0]["date"] == "2025-01-01" and points[-1]["date"] == "2026-01-30"
+    march = [p for p in points if "2025-03-02" <= p["date"] <= "2025-03-31"]
+    assert len(march) == 30
+    assert all(p["observed"] is None and p["simulated"] == 2.0 for p in march)
+    assert "low" not in points[0]  # the last run has no band
+    # The last 365 calendar days hold 335 pairs.
+    last_year = [p for p in points if p["date"] >= "2025-01-31"]
+    assert len(last_year) == 365
+    assert sum(p["observed"] is not None for p in last_year) == 335

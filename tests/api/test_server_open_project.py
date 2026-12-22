@@ -84,7 +84,7 @@ def test_the_ui_is_served_with_no_project_open(tmp_path: Path) -> None:
     dist = tmp_path / "dist"
     dist.mkdir()
     (dist / "index.html").write_text("<html>ui</html>", encoding="utf-8")
-    client = TestClient(server.create_app(None, static_dir=dist))
+    client = TestClient(server.create_app(None, static_dir=dist, allow_no_token=True))
     assert client.get("/").text == "<html>ui</html>"
     assert client.get("/evaluation").text == "<html>ui</html>"
 

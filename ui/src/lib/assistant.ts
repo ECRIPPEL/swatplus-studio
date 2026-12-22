@@ -44,3 +44,35 @@ export function aiAvailable(info: AssistantInfo | null): boolean {
   if (import.meta.env.VITE_USE_MOCK === "1") return Boolean(info?.connected);
   return Boolean(info?.connected && info.provider !== "mock");
 }
+
+const NAMES: Record<string, string> = {
+  anthropic: "Anthropic",
+  openai: "OpenAI",
+  chatgpt: "ChatGPT",
+  mock: "Mock assistant",
+};
+
+/** A provider's name as the screens write it. */
+export function providerName(provider: string | null | undefined): string {
+  return provider ? (NAMES[provider] ?? provider) : "No AI";
+}
+
+/**
+ * Who answers and how it is paid, said before anything is sent: "ChatGPT
+ * plan · gpt-5" or "Anthropic API key, billed per request · claude-haiku",
+ * with "not used yet" until it has answered once since the app started.
+ */
+export function describeAssistant(info: AssistantInfo | null): string {
+  if (!info?.connected || !info.provider) return "AI off: nothing is sent";
+  const name = providerName(info.provider);
+  const how =
+    info.use === "plan"
+      ? `${name} plan`
+      : info.use === "api_key"
+        ? `${name} API key, billed per request`
+        : name;
+  const model = info.model ? ` · ${info.model}` : "";
+  // A saved credential is known to work once it has answered (no paid call checks it).
+  const unchecked = info.use && info.use !== "offline" && !info.verified;
+  return `${how}${model}${unchecked ? " · not used yet" : ""}`;
+}

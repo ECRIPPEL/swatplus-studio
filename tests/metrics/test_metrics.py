@@ -18,6 +18,7 @@ from swatplus_ai.metrics import (
     Constituent,
     MetricName,
     TimeStep,
+    band_factors,
     classify,
     kling_gupta,
     nash_sutcliffe,
@@ -184,6 +185,69 @@ def test_r_factor_band_width_over_obs_std() -> None:
 def test_r_factor_zero_obs_variance_raises() -> None:
     with pytest.raises(ValueError, match="zero variance"):
         r_factor([5.0, 5.0], [4.0, 4.0], [6.0, 6.0])
+
+
+# --- band_factors: the p-factor and r-factor the Evaluation shows -------------
+#
+# Reference values: observed 1..n, a band one unit below and above each value.
+# The r-factor divides by the population standard deviation (divisor n), the
+# convention r_factor has used since it was written; the screen used n - 1 until
+# the factors moved here (2.000000, 0.554700 and 0.018955 for these cases).
+
+
+@pytest.mark.parametrize(
+    ("n", "expected_r"),
+    [(3, 2.449489742783), (12, 0.579365459502), (365, 0.018981449952)],
+)
+def test_band_factors_reference_cases(n: int, expected_r: float) -> None:
+    obs = np.arange(1.0, n + 1.0)
+    factors = band_factors(obs, obs - 1.0, obs + 1.0)
+    assert factors.p_factor == 1.0
+    assert factors.r_factor == pytest.approx(expected_r, rel=1e-9)
+    assert factors.r_factor == pytest.approx(r_factor(obs, obs - 1.0, obs + 1.0))
+    assert factors.n == n
+    assert factors.note is None
+
+
+def test_band_factors_bounds_are_inclusive() -> None:
+    factors = band_factors([0.0, 2.0, 3.0], [0.0, 0.0, 0.0], [2.0, 2.0, 2.0])
+    assert factors.p_factor == pytest.approx(2 / 3)
+
+
+def test_band_factors_constant_observed_keeps_the_p_factor() -> None:
+    factors = band_factors([5.0, 5.0, 5.0], [4.0, 4.0, 6.0], [6.0, 6.0, 7.0])
+    assert factors.p_factor == pytest.approx(2 / 3)
+    assert factors.r_factor is None
+    assert factors.note is not None and "does not vary" in factors.note
+
+
+def test_band_factors_drop_missing_and_count_the_rest() -> None:
+    nan = float("nan")
+    factors = band_factors(
+        [1.0, 2.0, nan, 4.0, 5.0], [0.0, nan, 2.0, 3.0, 4.0], [2.0, 3.0, 4.0, 5.0, 6.0]
+    )
+    assert factors.n == 3
+    assert factors.p_factor == 1.0
+    assert factors.r_factor == pytest.approx(r_factor([1.0, 4.0, 5.0], [0, 3, 4], [2, 5, 6]))
+
+
+@pytest.mark.parametrize(
+    ("obs", "lower", "upper", "words"),
+    [
+        ([], [], [], "fewer than 2"),
+        ([1.0], [0.0], [2.0], "fewer than 2"),
+        ([1.0, float("nan")], [0.0, 1.0], [2.0, 3.0], "fewer than 2"),
+        ([1.0, 2.0], [float("nan")] * 2, [float("nan")] * 2, "fewer than 2"),
+        ([1.0, 2.0, 3.0], [0.0, 3.0, 2.0], [2.0, 1.0, 4.0], "above its upper"),
+        ([1.0, float("inf")], [0.0, 1.0], [2.0, 3.0], "not finite"),
+    ],
+)
+def test_band_factors_undefined_cases_say_why(
+    obs: list[float], lower: list[float], upper: list[float], words: str
+) -> None:
+    factors = band_factors(obs, lower, upper)
+    assert factors.p_factor is None and factors.r_factor is None
+    assert factors.note is not None and words in factors.note
 
 
 # --- Alignment guardrails ----------------------------------------------------

@@ -5,6 +5,7 @@ from __future__ import annotations
 import shutil
 from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
 
 from swatplus_ai.api import server
@@ -18,6 +19,7 @@ def _app(tmp_path: Path, **kwargs: object) -> TestClient:
     static = tmp_path / "ui"
     static.mkdir()
     (static / "index.html").write_text("<html>the ui</html>", encoding="utf-8")
+    kwargs.setdefault("allow_no_token", "session_token" not in kwargs)
     app = server.create_app(project, static_dir=static, **kwargs)  # type: ignore[arg-type]
     return TestClient(app, base_url="http://127.0.0.1")
 
@@ -64,3 +66,35 @@ def test_the_observed_search_is_not_a_get(tmp_path: Path) -> None:
     form = client.post("/api/observed/find", content=f'{{"folder": "{folder.as_posix()}"}}')
     assert form.status_code == 415
     assert not list((tmp_path / "TxtInOut").rglob("last_search.json")), "nothing remembered"
+
+
+def test_the_ui_is_sent_with_a_content_security_policy(tmp_path: Path) -> None:
+    client = _app(tmp_path, session_token=_KEY)
+    page = client.get("/")
+    policy = page.headers["content-security-policy"]
+    # Scripts and connections from the app only; no plugins, frames or other pages.
+    for rule in (
+        "default-src 'self'",
+        "script-src 'self'",
+        "connect-src 'self'",
+        "object-src 'none'",
+        "frame-src 'none'",
+        "frame-ancestors 'none'",
+        "base-uri 'none'",
+    ):
+        assert rule in policy
+    assert "unsafe-eval" not in policy
+    assert page.headers["x-content-type-options"] == "nosniff"
+    assert page.headers["referrer-policy"] == "no-referrer"
+    api = client.get("/api/assistant", headers={server.SESSION_HEADER: _KEY})
+    assert "content-security-policy" in api.headers
+
+
+def test_the_ui_is_never_served_without_the_session_key_by_mistake(tmp_path: Path) -> None:
+    project = Path(shutil.copytree(FIXTURE, tmp_path / "TxtInOut"))
+    static = tmp_path / "ui"
+    static.mkdir()
+    with pytest.raises(ValueError, match="session key"):
+        server.create_app(project, static_dir=static)
+    # A test that wants no key says so.
+    server.create_app(project, static_dir=static, allow_no_token=True)

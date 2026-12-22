@@ -51,6 +51,7 @@ from swatplus_ai.api.models import (  # noqa: E402
     EtSeriesListVM,
     FindingVM,
     GaugeFitVM,
+    HydrographPointVM,
     LaiCurvesVM,
     LanduseSlice,
     ProjectMeta,
@@ -69,6 +70,7 @@ _MODELS = [
     (EtSeriesListVM, "validation"),
     (FindingVM, "validation"),
     (GaugeFitVM, "validation"),
+    (HydrographPointVM, "validation"),  # low and high only for a calibrated model
     (LaiCurvesVM, "validation"),
     (LanduseSlice, "validation"),
     (ProjectMeta, "validation"),

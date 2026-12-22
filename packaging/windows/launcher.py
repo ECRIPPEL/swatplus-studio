@@ -343,6 +343,17 @@ class _Startup:
             main.show()
             self._splash.destroy()
 
+        # The guard goes on the WebView2 control once: as soon as the form
+        # exists (create_window may have built it already), else when it shows.
+        guarded = threading.Event()
+
+        def guard() -> None:
+            if not guarded.is_set() and getattr(main, "native", None) is not None:
+                guarded.set()
+                _guard_navigation(main, home)
+
+        main.events.before_show += guard
+        guard()
         main.events.loaded += swap
         main.events.loaded += lambda: _stay_home(main, home)
         timer = threading.Timer(_SPLASH_MAX_S, swap)
@@ -369,11 +380,41 @@ def _only_web_links(event: str, args: tuple[Any, ...]) -> None:
             raise PermissionError(f"SWAT+ai opens only web links in the browser, not {args[0]!r}")
 
 
+def _guard_navigation(window: Any, home: str) -> None:
+    """Let only the app's own pages load in the window, from before they load.
+
+    Hooked on the WebView2 control's ``NavigationStarting``, which comes
+    before anything of the page is fetched: a navigation anywhere else is
+    cancelled, and a web link opens in the system browser instead. So the
+    bridge to Windows (``window.pywebview.api``) only ever runs on the
+    app's origin. ``_stay_home`` stays as a second line.
+    """
+    try:
+        control = window.native.browser.webview
+    except AttributeError:
+        print("navigation guard: no WebView2 control to guard")
+        return
+
+    def starting(_sender: Any, args: Any) -> None:
+        url = str(args.Uri)
+        if url.startswith(home):
+            return
+        args.Cancel = True
+        print("navigation guard: kept the window on the app")
+        if urllib.parse.urlsplit(url).scheme.lower() in ("http", "https"):
+            import webbrowser
+
+            webbrowser.open(url)
+
+    control.NavigationStarting += starting
+
+
 def _stay_home(window: Any, home: str) -> None:
     """Bring the window back to the app when a page from elsewhere loads in it.
 
-    The UI opens every outside link in the browser; this is the fallback,
-    so an outside page never keeps the window and its bridge to Windows.
+    The UI opens every outside link in the browser, and ``_guard_navigation``
+    cancels a navigation away before it loads; this is the fallback, so an
+    outside page never keeps the window and its bridge to Windows.
     """
     try:
         url = window.get_current_url() or ""

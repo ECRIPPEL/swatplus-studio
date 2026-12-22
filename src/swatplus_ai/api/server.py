@@ -62,9 +62,10 @@ import shutil
 import subprocess
 import sys
 import threading
+import weakref
 from collections.abc import AsyncIterator, Callable, Mapping, Sequence
 from pathlib import Path
-from typing import TYPE_CHECKING, Annotated, Any, Literal
+from typing import TYPE_CHECKING, Annotated, Any, Final, Literal
 
 import httpx
 import pandas as pd
@@ -76,6 +77,7 @@ from pydantic.alias_generators import to_camel
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.types import ASGIApp, Receive, Scope, Send
+from starlette.types import Message as ASGIMessage
 
 from swatplus_ai import __version__, computer_settings
 from swatplus_ai.api import resources
@@ -169,10 +171,14 @@ from swatplus_ai.llm import credentials
 from swatplus_ai.llm.backends import chatgpt
 from swatplus_ai.llm.interface import LLMBackend, LLMError
 from swatplus_ai.metrics import balance as metrics_balance
+from swatplus_ai.metrics import band_factors
 from swatplus_ai.metrics.vegetation import lai_curves
 from swatplus_ai.modules.chat import ChatSession, ChatStore
 from swatplus_ai.observed import (
+    AlignedPairs,
+    Gauge,
     GaugeIndex,
+    Timestep,
     check_channels,
     project_gauge_fits,
     project_gauge_pairs,
@@ -346,6 +352,7 @@ def create_app(
     calibration: Path | None = None,
     on_project_open: Callable[[Path], None] | None = None,
     session_token: str | None = None,
+    allow_no_token: bool = False,
 ) -> FastAPI:
     """Build the FastAPI instance that backs ``swatplus-ai serve`` and the desktop app.
 
@@ -397,8 +404,12 @@ def create_app(
         carry it in the ``X-SWATplus-Token`` header, so other programs
         and other users of the computer, which can reach a loopback
         port too, cannot use the API; the UI gets it from the address
-        the window opens (``#token=...``). ``None`` checks nothing
-        (tests).
+        the window opens (``#token=...``). ``None`` checks nothing:
+        for the tests, and only with ``allow_no_token`` when the app
+        also serves the UI (``static_dir``), so the served app is never
+        started without its key by mistake.
+    allow_no_token:
+        Serve the UI without a session key (tests only).
 
     Raises
     ------
@@ -409,8 +420,11 @@ def create_app(
     """
     if static_dir is not None and not static_dir.is_dir():
         raise NotADirectoryError(f"static_dir is not a directory: {static_dir}")
+    if static_dir is not None and session_token is None and not allow_no_token:
+        raise ValueError("serving the UI needs a session key (session_token)")
     current = _OpenProject()
     llm = _Llm(backend=backend, model=model)
+    signing = _SignIn()
     if project_path is not None:
         current.app = _project_app(
             project_path,
@@ -444,8 +458,9 @@ def create_app(
     app.add_middleware(_ProjectRoutes, current=current)
     if session_token is not None:
         app.add_middleware(_SessionToken, token=session_token)
-    if allowed_hosts is not None:  # added last, so it runs first
+    if allowed_hosts is not None:
         app.add_middleware(TrustedHostMiddleware, allowed_hosts=list(allowed_hosts))
+    app.add_middleware(_SecurityHeaders)  # added last, so it runs first: every answer has them
 
     @app.post("/api/project/open")
     async def _open_project(request: Request) -> JSONResponse:
@@ -1119,7 +1134,11 @@ def create_app(
 
     @app.post("/api/assistant/key")
     async def _set_assistant_key(request: Request) -> JSONResponse:
-        """Keep (or, with a null key, remove) a provider's API key and use it from now on."""
+        """Keep a provider's API key and answer with it from now on; a null key removes it.
+
+        Removing the key in use turns the AI off (another saved credential
+        is never picked in its place); removing another leaves the AI as it is.
+        """
         refused = _json_only(request)
         if refused is not None:
             return refused
@@ -1139,30 +1158,41 @@ def create_app(
         except LLMError as exc:
             detail = f"cannot keep the key in this computer's credential store: {exc}"
             return JSONResponse(status_code=503, content={"detail": detail})
-        if ask.key is None:
-            llm.backend = await asyncio.to_thread(credentials.stored_backend)
-        else:
-            llm.backend = credentials.build_backend(ask.provider, ask.key)
-        llm.model = None  # the provider's default model
-        started = current.app
-        if started is not None:
-            source: _ProjectSource = started.state.source
-            rebuilt = await asyncio.to_thread(
-                _project_app,
-                source.path,
-                observed=source.observed,
-                backend=llm.backend,
-                model=llm.model,
-                calibration=source.calibration,
-                reuse=started,
-            )
-            if current.app is started:
-                current.app = rebuilt
+        if ask.key is not None:
+            credentials.choose(ask.provider)
+            return await _answer_with(credentials.build_backend(ask.provider, ask.key))
+        if credentials.read_choice() == ask.provider:
+            credentials.choose(credentials.OFF)
+            return await _answer_with(None)
         return _assistant_info_response(llm.backend, llm.model)
+
+    @app.post("/api/assistant/provider")
+    async def _choose_assistant(request: Request) -> JSONResponse:
+        """Answer with a credential already saved (no key typed again), or turn the AI off."""
+        refused = _json_only(request)
+        if refused is not None:
+            return refused
+        try:
+            ask = _AssistantChoiceRequest.model_validate(await request.json())
+        except ValueError:
+            detail = "give the provider: chatgpt, anthropic, openai or off"
+            return JSONResponse(status_code=422, content={"detail": detail})
+        if ask.provider == credentials.OFF:
+            credentials.choose(credentials.OFF)
+            return await _answer_with(None)
+        backend = await asyncio.to_thread(credentials.backend_for, ask.provider)
+        if backend is None:
+            what = "ChatGPT sign-in" if ask.provider == credentials.CHATGPT else "key"
+            detail = f"no {ask.provider} {what} is saved on this computer"
+            return JSONResponse(status_code=409, content={"detail": detail})
+        credentials.choose(ask.provider)
+        return await _answer_with(backend)
 
     # The AI on a ChatGPT plan, through Sign in with ChatGPT
     # (llm/backends/chatgpt.py). The sign-in waits for the browser.
-    async def _answer_with(backend: LLMBackend | None) -> JSONResponse:
+    async def _answer_with(
+        backend: LLMBackend | None, extra: Mapping[str, Any] | None = None
+    ) -> JSONResponse:
         llm.backend = backend
         llm.model = None  # the model picked for the account, or the provider's default
         started = current.app
@@ -1179,32 +1209,73 @@ def create_app(
             )
             if current.app is started:
                 current.app = rebuilt
-        return _assistant_info_response(llm.backend, llm.model)
+        return _assistant_info_response(llm.backend, llm.model, extra)
 
     @app.post("/api/assistant/chatgpt/sign-in")
     async def _chatgpt_sign_in(request: Request) -> JSONResponse:
-        """Sign in with ChatGPT in the browser and answer with its plan from now on."""
+        """Sign in with ChatGPT in the browser and answer with its plan from now on.
+
+        The account signed in last is reauthorized with its client;
+        ``{"newAccount": true}`` registers another. ``POST
+        /api/assistant/chatgpt/cancel`` stops the wait (HTTP 409 here).
+        """
         refused = _json_only(request)
         if refused is not None:
             return refused
+        try:
+            body = await request.body()
+            ask = _SignInRequest.model_validate(json.loads(body) if body.strip() else {})
+        except ValueError:
+            return JSONResponse(
+                status_code=422, content={"detail": "give newAccount: true or false"}
+            )
         store = chatgpt.SessionStore()
+        cancel = threading.Event()
+        signing.cancel = cancel
         try:
             async with httpx.AsyncClient(timeout=30.0) as client:
-                session = await chatgpt.sign_in(store, client=client)
+                session = await chatgpt.sign_in(
+                    store, client=client, new_account=ask.new_account, cancel=cancel
+                )
+        except chatgpt.SignInCancelled as exc:
+            return JSONResponse(status_code=409, content={"detail": str(exc)})
         except LLMError as exc:
             return JSONResponse(status_code=502, content={"detail": str(exc)})
+        finally:
+            if signing.cancel is cancel:
+                signing.cancel = None
+        credentials.choose(credentials.CHATGPT)
         return await _answer_with(chatgpt.ChatGPTBackend(store, session))
+
+    @app.post("/api/assistant/chatgpt/cancel")
+    def _chatgpt_cancel(request: Request) -> JSONResponse:
+        """Stop a sign-in that waits for the browser; it then saves nothing."""
+        refused = _json_only(request)
+        if refused is not None:
+            return refused
+        waiting = signing.cancel
+        if waiting is not None:
+            waiting.set()
+        return JSONResponse(content={"cancelled": waiting is not None})
 
     @app.post("/api/assistant/chatgpt/sign-out")
     async def _chatgpt_sign_out(request: Request) -> JSONResponse:
-        """Sign out of ChatGPT; a stored API key, if any, answers from then on."""
+        """Sign out of ChatGPT and turn the AI off; no other saved credential answers instead.
+
+        New questions stop first, then the session is revoked at OpenAI
+        (tried again on a network failure) and its tokens are cleared. The
+        answer says whether OpenAI confirmed the revocation (``signOut``).
+        """
         refused = _json_only(request)
         if refused is not None:
             return refused
+        credentials.choose(credentials.OFF)
+        await _answer_with(None)
         async with httpx.AsyncClient(timeout=30.0) as client:
-            if not await chatgpt.sign_out(chatgpt.SessionStore(), client=client):
-                _LOG.warning("OpenAI did not confirm the ChatGPT sign-out; disconnect in ChatGPT")
-        return await _answer_with(await asyncio.to_thread(credentials.stored_backend))
+            revoked = await chatgpt.sign_out(chatgpt.SessionStore(), client=client)
+        if not revoked:
+            _LOG.warning("OpenAI did not confirm the ChatGPT sign-out; disconnect in ChatGPT")
+        return _assistant_info_response(llm.backend, llm.model, {"signOut": {"revoked": revoked}})
 
     @app.api_route("/api/{rest:path}", methods=["GET", "POST"], include_in_schema=False)
     async def _no_project(rest: str) -> JSONResponse:
@@ -1222,6 +1293,13 @@ class _Llm:
 
     backend: LLMBackend | None
     model: str | None
+
+
+class _SignIn:
+    """The ChatGPT sign-in waiting for the browser, if any: setting ``cancel`` stops it."""
+
+    def __init__(self) -> None:
+        self.cancel: threading.Event | None = None
 
 
 class _OpenProject:
@@ -1392,7 +1470,9 @@ _SERVER_PATHS = frozenset(
         "/api/observed/reveal",
         "/api/observed/pick-folder",
         "/api/assistant/key",
+        "/api/assistant/provider",
         "/api/assistant/chatgpt/sign-in",
+        "/api/assistant/chatgpt/cancel",
         "/api/assistant/chatgpt/sign-out",
         "/api/about",
         "/api/settings/computer",
@@ -1448,6 +1528,22 @@ class _AssistantKeyRequest(BaseModel):
 
     provider: Literal["anthropic", "openai"]
     key: str | None = Field(default=None, min_length=8, max_length=500)
+
+
+class _AssistantChoiceRequest(BaseModel):
+    """Body of ``POST /api/assistant/provider``: the saved credential to answer with, or off."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    provider: Literal["chatgpt", "anthropic", "openai", "off"]
+
+
+class _SignInRequest(BaseModel):
+    """Body of ``POST /api/assistant/chatgpt/sign-in``: register another account, or not."""
+
+    model_config = ConfigDict(extra="ignore", alias_generator=to_camel, populate_by_name=True)
+
+    new_account: bool = False
 
 
 def _near_channels(project: TxtInOutProject) -> Keep | None:
@@ -2000,6 +2096,53 @@ def _ask_csv_file() -> str | None:
 SESSION_HEADER = "x-swatplus-token"
 
 
+# What the window may load and run: the app's own scripts, styles, fonts and
+# API, nothing from elsewhere, no plugin, frame or other page around it.
+# Inline styles stay allowed (the charts and the UI set style attributes);
+# inline scripts and eval do not (the built UI has none).
+CONTENT_SECURITY_POLICY: Final = "; ".join(
+    (
+        "default-src 'self'",
+        "script-src 'self'",
+        "style-src 'self' 'unsafe-inline'",
+        "img-src 'self' data: blob:",
+        "font-src 'self' data:",
+        "connect-src 'self'",
+        "object-src 'none'",
+        "frame-src 'none'",
+        "frame-ancestors 'none'",
+        "base-uri 'none'",
+        "form-action 'self'",
+    )
+)
+_SECURITY_HEADERS: Final = (
+    (b"content-security-policy", CONTENT_SECURITY_POLICY.encode("ascii")),
+    (b"x-content-type-options", b"nosniff"),
+    (b"referrer-policy", b"no-referrer"),
+)
+
+
+class _SecurityHeaders:
+    """Pure ASGI middleware: every answer carries the content security policy."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        async def with_headers(message: ASGIMessage) -> None:
+            if message["type"] == "http.response.start":
+                names = {name.lower() for name, _ in message.get("headers", [])}
+                extra = [(n, v) for n, v in _SECURITY_HEADERS if n not in names]
+                message["headers"] = [*message.get("headers", []), *extra]
+            await send(message)
+
+        await self.app(scope, receive, with_headers)
+
+
 class _SessionToken:
     """Pure ASGI middleware: an ``/api/`` request without the session key gets 403.
 
@@ -2094,14 +2237,38 @@ def _ask_folder() -> str | None:
     return chosen or None
 
 
-def _assistant_info_response(backend: LLMBackend | None, model: str | None) -> JSONResponse:
+# The backends that answered a question in this process: a saved key is
+# only known to work once it has, and no paid call is made to find out.
+_ANSWERED: weakref.WeakSet[Any] = weakref.WeakSet()
+
+_USES: Final[dict[str, str]] = {
+    "chatgpt": "plan",
+    "anthropic": "api_key",
+    "openai": "api_key",
+    "mock": "offline",
+}
+
+
+def _assistant_info_response(
+    backend: LLMBackend | None, model: str | None, extra: Mapping[str, Any] | None = None
+) -> JSONResponse:
+    """Which AI answers, how it is paid, what is saved and what was chosen (no secret)."""
+    provider = None if backend is None else _provider_name(backend)
+    saved = credentials.saved_credentials()
+    account = chatgpt.SessionStore().last_account()
     info = AssistantInfoVM(
         connected=backend is not None,
-        provider=None if backend is None else _provider_name(backend),
+        provider=provider,
         # a ChatGPT sign-in answers with the model picked for its account
         model=model or getattr(backend, "model", None),
+        use=None if provider is None else _USES.get(provider),
+        saved=list(saved.providers),
+        choice=credentials.read_choice(),
+        store_problem=saved.problem,
+        chatgpt_account=None if account is None else (account.email or "ChatGPT account"),
+        verified=backend is not None and backend in _ANSWERED,
     )
-    return JSONResponse(content=info.model_dump(by_alias=True))
+    return JSONResponse(content={**info.model_dump(by_alias=True), **(extra or {})})
 
 
 def _saved_findings(txtinout: Path) -> tuple[Finding, ...]:
@@ -2255,13 +2422,58 @@ def _project_app(
         """A calibrated model's band at ``timestep``, or None when it has none."""
         return read_band(series_cache_dir(project_path), model, timestep)
 
+    def banded_pairs(
+        gauge: Gauge, band: pd.DataFrame, names: Mapping[str, str], timestep: Timestep
+    ) -> tuple[AlignedPairs, pd.DataFrame] | None:
+        """A gauge paired with a calibrated model's mean flow, and the model's rows at it.
+
+        None when the model has no flow at the gauge's channel or the gauge
+        no file at ``timestep``, or when the two do not overlap.
+        """
+        rows = band[band["name"] == names.get(gauge.code)].set_index("date")
+        has_file = gauge.daily_file if timestep == "daily" else gauge.monthly_file
+        if rows.empty or has_file is None:
+            return None
+        try:
+            paired = align_series(gauge.read_series(timestep), rows["flo_out"], timestep=timestep)
+        except ValueError:
+            return None
+        return paired, rows
+
+    def band_fields(
+        gauge: Gauge | None, band: pd.DataFrame | None, names: Mapping[str, str], step: Timestep
+    ) -> dict[str, Any]:
+        """The p-factor and r-factor of a calibrated model at a gauge, over its common window."""
+        if band is None:
+            return {"band_note": f"the calibrated model has no {step} flow"}
+        paired = None if gauge is None else banded_pairs(gauge, band, names, step)
+        if paired is None:
+            return {"band_note": "the calibrated model has no band at this gauge"}
+        pairs, rows = paired
+        when = pairs.pairs.index
+        factors = band_factors(
+            pairs.pairs["obs"],
+            rows["flo_out_p025"].reindex(when),
+            rows["flo_out_p975"].reindex(when),
+        )
+        return {
+            "p_factor": factors.p_factor,
+            "r_factor": factors.r_factor,
+            "band_note": factors.note,
+        }
+
     def model_fits(model: str) -> list[GaugeFitVM]:
-        """The gauges scored against a calibrated model's mean flow (the accepted sets' mean)."""
+        """The gauges scored against a calibrated model's mean flow (the accepted sets' mean).
+
+        Each row adds the band's p-factor and r-factor, computed here once
+        over the gauge's common window (the screen no longer computes them).
+        """
         index: GaugeIndex = project.observed
         channels = check_channels(index.gauges, project)
+        bands = {step: model_flow(model, step) for step in _TIMESTEPS}
         reports = []
         for step in _TIMESTEPS:
-            band = model_flow(model, step)
+            band = bands[step]
             simulated = (
                 pd.DataFrame(index=pd.DatetimeIndex([], name="date"))
                 if band is None
@@ -2270,7 +2482,15 @@ def _project_app(
             reports.append(
                 score_gauges(index, channels, simulated, timestep=step, simulated_source=model)
             )
-        return to_gauge_fit_vms(reports)
+        by_code = {g.code: g for g in index.gauges}
+        return [
+            vm.model_copy(
+                update=band_fields(
+                    by_code.get(vm.code), bands[vm.timestep], channels.names, vm.timestep
+                )
+            )
+            for vm in to_gauge_fit_vms(reports)
+        ]
 
     @app.get("/api/gauges")
     def _gauges(source: str = "last") -> JSONResponse:
@@ -2300,24 +2520,13 @@ def _project_app(
                 return JSONResponse(status_code=404, content={"detail": detail})
             names = check_channels(candidates, project).names
             for candidate in candidates:
-                rows = band[band["name"] == names.get(candidate.code)].set_index("date")
-                if (
-                    rows.empty
-                    or (candidate.daily_file if timestep == "daily" else candidate.monthly_file)
-                    is None
-                ):
+                paired = banded_pairs(candidate, band, names, timestep)
+                if paired is None:
                     continue
-                try:
-                    banded = align_series(
-                        candidate.read_series(timestep), rows["flo_out"], timestep=timestep
-                    )
-                except ValueError:
-                    continue
-                points = to_hydrograph_points(banded)
-                low, high = rows["flo_out_p025"], rows["flo_out_p975"]
-                for point, when in zip(points, banded.pairs.index, strict=True):
-                    point["low"] = float(low.get(when, float("nan")))
-                    point["high"] = float(high.get(when, float("nan")))
+                model_pairs, rows = paired
+                points = to_hydrograph_points(
+                    model_pairs, low=rows["flo_out_p025"], high=rows["flo_out_p975"]
+                )
                 return JSONResponse(content=points)
         with series_lock:
             for candidate in candidates if source == "last" else ():
@@ -2779,6 +2988,7 @@ def _project_app(
                         brief=ask.mode == "concise",
                         screen=ask.screen,
                     )
+                _ANSWERED.add(backend)
                 note = unknown_citations_note(response.unknown_citations)
                 if note:
                     chunks.put_nowait(note)
@@ -2832,6 +3042,7 @@ def _project_app(
                 async for delta in backend.stream(messages, model=model):
                     written.append(delta)
                     chunks.put_nowait(delta)
+                _ANSWERED.add(backend)
                 handles = collect_handles([finding], passages)
                 checked = format_module1_response("".join(written), handles)
                 note = unknown_citations_note(checked.unknown_citations)

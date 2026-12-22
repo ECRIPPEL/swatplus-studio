@@ -16,7 +16,7 @@ import { useEffect, useState } from "react";
 import AboutDialog, { LogoMark } from "@/components/AboutDialog";
 import AssistantKeyDialog from "@/components/AssistantKeyDialog";
 import { useTheme } from "@/components/ThemeProvider";
-import { refreshAssistantInfo, useAssistantInfo } from "@/lib/assistant";
+import { providerName, refreshAssistantInfo, useAssistantInfo } from "@/lib/assistant";
 import { useProject } from "@/lib/project";
 import { getAbout } from "@/lib/resources";
 import { cn, formatNumber } from "@/lib/utils";
@@ -81,6 +81,9 @@ function ThemeItem() {
   );
 }
 
+// The mock UI, with example data in place of a project (`VITE_USE_MOCK=1`).
+const DEMO = import.meta.env.VITE_USE_MOCK === "1";
+
 /** "v0.5.0" of "0.5.0" (or of "0.5.0a0"): the release number, for the sidebar's first line. */
 function shortVersion(version: string | null | undefined): string | null {
   const match = version ? /^\d+\.\d+\.\d+/.exec(version) : null;
@@ -129,15 +132,24 @@ export default function Sidebar() {
     if (project) refreshAssistantInfo();
   }, [project?.path]);
   const connected = assistant?.connected ?? false;
+  const anySaved = (assistant?.saved ?? []).length > 0;
   const providerLabel = !connected
-    ? "No API key"
+    ? anySaved
+      ? "AI off"
+      : "No API key"
     : assistant?.provider === "mock"
       ? "Mock assistant"
-      : `Assistant · ${assistant?.provider === "openai" ? "OpenAI" : assistant?.provider === "anthropic" ? "Anthropic" : assistant?.provider === "chatgpt" ? "ChatGPT" : "LLM"}`;
+      : `Assistant · ${providerName(assistant?.provider)}`;
+  // How the answers are paid, then the model.
+  const how =
+    assistant?.use === "plan" ? "ChatGPT plan" : assistant?.use === "api_key" ? "API key, billed per request" : null;
   const modelLabel = !connected
-    ? "the app works without it"
-    : (assistant?.model ??
-      (assistant?.provider === "mock" ? "no API key configured" : "default model"));
+    ? anySaved
+      ? "a credential is saved; nothing is sent"
+      : "the app works without it"
+    : [how, assistant?.model ?? (assistant?.provider === "mock" ? "no API key configured" : "default model")]
+        .filter(Boolean)
+        .join(" · ");
   return (
     <>
     {/* Dark navy in both themes; its windows open outside it, in the app's theme. */}
@@ -155,6 +167,15 @@ export default function Sidebar() {
             {version ? (
               <span className="font-mono text-[9.5px] uppercase tracking-[0.14em] text-muted-foreground">
                 {version}
+              </span>
+            ) : null}
+            {/* The mock UI (VITE_USE_MOCK=1) shows example data, never a project's. */}
+            {DEMO ? (
+              <span
+                className="rounded bg-amber-400/20 px-1 font-mono text-[9px] uppercase tracking-[0.12em] text-amber-200"
+                title="Example data: this window shows no project, its numbers are made up"
+              >
+                Demo
               </span>
             ) : null}
           </div>
@@ -261,13 +282,13 @@ export default function Sidebar() {
         <ThemeItem />
       </nav>
 
-      {/* No endpoint reports the configured provider, model or usage
-          yet, so the card states the connection honestly instead of
-          showing a model, a cost and a live-status dot it cannot know. */}
+      {/* The AI in use, how it is paid and its model, as GET /api/assistant
+          reports them; "AI off" when the user turned it off or signed out,
+          with what is saved still listed in LLM access. */}
       <button
         type="button"
         onClick={() => setKeyOpen(true)}
-        title="Set the API key of the AI assistant (optional)"
+        title="Choose the AI of the assistant, or turn it off (optional)"
         className="m-3 rounded-xl border border-border/70 bg-card p-3 text-left transition-colors hover:bg-accent/30"
       >
         <div className="mb-2 text-[9.5px] font-medium uppercase tracking-[0.14em] text-muted-foreground">
@@ -293,7 +314,9 @@ export default function Sidebar() {
               connected && assistant?.provider !== "mock" ? "bg-emerald-500" : "bg-muted-foreground/40"
             )}
           />
-          <span className="truncate">{connected ? "change the API key" : "click to add an API key"}</span>
+          <span className="truncate">
+            {connected ? "change the AI" : anySaved ? "click to choose the AI" : "click to add an API key"}
+          </span>
         </div>
       </button>
     </aside>

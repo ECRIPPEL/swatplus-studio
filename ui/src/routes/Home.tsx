@@ -37,7 +37,9 @@ export default function Home() {
   // The basin drawn from its channels (the world map when the project has no
   // coordinates); drawn again when the observed stations change.
   const [observedVersion, setObservedVersion] = useState(0);
-  const network = dataOf(useEndpoint(getBasinNetwork, String(observedVersion)));
+  const network = dataOf(
+    useEndpoint(getBasinNetwork, String(observedVersion), { keepPrevious: true })
+  );
   const [mapView, setMapView] = useState<"network" | "world">("network");
   const showNetwork = network !== null && mapView === "network";
   const [observed, setObserved] = useState<ObservedStations | null>(null);

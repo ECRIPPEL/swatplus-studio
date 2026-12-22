@@ -61,7 +61,7 @@ const year = (iso: string) => Number(iso.slice(0, 4));
 
 export default function Validation() {
   const [reload, setReload] = useState(0);
-  const state = useEndpoint(() => getValidation(), String(reload));
+  const state = useEndpoint(() => getValidation(), String(reload), { keepPrevious: true });
   const view = dataOf(state);
   const [calibration, setCalibration] = useState<string | null>(null);
   const [period, setPeriod] = useState<ValidationPeriod | null>(null);
@@ -532,7 +532,9 @@ function Results({
                   tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }}
                   width={44}
                 />
-                <RTooltip content={<ChartTooltip formatter={(v) => `${formatNumber(v, 1)} m³/s`} />} />
+                <RTooltip
+                  content={<ChartTooltip format={(v) => formatNumber(v, 1)} unit="m³/s" />}
+                />
                 <Area
                   type="monotone"
                   dataKey="band"

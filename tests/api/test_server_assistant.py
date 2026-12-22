@@ -63,6 +63,12 @@ def test_without_a_backend_the_assistant_is_not_connected() -> None:
         "connected": False,
         "provider": None,
         "model": None,
+        "use": None,
+        "saved": [],
+        "choice": None,
+        "storeProblem": None,
+        "chatgptAccount": None,
+        "verified": False,
     }
     assert _ask(client, "hello").status_code == 501
 
@@ -73,6 +79,12 @@ def test_info_names_the_backend(project: Path) -> None:
         "connected": True,
         "provider": "mock",
         "model": "m-1",
+        "use": "offline",
+        "saved": [],
+        "choice": None,
+        "storeProblem": None,
+        "chatgptAccount": None,
+        "verified": False,
     }
 
 

@@ -202,11 +202,14 @@ export default function Calibration() {
   const [tick, refreshedAt] = useRefresh(running);
   // Bumped after a block is started, to read the calibration again at once.
   const [started, setStarted] = useState(0);
-  const state = useEndpoint(getCalibration, `${tick}|${started}`);
+  // The tick reads the same calibration again: its last answer stays meanwhile.
+  const state = useEndpoint(getCalibration, `${tick}|${started}`, { keepPrevious: true });
   const view = dataOf(state);
   const setupState = useEndpoint(getCalibrationSetup);
   const options = dataOf(useEndpoint(getCalibrationOptions));
-  const job = dataOf(useEndpoint(getCalibrationJob, `${tick}|${started}`));
+  const job = dataOf(
+    useEndpoint(getCalibrationJob, `${tick}|${started}`, { keepPrevious: true })
+  );
   useEffect(() => {
     setRunning(Boolean(view?.blocks.some((b) => b.status === "running")));
   }, [view]);

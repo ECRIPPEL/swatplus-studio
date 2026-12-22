@@ -19,23 +19,47 @@ export type EndpointState<T> =
   // Network failure, server error, or anything else.
   | { status: "error"; message: string };
 
-export function useEndpoint<T>(fetcher: () => Promise<T>, key = ""): EndpointState<T> {
-  const [state, setState] = useState<EndpointState<T>>({ status: "loading" });
+export interface EndpointOptions {
+  /**
+   * Keep the last answer on screen while a new key loads. For a caller
+   * whose key only says "fetch again" (a polling tick, a reload counter),
+   * where the answers are of the same thing. Off by default: when the key
+   * names what is shown (a gauge, a time step, a block), the old answer
+   * would sit under the new name.
+   */
+  keepPrevious?: boolean;
+}
+
+const LOADING = { status: "loading" } as const;
+
+export function useEndpoint<T>(
+  fetcher: () => Promise<T>,
+  key = "",
+  options: EndpointOptions = {}
+): EndpointState<T> {
+  // Each answer is kept with the key it was fetched for.
+  const [held, setHeld] = useState<{ key: string; state: EndpointState<T> }>({
+    key,
+    state: LOADING,
+  });
 
   useEffect(() => {
     let cancelled = false;
     fetcher().then(
       (data) => {
-        if (!cancelled) setState({ status: "ready", data });
+        if (!cancelled) setHeld({ key, state: { status: "ready", data } });
       },
       (err: unknown) => {
         if (cancelled) return;
         if (err instanceof EndpointNotImplementedError) {
-          setState({ status: "unavailable", message: err.message, detail: err.detail });
+          setHeld({
+            key,
+            state: { status: "unavailable", message: err.message, detail: err.detail },
+          });
         } else {
-          setState({
-            status: "error",
-            message: err instanceof Error ? err.message : String(err),
+          setHeld({
+            key,
+            state: { status: "error", message: err instanceof Error ? err.message : String(err) },
           });
         }
       }
@@ -46,10 +70,13 @@ export function useEndpoint<T>(fetcher: () => Promise<T>, key = ""): EndpointSta
     // Fetch once on mount, like the `useEffect(..., [])` calls this hook
     // replaces, and again whenever `key` changes: a caller whose fetcher
     // closes over parameters (a gauge, a time step) encodes them in `key`.
-    // The previous data stays on screen until the new response arrives.
+    // An answer that arrives after the key changed is dropped.
   }, [key]);
 
-  return state;
+  // From the first render with a new key, the answer held is another
+  // key's: loading, unless the caller asked to keep it meanwhile.
+  if (held.key !== key && !options.keepPrevious) return LOADING;
+  return held.state;
 }
 
 /** The loaded value, or `null` while loading or after a failure. */

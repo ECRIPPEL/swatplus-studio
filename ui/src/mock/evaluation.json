@@ -1,0 +1,2498 @@
+{
+ "last": {
+  "gauges": [
+   {
+    "code": "syntheticDailyFlow",
+    "channel": "cha63",
+    "timestep": "daily",
+    "windowStart": "2013-01-01",
+    "windowEnd": "2013-07-14",
+    "nPairs": 183,
+    "nse": 0.4762,
+    "kge": 0.7402,
+    "pbias": -13.9459,
+    "r2": 0.6156,
+    "note": null,
+    "pFactor": null,
+    "rFactor": null,
+    "bandNote": null
+   },
+   {
+    "code": "syntheticDailyFlow",
+    "channel": "cha63",
+    "timestep": "monthly",
+    "windowStart": "2013-01-31",
+    "windowEnd": "2013-06-30",
+    "nPairs": 5,
+    "nse": 0.7067,
+    "kge": 0.8142,
+    "pbias": -11.664,
+    "r2": 0.9921,
+    "note": null,
+    "pFactor": null,
+    "rFactor": null,
+    "bandNote": null
+   }
+  ],
+  "hydrograph": {
+   "daily": [
+    {
+     "date": "2013-01-01",
+     "observed": 4.07,
+     "simulated": 4.61
+    },
+    {
+     "date": "2013-01-02",
+     "observed": 4.17,
+     "simulated": 5.55
+    },
+    {
+     "date": "2013-01-03",
+     "observed": 4.2,
+     "simulated": 3.41
+    },
+    {
+     "date": "2013-01-04",
+     "observed": 4.9,
+     "simulated": 4.7
+    },
+    {
+     "date": "2013-01-05",
+     "observed": 4.18,
+     "simulated": 5.14
+    },
+    {
+     "date": "2013-01-06",
+     "observed": 4.87,
+     "simulated": 6.25
+    },
+    {
+     "date": "2013-01-07",
+     "observed": 5.51,
+     "simulated": 5.26
+    },
+    {
+     "date": "2013-01-08",
+     "observed": 3.62,
+     "simulated": 4.19
+    },
+    {
+     "date": "2013-01-09",
+     "observed": 5.05,
+     "simulated": 6.58
+    },
+    {
+     "date": "2013-01-10",
+     "observed": 4.82,
+     "simulated": 5.23
+    },
+    {
+     "date": "2013-01-11",
+     "observed": 5.56,
+     "simulated": 3.94
+    },
+    {
+     "date": "2013-01-12",
+     "observed": 4.44,
+     "simulated": 5.95
+    },
+    {
+     "date": "2013-01-13",
+     "observed": 6.16,
+     "simulated": 5.28
+    },
+    {
+     "date": "2013-01-14",
+     "observed": 5.52,
+     "simulated": 5.84
+    },
+    {
+     "date": "2013-01-15",
+     "observed": 6.14,
+     "simulated": 4.54
+    },
+    {
+     "date": "2013-01-16",
+     "observed": 5.9,
+     "simulated": 4.2
+    },
+    {
+     "date": "2013-01-17",
+     "observed": 1.5,
+     "simulated": 5.18
+    },
+    {
+     "date": "2013-01-18",
+     "observed": 3.94,
+     "simulated": 6.73
+    },
+    {
+     "date": "2013-01-19",
+     "observed": 6.21,
+     "simulated": 4.7
+    },
+    {
+     "date": "2013-01-20",
+     "observed": 6.53,
+     "simulated": 4.98
+    },
+    {
+     "date": "2013-01-21",
+     "observed": 5.28,
+     "simulated": 5.75
+    },
+    {
+     "date": "2013-01-22",
+     "observed": 1.2,
+     "simulated": 6.93
+    },
+    {
+     "date": "2013-01-23",
+     "observed": 1.2,
+     "simulated": 1.5
+    },
+    {
+     "date": "2013-01-24",
+     "observed": 1.2,
+     "simulated": 1.5
+    },
+    {
+     "date": "2013-01-25",
+     "observed": 1.2,
+     "simulated": 1.5
+    },
+    {
+     "date": "2013-01-26",
+     "observed": 1.2,
+     "simulated": 1.5
+    },
+    {
+     "date": "2013-01-27",
+     "observed": 1.2,
+     "simulated": 1.5
+    },
+    {
+     "date": "2013-01-28",
+     "observed": 1.2,
+     "simulated": 1.5
+    },
+    {
+     "date": "2013-01-29",
+     "observed": 1.2,
+     "simulated": 1.5
+    },
+    {
+     "date": "2013-01-30",
+     "observed": 2.46,
+     "simulated": 2.85
+    },
+    {
+     "date": "2013-01-31",
+     "observed": 5.04,
+     "simulated": 3.36
+    },
+    {
+     "date": "2013-02-01",
+     "observed": 1.99,
+     "simulated": 3.95
+    },
+    {
+     "date": "2013-02-02",
+     "observed": 5.99,
+     "simulated": 3.79
+    },
+    {
+     "date": "2013-02-03",
+     "observed": 6.23,
+     "simulated": 6.03
+    },
+    {
+     "date": "2013-02-04",
+     "observed": 5.8,
+     "simulated": 7.71
+    },
+    {
+     "date": "2013-02-05",
+     "observed": 7.11,
+     "simulated": 9.38
+    },
+    {
+     "date": "2013-02-06",
+     "observed": 7.23,
+     "simulated": 6.51
+    },
+    {
+     "date": "2013-02-07",
+     "observed": 5.63,
+     "simulated": 6.36
+    },
+    {
+     "date": "2013-02-08",
+     "observed": 7.81,
+     "simulated": 6.69
+    },
+    {
+     "date": "2013-02-09",
+     "observed": 6.44,
+     "simulated": 8.07
+    },
+    {
+     "date": "2013-02-10",
+     "observed": 5.59,
+     "simulated": 7.1
+    },
+    {
+     "date": "2013-02-11",
+     "observed": 4.08,
+     "simulated": 6.38
+    },
+    {
+     "date": "2013-02-12",
+     "observed": 5.92,
+     "simulated": 7.94
+    },
+    {
+     "date": "2013-02-13",
+     "observed": 8.45,
+     "simulated": 7.57
+    },
+    {
+     "date": "2013-02-14",
+     "observed": 7.2,
+     "simulated": 7.82
+    },
+    {
+     "date": "2013-02-15",
+     "observed": 8.41,
+     "simulated": 8.61
+    },
+    {
+     "date": "2013-02-16",
+     "observed": 7.34,
+     "simulated": 6.78
+    },
+    {
+     "date": "2013-02-17",
+     "observed": 8.27,
+     "simulated": 8.23
+    },
+    {
+     "date": "2013-02-18",
+     "observed": 8.78,
+     "simulated": 7.89
+    },
+    {
+     "date": "2013-02-19",
+     "observed": 1.2,
+     "simulated": 7.62
+    },
+    {
+     "date": "2013-02-20",
+     "observed": 1.2,
+     "simulated": 1.5
+    },
+    {
+     "date": "2013-02-21",
+     "observed": 1.2,
+     "simulated": 1.5
+    },
+    {
+     "date": "2013-02-22",
+     "observed": 1.2,
+     "simulated": 1.5
+    },
+    {
+     "date": "2013-02-23",
+     "observed": 1.2,
+     "simulated": 1.5
+    },
+    {
+     "date": "2013-02-24",
+     "observed": 1.2,
+     "simulated": 1.5
+    },
+    {
+     "date": "2013-02-25",
+     "observed": 1.2,
+     "simulated": 1.5
+    },
+    {
+     "date": "2013-02-26",
+     "observed": 1.65,
+     "simulated": 2.9
+    },
+    {
+     "date": "2013-02-27",
+     "observed": 6.47,
+     "simulated": 3.54
+    },
+    {
+     "date": "2013-02-28",
+     "observed": 4.55,
+     "simulated": 7.16
+    },
+    {
+     "date": "2013-03-01",
+     "observed": 5.31,
+     "simulated": 6.3
+    },
+    {
+     "date": "2013-03-02",
+     "observed": 6.64,
+     "simulated": 6.05
+    },
+    {
+     "date": "2013-03-03",
+     "observed": 8.09,
+     "simulated": 6.55
+    },
+    {
+     "date": "2013-03-04",
+     "observed": 9.07,
+     "simulated": 8.77
+    },
+    {
+     "date": "2013-03-05",
+     "observed": 11.08,
+     "simulated": 9.11
+    },
+    {
+     "date": "2013-03-06",
+     "observed": 9.85,
+     "simulated": 7.58
+    },
+    {
+     "date": "2013-03-07",
+     "observed": 7.81,
+     "simulated": 9.26
+    },
+    {
+     "date": "2013-03-08",
+     "observed": 10.48,
+     "simulated": 7.32
+    },
+    {
+     "date": "2013-03-09",
+     "observed": 9.47,
+     "simulated": 9.64
+    },
+    {
+     "date": "2013-03-10",
+     "observed": 10.28,
+     "simulated": 9.82
+    },
+    {
+     "date": "2013-03-11",
+     "observed": 8.25,
+     "simulated": 8.64
+    },
+    {
+     "date": "2013-03-12",
+     "observed": 6.48,
+     "simulated": 9.41
+    },
+    {
+     "date": "2013-03-13",
+     "observed": 8.0,
+     "simulated": 11.28
+    },
+    {
+     "date": "2013-03-14",
+     "observed": 7.46,
+     "simulated": 9.63
+    },
+    {
+     "date": "2013-03-15",
+     "observed": 6.16,
+     "simulated": 8.97
+    },
+    {
+     "date": "2013-03-16",
+     "observed": 8.77,
+     "simulated": 10.24
+    },
+    {
+     "date": "2013-03-17",
+     "observed": 10.48,
+     "simulated": 9.42
+    },
+    {
+     "date": "2013-03-18",
+     "observed": 1.2,
+     "simulated": 9.97
+    },
+    {
+     "date": "2013-03-19",
+     "observed": 1.2,
+     "simulated": 1.5
+    },
+    {
+     "date": "2013-03-20",
+     "observed": 1.2,
+     "simulated": 1.5
+    },
+    {
+     "date": "2013-03-21",
+     "observed": 1.2,
+     "simulated": 1.5
+    },
+    {
+     "date": "2013-03-22",
+     "observed": 1.87,
+     "simulated": 1.5
+    },
+    {
+     "date": "2013-03-23",
+     "observed": 3.06,
+     "simulated": 5.2
+    },
+    {
+     "date": "2013-03-24",
+     "observed": 4.82,
+     "simulated": 4.77
+    },
+    {
+     "date": "2013-03-25",
+     "observed": 5.93,
+     "simulated": 7.98
+    },
+    {
+     "date": "2013-03-26",
+     "observed": 6.86,
+     "simulated": 8.04
+    },
+    {
+     "date": "2013-03-27",
+     "observed": 9.03,
+     "simulated": 7.74
+    },
+    {
+     "date": "2013-03-28",
+     "observed": 5.41,
+     "simulated": 9.08
+    },
+    {
+     "date": "2013-03-29",
+     "observed": 8.49,
+     "simulated": 8.55
+    },
+    {
+     "date": "2013-03-30",
+     "observed": 10.16,
+     "simulated": 10.05
+    },
+    {
+     "date": "2013-03-31",
+     "observed": 7.58,
+     "simulated": 10.57
+    },
+    {
+     "date": "2013-04-01",
+     "observed": 8.73,
+     "simulated": 8.6
+    },
+    {
+     "date": "2013-04-02",
+     "observed": 9.67,
+     "simulated": 10.08
+    },
+    {
+     "date": "2013-04-03",
+     "observed": 8.02,
+     "simulated": 10.68
+    },
+    {
+     "date": "2013-04-04",
+     "observed": 9.78,
+     "simulated": 9.61
+    },
+    {
+     "date": "2013-04-05",
+     "observed": 9.68,
+     "simulated": 11.23
+    },
+    {
+     "date": "2013-04-06",
+     "observed": 8.15,
+     "simulated": 10.63
+    },
+    {
+     "date": "2013-04-07",
+     "observed": 9.18,
+     "simulated": 12.54
+    },
+    {
+     "date": "2013-04-08",
+     "observed": 6.59,
+     "simulated": 11.0
+    },
+    {
+     "date": "2013-04-09",
+     "observed": 8.79,
+     "simulated": 10.23
+    },
+    {
+     "date": "2013-04-10",
+     "observed": null,
+     "simulated": 10.35
+    },
+    {
+     "date": "2013-04-11",
+     "observed": null,
+     "simulated": 1.5
+    },
+    {
+     "date": "2013-04-12",
+     "observed": null,
+     "simulated": 1.5
+    },
+    {
+     "date": "2013-04-13",
+     "observed": null,
+     "simulated": 1.5
+    },
+    {
+     "date": "2013-04-14",
+     "observed": null,
+     "simulated": 1.5
+    },
+    {
+     "date": "2013-04-15",
+     "observed": null,
+     "simulated": 1.5
+    },
+    {
+     "date": "2013-04-16",
+     "observed": null,
+     "simulated": 2.87
+    },
+    {
+     "date": "2013-04-17",
+     "observed": null,
+     "simulated": 4.2
+    },
+    {
+     "date": "2013-04-18",
+     "observed": null,
+     "simulated": 5.01
+    },
+    {
+     "date": "2013-04-19",
+     "observed": null,
+     "simulated": 6.72
+    },
+    {
+     "date": "2013-04-20",
+     "observed": null,
+     "simulated": 8.94
+    },
+    {
+     "date": "2013-04-21",
+     "observed": null,
+     "simulated": 8.68
+    },
+    {
+     "date": "2013-04-22",
+     "observed": 7.2,
+     "simulated": 9.0
+    },
+    {
+     "date": "2013-04-23",
+     "observed": 11.19,
+     "simulated": 11.06
+    },
+    {
+     "date": "2013-04-24",
+     "observed": 6.73,
+     "simulated": 10.57
+    },
+    {
+     "date": "2013-04-25",
+     "observed": 11.43,
+     "simulated": 12.74
+    },
+    {
+     "date": "2013-04-26",
+     "observed": 10.27,
+     "simulated": 10.93
+    },
+    {
+     "date": "2013-04-27",
+     "observed": 7.75,
+     "simulated": 9.78
+    },
+    {
+     "date": "2013-04-28",
+     "observed": 9.56,
+     "simulated": 11.13
+    },
+    {
+     "date": "2013-04-29",
+     "observed": 10.31,
+     "simulated": 10.16
+    },
+    {
+     "date": "2013-04-30",
+     "observed": 7.88,
+     "simulated": 9.86
+    },
+    {
+     "date": "2013-05-01",
+     "observed": 7.88,
+     "simulated": 11.28
+    },
+    {
+     "date": "2013-05-02",
+     "observed": 6.26,
+     "simulated": 10.31
+    },
+    {
+     "date": "2013-05-03",
+     "observed": 10.13,
+     "simulated": 12.16
+    },
+    {
+     "date": "2013-05-04",
+     "observed": 1.2,
+     "simulated": 11.64
+    },
+    {
+     "date": "2013-05-05",
+     "observed": 1.2,
+     "simulated": 1.5
+    },
+    {
+     "date": "2013-05-06",
+     "observed": 1.2,
+     "simulated": 1.5
+    },
+    {
+     "date": "2013-05-07",
+     "observed": 1.2,
+     "simulated": 1.5
+    },
+    {
+     "date": "2013-05-08",
+     "observed": 5.6,
+     "simulated": 1.5
+    },
+    {
+     "date": "2013-05-09",
+     "observed": 4.33,
+     "simulated": 4.26
+    },
+    {
+     "date": "2013-05-10",
+     "observed": 4.92,
+     "simulated": 8.23
+    },
+    {
+     "date": "2013-05-11",
+     "observed": 8.58,
+     "simulated": 5.89
+    },
+    {
+     "date": "2013-05-12",
+     "observed": 6.78,
+     "simulated": 8.68
+    },
+    {
+     "date": "2013-05-13",
+     "observed": 9.05,
+     "simulated": 7.58
+    },
+    {
+     "date": "2013-05-14",
+     "observed": 5.22,
+     "simulated": 7.5
+    },
+    {
+     "date": "2013-05-15",
+     "observed": 8.58,
+     "simulated": 9.63
+    },
+    {
+     "date": "2013-05-16",
+     "observed": 9.89,
+     "simulated": 9.19
+    },
+    {
+     "date": "2013-05-17",
+     "observed": 7.67,
+     "simulated": 8.49
+    },
+    {
+     "date": "2013-05-18",
+     "observed": 9.83,
+     "simulated": 10.87
+    },
+    {
+     "date": "2013-05-19",
+     "observed": 10.75,
+     "simulated": 11.27
+    },
+    {
+     "date": "2013-05-20",
+     "observed": 9.07,
+     "simulated": 11.81
+    },
+    {
+     "date": "2013-05-21",
+     "observed": 9.13,
+     "simulated": 9.78
+    },
+    {
+     "date": "2013-05-22",
+     "observed": 8.57,
+     "simulated": 9.83
+    },
+    {
+     "date": "2013-05-23",
+     "observed": 6.25,
+     "simulated": 10.55
+    },
+    {
+     "date": "2013-05-24",
+     "observed": 9.61,
+     "simulated": 10.01
+    },
+    {
+     "date": "2013-05-25",
+     "observed": 8.24,
+     "simulated": 10.72
+    },
+    {
+     "date": "2013-05-26",
+     "observed": 11.62,
+     "simulated": 10.36
+    },
+    {
+     "date": "2013-05-27",
+     "observed": 8.48,
+     "simulated": 9.7
+    },
+    {
+     "date": "2013-05-28",
+     "observed": 9.06,
+     "simulated": 9.0
+    },
+    {
+     "date": "2013-05-29",
+     "observed": 8.96,
+     "simulated": 10.29
+    },
+    {
+     "date": "2013-05-30",
+     "observed": 11.69,
+     "simulated": 11.14
+    },
+    {
+     "date": "2013-05-31",
+     "observed": 10.53,
+     "simulated": 9.46
+    },
+    {
+     "date": "2013-06-01",
+     "observed": 9.99,
+     "simulated": 9.0
+    },
+    {
+     "date": "2013-06-02",
+     "observed": 9.46,
+     "simulated": 10.52
+    },
+    {
+     "date": "2013-06-03",
+     "observed": 7.92,
+     "simulated": 12.07
+    },
+    {
+     "date": "2013-06-04",
+     "observed": 9.75,
+     "simulated": 8.13
+    },
+    {
+     "date": "2013-06-05",
+     "observed": 9.7,
+     "simulated": 9.59
+    },
+    {
+     "date": "2013-06-06",
+     "observed": 1.2,
+     "simulated": 10.43
+    },
+    {
+     "date": "2013-06-07",
+     "observed": 1.2,
+     "simulated": 1.5
+    },
+    {
+     "date": "2013-06-08",
+     "observed": 1.2,
+     "simulated": 1.5
+    },
+    {
+     "date": "2013-06-09",
+     "observed": 1.2,
+     "simulated": 1.5
+    },
+    {
+     "date": "2013-06-10",
+     "observed": 1.64,
+     "simulated": 1.5
+    },
+    {
+     "date": "2013-06-11",
+     "observed": 3.0,
+     "simulated": 1.5
+    },
+    {
+     "date": "2013-06-12",
+     "observed": 6.15,
+     "simulated": 4.67
+    },
+    {
+     "date": "2013-06-13",
+     "observed": 3.67,
+     "simulated": 7.95
+    },
+    {
+     "date": "2013-06-14",
+     "observed": 7.12,
+     "simulated": 5.11
+    },
+    {
+     "date": "2013-06-15",
+     "observed": 7.29,
+     "simulated": 7.0
+    },
+    {
+     "date": "2013-06-16",
+     "observed": 7.49,
+     "simulated": 7.76
+    },
+    {
+     "date": "2013-06-17",
+     "observed": 9.56,
+     "simulated": 7.14
+    },
+    {
+     "date": "2013-06-18",
+     "observed": 8.87,
+     "simulated": 10.6
+    },
+    {
+     "date": "2013-06-19",
+     "observed": 7.22,
+     "simulated": 9.6
+    },
+    {
+     "date": "2013-06-20",
+     "observed": 8.62,
+     "simulated": 8.65
+    },
+    {
+     "date": "2013-06-21",
+     "observed": 9.2,
+     "simulated": 9.39
+    },
+    {
+     "date": "2013-06-22",
+     "observed": 6.93,
+     "simulated": 11.0
+    },
+    {
+     "date": "2013-06-23",
+     "observed": 9.31,
+     "simulated": 9.02
+    },
+    {
+     "date": "2013-06-24",
+     "observed": 7.26,
+     "simulated": 8.35
+    },
+    {
+     "date": "2013-06-25",
+     "observed": 9.83,
+     "simulated": 8.93
+    },
+    {
+     "date": "2013-06-26",
+     "observed": 8.7,
+     "simulated": 8.84
+    },
+    {
+     "date": "2013-06-27",
+     "observed": 8.87,
+     "simulated": 8.85
+    },
+    {
+     "date": "2013-06-28",
+     "observed": 9.03,
+     "simulated": 8.73
+    },
+    {
+     "date": "2013-06-29",
+     "observed": 9.07,
+     "simulated": 9.53
+    },
+    {
+     "date": "2013-06-30",
+     "observed": 7.69,
+     "simulated": 7.94
+    },
+    {
+     "date": "2013-07-01",
+     "observed": 6.49,
+     "simulated": 8.0
+    },
+    {
+     "date": "2013-07-02",
+     "observed": 6.38,
+     "simulated": 9.55
+    },
+    {
+     "date": "2013-07-03",
+     "observed": 1.2,
+     "simulated": 10.2
+    },
+    {
+     "date": "2013-07-04",
+     "observed": 1.2,
+     "simulated": 1.5
+    },
+    {
+     "date": "2013-07-05",
+     "observed": 1.2,
+     "simulated": 1.5
+    },
+    {
+     "date": "2013-07-06",
+     "observed": 1.2,
+     "simulated": 1.5
+    },
+    {
+     "date": "2013-07-07",
+     "observed": 1.2,
+     "simulated": 1.5
+    },
+    {
+     "date": "2013-07-08",
+     "observed": 1.2,
+     "simulated": 1.5
+    },
+    {
+     "date": "2013-07-09",
+     "observed": 1.2,
+     "simulated": 4.24
+    },
+    {
+     "date": "2013-07-10",
+     "observed": 3.4,
+     "simulated": 3.27
+    },
+    {
+     "date": "2013-07-11",
+     "observed": 4.14,
+     "simulated": 6.21
+    },
+    {
+     "date": "2013-07-12",
+     "observed": 4.41,
+     "simulated": 6.52
+    },
+    {
+     "date": "2013-07-13",
+     "observed": 6.88,
+     "simulated": 7.33
+    },
+    {
+     "date": "2013-07-14",
+     "observed": 8.14,
+     "simulated": 6.39
+    }
+   ],
+   "monthly": [
+    {
+     "date": "2013-01-31",
+     "observed": 3.8603,
+     "simulated": 4.2468
+    },
+    {
+     "date": "2013-02-28",
+     "observed": 4.9764,
+     "simulated": 5.6082
+    },
+    {
+     "date": "2013-03-31",
+     "observed": 6.8287,
+     "simulated": 7.611
+    },
+    {
+     "date": "2013-04-30",
+     "observed": null,
+     "simulated": 8.1367
+    },
+    {
+     "date": "2013-05-31",
+     "observed": 7.4671,
+     "simulated": 8.5687
+    },
+    {
+     "date": "2013-06-30",
+     "observed": 6.938,
+     "simulated": 7.5433
+    }
+   ]
+  }
+ },
+ "calibrated-v1": {
+  "gauges": [
+   {
+    "code": "syntheticDailyFlow",
+    "channel": "cha63",
+    "timestep": "daily",
+    "windowStart": "2013-01-01",
+    "windowEnd": "2013-07-14",
+    "nPairs": 183,
+    "nse": 0.8114,
+    "kge": 0.8785,
+    "pbias": -8.3675,
+    "r2": 0.8409,
+    "note": null,
+    "pFactor": 0.8197,
+    "rFactor": 1.287,
+    "bandNote": null
+   },
+   {
+    "code": "syntheticDailyFlow",
+    "channel": "cha63",
+    "timestep": "monthly",
+    "windowStart": "2013-01-31",
+    "windowEnd": "2013-06-30",
+    "nPairs": 5,
+    "nse": 0.8944,
+    "kge": 0.8893,
+    "pbias": -6.9984,
+    "r2": 0.9968,
+    "note": null,
+    "pFactor": 1.0,
+    "rFactor": 2.8929,
+    "bandNote": null
+   }
+  ],
+  "hydrograph": {
+   "daily": [
+    {
+     "date": "2013-01-01",
+     "observed": 4.07,
+     "simulated": 4.394,
+     "low": 3.2955,
+     "high": 5.822
+    },
+    {
+     "date": "2013-01-02",
+     "observed": 4.17,
+     "simulated": 4.998,
+     "low": 3.6654,
+     "high": 6.7304
+    },
+    {
+     "date": "2013-01-03",
+     "observed": 4.2,
+     "simulated": 3.726,
+     "low": 2.6713,
+     "high": 5.0971
+    },
+    {
+     "date": "2013-01-04",
+     "observed": 4.9,
+     "simulated": 4.78,
+     "low": 3.3504,
+     "high": 6.6385
+    },
+    {
+     "date": "2013-01-05",
+     "observed": 4.18,
+     "simulated": 4.756,
+     "low": 3.2603,
+     "high": 6.7005
+    },
+    {
+     "date": "2013-01-06",
+     "observed": 4.87,
+     "simulated": 5.698,
+     "low": 3.8227,
+     "high": 8.1359
+    },
+    {
+     "date": "2013-01-07",
+     "observed": 5.51,
+     "simulated": 5.36,
+     "low": 3.5228,
+     "high": 7.7483
+    },
+    {
+     "date": "2013-01-08",
+     "observed": 3.62,
+     "simulated": 3.962,
+     "low": 2.5545,
+     "high": 5.7918
+    },
+    {
+     "date": "2013-01-09",
+     "observed": 5.05,
+     "simulated": 5.968,
+     "low": 3.781,
+     "high": 8.8111
+    },
+    {
+     "date": "2013-01-10",
+     "observed": 4.82,
+     "simulated": 5.066,
+     "low": 3.1601,
+     "high": 7.5437
+    },
+    {
+     "date": "2013-01-11",
+     "observed": 5.56,
+     "simulated": 4.588,
+     "low": 2.8242,
+     "high": 6.8809
+    },
+    {
+     "date": "2013-01-12",
+     "observed": 4.44,
+     "simulated": 5.346,
+     "low": 3.2558,
+     "high": 8.0632
+    },
+    {
+     "date": "2013-01-13",
+     "observed": 6.16,
+     "simulated": 5.632,
+     "low": 3.4029,
+     "high": 8.5298
+    },
+    {
+     "date": "2013-01-14",
+     "observed": 5.52,
+     "simulated": 5.712,
+     "low": 3.434,
+     "high": 8.6734
+    },
+    {
+     "date": "2013-01-15",
+     "observed": 6.14,
+     "simulated": 5.18,
+     "low": 3.1081,
+     "high": 7.8735
+    },
+    {
+     "date": "2013-01-16",
+     "observed": 5.9,
+     "simulated": 4.88,
+     "low": 2.9314,
+     "high": 7.4132
+    },
+    {
+     "date": "2013-01-17",
+     "observed": 1.5,
+     "simulated": 3.708,
+     "low": 2.2367,
+     "high": 5.6207
+    },
+    {
+     "date": "2013-01-18",
+     "observed": 3.94,
+     "simulated": 5.614,
+     "low": 3.4106,
+     "high": 8.4784
+    },
+    {
+     "date": "2013-01-19",
+     "observed": 6.21,
+     "simulated": 5.304,
+     "low": 3.2546,
+     "high": 7.9683
+    },
+    {
+     "date": "2013-01-20",
+     "observed": 6.53,
+     "simulated": 5.6,
+     "low": 3.4797,
+     "high": 8.3564
+    },
+    {
+     "date": "2013-01-21",
+     "observed": 5.28,
+     "simulated": 5.562,
+     "low": 3.508,
+     "high": 8.2321
+    },
+    {
+     "date": "2013-01-22",
+     "observed": 1.2,
+     "simulated": 4.638,
+     "low": 2.9754,
+     "high": 6.7993
+    },
+    {
+     "date": "2013-01-23",
+     "observed": 1.2,
+     "simulated": 1.38,
+     "low": 0.9021,
+     "high": 2.0013
+    },
+    {
+     "date": "2013-01-24",
+     "observed": 1.2,
+     "simulated": 1.38,
+     "low": 0.9205,
+     "high": 1.9773
+    },
+    {
+     "date": "2013-01-25",
+     "observed": 1.2,
+     "simulated": 1.38,
+     "low": 0.9403,
+     "high": 1.9516
+    },
+    {
+     "date": "2013-01-26",
+     "observed": 1.2,
+     "simulated": 1.38,
+     "low": 0.9613,
+     "high": 1.9243
+    },
+    {
+     "date": "2013-01-27",
+     "observed": 1.2,
+     "simulated": 1.38,
+     "low": 0.9832,
+     "high": 1.8958
+    },
+    {
+     "date": "2013-01-28",
+     "observed": 1.2,
+     "simulated": 1.38,
+     "low": 1.0058,
+     "high": 1.8665
+    },
+    {
+     "date": "2013-01-29",
+     "observed": 1.2,
+     "simulated": 1.38,
+     "low": 1.0287,
+     "high": 1.8367
+    },
+    {
+     "date": "2013-01-30",
+     "observed": 2.46,
+     "simulated": 2.694,
+     "low": 2.053,
+     "high": 3.5272
+    },
+    {
+     "date": "2013-01-31",
+     "observed": 5.04,
+     "simulated": 4.032,
+     "low": 3.1393,
+     "high": 5.1926
+    },
+    {
+     "date": "2013-02-01",
+     "observed": 1.99,
+     "simulated": 3.166,
+     "low": 2.5161,
+     "high": 4.0108
+    },
+    {
+     "date": "2013-02-02",
+     "observed": 5.99,
+     "simulated": 4.67,
+     "low": 3.7843,
+     "high": 5.8214
+    },
+    {
+     "date": "2013-02-03",
+     "observed": 6.23,
+     "simulated": 6.11,
+     "low": 5.0419,
+     "high": 7.4985
+    },
+    {
+     "date": "2013-02-04",
+     "observed": 5.8,
+     "simulated": 6.946,
+     "low": 5.8285,
+     "high": 8.3987
+    },
+    {
+     "date": "2013-02-05",
+     "observed": 7.11,
+     "simulated": 8.472,
+     "low": 7.2177,
+     "high": 10.1026
+    },
+    {
+     "date": "2013-02-06",
+     "observed": 7.23,
+     "simulated": 6.798,
+     "low": 5.8702,
+     "high": 8.0041
+    },
+    {
+     "date": "2013-02-07",
+     "observed": 5.63,
+     "simulated": 6.068,
+     "low": 5.3016,
+     "high": 7.0644
+    },
+    {
+     "date": "2013-02-08",
+     "observed": 7.81,
+     "simulated": 7.138,
+     "low": 6.2981,
+     "high": 8.2298
+    },
+    {
+     "date": "2013-02-09",
+     "observed": 6.44,
+     "simulated": 7.418,
+     "low": 6.5972,
+     "high": 8.485
+    },
+    {
+     "date": "2013-02-10",
+     "observed": 5.59,
+     "simulated": 6.496,
+     "low": 5.8116,
+     "high": 7.3857
+    },
+    {
+     "date": "2013-02-11",
+     "observed": 4.08,
+     "simulated": 5.46,
+     "low": 4.9039,
+     "high": 6.1829
+    },
+    {
+     "date": "2013-02-12",
+     "observed": 5.92,
+     "simulated": 7.132,
+     "low": 6.4177,
+     "high": 8.0606
+    },
+    {
+     "date": "2013-02-13",
+     "observed": 8.45,
+     "simulated": 7.922,
+     "low": 7.1273,
+     "high": 8.9552
+    },
+    {
+     "date": "2013-02-14",
+     "observed": 7.2,
+     "simulated": 7.572,
+     "low": 6.7972,
+     "high": 8.5793
+    },
+    {
+     "date": "2013-02-15",
+     "observed": 8.41,
+     "simulated": 8.53,
+     "low": 7.6244,
+     "high": 9.7072
+    },
+    {
+     "date": "2013-02-16",
+     "observed": 7.34,
+     "simulated": 7.004,
+     "low": 6.2212,
+     "high": 8.0217
+    },
+    {
+     "date": "2013-02-17",
+     "observed": 8.27,
+     "simulated": 8.246,
+     "low": 7.2641,
+     "high": 9.5225
+    },
+    {
+     "date": "2013-02-18",
+     "observed": 8.78,
+     "simulated": 8.246,
+     "low": 7.1905,
+     "high": 9.6181
+    },
+    {
+     "date": "2013-02-19",
+     "observed": 1.2,
+     "simulated": 5.052,
+     "low": 4.3527,
+     "high": 5.9612
+    },
+    {
+     "date": "2013-02-20",
+     "observed": 1.2,
+     "simulated": 1.38,
+     "low": 1.1727,
+     "high": 1.6495
+    },
+    {
+     "date": "2013-02-21",
+     "observed": 1.2,
+     "simulated": 1.38,
+     "low": 1.1547,
+     "high": 1.6729
+    },
+    {
+     "date": "2013-02-22",
+     "observed": 1.2,
+     "simulated": 1.38,
+     "low": 1.1352,
+     "high": 1.6982
+    },
+    {
+     "date": "2013-02-23",
+     "observed": 1.2,
+     "simulated": 1.38,
+     "low": 1.1145,
+     "high": 1.7251
+    },
+    {
+     "date": "2013-02-24",
+     "observed": 1.2,
+     "simulated": 1.38,
+     "low": 1.0928,
+     "high": 1.7533
+    },
+    {
+     "date": "2013-02-25",
+     "observed": 1.2,
+     "simulated": 1.38,
+     "low": 1.0704,
+     "high": 1.7824
+    },
+    {
+     "date": "2013-02-26",
+     "observed": 1.65,
+     "simulated": 2.4,
+     "low": 1.8219,
+     "high": 3.1515
+    },
+    {
+     "date": "2013-02-27",
+     "observed": 6.47,
+     "simulated": 4.712,
+     "low": 3.4986,
+     "high": 6.2895
+    },
+    {
+     "date": "2013-02-28",
+     "observed": 4.55,
+     "simulated": 6.116,
+     "low": 4.4397,
+     "high": 8.2952
+    },
+    {
+     "date": "2013-03-01",
+     "observed": 5.31,
+     "simulated": 5.904,
+     "low": 4.1898,
+     "high": 8.1325
+    },
+    {
+     "date": "2013-03-02",
+     "observed": 6.64,
+     "simulated": 6.286,
+     "low": 4.3617,
+     "high": 8.7876
+    },
+    {
+     "date": "2013-03-03",
+     "observed": 8.09,
+     "simulated": 7.166,
+     "low": 4.8643,
+     "high": 10.1582
+    },
+    {
+     "date": "2013-03-04",
+     "observed": 9.07,
+     "simulated": 8.89,
+     "low": 5.9083,
+     "high": 12.7662
+    },
+    {
+     "date": "2013-03-05",
+     "observed": 11.08,
+     "simulated": 9.898,
+     "low": 6.4481,
+     "high": 14.3829
+    },
+    {
+     "date": "2013-03-06",
+     "observed": 9.85,
+     "simulated": 8.488,
+     "low": 5.4283,
+     "high": 12.4657
+    },
+    {
+     "date": "2013-03-07",
+     "observed": 7.81,
+     "simulated": 8.68,
+     "low": 5.4593,
+     "high": 12.8669
+    },
+    {
+     "date": "2013-03-08",
+     "observed": 10.48,
+     "simulated": 8.584,
+     "low": 5.321,
+     "high": 12.8259
+    },
+    {
+     "date": "2013-03-09",
+     "observed": 9.47,
+     "simulated": 9.572,
+     "low": 5.8619,
+     "high": 14.3951
+    },
+    {
+     "date": "2013-03-10",
+     "observed": 10.28,
+     "simulated": 10.004,
+     "low": 6.0687,
+     "high": 15.1199
+    },
+    {
+     "date": "2013-03-11",
+     "observed": 8.25,
+     "simulated": 8.484,
+     "low": 5.1127,
+     "high": 12.8667
+    },
+    {
+     "date": "2013-03-12",
+     "observed": 6.48,
+     "simulated": 8.238,
+     "low": 4.9464,
+     "high": 12.5171
+    },
+    {
+     "date": "2013-03-13",
+     "observed": 8.0,
+     "simulated": 9.968,
+     "low": 5.9817,
+     "high": 15.1502
+    },
+    {
+     "date": "2013-03-14",
+     "observed": 7.46,
+     "simulated": 8.762,
+     "low": 5.2712,
+     "high": 13.3001
+    },
+    {
+     "date": "2013-03-15",
+     "observed": 6.16,
+     "simulated": 7.846,
+     "low": 4.7463,
+     "high": 11.8756
+    },
+    {
+     "date": "2013-03-16",
+     "observed": 8.77,
+     "simulated": 9.652,
+     "low": 5.8883,
+     "high": 14.5449
+    },
+    {
+     "date": "2013-03-17",
+     "observed": 10.48,
+     "simulated": 9.844,
+     "low": 6.0728,
+     "high": 14.7465
+    },
+    {
+     "date": "2013-03-18",
+     "observed": 1.2,
+     "simulated": 6.462,
+     "low": 4.0413,
+     "high": 9.6089
+    },
+    {
+     "date": "2013-03-19",
+     "observed": 1.2,
+     "simulated": 1.38,
+     "low": 0.8769,
+     "high": 2.034
+    },
+    {
+     "date": "2013-03-20",
+     "observed": 1.2,
+     "simulated": 1.38,
+     "low": 0.8927,
+     "high": 2.0135
+    },
+    {
+     "date": "2013-03-21",
+     "observed": 1.2,
+     "simulated": 1.38,
+     "low": 0.9102,
+     "high": 1.9907
+    },
+    {
+     "date": "2013-03-22",
+     "observed": 1.87,
+     "simulated": 1.648,
+     "low": 1.1098,
+     "high": 2.3477
+    },
+    {
+     "date": "2013-03-23",
+     "observed": 3.06,
+     "simulated": 4.344,
+     "low": 2.9895,
+     "high": 6.1049
+    },
+    {
+     "date": "2013-03-24",
+     "observed": 4.82,
+     "simulated": 4.79,
+     "low": 3.3708,
+     "high": 6.6349
+    },
+    {
+     "date": "2013-03-25",
+     "observed": 5.93,
+     "simulated": 7.16,
+     "low": 5.1539,
+     "high": 9.7679
+    },
+    {
+     "date": "2013-03-26",
+     "observed": 6.86,
+     "simulated": 7.568,
+     "low": 5.5723,
+     "high": 10.1624
+    },
+    {
+     "date": "2013-03-27",
+     "observed": 9.03,
+     "simulated": 8.256,
+     "low": 6.2164,
+     "high": 10.9075
+    },
+    {
+     "date": "2013-03-28",
+     "observed": 5.41,
+     "simulated": 7.612,
+     "low": 5.8579,
+     "high": 9.8923
+    },
+    {
+     "date": "2013-03-29",
+     "observed": 8.49,
+     "simulated": 8.526,
+     "low": 6.7008,
+     "high": 10.8987
+    },
+    {
+     "date": "2013-03-30",
+     "observed": 10.16,
+     "simulated": 10.094,
+     "low": 8.0939,
+     "high": 12.6941
+    },
+    {
+     "date": "2013-03-31",
+     "observed": 7.58,
+     "simulated": 9.374,
+     "low": 7.6599,
+     "high": 11.6023
+    },
+    {
+     "date": "2013-04-01",
+     "observed": 8.73,
+     "simulated": 8.652,
+     "low": 7.195,
+     "high": 10.5461
+    },
+    {
+     "date": "2013-04-02",
+     "observed": 9.67,
+     "simulated": 9.916,
+     "low": 8.3796,
+     "high": 11.9134
+    },
+    {
+     "date": "2013-04-03",
+     "observed": 8.02,
+     "simulated": 9.616,
+     "low": 8.2441,
+     "high": 11.3994
+    },
+    {
+     "date": "2013-04-04",
+     "observed": 9.78,
+     "simulated": 9.678,
+     "low": 8.4033,
+     "high": 11.3351
+    },
+    {
+     "date": "2013-04-05",
+     "observed": 9.68,
+     "simulated": 10.61,
+     "low": 9.3134,
+     "high": 12.2956
+    },
+    {
+     "date": "2013-04-06",
+     "observed": 8.15,
+     "simulated": 9.638,
+     "low": 8.5365,
+     "high": 11.07
+    },
+    {
+     "date": "2013-04-07",
+     "observed": 9.18,
+     "simulated": 11.196,
+     "low": 9.9864,
+     "high": 12.7685
+    },
+    {
+     "date": "2013-04-08",
+     "observed": 6.59,
+     "simulated": 9.236,
+     "low": 8.2797,
+     "high": 10.4792
+    },
+    {
+     "date": "2013-04-09",
+     "observed": 8.79,
+     "simulated": 9.654,
+     "low": 8.6804,
+     "high": 10.9197
+    },
+    {
+     "date": "2013-04-10",
+     "observed": null,
+     "simulated": 10.35,
+     "low": 9.315,
+     "high": 11.6955
+    },
+    {
+     "date": "2013-04-11",
+     "observed": null,
+     "simulated": 1.5,
+     "low": 1.3485,
+     "high": 1.697
+    },
+    {
+     "date": "2013-04-12",
+     "observed": null,
+     "simulated": 1.5,
+     "low": 1.3442,
+     "high": 1.7025
+    },
+    {
+     "date": "2013-04-13",
+     "observed": null,
+     "simulated": 1.5,
+     "low": 1.3373,
+     "high": 1.7115
+    },
+    {
+     "date": "2013-04-14",
+     "observed": null,
+     "simulated": 1.5,
+     "low": 1.3277,
+     "high": 1.724
+    },
+    {
+     "date": "2013-04-15",
+     "observed": null,
+     "simulated": 1.5,
+     "low": 1.3156,
+     "high": 1.7397
+    },
+    {
+     "date": "2013-04-16",
+     "observed": null,
+     "simulated": 2.87,
+     "low": 2.4896,
+     "high": 3.3645
+    },
+    {
+     "date": "2013-04-17",
+     "observed": null,
+     "simulated": 4.2,
+     "low": 3.5969,
+     "high": 4.984
+    },
+    {
+     "date": "2013-04-18",
+     "observed": null,
+     "simulated": 5.01,
+     "low": 4.2286,
+     "high": 6.0259
+    },
+    {
+     "date": "2013-04-19",
+     "observed": null,
+     "simulated": 6.72,
+     "low": 5.5809,
+     "high": 8.2009
+    },
+    {
+     "date": "2013-04-20",
+     "observed": null,
+     "simulated": 8.94,
+     "low": 7.2946,
+     "high": 11.079
+    },
+    {
+     "date": "2013-04-21",
+     "observed": null,
+     "simulated": 8.68,
+     "low": 6.9493,
+     "high": 10.9299
+    },
+    {
+     "date": "2013-04-22",
+     "observed": 7.2,
+     "simulated": 8.28,
+     "low": 6.4968,
+     "high": 10.5981
+    },
+    {
+     "date": "2013-04-23",
+     "observed": 11.19,
+     "simulated": 11.112,
+     "low": 8.5367,
+     "high": 14.4599
+    },
+    {
+     "date": "2013-04-24",
+     "observed": 6.73,
+     "simulated": 9.034,
+     "low": 6.7902,
+     "high": 11.951
+    },
+    {
+     "date": "2013-04-25",
+     "observed": 11.43,
+     "simulated": 12.216,
+     "low": 8.9785,
+     "high": 16.4247
+    },
+    {
+     "date": "2013-04-26",
+     "observed": 10.27,
+     "simulated": 10.666,
+     "low": 7.6638,
+     "high": 14.5689
+    },
+    {
+     "date": "2013-04-27",
+     "observed": 7.75,
+     "simulated": 8.968,
+     "low": 6.2996,
+     "high": 12.4369
+    },
+    {
+     "date": "2013-04-28",
+     "observed": 9.56,
+     "simulated": 10.502,
+     "low": 7.2146,
+     "high": 14.7756
+    },
+    {
+     "date": "2013-04-29",
+     "observed": 10.31,
+     "simulated": 10.22,
+     "low": 6.8706,
+     "high": 14.5742
+    },
+    {
+     "date": "2013-04-30",
+     "observed": 7.88,
+     "simulated": 9.068,
+     "low": 5.9715,
+     "high": 13.0934
+    },
+    {
+     "date": "2013-05-01",
+     "observed": 7.88,
+     "simulated": 9.92,
+     "low": 6.4074,
+     "high": 14.4864
+    },
+    {
+     "date": "2013-05-02",
+     "observed": 6.26,
+     "simulated": 8.69,
+     "low": 5.5144,
+     "high": 12.8182
+    },
+    {
+     "date": "2013-05-03",
+     "observed": 10.13,
+     "simulated": 11.348,
+     "low": 7.0887,
+     "high": 16.8851
+    },
+    {
+     "date": "2013-05-04",
+     "observed": 1.2,
+     "simulated": 7.464,
+     "low": 4.6001,
+     "high": 11.1871
+    },
+    {
+     "date": "2013-05-05",
+     "observed": 1.2,
+     "simulated": 1.38,
+     "low": 0.8412,
+     "high": 2.0804
+    },
+    {
+     "date": "2013-05-06",
+     "observed": 1.2,
+     "simulated": 1.38,
+     "low": 0.8343,
+     "high": 2.0893
+    },
+    {
+     "date": "2013-05-07",
+     "observed": 1.2,
+     "simulated": 1.38,
+     "low": 0.8299,
+     "high": 2.0951
+    },
+    {
+     "date": "2013-05-08",
+     "observed": 5.6,
+     "simulated": 3.14,
+     "low": 1.8842,
+     "high": 4.7726
+    },
+    {
+     "date": "2013-05-09",
+     "observed": 4.33,
+     "simulated": 4.288,
+     "low": 2.5751,
+     "high": 6.5147
+    },
+    {
+     "date": "2013-05-10",
+     "observed": 4.92,
+     "simulated": 6.906,
+     "low": 4.1635,
+     "high": 10.4713
+    },
+    {
+     "date": "2013-05-11",
+     "observed": 8.58,
+     "simulated": 6.966,
+     "low": 4.2285,
+     "high": 10.5247
+    },
+    {
+     "date": "2013-05-12",
+     "observed": 6.78,
+     "simulated": 7.92,
+     "low": 4.8545,
+     "high": 11.9052
+    },
+    {
+     "date": "2013-05-13",
+     "observed": 9.05,
+     "simulated": 8.168,
+     "low": 5.0686,
+     "high": 12.1972
+    },
+    {
+     "date": "2013-05-14",
+     "observed": 5.22,
+     "simulated": 6.588,
+     "low": 4.1487,
+     "high": 9.7591
+    },
+    {
+     "date": "2013-05-15",
+     "observed": 8.58,
+     "simulated": 9.21,
+     "low": 5.8983,
+     "high": 13.5152
+    },
+    {
+     "date": "2013-05-16",
+     "observed": 9.89,
+     "simulated": 9.47,
+     "low": 6.1788,
+     "high": 13.7486
+    },
+    {
+     "date": "2013-05-17",
+     "observed": 7.67,
+     "simulated": 8.162,
+     "low": 5.4334,
+     "high": 11.7092
+    },
+    {
+     "date": "2013-05-18",
+     "observed": 9.83,
+     "simulated": 10.454,
+     "low": 7.1084,
+     "high": 14.8033
+    },
+    {
+     "date": "2013-05-19",
+     "observed": 10.75,
+     "simulated": 11.062,
+     "low": 7.6893,
+     "high": 15.4465
+    },
+    {
+     "date": "2013-05-20",
+     "observed": 9.07,
+     "simulated": 10.714,
+     "low": 7.6169,
+     "high": 14.7403
+    },
+    {
+     "date": "2013-05-21",
+     "observed": 9.13,
+     "simulated": 9.52,
+     "low": 6.9232,
+     "high": 12.8958
+    },
+    {
+     "date": "2013-05-22",
+     "observed": 8.57,
+     "simulated": 9.326,
+     "low": 6.9367,
+     "high": 12.432
+    },
+    {
+     "date": "2013-05-23",
+     "observed": 6.25,
+     "simulated": 8.83,
+     "low": 6.7149,
+     "high": 11.5796
+    },
+    {
+     "date": "2013-05-24",
+     "observed": 9.61,
+     "simulated": 9.85,
+     "low": 7.6534,
+     "high": 12.7056
+    },
+    {
+     "date": "2013-05-25",
+     "observed": 8.24,
+     "simulated": 9.728,
+     "low": 7.7161,
+     "high": 12.3435
+    },
+    {
+     "date": "2013-05-26",
+     "observed": 11.62,
+     "simulated": 10.864,
+     "low": 8.7873,
+     "high": 13.5637
+    },
+    {
+     "date": "2013-05-27",
+     "observed": 8.48,
+     "simulated": 9.212,
+     "low": 7.5887,
+     "high": 11.3223
+    },
+    {
+     "date": "2013-05-28",
+     "observed": 9.06,
+     "simulated": 9.024,
+     "low": 7.5604,
+     "high": 10.9267
+    },
+    {
+     "date": "2013-05-29",
+     "observed": 8.96,
+     "simulated": 9.758,
+     "low": 8.3016,
+     "high": 11.6513
+    },
+    {
+     "date": "2013-05-30",
+     "observed": 11.69,
+     "simulated": 11.36,
+     "low": 9.7975,
+     "high": 13.3913
+    },
+    {
+     "date": "2013-05-31",
+     "observed": 10.53,
+     "simulated": 9.888,
+     "low": 8.6299,
+     "high": 11.5235
+    },
+    {
+     "date": "2013-06-01",
+     "observed": 9.99,
+     "simulated": 9.396,
+     "low": 8.2832,
+     "high": 10.8426
+    },
+    {
+     "date": "2013-06-02",
+     "observed": 9.46,
+     "simulated": 10.096,
+     "low": 8.9728,
+     "high": 11.5562
+    },
+    {
+     "date": "2013-06-03",
+     "observed": 7.92,
+     "simulated": 10.41,
+     "low": 9.3087,
+     "high": 11.8417
+    },
+    {
+     "date": "2013-06-04",
+     "observed": 9.75,
+     "simulated": 8.778,
+     "low": 7.8817,
+     "high": 9.9431
+    },
+    {
+     "date": "2013-06-05",
+     "observed": 9.7,
+     "simulated": 9.634,
+     "low": 8.6683,
+     "high": 10.8894
+    },
+    {
+     "date": "2013-06-06",
+     "observed": 1.2,
+     "simulated": 6.738,
+     "low": 6.0627,
+     "high": 7.6159
+    },
+    {
+     "date": "2013-06-07",
+     "observed": 1.2,
+     "simulated": 1.38,
+     "low": 1.2392,
+     "high": 1.5631
+    },
+    {
+     "date": "2013-06-08",
+     "observed": 1.2,
+     "simulated": 1.38,
+     "low": 1.2341,
+     "high": 1.5696
+    },
+    {
+     "date": "2013-06-09",
+     "observed": 1.2,
+     "simulated": 1.38,
+     "low": 1.2266,
+     "high": 1.5794
+    },
+    {
+     "date": "2013-06-10",
+     "observed": 1.64,
+     "simulated": 1.556,
+     "low": 1.3719,
+     "high": 1.7953
+    },
+    {
+     "date": "2013-06-11",
+     "observed": 3.0,
+     "simulated": 2.1,
+     "low": 1.8332,
+     "high": 2.4469
+    },
+    {
+     "date": "2013-06-12",
+     "observed": 6.15,
+     "simulated": 5.262,
+     "low": 4.5393,
+     "high": 6.2016
+    },
+    {
+     "date": "2013-06-13",
+     "observed": 3.67,
+     "simulated": 6.238,
+     "low": 5.3084,
+     "high": 7.4465
+    },
+    {
+     "date": "2013-06-14",
+     "observed": 7.12,
+     "simulated": 5.914,
+     "low": 4.9562,
+     "high": 7.1591
+    },
+    {
+     "date": "2013-06-15",
+     "observed": 7.29,
+     "simulated": 7.116,
+     "low": 5.8639,
+     "high": 8.7438
+    },
+    {
+     "date": "2013-06-16",
+     "observed": 7.49,
+     "simulated": 7.652,
+     "low": 6.1914,
+     "high": 9.5508
+    },
+    {
+     "date": "2013-06-17",
+     "observed": 9.56,
+     "simulated": 8.108,
+     "low": 6.4334,
+     "high": 10.2849
+    },
+    {
+     "date": "2013-06-18",
+     "observed": 8.87,
+     "simulated": 9.908,
+     "low": 7.7013,
+     "high": 12.7767
+    },
+    {
+     "date": "2013-06-19",
+     "observed": 7.22,
+     "simulated": 8.648,
+     "low": 6.579,
+     "high": 11.3377
+    },
+    {
+     "date": "2013-06-20",
+     "observed": 8.62,
+     "simulated": 8.638,
+     "low": 6.4275,
+     "high": 11.5116
+    },
+    {
+     "date": "2013-06-21",
+     "observed": 9.2,
+     "simulated": 9.314,
+     "low": 6.7761,
+     "high": 12.6133
+    },
+    {
+     "date": "2013-06-22",
+     "observed": 6.93,
+     "simulated": 9.372,
+     "low": 6.6655,
+     "high": 12.8905
+    },
+    {
+     "date": "2013-06-23",
+     "observed": 9.31,
+     "simulated": 9.136,
+     "low": 6.353,
+     "high": 12.7539
+    },
+    {
+     "date": "2013-06-24",
+     "observed": 7.26,
+     "simulated": 7.914,
+     "low": 5.3833,
+     "high": 11.2038
+    },
+    {
+     "date": "2013-06-25",
+     "observed": 9.83,
+     "simulated": 9.29,
+     "low": 6.1866,
+     "high": 13.3245
+    },
+    {
+     "date": "2013-06-26",
+     "observed": 8.7,
+     "simulated": 8.784,
+     "low": 5.7331,
+     "high": 12.7501
+    },
+    {
+     "date": "2013-06-27",
+     "observed": 8.87,
+     "simulated": 8.858,
+     "low": 5.6746,
+     "high": 12.9964
+    },
+    {
+     "date": "2013-06-28",
+     "observed": 9.03,
+     "simulated": 8.85,
+     "low": 5.5748,
+     "high": 13.1078
+    },
+    {
+     "date": "2013-06-29",
+     "observed": 9.07,
+     "simulated": 9.346,
+     "low": 5.801,
+     "high": 13.9545
+    },
+    {
+     "date": "2013-06-30",
+     "observed": 7.69,
+     "simulated": 7.84,
+     "low": 4.8064,
+     "high": 11.7837
+    },
+    {
+     "date": "2013-07-01",
+     "observed": 6.49,
+     "simulated": 7.396,
+     "low": 4.4902,
+     "high": 11.1735
+    },
+    {
+     "date": "2013-07-02",
+     "observed": 6.38,
+     "simulated": 8.282,
+     "low": 4.9935,
+     "high": 12.557
+    },
+    {
+     "date": "2013-07-03",
+     "observed": 1.2,
+     "simulated": 6.6,
+     "low": 3.9637,
+     "high": 10.0271
+    },
+    {
+     "date": "2013-07-04",
+     "observed": 1.2,
+     "simulated": 1.38,
+     "low": 0.8281,
+     "high": 2.0975
+    },
+    {
+     "date": "2013-07-05",
+     "observed": 1.2,
+     "simulated": 1.38,
+     "low": 0.8299,
+     "high": 2.0951
+    },
+    {
+     "date": "2013-07-06",
+     "observed": 1.2,
+     "simulated": 1.38,
+     "low": 0.8342,
+     "high": 2.0895
+    },
+    {
+     "date": "2013-07-07",
+     "observed": 1.2,
+     "simulated": 1.38,
+     "low": 0.8411,
+     "high": 2.0806
+    },
+    {
+     "date": "2013-07-08",
+     "observed": 1.2,
+     "simulated": 1.38,
+     "low": 0.8503,
+     "high": 2.0686
+    },
+    {
+     "date": "2013-07-09",
+     "observed": 1.2,
+     "simulated": 3.024,
+     "low": 1.8885,
+     "high": 4.5002
+    },
+    {
+     "date": "2013-07-10",
+     "observed": 3.4,
+     "simulated": 3.322,
+     "low": 2.1074,
+     "high": 4.9009
+    },
+    {
+     "date": "2013-07-11",
+     "observed": 4.14,
+     "simulated": 5.382,
+     "low": 3.4751,
+     "high": 7.8609
+    },
+    {
+     "date": "2013-07-12",
+     "observed": 4.41,
+     "simulated": 5.676,
+     "low": 3.7365,
+     "high": 8.1974
+    },
+    {
+     "date": "2013-07-13",
+     "observed": 6.88,
+     "simulated": 7.15,
+     "low": 4.8049,
+     "high": 10.1986
+    },
+    {
+     "date": "2013-07-14",
+     "observed": 8.14,
+     "simulated": 7.09,
+     "low": 4.8688,
+     "high": 9.9776
+    }
+   ],
+   "monthly": [
+    {
+     "date": "2013-01-31",
+     "observed": 3.8603,
+     "simulated": 4.0922,
+     "low": 2.6723,
+     "high": 5.9381
+    },
+    {
+     "date": "2013-02-28",
+     "observed": 4.9764,
+     "simulated": 5.3555,
+     "low": 4.5952,
+     "high": 6.3438
+    },
+    {
+     "date": "2013-03-31",
+     "observed": 6.8287,
+     "simulated": 7.2981,
+     "low": 4.8831,
+     "high": 10.4375
+    },
+    {
+     "date": "2013-04-30",
+     "observed": null,
+     "simulated": 7.7511,
+     "low": 6.2656,
+     "high": 9.6821
+    },
+    {
+     "date": "2013-05-31",
+     "observed": 7.4671,
+     "simulated": 8.1281,
+     "low": 5.7927,
+     "high": 11.164
+    },
+    {
+     "date": "2013-06-30",
+     "observed": 6.938,
+     "simulated": 7.3012,
+     "low": 5.6346,
+     "high": 9.4678
+    }
+   ]
+  }
+ }
+}

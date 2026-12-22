@@ -204,7 +204,9 @@ function AcceptedHydrograph({ block }: { block: Block }) {
               minTickGap={40}
             />
             <YAxis tick={tick} tickLine={false} axisLine={false} width={44} />
-            <RTooltip content={<ChartTooltip formatter={(v) => `${formatNumber(v, 1)} m³/s`} />} />
+            <RTooltip
+              content={<ChartTooltip format={(v) => formatNumber(v, 1)} unit="m³/s" />}
+            />
             <Legend wrapperStyle={{ fontSize: 12 }} />
             <Area
               type="monotone"

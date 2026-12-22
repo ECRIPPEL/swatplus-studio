@@ -38,8 +38,30 @@ jobs:
       - name: Pytest
         run: uv run pytest -q
 
+  # SWAT+ users are mostly on Windows, and the desktop app is Windows only:
+  # the suite also runs there (DPAPI, the credential store, paths, locks).
+  test-windows:
+    name: test (windows, py3.12)
+    runs-on: windows-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+          enable-cache: true
+          cache-dependency-glob: "uv.lock"
+
+      - name: Install project
+        run: uv sync --locked --extra dev --extra secrets
+
+      - name: Pytest
+        run: uv run pytest -q
+
   ui:
-    name: ui (typecheck)
+    name: ui (typecheck, tests, build)
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -63,3 +85,9 @@ jobs:
 
       - name: Typecheck
         run: pnpm lint
+
+      - name: Tests (Vitest)
+        run: pnpm test
+
+      - name: Build
+        run: pnpm build

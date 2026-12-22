@@ -219,3 +219,23 @@ def test_slices_past_the_tenth_class_are_one_other_slice() -> None:
     # One class left over is shown as itself, not as "1 other".
     eleven = to_soil_slices(_with_hrus(TxtInOutProject.read(MINIMAL), soils[:11]))
     assert [s.class_name for s in eleven] == [f"s{i:02d}" for i in range(11)]
+
+
+def test_hydrograph_points_give_null_where_the_band_has_no_value() -> None:
+    import math
+
+    import pandas as pd
+
+    from swatplus_ai.api.adapters import to_hydrograph_points
+    from swatplus_ai.observed import align_series
+
+    days = pd.date_range("2020-01-01", periods=3, freq="D", name="date")
+    pairs = align_series(
+        pd.Series([1.0, 2.0, 3.0], index=days),
+        pd.Series([1.0, 2.0, 3.0], index=days),
+        timestep="daily",
+    )
+    low = pd.Series([0.5, math.nan, 2.5], index=days)
+    high = pd.Series([1.5, 2.5], index=days[:2])  # no value on the last day
+    points = to_hydrograph_points(pairs, low=low, high=high)
+    assert [(p["low"], p["high"]) for p in points] == [(0.5, 1.5), (None, 2.5), (2.5, None)]

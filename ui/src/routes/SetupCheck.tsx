@@ -1,5 +1,5 @@
 import * as React from "react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import {
@@ -22,8 +22,15 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import LoadingDots from "@/components/LoadingDots";
 import PageHeader from "@/components/PageHeader";
 import CitePop from "@/components/CitePop";
-import { aiAvailable, useAssistantInfo } from "@/lib/assistant";
+import {
+  aiAvailable,
+  describeAssistant,
+  refreshAssistantInfo,
+  useAssistantInfo,
+} from "@/lib/assistant";
 import { getSetupCheck, runSetupCheck, streamFindingDetail } from "@/lib/client";
+import { answerKey, askAbout, useFindingAnswer } from "@/lib/findingAnswers";
+import { useProject } from "@/lib/project";
 import type { Finding, SetupCheckStatus, Severity } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -547,29 +554,23 @@ function useAiAvailable(): boolean {
 }
 
 // One fixed question per finding: the server takes the finding, never text.
-function FindingAi({ finding, available }: { finding: Finding; available: boolean }) {
-  const [answer, setAnswer] = useState("");
-  const [state, setState] = useState<"idle" | "asking" | "done" | "failed">("idle");
-  const [error, setError] = useState<string | null>(null);
-  const abort = useRef<AbortController | null>(null);
-  useEffect(() => () => abort.current?.abort(), []);
+// The answer is kept for the session (`findingAnswers`): it is still there
+// after another tab or another finding, and one arriving keeps arriving.
+export function FindingAi({ finding, available }: { finding: Finding; available: boolean }) {
+  const { version } = useProject();
+  const key = answerKey(version, finding);
+  const kept = useFindingAnswer(key);
+  const answer = kept?.text ?? "";
+  const state = kept?.state ?? "idle";
+  const error = kept?.error ?? null;
+
+  const assistant = useAssistantInfo();
 
   const kind = finding.severity === "error" ? "error" : "warning";
-  const ask = async () => {
-    abort.current?.abort();
-    abort.current = new AbortController();
-    setAnswer("");
-    setError(null);
-    setState("asking");
-    try {
-      await streamFindingDetail(finding.id, (chunk) => setAnswer((a) => a + chunk), abort.current.signal);
-      setState("done");
-    } catch (err) {
-      if (abort.current.signal.aborted) return;
-      setError(err instanceof Error ? err.message : String(err));
-      setState("failed");
-    }
-  };
+  const ask = () =>
+    askAbout(key, (onChunk, signal) => streamFindingDetail(finding.id, onChunk, signal)).then(
+      refreshAssistantInfo // an answer marks the AI in use as checked
+    );
 
   return (
     <Section label="Ask the AI">
@@ -589,7 +590,11 @@ function FindingAi({ finding, available }: { finding: Finding; available: boolea
             <span className="text-[11.5px] text-muted-foreground">
               Needs an API key or a ChatGPT sign-in (the AI box in the sidebar).
             </span>
-          ) : null}
+          ) : (
+            <span className="text-[11.5px] text-muted-foreground" title="Who answers, and how it is paid">
+              Answers by: {describeAssistant(assistant)}
+            </span>
+          )}
         </div>
       ) : (
         <div className="border bg-muted/30 p-3">

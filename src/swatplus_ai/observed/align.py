@@ -64,6 +64,12 @@ class AlignedPairs(BaseModel):
     """Steps with an observed value but no simulated one."""
     n_both_missing: int
     """Steps with neither value."""
+    calendar: pd.DataFrame | None = None
+    """Every step of the window, with ``obs`` and ``sim`` (NaN where a value is missing).
+
+    What a plot draws: the gaps stay where they are in time. The metrics
+    use :attr:`pairs`, the steps with both values.
+    """
 
     @property
     def n_pairs(self) -> int:
@@ -182,4 +188,5 @@ def align_series(
         n_obs_missing=int((~has_obs & has_sim).sum()),
         n_sim_missing=int((has_obs & ~has_sim).sum()),
         n_both_missing=int((~has_obs & ~has_sim).sum()),
+        calendar=pd.DataFrame({"obs": obs_w, "sim": sim_w}),
     )

@@ -20,6 +20,7 @@ interpret indices.
 from __future__ import annotations
 
 import math
+from dataclasses import dataclass
 from typing import Literal
 
 import numpy as np
@@ -41,12 +42,14 @@ from swatplus_ai.metrics.signatures import (
 )
 
 __all__ = [
+    "BandFactors",
     "Classification",
     "Constituent",
     "MetricName",
     "ObservedBFI",
     "TimeStep",
     "aquifer_bfi",
+    "band_factors",
     "bfi_max_from_q90_q50",
     "classify",
     "eckhardt_baseflow",
@@ -243,6 +246,60 @@ def r_factor(obs: ArrayLike, sim_lower: ArrayLike, sim_upper: ArrayLike) -> floa
     if obs_std == 0.0:
         raise ValueError("obs has zero variance; R-factor is undefined")
     return float(np.mean(up_a - lo_a)) / obs_std
+
+
+@dataclass(frozen=True)
+class BandFactors:
+    """The p-factor and r-factor of an uncertainty band, as the Evaluation shows them.
+
+    ``n`` counts the dates used: those with the observed value and both
+    limits. A factor is ``None`` when it is undefined there, and ``note``
+    says why in words a screen can show.
+    """
+
+    p_factor: float | None
+    r_factor: float | None
+    n: int
+    note: str | None
+
+
+def band_factors(obs: ArrayLike, lower: ArrayLike, upper: ArrayLike) -> BandFactors:
+    """:func:`p_factor` and :func:`r_factor` over the dates where both are defined.
+
+    Unlike the two functions, it never raises on the data: a date missing
+    the observed value or a limit is left out, and a factor that cannot be
+    computed comes back as ``None`` with the reason. The r-factor divides
+    the band's mean width by the population standard deviation of the
+    observed (divisor ``n``, as :func:`r_factor`); with an observed flow
+    that does not vary the p-factor is still given. Fewer than 2 dates,
+    a lower limit above the upper one, or an infinite value leave both
+    undefined.
+    """
+    obs_a = np.asarray(obs, dtype=float).ravel()
+    lo_a = np.asarray(lower, dtype=float).ravel()
+    up_a = np.asarray(upper, dtype=float).ravel()
+    if not (obs_a.shape == lo_a.shape == up_a.shape):
+        raise ValueError(
+            "obs, lower and upper must share the same shape; "
+            f"got {obs_a.shape}, {lo_a.shape}, {up_a.shape}"
+        )
+    if np.isinf(obs_a).any() or np.isinf(lo_a).any() or np.isinf(up_a).any():
+        return BandFactors(None, None, 0, "a flow or a band limit is not finite")
+    valid = ~(np.isnan(obs_a) | np.isnan(lo_a) | np.isnan(up_a))
+    obs_v, lo_v, up_v = obs_a[valid], lo_a[valid], up_a[valid]
+    n = int(obs_v.size)
+    if n < 2:
+        note = "fewer than 2 dates with the observed flow and both band limits"
+        return BandFactors(None, None, n, note)
+    inverted = int((lo_v > up_v).sum())
+    if inverted:
+        dates = "date" if inverted == 1 else "dates"
+        note = f"the band's lower limit is above its upper limit on {inverted} {dates}"
+        return BandFactors(None, None, n, note)
+    p = p_factor(obs_v, lo_v, up_v)
+    if float(obs_v.std(ddof=0)) == 0.0:
+        return BandFactors(p, None, n, "the observed flow does not vary: no r-factor")
+    return BandFactors(p, r_factor(obs_v, lo_v, up_v), n, None)
 
 
 # --- Moriasi 2015 classification ---------------------------------------------

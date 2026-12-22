@@ -11,11 +11,21 @@ functions means tests can assert the shape and values with a single parsed fixtu
 from __future__ import annotations
 
 import json
+import math
 from collections.abc import Callable, Iterable
 from datetime import date, timedelta
 from urllib.parse import urlparse
 
-from swatplus_ai.api.models import Citation, FindingVM, GaugeFitVM, LanduseSlice, ProjectMeta
+import pandas as pd
+
+from swatplus_ai.api.models import (
+    Citation,
+    FindingVM,
+    GaugeFitVM,
+    HydrographPointVM,
+    LanduseSlice,
+    ProjectMeta,
+)
 from swatplus_ai.diagnostics.finding import Finding
 from swatplus_ai.observed import AlignedPairs, GaugeFitReport
 from swatplus_ai.parser.inputs.hru_data import HruDataRow
@@ -289,14 +299,39 @@ def to_gauge_fit_vms(reports: Iterable[GaugeFitReport]) -> list[GaugeFitVM]:
     return vms
 
 
-def to_hydrograph_points(pairs: AlignedPairs) -> list[dict[str, object]]:
-    """``HydrographPoint`` rows (``ui/src/lib/types.ts``) from paired flows, in date order."""
-    return [
-        {"date": when.date().isoformat(), "observed": float(obs), "simulated": float(sim)}
-        for when, obs, sim in zip(
-            pairs.pairs.index, pairs.pairs["obs"], pairs.pairs["sim"], strict=True
-        )
-    ]
+def _finite(value: float | None) -> float | None:
+    """``value`` as a float, or ``None`` when it is missing or not finite (JSON has no NaN)."""
+    if value is None:
+        return None
+    number = float(value)
+    return number if math.isfinite(number) else None
+
+
+def to_hydrograph_points(
+    pairs: AlignedPairs,
+    *,
+    low: pd.Series | None = None,
+    high: pd.Series | None = None,
+) -> list[dict[str, object]]:
+    """``HydrographPointVM`` rows over every step of the common window, in date order.
+
+    A step without the observed (or the simulated) value keeps its date
+    with ``None``, so the plot breaks its line there instead of joining
+    the values on each side. ``low`` and ``high`` (a calibrated model's
+    band, indexed by date) add the two limits, ``None`` where the band
+    has no value. The metrics are not computed from these points: they
+    use :attr:`AlignedPairs.pairs`.
+    """
+    frame = pairs.calendar if pairs.calendar is not None else pairs.pairs
+    points: list[dict[str, object]] = []
+    for when, obs, sim in zip(frame.index, frame["obs"], frame["sim"], strict=True):
+        values: dict[str, float | None] = {"observed": _finite(obs), "simulated": _finite(sim)}
+        if low is not None and high is not None:
+            values["low"] = _finite(low.get(when))
+            values["high"] = _finite(high.get(when))
+        point = HydrographPointVM(date=when.date().isoformat(), **values)
+        points.append(point.model_dump(by_alias=True, exclude_unset=True))
+    return points
 
 
 __all__ = [

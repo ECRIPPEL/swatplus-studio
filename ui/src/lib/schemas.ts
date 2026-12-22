@@ -22,15 +22,27 @@ export interface AquiferBalanceVM {
   revap: number | null;
 }
 /**
- * Which LLM answers the UI's assistant bar (``GET /api/assistant``).
+ * Which LLM answers the UI's AI features (``GET /api/assistant``), and what is saved.
+ *
+ * ``use`` says how the answers are paid: ``plan`` (the user's ChatGPT
+ * plan), ``api_key`` (billed to the provider's account, per request) or
+ * ``offline`` (the mock, no AI). ``saved`` lists the providers with a
+ * credential on this computer, never its value; ``choice`` is the one the
+ * user chose (``off`` for no AI), ``None`` before any choice.
  *
  * This interface was referenced by `SwatplusAiApi`'s JSON-Schema
  * via the `definition` "AssistantInfoVM".
  */
 export interface AssistantInfoVM {
+  chatgptAccount?: string | null;
+  choice?: string | null;
   connected: boolean;
   model: string | null;
   provider: string | null;
+  saved?: string[];
+  storeProblem?: string | null;
+  use?: ("plan" | "api_key" | "offline") | null;
+  verified?: boolean;
 }
 /**
  * A subbasin (with its HRU count) or an HRU (with its land use and subbasin).
@@ -574,17 +586,39 @@ export interface FindingVM {
  * via the `definition` "GaugeFitVM".
  */
 export interface GaugeFitVM {
+  bandNote?: string | null;
   channel: string | null;
   code: string;
   kge: number | null;
   nPairs: number;
   note: string | null;
   nse: number | null;
+  pFactor?: number | null;
   pbias: number | null;
   r2: number | null;
+  rFactor?: number | null;
   timestep: "daily" | "monthly";
   windowEnd: string | null;
   windowStart: string | null;
+}
+/**
+ * One step of ``GET /api/hydrograph``: what Streamflow at gauges draws.
+ *
+ * The points cover every day (or month end) of the gauge's common window,
+ * so a gap stays where it is in time: ``observed`` or ``simulated`` is
+ * ``None`` on a step without that value. ``low`` and ``high`` (a
+ * calibrated model's 2.5 and 97.5 percentiles) are left out for the last
+ * run, and ``None`` on a step without the band.
+ *
+ * This interface was referenced by `SwatplusAiApi`'s JSON-Schema
+ * via the `definition` "HydrographPointVM".
+ */
+export interface HydrographPointVM {
+  date: string;
+  high?: number | null;
+  low?: number | null;
+  observed: number | null;
+  simulated: number | null;
 }
 /**
  * The LAI curves of every land use (``GET /api/lai``), largest land use first.

@@ -1,7 +1,7 @@
 import modelOptionsData from "@/mock/model_options.json";
 import projectData from "@/mock/project.json";
 import findingsData from "@/mock/findings.json";
-import hydrographData from "@/mock/hydrograph.json";
+import evaluationData from "@/mock/evaluation.json";
 import iterationsData from "@/mock/iterations.json";
 import balanceData from "@/mock/balance.json";
 import calibrationData from "@/mock/calibration.json";
@@ -50,7 +50,9 @@ import type {
   StationMatch,
   ObservedSearch,
   DownloadChoice,
+  AiChoice,
   LlmProvider,
+  SignOutInfo,
   StationChange,
   RunSetup,
   RunChoice,
@@ -271,34 +273,82 @@ export async function revealObservedFolder(): Promise<void> {
   await sleep(100);
 }
 
-let mockAssistant: AssistantInfo = {
-  connected: true,
-  provider: "mock",
-  model: "canned replies (VITE_USE_MOCK=1)",
+// The mock keeps the same policy as the server: the AI the user chose, and
+// no AI after signing out or removing the key in use.
+const MOCK_MODELS: Record<string, string> = {
+  anthropic: "claude-mock",
+  openai: "gpt-mock",
+  chatgpt: "gpt-plan-mock",
 };
+let mockSaved: string[] = ["chatgpt"];
+let mockChoice: string | null = "mock";
+let mockSignedInBefore = false;
+
+function mockInfo(): AssistantInfo {
+  const base = { saved: [...mockSaved], storeProblem: null, chatgptAccount: mockSignedInBefore ? "someone@example.org" : null };
+  if (mockChoice === "mock") {
+    return { ...base, connected: true, provider: "mock", model: "canned replies (VITE_USE_MOCK=1)", use: "offline", choice: null };
+  }
+  if (mockChoice === null || mockChoice === "off" || !mockSaved.includes(mockChoice)) {
+    return { ...base, connected: false, provider: null, model: null, use: null, choice: mockChoice };
+  }
+  return {
+    ...base,
+    connected: true,
+    provider: mockChoice,
+    model: MOCK_MODELS[mockChoice] ?? null,
+    use: mockChoice === "chatgpt" ? "plan" : "api_key",
+    choice: mockChoice,
+  };
+}
+
+export async function getAssistantInfo(): Promise<AssistantInfo> {
+  await sleep(100);
+  return mockInfo();
+}
 
 export async function setAssistantKey(
   provider: LlmProvider,
   key: string | null
 ): Promise<AssistantInfo> {
   await sleep(400);
-  mockAssistant =
-    key === null
-      ? { connected: false, provider: null, model: null }
-      : { connected: true, provider, model: null };
-  return mockAssistant;
+  if (key === null) {
+    mockSaved = mockSaved.filter((p) => p !== provider);
+    if (mockChoice === provider) mockChoice = "off";
+  } else {
+    if (!mockSaved.includes(provider)) mockSaved = [...mockSaved, provider];
+    mockChoice = provider;
+  }
+  return mockInfo();
 }
 
-export async function signInChatGPT(): Promise<AssistantInfo> {
+export async function chooseAssistant(provider: AiChoice): Promise<AssistantInfo> {
+  await sleep(200);
+  if (provider !== "off" && !mockSaved.includes(provider)) {
+    throw new Error(`no ${provider} credential is saved on this computer`);
+  }
+  mockChoice = provider;
+  return mockInfo();
+}
+
+export async function signInChatGPT(_newAccount = false): Promise<AssistantInfo> {
   await sleep(1200);
-  mockAssistant = { connected: true, provider: "chatgpt", model: "gpt-mock" };
-  return mockAssistant;
+  if (!mockSaved.includes("chatgpt")) mockSaved = ["chatgpt", ...mockSaved];
+  mockChoice = "chatgpt";
+  mockSignedInBefore = true;
+  return mockInfo();
 }
 
-export async function signOutChatGPT(): Promise<AssistantInfo> {
+export async function cancelChatGPTSignIn(): Promise<void> {
+  await sleep(50);
+}
+
+export async function signOutChatGPT(): Promise<SignOutInfo> {
   await sleep(400);
-  mockAssistant = { connected: false, provider: null, model: null };
-  return mockAssistant;
+  mockSaved = mockSaved.filter((p) => p !== "chatgpt");
+  mockChoice = "off";
+  mockSignedInBefore = true;
+  return { ...mockInfo(), signOut: { revoked: true } };
 }
 
 export async function getObservedStations(): Promise<ObservedStations> {
@@ -594,39 +644,35 @@ export async function getFindings(): Promise<Finding[]> {
 
 // Mock gauges: the outlet, scored daily and monthly from the last mock
 // iteration, so the Evaluation screen has rows to show offline.
-export async function getGauges(_source = "last"): Promise<GaugeFit[]> {
+// Streamflow at gauges: what the app's Python code answers on the synthetic
+// series of hydrograph.json, per source and time step (written by
+// scripts/mock_evaluation.py), so the rows, the metrics, the band's factors
+// and the plot agree. Example data, not a reference.
+type MockEvaluation = Record<
+  string,
+  { gauges: GaugeFit[]; hydrograph: Record<Timestep, HydrographPoint[]> }
+>;
+const MOCK_EVALUATION = evaluationData as unknown as MockEvaluation;
+
+export async function getGauges(source = "last"): Promise<GaugeFit[]> {
   await sleep(300);
-  const last = (iterationsData as IterationResult[]).at(-1);
-  const points = hydrographData as HydrographPoint[];
-  const window = { windowStart: points[0]?.date ?? null, windowEnd: points.at(-1)?.date ?? null };
-  return (["daily", "monthly"] as const).map((timestep) => ({
-    code: "MOCK0001",
-    channel: "cha63",
-    timestep,
-    ...window,
-    nPairs: timestep === "daily" ? points.length : Math.round(points.length / 30),
-    nse: last?.nse ?? null,
-    kge: last?.kge ?? null,
-    pbias: last?.pbias ?? null,
-    r2: last?.r2 ?? null,
-    note: null,
-  }));
+  const found = MOCK_EVALUATION[source];
+  if (!found) throw new Error(`no calibrated model ${JSON.stringify(source)}`);
+  return found.gauges;
 }
 
 export async function getHydrograph(
-  _gauge?: string,
-  _timestep: Timestep = "monthly",
+  gauge?: string,
+  timestep: Timestep = "monthly",
   source = "last"
 ): Promise<HydrographPoint[]> {
   await sleep(400);
-  const points = hydrographData as HydrographPoint[];
-  if (source === "last") return points;
-  // the calibrated model: closer to the observed, inside a band around it
-  return points.map((p, i) => {
-    const mean = 0.6 * p.simulated + 0.4 * p.observed;
-    const spread = 0.25 + 0.15 * Math.sin(i / 9);
-    return { ...p, simulated: mean, low: mean * (1 - spread), high: mean * (1 + spread * 1.3) };
-  });
+  const found = MOCK_EVALUATION[source];
+  if (!found) throw new Error(`no calibrated model ${JSON.stringify(source)} with ${timestep} flow`);
+  if (gauge !== undefined && !found.gauges.some((g) => g.code === gauge)) {
+    throw new Error(`unknown gauge ${JSON.stringify(gauge)}`);
+  }
+  return found.hydrograph[timestep];
 }
 
 const MOCK_SOURCES: EvaluationSource[] = [
@@ -980,10 +1026,6 @@ export type ReplyMode = "concise" | "free";
 
 /** The mock "assistant" answers with the canned replies below. */
 export const assistantConnected = true;
-
-export async function getAssistantInfo(): Promise<AssistantInfo> {
-  return mockAssistant;
-}
 
 const MOCK_CONCISE: string[] = [
   "Widen CN2 to [-15%, +10%] and add GW_DELAY — peaks should climb.",

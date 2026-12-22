@@ -10,7 +10,8 @@
 // extra symbol is `EndpointNotImplementedError`, which components can
 // catch to render a graceful "not implemented yet" placeholder (see
 // `useEndpoint`). `assistantConnected` tells the AskBar whether
-// `streamAssistantReply` can answer at all: only the mock does today.
+// `streamAssistantReply` can answer at all; which AI answers is
+// `getAssistantInfo`'s.
 
 import * as mockApi from "./mockApi";
 import * as realApi from "./api";
@@ -48,7 +49,9 @@ export const {
   importObservedDownloads,
   revealObservedFolder,
   setAssistantKey,
+  chooseAssistant,
   signInChatGPT,
+  cancelChatGPTSignIn,
   signOutChatGPT,
   getFindings,
   getGauges,

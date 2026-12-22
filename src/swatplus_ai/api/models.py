@@ -132,16 +132,59 @@ class GaugeFitVM(BaseModel):
     pbias: float | None
     r2: float | None
     note: str | None
+    p_factor: float | None = None
+    """A calibrated model only: the share of the observed inside its 95 % band."""
+    r_factor: float | None = None
+    """A calibrated model only: the band's mean width over the observed's
+    standard deviation (population, divisor n)."""
+    band_note: str | None = None
+    """Why a factor is ``None`` for a calibrated model (no band at the gauge, too few dates...)."""
+
+
+class HydrographPointVM(BaseModel):
+    """One step of ``GET /api/hydrograph``: what Streamflow at gauges draws.
+
+    The points cover every day (or month end) of the gauge's common window,
+    so a gap stays where it is in time: ``observed`` or ``simulated`` is
+    ``None`` on a step without that value. ``low`` and ``high`` (a
+    calibrated model's 2.5 and 97.5 percentiles) are left out for the last
+    run, and ``None`` on a step without the band.
+    """
+
+    model_config = _vm_config()
+
+    date: str
+    observed: float | None
+    simulated: float | None
+    low: float | None = None
+    high: float | None = None
 
 
 class AssistantInfoVM(BaseModel):
-    """Which LLM answers the UI's assistant bar (``GET /api/assistant``)."""
+    """Which LLM answers the UI's AI features (``GET /api/assistant``), and what is saved.
+
+    ``use`` says how the answers are paid: ``plan`` (the user's ChatGPT
+    plan), ``api_key`` (billed to the provider's account, per request) or
+    ``offline`` (the mock, no AI). ``saved`` lists the providers with a
+    credential on this computer, never its value; ``choice`` is the one the
+    user chose (``off`` for no AI), ``None`` before any choice.
+    """
 
     model_config = _vm_config()
 
     connected: bool
     provider: str | None
     model: str | None
+    use: Literal["plan", "api_key", "offline"] | None = None
+    saved: list[str] = []
+    choice: str | None = None
+    store_problem: str | None = None
+    """Why this computer's credential store could not be read, when it could not."""
+    chatgpt_account: str | None = None
+    """The ChatGPT account the next sign-in continues with (its email), when one is registered."""
+    verified: bool = False
+    """The AI in use has answered a question since the app started (a saved key is not checked
+    with a paid call)."""
 
 
 class SetupCheckStatusVM(BaseModel):
@@ -740,6 +783,7 @@ __all__ = [
     "EtSeriesVM",
     "FindingVM",
     "GaugeFitVM",
+    "HydrographPointVM",
     "LaiCurvesVM",
     "LaiLandUseVM",
     "LaiPlantVM",

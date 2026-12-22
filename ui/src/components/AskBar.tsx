@@ -11,7 +11,12 @@ import { useLocation } from "react-router-dom";
 import { ArrowUp, Loader2, PlugZap, Sparkles, X } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { aiAvailable, useAssistantInfo } from "@/lib/assistant";
+import {
+  aiAvailable,
+  describeAssistant,
+  refreshAssistantInfo,
+  useAssistantInfo,
+} from "@/lib/assistant";
 import {
   assistantConnected,
   ctxForRoute,
@@ -45,7 +50,8 @@ export default function AskBar() {
     () => ctxForRoute(location.pathname),
     [location.pathname]
   );
-  const connected = aiAvailable(useAssistantInfo());
+  const info = useAssistantInfo();
+  const connected = aiAvailable(info);
   const placeholder = connected
     ? ctx.placeholder
     : "Connect an AI in the sidebar's AI box (API key or ChatGPT)";
@@ -110,8 +116,8 @@ export default function AskBar() {
     if (expanded && box && atEndRef.current) box.scrollTop = box.scrollHeight;
   }, [messages, streaming, expanded]);
 
-  // Outside mock mode there is no assistant backend yet: the bar stays
-  // visible but disabled, and says so, instead of inventing answers.
+  // Without an AI (none chosen, or turned off) the bar stays visible but
+  // disabled, and says so, instead of inventing answers.
   const inputDisabled = streaming || !assistantConnected;
 
   const send = useCallback(
@@ -167,6 +173,7 @@ export default function AskBar() {
           abortRef.current = null;
         }
         setStreaming(false);
+        refreshAssistantInfo(); // an answer marks the AI in use as checked
       }
     },
     [streaming, location.pathname]
@@ -279,10 +286,8 @@ export default function AskBar() {
               </button>
             </form>
             <div className="mt-2 flex items-center justify-between text-[10.5px] text-muted-foreground">
-              <span>
-                {assistantConnected
-                  ? "markdown · grounded retrieval ON"
-                  : "assistant not connected"}
+              <span className="truncate" title="Who answers, and how it is paid">
+                {assistantConnected ? `Answers by: ${describeAssistant(info)}` : "assistant not connected"}
               </span>
               <span className="font-mono">⌘J toggle · Esc close</span>
             </div>

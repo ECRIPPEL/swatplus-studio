@@ -45,7 +45,8 @@ import {
   getHydrograph,
   getObservedStations,
 } from "@/lib/client";
-import type { GaugeFit, HydrographPoint, Timestep } from "@/lib/types";
+import { lastDays, pairedCount, toBand } from "@/lib/hydrograph";
+import type { GaugeFit, Timestep } from "@/lib/types";
 import { dataOf, useEndpoint } from "@/lib/useEndpoint";
 import { cn, formatNumber } from "@/lib/utils";
 
@@ -75,26 +76,9 @@ function rowClass(g: GaugeFit): MoriasiClass | null {
 
 const STEP_LABEL: Record<Timestep, string> = { daily: "Daily", monthly: "Monthly" };
 
-/**
- * The p-factor (share of the observed inside the band) and the r-factor (the
- * band's mean width over the standard deviation of the observed), over every point.
- */
-function bandFactors(points: HydrographPoint[]): { p: number; r: number } | null {
-  const banded = points.filter(
-    (d) => Number.isFinite(d.low) && Number.isFinite(d.high) && Number.isFinite(d.observed)
-  );
-  if (banded.length < 2) return null;
-  const inside = banded.filter(
-    (d) => (d.low as number) <= d.observed && d.observed <= (d.high as number)
-  );
-  const mean = banded.reduce((n, d) => n + d.observed, 0) / banded.length;
-  const sd = Math.sqrt(
-    banded.reduce((n, d) => n + (d.observed - mean) ** 2, 0) / (banded.length - 1)
-  );
-  const width =
-    banded.reduce((n, d) => n + ((d.high as number) - (d.low as number)), 0) / banded.length;
-  return { p: inside.length / banded.length, r: sd > 0 ? width / sd : Number.NaN };
-}
+// Until the list of sources arrives, a calibrated model named in the link
+// is neither confirmed nor replaced: nothing is fetched under its name.
+const NEVER = new Promise<never>(() => {});
 
 export default function EvaluationStreamflow() {
   // The observed stations are imported and paired on Home; this screen
@@ -102,15 +86,28 @@ export default function EvaluationStreamflow() {
   const stations = dataOf(useEndpoint(getObservedStations));
 
   // Whose results: the last Run SWAT+, or a calibrated model (?source=calibrated-v1).
-  const sources = dataOf(useEndpoint(getEvaluationSources));
+  const sourcesState = useEndpoint(getEvaluationSources);
+  const sources = dataOf(sourcesState);
   const [params, setParams] = useSearchParams();
   const wanted = params.get("source") ?? "last";
-  const source = sources?.some((s) => s.id === wanted) ? wanted : "last";
+  // A calibrated model in the link waits for the list (the last run does
+  // not); one the list does not have, or a list that failed, means the last run.
+  const source: string | null =
+    wanted === "last"
+      ? "last"
+      : sourcesState.status === "loading"
+        ? null
+        : sources?.some((s) => s.id === wanted)
+          ? wanted
+          : "last";
   const chooseSource = (id: string) =>
     setParams(id === "last" ? {} : { source: id }, { replace: true });
-  const calibrated = source !== "last";
+  const calibrated = source !== null && source !== "last";
 
-  const gaugesState = useEndpoint(() => getGauges(source), source);
+  const gaugesState = useEndpoint(
+    () => (source === null ? NEVER : getGauges(source)),
+    source ?? ""
+  );
   const gauges = dataOf(gaugesState);
 
   const [timestep, setTimestep] = useState<Timestep>("monthly");
@@ -126,15 +123,15 @@ export default function EvaluationStreamflow() {
     [rows, picked]
   );
 
+  // The hydrograph of the selected gauge only: none is asked for while no
+  // gauge is selected or scored (the server would answer with any gauge).
+  const hydroKey = selected && source !== null ? `${selected.code}|${timestep}|${source}` : "";
   const hydroState = useEndpoint(
-    () => getHydrograph(selected?.code, timestep, source),
-    `${selected?.code ?? ""}|${timestep}|${source}`
+    () =>
+      selected && source !== null ? getHydrograph(selected.code, timestep, source) : NEVER,
+    hydroKey
   );
   const hydro = dataOf(hydroState);
-  const factors = useMemo(
-    () => (hydro && calibrated ? bandFactors(hydro) : null),
-    [hydro, calibrated]
-  );
 
   const metrics = useMemo(() => (selected ? metricViews(selected) : null), [selected]);
   // The channels of the gauges, offered first on the output plots.
@@ -148,11 +145,15 @@ export default function EvaluationStreamflow() {
     return overallClass(metrics.map((m) => classify(m.value, m.kind)));
   }, [metrics]);
 
+  // What the chart shows: the last 365 calendar days (daily) or the whole
+  // window (monthly), with the gaps left in place as nulls. The metrics and
+  // the band's factors are the server's, over the whole common window.
   const hydroWindow = useMemo(() => {
     if (!hydro) return null;
-    const shown = timestep === "daily" ? hydro.slice(-365) : hydro;
-    return shown.map((d) => ({ ...d, band: d.low !== undefined ? [d.low, d.high] : undefined }));
+    const shown = timestep === "daily" ? lastDays(hydro, 365) : hydro;
+    return shown.map((d) => ({ ...d, band: toBand(d) }));
   }, [hydro, timestep]);
+  const shownPairs = hydroWindow ? pairedCount(hydroWindow) : 0;
 
   // Gauges loaded, but none could be scored at this step (each row has a note).
   const noneScored = gaugesState.status === "ready" && selected === null;
@@ -176,7 +177,7 @@ export default function EvaluationStreamflow() {
             <label className="mr-3 flex items-center gap-1.5 text-[12px] text-muted-foreground">
               Results of
               <select
-                value={source}
+                value={source ?? wanted}
                 onChange={(e) => chooseSource(e.target.value)}
                 className="h-8 rounded-md border border-input bg-background px-2 text-[12.5px] text-foreground"
                 aria-label="Results of"
@@ -249,27 +250,50 @@ export default function EvaluationStreamflow() {
               {selected ? ` · gauge ${selected.code} (${selected.channel ?? "channel unknown"})` : ""}
             </CardTitle>
             <div className="flex flex-wrap items-start justify-between gap-3">
-              <div className="text-[11.5px] text-muted-foreground">
-                {timestep === "daily"
-                  ? "Daily discharge (m³/s) · last 365 days of the common window"
-                  : "Monthly mean discharge (m³/s) · whole common window"}
-                {calibrated
-                  ? " · simulated: the mean of the accepted sets, with their 95 % band (2.5 to 97.5 percentiles)"
-                  : ""}
+              <div className="space-y-0.5 text-[11.5px] text-muted-foreground">
+                <div>
+                  {timestep === "daily" ? "Daily discharge (m³/s)" : "Monthly mean discharge (m³/s)"}
+                  {hydroWindow && hydroWindow.length > 0
+                    ? ` · shown: ${hydroWindow[0].date} to ${hydroWindow.at(-1)?.date}` +
+                      (timestep === "daily" ? " (the last 365 days)" : " (the whole window)") +
+                      `, ${shownPairs} ${shownPairs === 1 ? "pair" : "pairs"}`
+                    : ""}
+                  {calibrated
+                    ? " · simulated: the mean of the accepted sets, with their 95 % band (2.5 to 97.5 percentiles)"
+                    : ""}
+                </div>
+                {selected && selected.windowStart ? (
+                  <div>
+                    Metrics over the common window: {selected.windowStart} to {selected.windowEnd},{" "}
+                    {selected.nPairs} {selected.nPairs === 1 ? "pair" : "pairs"}.{" "}
+                    {timestep === "daily" ? "Days" : "Months"} without an observed value are left
+                    blank.
+                  </div>
+                ) : null}
               </div>
-              {factors ? (
+              {calibrated && selected ? (
                 <div
                   className="rounded-md border border-border/70 bg-muted/30 px-2.5 py-1.5 font-mono text-[11.5px] tabular-nums"
-                  title="p-factor: the share of the observed values inside the band (1 is all). r-factor: the mean width of the band over the standard deviation of the observed (smaller is a narrower band). Over the whole common window."
+                  title={
+                    "p-factor: the share of the observed values inside the band (1 is all). " +
+                    "r-factor: the mean width of the band over the standard deviation of the observed " +
+                    "(population, divisor n; smaller is a narrower band). Over the whole common window." +
+                    (selected.bandNote ? ` ${selected.bandNote}.` : "")
+                  }
                 >
-                  p-factor {formatNumber(factors.p, 2)} · r-factor {formatNumber(factors.r, 2)}
+                  p-factor {fmtOrDash(selected.pFactor ?? null, 2)} · r-factor{" "}
+                  {fmtOrDash(selected.rFactor ?? null, 2)}
                 </div>
               ) : null}
             </div>
           </CardHeader>
           <CardContent>
             <div className="h-[340px]">
-              {hydroWindow ? (
+              {noneScored ? (
+                <div className="flex h-full items-center justify-center text-[12.5px] text-muted-foreground">
+                  {noneScoredText}
+                </div>
+              ) : hydroWindow ? (
                 <ResponsiveContainer width="100%" height="100%">
                   <ComposedChart
                     data={hydroWindow}
@@ -318,9 +342,7 @@ export default function EvaluationStreamflow() {
                     />
                     <RTooltip
                       content={
-                        <ChartTooltip
-                          formatter={(v) => `${formatNumber(v, 2)} m³/s`}
-                        />
+                        <ChartTooltip format={(v) => formatNumber(v, 2)} unit="m³/s" />
                       }
                     />
                     {calibrated ? (

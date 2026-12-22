@@ -137,14 +137,14 @@ def test_missing_static_dir_is_rejected(tmp_path: Path) -> None:
     # UI at / returning 404 with no hint why.
     missing = tmp_path / "dist-does-not-exist"
     with pytest.raises(NotADirectoryError, match="dist-does-not-exist"):
-        create_app(MINIMAL, static_dir=missing)
+        create_app(MINIMAL, static_dir=missing, allow_no_token=True)
 
 
 def test_static_dir_mount_serves_index_when_present(tmp_path: Path) -> None:
     static = tmp_path / "dist"
     static.mkdir()
     (static / "index.html").write_text("<html><body>UI</body></html>", encoding="utf-8")
-    with TestClient(create_app(MINIMAL, static_dir=static)) as client:
+    with TestClient(create_app(MINIMAL, static_dir=static, allow_no_token=True)) as client:
         res = client.get("/")
         assert res.status_code == 200
         assert "<body>UI</body>" in res.text
@@ -266,7 +266,7 @@ def test_static_ui_serves_client_routes(tmp_path: Path) -> None:
     (dist / "assets").mkdir(parents=True)
     (dist / "index.html").write_text("<html>ui</html>", encoding="utf-8")
     (dist / "assets" / "app.js").write_text("console.log(1)", encoding="utf-8")
-    client = TestClient(create_app(MINIMAL, static_dir=dist))
+    client = TestClient(create_app(MINIMAL, static_dir=dist, allow_no_token=True))
     for route in ("/", "/evaluation", "/setup"):
         res = client.get(route)
         assert res.status_code == 200, route

@@ -20,15 +20,11 @@ export type Severity = FindingVM["severity"];
 
 export type Timestep = "daily" | "monthly";
 
-export interface HydrographPoint {
-  date: string;
-  observed: number;
-  // the last run's flow, or a calibrated model's mean of its accepted sets
-  simulated: number;
-  // a calibrated model's band: the 2.5 and 97.5 percentiles of the accepted sets
-  low?: number;
-  high?: number;
-}
+// One step of GET /api/hydrograph (every step of the common window, null
+// where a value is missing): `simulated` is the last run's flow or a
+// calibrated model's mean of its accepted sets, `low` and `high` that
+// model's band (the 2.5 and 97.5 percentiles of the accepted sets).
+export type { HydrographPointVM as HydrographPoint } from "./schemas";
 
 // What the Evaluation can show: "last" (the last Run SWAT+) or a calibrated model.
 export interface EvaluationSource {
@@ -285,6 +281,12 @@ export interface DownloadChoice {
 }
 
 export type LlmProvider = "anthropic" | "openai";
+
+// What the AI features answer with: a saved credential, or "off" (no AI).
+export type AiChoice = "chatgpt" | LlmProvider | "off";
+
+// The answer of a ChatGPT sign-out: whether OpenAI confirmed the end of the session.
+export type SignOutInfo = import("./schemas").AssistantInfoVM & { signOut?: { revoked: boolean } };
 
 // The Run tab: which SWAT+ executable runs the project, the simulation
 // period, and the print.prt choices of what SWAT+ writes (GET /api/run).
