@@ -12,6 +12,7 @@ import pytest
 from fastapi.testclient import TestClient
 from typer.testing import CliRunner
 
+import swatplus_ai.api.evaluation_routes as evaluation_routes
 import swatplus_ai.api.server as server
 from swatplus_ai.cli import app as root_app
 from swatplus_ai.metrics import band_factors
@@ -86,7 +87,7 @@ def test_gauges_carry_the_metric_values(
             problems=(),
         )
 
-    monkeypatch.setattr(server, "project_gauge_fits", fake)
+    monkeypatch.setattr(evaluation_routes, "project_gauge_fits", fake)
     (row,) = observed_client.get("/api/gauges").json()
     assert row["windowStart"] == "2020-01-01"
     assert (row["nse"], row["kge"], row["pbias"], row["r2"]) == (0.7, 0.6, -4.0, None)
@@ -108,7 +109,7 @@ def test_hydrograph_returns_the_paired_flows(
         seen.append((gauge.code, timestep))
         return pairs
 
-    monkeypatch.setattr(server, "project_gauge_pairs", fake)
+    monkeypatch.setattr(evaluation_routes, "project_gauge_pairs", fake)
     res = observed_client.get("/api/hydrograph", params={"gauge": "22220000", "timestep": "daily"})
     assert res.status_code == 200
     assert res.json() == [
@@ -223,7 +224,7 @@ def test_hydrograph_keeps_the_calendar_across_a_gap(
     pairs = align_series(observed, pd.Series(2.0, index=days), timestep="daily")
     assert pairs.n_pairs == 365
 
-    monkeypatch.setattr(server, "project_gauge_pairs", lambda *a, **k: pairs)
+    monkeypatch.setattr(evaluation_routes, "project_gauge_pairs", lambda *a, **k: pairs)
     res = observed_client.get("/api/hydrograph", params={"gauge": "11110000", "timestep": "daily"})
     assert res.status_code == 200
     points = res.json()

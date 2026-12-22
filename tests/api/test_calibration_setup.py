@@ -13,6 +13,7 @@ import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
 
+import swatplus_ai.api.run_routes as run_routes
 import swatplus_ai.api.server as server
 from swatplus_ai.api.calibration_options import (
     CalibrationOptions,
@@ -196,7 +197,7 @@ def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         CalibrationOptions(standard=False, values=MethodValues.model_validate(values.model_dump())),
     )
     command = (sys.executable, str(FAKE))
-    monkeypatch.setattr(server, "_calibration_executable", lambda _: command)
+    monkeypatch.setattr(run_routes, "_calibration_executable", lambda _: command)
     return txtinout
 
 
@@ -299,7 +300,7 @@ def test_a_stopped_block_shows_stopped_and_resumes(
 ) -> None:
     client = TestClient(server.create_app(project))
     slow = (sys.executable, "-c", "import time; time.sleep(30)")
-    monkeypatch.setattr(server, "_calibration_executable", lambda _: slow)
+    monkeypatch.setattr(run_routes, "_calibration_executable", lambda _: slow)
     client.post("/api/calibration/start", json={"block": "iteration1/morris"}, headers=JSON)
     assert (
         client.post(

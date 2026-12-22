@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import StopButton from "@/components/StopButton";
 import { Link } from "react-router-dom";
 import {
@@ -23,19 +23,35 @@ import ModelOptionsCard, {
   optionIssues,
   precipitationAtOtherSteps,
   RequirementsDialog,
-  switchValues,
   TIME_STEPS,
   type Requirement,
 } from "@/components/ModelOptionsCard";
 import NumberField from "@/components/NumberField";
-import KeepCell, { KEEP_ALL, formatBytes, keptBytes } from "@/components/KeepPicker";
+import KeepCell, { formatBytes, keptBytes } from "@/components/KeepPicker";
 import { useProject } from "@/lib/project";
-import { getRunSetup, getRunStatus, pickExecutable, saveRunDraft, startRun, stopRun } from "@/lib/client";
+import { getRunSetup, pickExecutable } from "@/lib/client";
+import {
+  changedOptionCount,
+  executableRevision,
+  groupOutputs,
+  missingOutputs,
+  optionChips,
+  periodProblem,
+  printedCounts,
+  runBlocker,
+  runYears,
+  STEPS,
+  SWATAI_READS,
+  withDraft,
+  withRecommended,
+  type Step,
+} from "@/lib/runSetup";
+import { useRunDraft } from "@/lib/useRunDraft";
+import { useRunJob } from "@/lib/useRunJob";
 import type {
   KeepChoice,
   PrintObject,
   PrintOptions,
-  RunDraft,
   RunSetup,
   RunStatus,
 } from "@/lib/types";
@@ -48,30 +64,6 @@ import { cn } from "@/lib/utils";
 // SWAT+ Editor offers it, opens under it) and the model options (they open
 // under their line). One button runs SWAT+, with its state under it; the
 // run's progress shows above the boxes.
-
-type Step = "daily" | "monthly" | "yearly" | "avann";
-const STEPS: { key: Step; label: string }[] = [
-  { key: "daily", label: "Daily" },
-  { key: "monthly", label: "Monthly" },
-  { key: "yearly", label: "Yearly" },
-  { key: "avann", label: "Avg. annual" },
-];
-
-// print.prt object rows, grouped as the SWAT+ Editor lists them.
-const GROUPS: { label: string; match: (name: string) => boolean }[] = [
-  { label: "Basin", match: (n) => n.startsWith("basin_") && !/_(salt|cs)$/.test(n) },
-  { label: "Regions", match: (n) => n.startsWith("region_") },
-  { label: "Landscape units", match: (n) => n.startsWith("lsunit_") },
-  { label: "HRUs", match: (n) => n.startsWith("hru_") && !/_(salt|cs)$/.test(n) },
-  { label: "HRU-lte", match: (n) => n.startsWith("hru-lte_") },
-  { label: "Channels", match: (n) => n === "channel" || n === "channel_sd" },
-  { label: "Aquifers, reservoirs and point sources", match: (n) => ["aquifer", "reservoir", "recall"].includes(n) },
-  { label: "Routing", match: (n) => ["hyd", "ru", "water_allo"].includes(n) },
-  { label: "Pesticides", match: (n) => n === "pest" },
-  { label: "Salts", match: (n) => n.endsWith("_salt") },
-  { label: "Constituents", match: (n) => n.endsWith("_cs") },
-  { label: "Groundwater flow (gwflow)", match: (n) => n.startsWith("gwflow_") },
-];
 
 const SUFFIX: Record<string, string> = {
   wb: "water balance",
@@ -102,28 +94,6 @@ function describe(name: string): string {
   return SUFFIX[suffix] ?? "";
 }
 
-// What SWAT+ai reads from a run: gauge fits, balances, the Editor-check
-// rules, ET by landscape unit, LAI curves, crop and management logs.
-const SWATAI_READS: Record<string, Step[]> = {
-  channel_sd: ["daily", "monthly", "avann"],
-  aquifer: ["daily", "avann"],
-  lsunit_wb: ["monthly"],
-  hru_wb: ["avann"],
-  hru_nb: ["avann"],
-  hru_ls: ["avann"],
-  hru_pw: ["monthly", "avann"],
-  basin_wb: ["avann"],
-  basin_nb: ["avann"],
-  basin_ls: ["avann"],
-  basin_pw: ["avann"],
-  basin_aqu: ["avann"],
-  basin_res: ["avann"],
-  basin_sd_cha: ["avann"],
-  basin_psc: ["avann"],
-  reservoir: ["avann"],
-  recall: ["avann"],
-};
-
 const OPTIONS: { key: keyof PrintOptions; label: string; field: string }[] = [
   { key: "csvout", label: "CSV copies of the output files", field: "csvout" },
   { key: "cropYld", label: "Crop yields", field: "crop_yld" },
@@ -132,15 +102,6 @@ const OPTIONS: { key: keyof PrintOptions; label: string; field: string }[] = [
   { key: "fdcout", label: "Flow duration curves", field: "fdcout" },
 ];
 
-// The draft's rows over the project's print.prt rows (a row the project no longer has is left out).
-function withDraft(rows: PrintObject[], draft: PrintObject[] | undefined): PrintObject[] {
-  if (!draft) return rows;
-  const kept = new Map(draft.map((r) => [r.name, r]));
-  return rows.map((r) => kept.get(r.name) ?? r);
-}
-
-// How long the screen waits after a change before keeping it.
-const DRAFT_DELAY_MS = 400;
 // The runs of a calibration block by default, for the size of what a block keeps.
 const BLOCK_RUNS = 250;
 
@@ -168,8 +129,6 @@ function useOpenPart(key: string): [boolean, (open: boolean) => void] {
 }
 
 // The options named in the line of Model options, with every switch that is on.
-const SUMMARY_OPTIONS = ["gampt", "pet", "rte_cha"];
-
 const PERIOD_HINT =
   "The years SWAT+ simulates (time.sim). The warm-up years are simulated but not printed: they let the model settle (print.prt nyskip). The time step is how often SWAT+ computes within a day.";
 const PROGRAM_HINT =
@@ -361,19 +320,15 @@ export default function Run() {
   const [modelValues, setModelValues] = useState<Record<string, string>>({});
   const [stepNotice, setStepNotice] = useState<{ title: string; intro: string; items: Requirement[] } | null>(null);
   const { project } = useProject();
-  const [status, setStatus] = useState<RunStatus | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const job = useRunJob();
+  const { status, running } = job;
+  const [loadError, setError] = useState<string | null>(null);
+  const error = loadError ?? job.error;
   const [unfolded, setUnfolded] = useState<Record<string, boolean>>({});
   const [outputsOpen, setOutputsOpen] = useOpenPart(OUTPUTS_KEY);
   const [optionsOpen, setOptionsOpen] = useOpenPart(OPTIONS_KEY);
   const [editingPeriod, setEditingPeriod] = useState(false);
   const [programOpen, setProgramOpen] = useState(false);
-  const poll = useRef<number | null>(null);
-  // The screen is kept as it changes (a draft in the project's settings), so leaving
-  // the tab loses nothing; the project's files change only when SWAT+ runs.
-  const lastKept = useRef<string | null>(null);
-  const pendingDraft = useRef<(RunDraft & { executable: string | null }) | null>(null);
-
   useEffect(() => {
     getRunSetup().then(
       (s) => {
@@ -394,58 +349,23 @@ export default function Run() {
       },
       (err: unknown) => setError(err instanceof Error ? err.message : String(err))
     );
-    getRunStatus().then(setStatus, () => undefined);
   }, []);
 
-  useEffect(() => {
-    if (!setup || !options) return;
-    const draft = {
-      executable: executable || null,
-      start,
-      end,
-      warmupYears: warmup,
-      step,
-      modelOptions: modelValues,
-      outputs,
-      options,
-    };
-    const text = JSON.stringify(draft);
-    if (lastKept.current === null) {
-      lastKept.current = text; // the screen as it was read
-      return;
-    }
-    if (text === lastKept.current) return;
-    pendingDraft.current = draft;
-    const timer = window.setTimeout(() => {
-      pendingDraft.current = null;
-      saveRunDraft(draft).then(
-        () => {
-          lastKept.current = text;
-        },
-        () => undefined // a half-typed date: kept once it is whole again
-      );
-    }, DRAFT_DELAY_MS);
-    return () => window.clearTimeout(timer);
-  }, [setup, executable, start, end, warmup, step, modelValues, outputs, options]);
-
-  // A change made just before leaving the tab is kept too.
-  useEffect(
-    () => () => {
-      if (pendingDraft.current) void saveRunDraft(pendingDraft.current).catch(() => undefined);
-    },
-    []
+  // The choices are kept a moment after each change (and on leaving the tab).
+  useRunDraft(
+    setup && options
+      ? {
+          executable: executable || null,
+          start,
+          end,
+          warmupYears: warmup,
+          step,
+          modelOptions: modelValues,
+          outputs,
+          options,
+        }
+      : null
   );
-
-  const running = status?.state === "running" || status?.state === "reading";
-  useEffect(() => {
-    if (!running) return;
-    poll.current = window.setInterval(() => {
-      getRunStatus().then(setStatus, () => undefined);
-    }, 1000);
-    return () => {
-      if (poll.current !== null) window.clearInterval(poll.current);
-    };
-  }, [running]);
 
   const toggle = (name: string, step: Step) =>
     setOutputs((rows) => rows.map((r) => (r.name === name ? { ...r, [step]: !r[step] } : r)));
@@ -456,21 +376,9 @@ export default function Run() {
   const setColumn = (step: Step, value: boolean, names: string[]) =>
     setOutputs((rows) => rows.map((r) => (names.includes(r.name) ? { ...r, [step]: value } : r)));
 
-  // The recommended outputs: what SWAT+ai reads after Run SWAT+. The runs of a batch keep
-  // only the basin's averages of them (the Evaluation's balances, a few kB a run).
+  // The recommended outputs: what SWAT+ai reads after Run SWAT+ (lib/runSetup).
   const tickWhatWeRead = () => {
-    setOutputs((rows) =>
-      rows.map((r) => {
-        const steps = SWATAI_READS[r.name];
-        if (!steps) return r;
-        const keep = r.keep ?? KEEP_ALL;
-        return {
-          ...r,
-          ...Object.fromEntries(steps.map((s) => [s, true])),
-          keep: { ...keep, kept: r.name.startsWith("basin_") },
-        };
-      })
-    );
+    setOutputs(withRecommended);
     setOptions((o) => (o ? { ...o, cropYld: true, mgtout: true } : o));
   };
 
@@ -484,14 +392,8 @@ export default function Run() {
     }
   };
 
-  const years = start && end ? Number(end.slice(0, 4)) - Number(start.slice(0, 4)) + 1 : 0;
-  const periodProblem = !start || !end
-    ? "Give the first and the last day of the run."
-    : end < start
-      ? "The run ends before it starts."
-      : warmup >= years
-        ? `${warmup} warm-up year${warmup === 1 ? "" : "s"} leave no year to print.`
-        : null;
+  const years = runYears(start, end);
+  const periodIssue = periodProblem(start, end, warmup);
 
   const initialValues = useMemo(
     () => Object.fromEntries((setup?.modelOptions ?? []).map((o) => [o.key, o.value])),
@@ -535,63 +437,25 @@ export default function Run() {
   };
 
   const run = async () => {
-    if (!options || !executable || periodProblem || optionProblems.length) return;
+    if (!options || !executable || periodIssue || optionProblems.length) return;
     setError(null);
-    try {
-      setStatus(
-        await startRun({
-          executable,
-          start,
-          end,
-          warmupYears: warmup,
-          step,
-          modelOptions: modelValues,
-          outputs,
-          options,
-        })
-      );
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    }
-  };
-
-  const stop = async () => {
-    try {
-      setStatus(await stopRun());
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    }
-  };
-
-  const grouped = useMemo(() => {
-    const used = new Set<string>();
-    const groups = GROUPS.map((g) => {
-      const rows = outputs.filter((r) => !used.has(r.name) && g.match(r.name));
-      rows.forEach((r) => used.add(r.name));
-      return { ...g, rows };
+    await job.start({
+      executable,
+      start,
+      end,
+      warmupYears: warmup,
+      step,
+      modelOptions: modelValues,
+      outputs,
+      options,
     });
-    const other = outputs.filter((r) => !used.has(r.name));
-    if (other.length) groups.push({ label: "Other", match: () => false, rows: other });
-    return groups.filter((g) => g.rows.length);
-  }, [outputs]);
+  };
+  const stop = job.stop;
 
+  const grouped = useMemo(() => groupOutputs(outputs), [outputs]);
   // How many objects are printed at each step, and what SWAT+ai reads that is not.
-  const printed = useMemo(
-    () => STEPS.map((s) => ({ ...s, count: outputs.filter((r) => r[s.key]).length })),
-    [outputs]
-  );
-  const missingNames = useMemo(
-    () => [
-      ...outputs.flatMap((r) =>
-        (SWATAI_READS[r.name] ?? [])
-          .filter((step) => !r[step])
-          .map((step) => `${r.name} ${STEPS.find((s) => s.key === step)?.label.toLowerCase()}`)
-      ),
-      ...(options && !options.cropYld ? ["crop yields (crop_yld)"] : []),
-      ...(options && !options.mgtout ? ["management operations log (mgtout)"] : []),
-    ],
-    [outputs, options]
-  );
+  const printed = useMemo(() => printedCounts(outputs), [outputs]);
+  const missingNames = useMemo(() => missingOutputs(outputs, options), [outputs, options]);
   const missing = missingNames.length;
   const heavyDaily = outputs.some((r) => r.daily && /^(hru|lsunit|channel)/.test(r.name));
   const keepOptions = setup?.keepOptions;
@@ -603,27 +467,14 @@ export default function Run() {
   const keptPerBlock = keptPerRun * BLOCK_RUNS;
 
   const exeName = executable.split(/[\\/]/).pop() ?? executable;
-  const exeRevision = /(?:rev|swatplus[-_]?)(\d+(?:\.\d+)+)/i.exec(exeName)?.[1] ?? null;
+  const exeRevision = executableRevision(executable);
   const revisionMismatch =
     exeRevision && setup?.projectRevision && !exeRevision.startsWith(setup.projectRevision);
 
   // The labels of Model options: the main methods, every switch that is on, and how many changed here.
   const modelOptions = setup?.modelOptions ?? [];
-  const valueOf = (key: string, fallback: string) => modelValues[key] ?? fallback;
-  const optionChips = [
-    ...SUMMARY_OPTIONS.flatMap((key) => {
-      const o = modelOptions.find((m) => m.key === key);
-      const value = o?.choices.find((c) => c.value === valueOf(o.key, o.value))?.label;
-      return o && value ? [{ label: o.label, value }] : [];
-    }),
-    ...modelOptions.flatMap((o) => {
-      const toggle = switchValues(o);
-      return toggle && valueOf(o.key, o.value) === toggle.on ? [{ label: o.label, value: "On" }] : [];
-    }),
-  ];
-  const changedOptions = modelOptions.filter(
-    (o) => valueOf(o.key, o.value) !== (initialValues[o.key] ?? o.value)
-  ).length;
+  const chips = optionChips(modelOptions, modelValues);
+  const changedOptions = changedOptionCount(modelOptions, modelValues, initialValues);
 
   const firstYear = start ? Number(start.slice(0, 4)) : null;
   const lastYear = end ? Number(end.slice(0, 4)) : null;
@@ -632,8 +483,7 @@ export default function Run() {
   const revisionMatch =
     exeRevision && setup?.projectRevision && exeRevision.startsWith(setup.projectRevision);
   // What stops the run, if anything (the Run button's state under it).
-  const blocker =
-    periodProblem ?? optionProblems[0] ?? (!executable ? "Choose a SWAT+ program first." : null);
+  const blocker = runBlocker(periodIssue, optionProblems, executable);
 
   return (
     <div className="mx-auto max-w-[1280px]">
@@ -673,9 +523,9 @@ export default function Run() {
           icon={CalendarDays}
           title="Simulation period"
           hint={PERIOD_HINT}
-          open={editingPeriod || periodProblem !== null}
+          open={editingPeriod || periodIssue !== null}
           onOpen={setEditingPeriod}
-          disabled={!setup || periodProblem !== null}
+          disabled={!setup || periodIssue !== null}
           summary={
             setup ? (
               <>
@@ -689,8 +539,8 @@ export default function Run() {
                     {stepText(step)}
                   </span>
                 </div>
-                {periodProblem ? (
-                  <p className="mt-3 text-[12.5px] text-destructive">{periodProblem}</p>
+                {periodIssue ? (
+                  <p className="mt-3 text-[12.5px] text-destructive">{periodIssue}</p>
                 ) : firstYear !== null ? (
                   <PeriodBar first={firstYear} years={years} warmup={warmup} />
                 ) : null}
@@ -984,7 +834,7 @@ export default function Run() {
           summary={
             setup ? (
               <div className="flex flex-wrap items-center gap-2">
-                {optionChips.map((c) => (
+                {chips.map((c) => (
                   <Chip key={c.label}>
                     <span className="text-muted-foreground">{c.label}:</span>
                     {c.value}

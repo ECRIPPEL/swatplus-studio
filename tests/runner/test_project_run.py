@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
+import swatplus_ai.api.run_routes as run_routes
 import swatplus_ai.api.server as server
 from swatplus_ai.api.run_keep import keep_options
 from swatplus_ai.parser.inputs.print_prt import parse_print_prt
@@ -272,12 +273,12 @@ def test_the_keep_column_is_kept_and_reaches_the_batches(project: Path) -> None:
     again = client.get("/api/run").json()
     kept_row = next(r for r in again["outputs"] if r["name"] == "basin_wb")
     assert kept_row["keep"]["variables"] == ["precip", "et"], "read back without the draft"
-    kept = {k.name: k for k in server._kept_for_batches(project)}
+    kept = {k.name: k for k in run_routes._kept_for_batches(project)}
     assert kept["basin_wb"].variables == ("precip", "et") and kept["basin_wb"].objects is None
     assert set(kept) <= set(KEEPABLE), "only the rows SWAT+ai can keep"
     off = [{**r, "keep": {"kept": False}} if r["name"] == "basin_wb" else r for r in rows]
     assert client.post("/api/run/draft", json={**draft, "outputs": off}).status_code == 200
-    assert "basin_wb" not in {k.name for k in server._kept_for_batches(project)}, "not kept"
+    assert "basin_wb" not in {k.name for k in run_routes._kept_for_batches(project)}, "not kept"
 
 
 def test_the_run_screen_is_kept_as_it_changes(project: Path, tmp_path: Path) -> None:

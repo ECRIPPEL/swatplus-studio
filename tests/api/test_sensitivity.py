@@ -13,6 +13,7 @@ import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
 
+import swatplus_ai.api.run_routes as run_routes
 import swatplus_ai.api.server as server
 from swatplus_ai.observed.stations import Pairing, Station, StationFlow, write_gauge_index
 from swatplus_ai.project_state import project_streamflow_dir
@@ -38,7 +39,7 @@ def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     source = StationFlow(source_path=tmp_path / "flow.csv", stations=(station,), daily=daily)
     write_gauge_index(project_streamflow_dir(txtinout), source, [pair])
     command = (sys.executable, str(FAKE))
-    monkeypatch.setattr(server, "_calibration_executable", lambda _: command)
+    monkeypatch.setattr(run_routes, "_calibration_executable", lambda _: command)
     return txtinout
 
 
@@ -128,7 +129,7 @@ def test_refuses_parameters_the_project_cannot_change(project: Path) -> None:
 def test_one_job_at_a_time_and_stop(project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     client = TestClient(server.create_app(project))
     slow = (sys.executable, "-c", "import time; time.sleep(30)")
-    monkeypatch.setattr(server, "_calibration_executable", lambda _: slow)
+    monkeypatch.setattr(run_routes, "_calibration_executable", lambda _: slow)
     setup = client.get("/api/sensitivity").json()["setup"] | {"trajectories": 2}
     assert client.post("/api/sensitivity/start", json=setup, headers=JSON).status_code == 202
     assert client.post("/api/sensitivity/start", json=setup, headers=JSON).status_code == 409

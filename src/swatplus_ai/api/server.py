@@ -1,55 +1,41 @@
-"""FastAPI adapter for the swatplus-ai UI.
+"""The local server of the SWAT+ai UI (``swatplus-ai serve`` and the desktop app).
 
-Surfaces parser + diagnostics output as ``/api/*`` JSON endpoints consumed
-by ``ui/src/lib/api.ts``. Designed to run from ``swatplus-ai serve <path>``
-on localhost only by default (``127.0.0.1:8765``).
+:func:`create_app` builds the server: the routes of the server itself (open
+a project, the setup check, observed data, Settings, the rule catalog) and,
+for each open project, an app of its own whose routes serve from that
+project's snapshot (``_project_app``). The routes of three parts live in
+their own modules and are added here:
 
-Three endpoints are wired today: ``/api/project``, ``/api/findings`` and
-``/api/landuse`` (and ``/api/soils``, the same by soil). Two more answer when the server was given observed
-streamflow (``serve --observed``): ``/api/gauges`` (the fit at each gauge,
-daily and monthly) and ``/api/hydrograph`` (observed and simulated flow of
-one gauge); without observed data they answer 501 with a detail saying
-so. The first of those requests converts the daily or monthly channel
-output to the project's parquet cache, which can take seconds on a large
-basin. ``/api/calibration`` reads a calibration folder afresh on every
-request (``serve --calibration``, else the project's latest), so a
-reload shows how far a running calibration is; without one it answers
-501. ``/api/balance`` (with ``scope`` and ``id``) and
-``/api/balance/options`` give the average annual water, nutrient and
-carbon balance of the basin, a subbasin or an HRU from the run's HRU
-outputs; without ``hru_wb_aa`` they answer 501. ``/api/lai`` gives the
-LAI curve of every land use from ``hru_pw_mon`` (501 without it). Every other endpoint the UI ``api.ts`` calls returns
-HTTP 501 with a stable JSON body so the UI's ``EndpointNotImplementedError``
-renders a clean placeholder. The unimplemented list shrinks as the backend
-grows (hydrograph and iterations arrive with the calibration and
-evaluation modules).
+* :mod:`.assistant_routes`: the AI the user chooses (keys, the choice,
+  Sign in with ChatGPT);
+* :mod:`.run_routes`: Run SWAT+, the calibration blocks' job and the
+  sensitivity analysis;
+* :mod:`.evaluation_routes`: the fit at the gauges, balances, outputs, LAI
+  and ET of an open project.
 
-Loading note: parsing a TxtInOut project touches ~60 input files, and
-three endpoints each need the parsed tree. Each project is parsed and
-checked with the setup rules once, up front, into an app of its own
-whose endpoints serve from that snapshot; ``POST /api/project/open``
-builds the app of another project and replaces the open one, caches
-included. The server can start with no project (the routes then answer
-409 until one is opened). A first project that cannot be loaded (e.g.
-the rev.61 version floor) raises :class:`ProjectLoadError` from
-:func:`create_app`, so ``swatplus-ai serve`` exits with the reason
-instead of starting a server that answers HTTP 500 to every request;
-a project opened later that cannot be loaded answers 422 and leaves
-the open one in place. Tests that want a fresh snapshot just build a
-fresh app; there is no global state to clear.
+:mod:`.common` holds what they share. The HTTP paths, the JSON they answer
+and the order the routes are matched in are those of a single module.
 
-Host check: bound to a loopback address, the server must not answer a
-page from another origin that reached it through DNS rebinding. Pass
-``allowed_hosts`` (see :func:`allowed_hosts_for`) and Starlette's
-``TrustedHostMiddleware`` rejects any request whose ``Host`` header is
-not on the list with HTTP 400.
+Loading: each project is parsed once into its app; ``POST
+/api/project/open`` builds another project's app and replaces the open one,
+caches included. The server can start with no project (its routes then
+answer 409 until one is opened). A first project that cannot be loaded
+raises :class:`ProjectLoadError` from :func:`create_app`, so ``swatplus-ai
+serve`` exits with the reason; a project opened later that cannot be loaded
+answers 422 and leaves the open one in place. An endpoint without the data
+it needs (observed flow, an output not printed) answers 501 with a detail
+the UI shows.
+
+Guards: bound to a loopback address, ``allowed_hosts`` (see
+:func:`allowed_hosts_for`) makes Starlette's ``TrustedHostMiddleware``
+refuse any other ``Host`` (DNS rebinding); every ``/api/`` request needs the
+session key; every answer carries a content security policy.
 """
 
 from __future__ import annotations
 
 import asyncio
 import contextlib
-import dataclasses
 import datetime
 import functools
 import hmac
@@ -57,17 +43,13 @@ import ipaddress
 import json
 import logging
 import os
-import re
-import shutil
 import subprocess
 import sys
 import threading
-import weakref
-from collections.abc import AsyncIterator, Callable, Mapping, Sequence
+from collections.abc import AsyncIterator, Callable, Sequence
 from pathlib import Path
-from typing import TYPE_CHECKING, Annotated, Any, Final, Literal
+from typing import TYPE_CHECKING, Any, Final, Literal
 
-import httpx
 import pandas as pd
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, Response, StreamingResponse
@@ -83,15 +65,17 @@ from swatplus_ai import __version__, computer_settings
 from swatplus_ai.api import resources
 from swatplus_ai.api.adapters import (
     to_finding_vm,
-    to_gauge_fit_vms,
-    to_hydrograph_points,
     to_landuse_slices,
     to_project_meta,
     to_soil_slices,
 )
-from swatplus_ai.api.balance import to_balance_options_vm, to_balance_vm
-from swatplus_ai.api.calibration import block_summary, calibration_view, find_calibration
-from swatplus_ai.api.calibration_job import CalibrationJob, JobStatus
+from swatplus_ai.api.assistant_routes import (
+    ANSWERED,
+    assistant_info_response,
+    register_assistant_routes,
+)
+from swatplus_ai.api.calibration import calibration_view, find_calibration
+from swatplus_ai.api.calibration_job import CalibrationJob
 from swatplus_ai.api.calibration_options import (
     CalibrationOptions,
     options_view,
@@ -104,88 +88,58 @@ from swatplus_ai.api.calibration_runs import (
     calibration_runs,
 )
 from swatplus_ai.api.calibration_setup import (
-    ET_FILE,
-    FLOW_FILE,
-    SCALES,
     SetupRequest,
-    app_root,
-    build_config,
-    build_iterations,
-    keep_started,
-    new_app_root,
     parameter_catalog,
     plan_view,
     read_setup,
-    setup_issues,
     setup_view,
-    write_flow_file,
     write_setup,
+)
+from swatplus_ai.api.common import (
+    Llm,
+    ProjectSource,
+    SignIn,
+    json_only,
+    no_project_open,
+    same_project,
 )
 from swatplus_ai.api.et import (
     clear_et,
-    et_comparison,
-    et_series,
     import_et,
-    observed_et_file,
     project_lsus,
     read_et_import,
-    read_observed_et,
-    simulated_et,
 )
-from swatplus_ai.api.lai import to_lai_curves_vm
+from swatplus_ai.api.evaluation_routes import register_evaluation_routes
 from swatplus_ai.api.models import (
-    AssistantInfoVM,
-    BalanceOptionsVM,
-    BalanceViewVM,
-    GaugeFitVM,
-    LaiCurvesVM,
     SetupCheckStatusVM,
 )
 from swatplus_ai.api.network import basin_network
-from swatplus_ai.api.outputs import output_files, output_series
-from swatplus_ai.api.run_keep import keep_options, kept_outputs, read_run_keep, write_run_keep
-from swatplus_ai.api.sensitivity import (
-    ScreeningJob,
-    ScreeningRequest,
-    SensitivityJob,
-    gauges,
-    result_summary,
-    sensitivity_view,
+from swatplus_ai.api.run_routes import (
+    SCREEN_CALIBRATION,
+    in_state,
+    postprocess_calibration,
+    ran_with,
+    register_run_routes,
+    with_job,
 )
-from swatplus_ai.api.sensitivity import plan as sensitivity_plan
+from swatplus_ai.api.sensitivity import (
+    SensitivityJob,
+)
 from swatplus_ai.calibration.config import CalibrationConfig
-from swatplus_ai.calibration.driver import CONFIG_NAME, reset_steps, step_names, workers_dir
+from swatplus_ai.calibration.driver import reset_steps
 from swatplus_ai.calibration.postprocess import (
     FINAL_RANGES,
     last_step,
     model_id,
-    postprocess,
-    read_band,
     read_models,
 )
-from swatplus_ai.calibration.results import read_calibration, read_stored_config
-from swatplus_ai.calibration.sensitivity import SensitivityConfig
 from swatplus_ai.diagnostics import DiagnosticEngine
 from swatplus_ai.diagnostics.finding import Finding
-from swatplus_ai.llm import credentials
-from swatplus_ai.llm.backends import chatgpt
 from swatplus_ai.llm.interface import LLMBackend, LLMError
-from swatplus_ai.metrics import balance as metrics_balance
-from swatplus_ai.metrics import band_factors
-from swatplus_ai.metrics.vegetation import lai_curves
 from swatplus_ai.modules.chat import ChatSession, ChatStore
 from swatplus_ai.observed import (
-    AlignedPairs,
-    Gauge,
-    GaugeIndex,
-    Timestep,
-    check_channels,
-    project_gauge_fits,
-    project_gauge_pairs,
     read_gauge_index,
 )
-from swatplus_ai.observed.align import align_series
-from swatplus_ai.observed.evaluate import gauge_fits as score_gauges
 from swatplus_ai.observed.gauges import INDEX_FILENAME, ChannelPosition
 from swatplus_ai.observed.stations import (
     MatchStatus,
@@ -210,7 +164,7 @@ from swatplus_ai.observed.weather_extractor import (
 from swatplus_ai.parser.basin_graph import BasinGraph
 from swatplus_ai.parser.outputs.series import series_cache_dir
 from swatplus_ai.parser.txtinout import Progress, TxtInOutProject
-from swatplus_ai.project_record import note_analysis, note_opening, note_run, note_setup_check
+from swatplus_ai.project_record import note_analysis, note_opening, note_setup_check
 from swatplus_ai.project_state import (
     open_project_state,
     project_chats_dir,
@@ -219,7 +173,6 @@ from swatplus_ai.project_state import (
     project_settings_dir,
     project_setup_check_file,
     project_setup_findings_file,
-    project_state_dir,
     project_streamflow_dir,
     read_project_name,
     resolve_txtinout_dir,
@@ -232,35 +185,17 @@ from swatplus_ai.prompts import (
     format_module1_response,
 )
 from swatplus_ai.prompts.project_status import swatplus_names
-from swatplus_ai.runner.keep import KeptOutput
 from swatplus_ai.runner.model_options import (
-    option_views,
-    precipitation_steps,
     read_model_options,
-    unmet,
-    write_model_options,
 )
 from swatplus_ai.runner.project_run import (
     ProjectRun,
-    RunSetup,
-    RunStatus,
-    SwatExecutable,
-    editor_executables_folder,
-    executable_revision,
-    find_executables,
-    read_run_setup,
-    remember_executable,
-    remembered_executable,
-    setup_from_choice,
-    write_run_setup,
 )
 
 if TYPE_CHECKING:
     import pandas as pd
 
 _LOG = logging.getLogger(__name__)
-
-_TIMESTEPS: tuple[Literal["daily", "monthly"], ...] = ("daily", "monthly")
 
 _UNIMPLEMENTED_PATHS: tuple[str, ...] = (
     "/api/iterations",
@@ -423,8 +358,8 @@ def create_app(
     if static_dir is not None and session_token is None and not allow_no_token:
         raise ValueError("serving the UI needs a session key (session_token)")
     current = _OpenProject()
-    llm = _Llm(backend=backend, model=model)
-    signing = _SignIn()
+    llm = Llm(backend=backend, model=model)
+    signing = SignIn()
     if project_path is not None:
         current.app = _project_app(
             project_path,
@@ -464,7 +399,7 @@ def create_app(
 
     @app.post("/api/project/open")
     async def _open_project(request: Request) -> JSONResponse:
-        refused = _json_only(request)
+        refused = json_only(request)
         if refused is not None:
             return refused
         if current.run.running():
@@ -505,7 +440,7 @@ def create_app(
 
     @app.post("/api/project/pick")
     async def _pick_project(request: Request) -> JSONResponse:
-        refused = _json_only(request)
+        refused = json_only(request)
         if refused is not None:
             return refused
         chosen = await asyncio.to_thread(_ask_folder)
@@ -513,12 +448,12 @@ def create_app(
 
     @app.post("/api/setup-check")
     async def _start_setup_check(request: Request) -> JSONResponse:
-        refused = _json_only(request)
+        refused = json_only(request)
         if refused is not None:
             return refused
         started = current.app
         if started is None:
-            return _no_project_open("/api/setup-check")
+            return no_project_open("/api/setup-check")
         check = current.check
         if not check.start():
             return JSONResponse(
@@ -535,18 +470,18 @@ def create_app(
     @app.get("/api/setup-check")
     def _setup_check_status() -> JSONResponse:
         if current.app is None:
-            return _no_project_open("/api/setup-check")
+            return no_project_open("/api/setup-check")
         return JSONResponse(content=current.check.status().model_dump(by_alias=True))
 
     @app.get("/api/observed")
     def _observed_stations() -> JSONResponse:
         if current.app is None:
-            return _no_project_open("/api/observed")
+            return no_project_open("/api/observed")
         return JSONResponse(content=_stations_view(current.app.state.source.path))
 
     @app.post("/api/observed/pick")
     async def _pick_observed(request: Request) -> JSONResponse:
-        refused = _json_only(request)
+        refused = json_only(request)
         if refused is not None:
             return refused
         chosen = await asyncio.to_thread(_ask_csv_file)
@@ -554,11 +489,11 @@ def create_app(
 
     @app.post("/api/observed/import")
     async def _import_observed(request: Request) -> JSONResponse:
-        refused = _json_only(request)
+        refused = json_only(request)
         if refused is not None:
             return refused
         if current.app is None:
-            return _no_project_open("/api/observed/import")
+            return no_project_open("/api/observed/import")
         try:
             ask = _ObservedImportRequest.model_validate(await request.json())
             if ask.downloads:
@@ -598,11 +533,11 @@ def create_app(
     @app.post("/api/observed/peek")
     async def _peek_observed(request: Request) -> JSONResponse:
         """What a picked flow CSV holds, and the channels a one-station series can go on."""
-        refused = _json_only(request)
+        refused = json_only(request)
         if refused is not None:
             return refused
         if current.app is None:
-            return _no_project_open("/api/observed/peek")
+            return no_project_open("/api/observed/peek")
         try:
             body = await request.json()
             path = body.get("path") if isinstance(body, dict) else None
@@ -626,7 +561,7 @@ def create_app(
         A POST with a JSON body: the search is remembered for the next one,
         and a GET could be sent by any web page.
         """
-        refused = _json_only(request)
+        refused = json_only(request)
         if refused is not None:
             return refused
         try:
@@ -635,7 +570,7 @@ def create_app(
             return JSONResponse(status_code=422, content={"detail": str(exc)})
         folder = ask.folder
         if current.app is None:
-            return _no_project_open("/api/observed/find")
+            return no_project_open("/api/observed/find")
         own = project_observed_dir(current.app.state.source.path)
         settings = project_settings_dir(current.app.state.source.path)
         if folder is None or not folder.strip():
@@ -662,7 +597,7 @@ def create_app(
 
     @app.post("/api/observed/pick-folder")
     async def _pick_observed_folder(request: Request) -> JSONResponse:
-        refused = _json_only(request)
+        refused = json_only(request)
         if refused is not None:
             return refused
         try:
@@ -676,11 +611,11 @@ def create_app(
 
     @app.post("/api/observed/reveal")
     async def _reveal_observed(request: Request) -> JSONResponse:
-        refused = _json_only(request)
+        refused = json_only(request)
         if refused is not None:
             return refused
         if current.app is None:
-            return _no_project_open("/api/observed/reveal")
+            return no_project_open("/api/observed/reveal")
         folder = project_observed_dir(current.app.state.source.path)
         try:
             folder.mkdir(parents=True, exist_ok=True)
@@ -693,11 +628,11 @@ def create_app(
     @app.post("/api/observed/channel")
     async def _set_station(request: Request) -> JSONResponse:
         """Change one station: its channel (null: automatic), position or inclusion."""
-        refused = _json_only(request)
+        refused = json_only(request)
         if refused is not None:
             return refused
         if current.app is None:
-            return _no_project_open("/api/observed/station")
+            return no_project_open("/api/observed/station")
         try:
             ask = _StationChannelRequest.model_validate(await request.json())
         except ValueError as exc:
@@ -744,7 +679,7 @@ def create_app(
         """Pair (keeping the user's ``choices``), write the multisite files, attach them."""
         started = current.app
         assert started is not None
-        source: _ProjectSource = started.state.source
+        source: ProjectSource = started.state.source
         project: TxtInOutProject = started.state.base_project
         if project.chandeg_con is None:
             detail = "the project has no chandeg.con: there are no channels to pair stations with"
@@ -777,328 +712,7 @@ def create_app(
             current.app = attached
         return JSONResponse(content=_stations_view(source.path))
 
-    @app.get("/api/run")
-    def _run_setup() -> JSONResponse:
-        if current.app is None:
-            return _no_project_open("/api/run")
-        txtinout: Path = current.app.state.source.path
-        try:
-            setup = read_run_setup(txtinout)
-        except (OSError, ValueError) as exc:
-            detail = f"cannot read time.sim and print.prt: {exc}"
-            return JSONResponse(status_code=422, content={"detail": detail})
-        project: TxtInOutProject = current.app.state.base_project
-        revision = project.file_cio.swatplus_version if project.file_cio else None
-        executables = find_executables(txtinout)
-        view = _run_setup_view(setup, executables, revision, txtinout)
-        kept = read_run_keep(txtinout)
-        for row in view["outputs"]:
-            row["keep"] = kept.get(
-                row["name"], {"variables": "all", "objects": "all", "kept": True}
-            )
-        printed = {row["name"] for row in view["outputs"]}
-        try:
-            graph = current.app.state.basin_graph()
-        except Exception:  # names are a nicety: no graph, no object lists
-            graph = None
-        options = {
-            name: choice for name, choice in keep_options(project, graph).items() if name in printed
-        }
-        return JSONResponse(
-            content=view | {"draft": _read_run_draft(txtinout), "keepOptions": options}
-        )
-
-    @app.post("/api/run/draft")
-    async def _save_run_draft(request: Request) -> JSONResponse:
-        """Keep the Run screen as it is, in the project's settings, until SWAT+ runs."""
-        refused = _json_only(request)
-        if refused is not None:
-            return refused
-        started = current.app
-        if started is None:
-            return _no_project_open("/api/run/draft")
-        try:
-            draft = _RunDraft.model_validate(await request.json())
-        except ValueError as exc:
-            return JSONResponse(status_code=422, content={"detail": str(exc)})
-        txtinout: Path = started.state.source.path
-        try:
-            await asyncio.to_thread(_write_run_draft, txtinout, draft)
-        except OSError as exc:
-            return JSONResponse(
-                status_code=422, content={"detail": f"cannot keep the draft: {exc}"}
-            )
-        return JSONResponse(content={"saved": True})
-
-    @app.post("/api/run")
-    async def _start_run(request: Request) -> JSONResponse:
-        refused = _json_only(request)
-        if refused is not None:
-            return refused
-        started = current.app
-        if started is None:
-            return _no_project_open("/api/run")
-        if current.run.running():
-            return JSONResponse(status_code=409, content={"detail": "SWAT+ is running already"})
-        if current.calibration.running():
-            detail = (
-                "a calibration block is running in this project: wait for it, or stop it on the "
-                "Calibration screen, before running SWAT+ here"
-            )
-            return JSONResponse(status_code=409, content={"detail": detail})
-        if current.sensitivity.running():
-            detail = (
-                "a sensitivity analysis is running in this project: wait for it, or stop it on "
-                "the Sensitivity Analysis screen, before running SWAT+ here"
-            )
-            return JSONResponse(status_code=409, content={"detail": detail})
-        try:
-            ask = _RunRequest.model_validate(await request.json())
-        except ValueError as exc:
-            return JSONResponse(status_code=422, content={"detail": str(exc)})
-        source: _ProjectSource = started.state.source
-        executable = Path(ask.executable)
-        if not executable.is_file():
-            detail = f"no SWAT+ executable at {executable}"
-            return JSONResponse(status_code=422, content={"detail": detail})
-        try:
-            setup = setup_from_choice(
-                read_run_setup(source.path),
-                start=ask.start,
-                end=ask.end,
-                warmup_years=ask.warmup_years,
-                outputs=[o.model_dump(exclude={"keep"}) for o in ask.outputs],
-                options=ask.options.model_dump(),
-                step=ask.step,
-            )
-            chosen = read_model_options(source.path) | ask.model_options
-            missing = unmet(source.path, chosen, step=setup.step)
-            if missing:
-                raise ValueError(" ".join(missing))
-            write_model_options(source.path, ask.model_options)
-            write_run_setup(source.path, setup)
-            remember_executable(source.path, executable)
-            write_run_keep(source.path, [o.model_dump(mode="json") for o in ask.outputs])
-            _run_draft_path(source.path).unlink(missing_ok=True)  # the files hold it now
-        except (OSError, ValueError) as exc:
-            return JSONResponse(status_code=422, content={"detail": str(exc)})
-
-        def read_outputs() -> None:
-            # The new outputs: the open project is read again, as after a setup check.
-            fresh = _project_app(
-                source.path,
-                observed=source.observed,
-                backend=llm.backend,
-                model=llm.model,
-                calibration=source.calibration,
-                run_rules=False,
-            )
-            if current.app is started:
-                current.app = fresh
-
-        def keep_run(status: RunStatus) -> None:
-            note_run(
-                source.path,
-                {
-                    "started_at": status.started_at,
-                    "finished_at": status.finished_at,
-                    "status": status.state,
-                    "error": status.error,
-                    "executable": executable.name,
-                    "swatplus_revision": status.swatplus_revision
-                    or executable_revision(executable.name),
-                    "period": {"start": setup.start.isoformat(), "end": setup.end.isoformat()},
-                    "warmup_years": setup.warmup_years,
-                    "time_step": setup.step,
-                    "model_options": dict(chosen),
-                },
-            )
-
-        current.run.start([str(executable)], source.path, after=read_outputs, on_end=keep_run)
-        return JSONResponse(status_code=202, content=_run_status_view(current.run.status()))
-
-    @app.get("/api/run/status")
-    def _run_status() -> JSONResponse:
-        return JSONResponse(content=_run_status_view(current.run.status()))
-
-    @app.post("/api/run/stop")
-    async def _stop_run(request: Request) -> JSONResponse:
-        refused = _json_only(request)
-        if refused is not None:
-            return refused
-        return JSONResponse(content=_run_status_view(current.run.stop()))
-
-    @app.post("/api/run/pick")
-    async def _pick_executable(request: Request) -> JSONResponse:
-        refused = _json_only(request)
-        if refused is not None:
-            return refused
-        chosen = await asyncio.to_thread(_ask_executable)
-        return JSONResponse(content={"path": chosen})
-
-    @app.get("/api/calibration/job")
-    def _calibration_job() -> JSONResponse:
-        return JSONResponse(content=current.calibration.status().model_dump(by_alias=True))
-
-    @app.post("/api/calibration/start")
-    async def _start_calibration(request: Request) -> JSONResponse:
-        """Run the next block of the calibration set up on the screen, in the background."""
-        refused = _json_only(request)
-        if refused is not None:
-            return refused
-        started = current.app
-        if started is None:
-            return _no_project_open("/api/calibration/start")
-        if current.calibration.running():
-            detail = "a calibration block is running already"
-            return JSONResponse(status_code=409, content={"detail": detail})
-        if current.run.running():
-            detail = "SWAT+ is running in this project (Run screen): wait for it to end"
-            return JSONResponse(status_code=409, content={"detail": detail})
-        if current.sensitivity.running():
-            detail = "a sensitivity analysis is running in this project: wait for it to end"
-            return JSONResponse(status_code=409, content={"detail": detail})
-        try:
-            ask = _CalibrationStartRequest.model_validate(await request.json())
-            source: _ProjectSource = started.state.source
-            config, root = await asyncio.to_thread(
-                _calibration_plan,
-                started.state.project,
-                source.path,
-                ask.block,
-                started.state.basin_graph(),
-            )
-        except ValueError as exc:
-            return JSONResponse(status_code=422, content={"detail": str(exc)})
-
-        def keep_block(status: JobStatus) -> None:
-            note_analysis(
-                source.path,
-                "calibrations",
-                {"id": root.name, "folder": _in_state(source.path, root), **_ran_with(config)},
-                block={
-                    "block": status.block,
-                    "started_at": status.started_at,
-                    "finished_at": status.finished_at,
-                    "status": status.state,
-                    "error": status.error,
-                    **_results(lambda: block_summary(config, root, status.block), status.state),
-                },
-            )
-
-        def after() -> None:
-            graph = started.state.basin_graph()
-            _postprocess_calibration(config, root, source.path, graph)
-
-        last = ask.block == last_step(config)
-        if not current.calibration.start(
-            config, root, ask.block, on_end=keep_block, after=after if last else None
-        ):
-            detail = "a calibration block is running already"
-            return JSONResponse(status_code=409, content={"detail": detail})
-        return JSONResponse(
-            status_code=202, content=current.calibration.status().model_dump(by_alias=True)
-        )
-
-    @app.post("/api/calibration/stop")
-    async def _stop_calibration(request: Request) -> JSONResponse:
-        refused = _json_only(request)
-        if refused is not None:
-            return refused
-        return JSONResponse(content=current.calibration.stop().model_dump(by_alias=True))
-
-    def _sensitivity_view() -> dict[str, Any]:
-        started = current.app
-        assert started is not None
-        source: _ProjectSource = started.state.source
-        view = sensitivity_view(
-            started.state.project,
-            source.path,
-            current.sensitivity,
-            executable=_calibration_executable(source.path),
-            graph=started.state.basin_graph(),
-        )
-        return view.model_dump(by_alias=True, mode="json")
-
-    @app.get("/api/sensitivity")
-    async def _sensitivity() -> JSONResponse:
-        """The Sensitivity Analysis screen: its setup, gauges, job and newest result."""
-        if current.app is None:
-            return _no_project_open("/api/sensitivity")
-        return JSONResponse(content=await asyncio.to_thread(_sensitivity_view))
-
-    @app.post("/api/sensitivity/start")
-    async def _start_sensitivity(request: Request) -> JSONResponse:
-        """Run a Morris screening of the parameters on the screen, in the background."""
-        refused = _json_only(request)
-        if refused is not None:
-            return refused
-        started = current.app
-        if started is None:
-            return _no_project_open("/api/sensitivity/start")
-        busy = None
-        if current.sensitivity.running():
-            busy = "a sensitivity analysis is running already"
-        elif current.run.running():
-            busy = "SWAT+ is running in this project (Run SWAT+ screen): wait for it to end"
-        elif current.calibration.running():
-            busy = "a calibration block is running in this project: wait for it to end"
-        if busy is not None:
-            return JSONResponse(status_code=409, content={"detail": busy})
-        source: _ProjectSource = started.state.source
-        try:
-            ask = ScreeningRequest.model_validate(await request.json())
-            config = await asyncio.to_thread(
-                sensitivity_plan,
-                started.state.project,
-                source.path,
-                ask,
-                executable=_calibration_executable(source.path),
-                graph=started.state.basin_graph(),
-                keep=_kept_for_batches(source.path),
-            )
-        except ValueError as exc:
-            return JSONResponse(status_code=422, content={"detail": str(exc)})
-
-        stations = gauges(started.state.project, started.state.basin_graph())
-
-        def keep_analysis(status: ScreeningJob) -> None:
-            folder = Path(status.folder) if status.folder else None
-            note_analysis(
-                source.path,
-                "sensitivity_analyses",
-                {
-                    "id": folder.name if folder else None,
-                    "folder": _in_state(source.path, folder) if folder else None,
-                    "started_at": status.started_at,
-                    "finished_at": status.finished_at,
-                    "status": status.state,
-                    "error": status.error,
-                    "runs": status.total,
-                    "runs_ok": status.ok,
-                    "trajectories": config.trajectories,
-                    "parameters": [p.key for p in config.parameters],
-                    **_ran_with(config),
-                    **_results(
-                        lambda: result_summary(folder, stations) if folder else {}, status.state
-                    ),
-                },
-            )
-
-        if not current.sensitivity.start(config, on_end=keep_analysis):
-            detail = "a sensitivity analysis is running already"
-            return JSONResponse(status_code=409, content={"detail": detail})
-        return JSONResponse(status_code=202, content=await asyncio.to_thread(_sensitivity_view))
-
-    @app.post("/api/sensitivity/stop")
-    async def _stop_sensitivity(request: Request) -> JSONResponse:
-        refused = _json_only(request)
-        if refused is not None:
-            return refused
-        current.sensitivity.stop()
-        if current.app is None:
-            return _no_project_open("/api/sensitivity/stop")
-        return JSONResponse(content=await asyncio.to_thread(_sensitivity_view))
+    register_run_routes(app, current=current, llm=llm, project_app=_project_app)
 
     @app.get("/api/about")
     def _about() -> JSONResponse:
@@ -1111,7 +725,7 @@ def create_app(
     @app.post("/api/settings/computer")
     async def _set_computer_settings(request: Request) -> JSONResponse:
         """Keep this computer's runs at once (1 to its logical cores)."""
-        refused = _json_only(request)
+        refused = json_only(request)
         if refused is not None:
             return refused
         try:
@@ -1128,178 +742,18 @@ def create_app(
     def _rules() -> JSONResponse:
         return JSONResponse(content=resources.rule_catalog())
 
-    @app.get("/api/assistant")
-    def _assistant_info() -> JSONResponse:
-        return _assistant_info_response(llm.backend, llm.model)
-
-    @app.post("/api/assistant/key")
-    async def _set_assistant_key(request: Request) -> JSONResponse:
-        """Keep a provider's API key and answer with it from now on; a null key removes it.
-
-        Removing the key in use turns the AI off (another saved credential
-        is never picked in its place); removing another leaves the AI as it is.
-        """
-        refused = _json_only(request)
-        if refused is not None:
-            return refused
-        try:
-            ask = _AssistantKeyRequest.model_validate(await request.json())
-        except ValueError:
-            # Not str(exc): pydantic's message repeats the input, the key.
-            detail = "give the provider (anthropic or openai) and a key of 8 to 500 characters"
-            return JSONResponse(status_code=422, content={"detail": detail})
-        name = credentials.key_name(ask.provider)
-        try:
-            store = credentials.default_store()
-            if ask.key is None:
-                await asyncio.to_thread(store.delete, name)
-            else:
-                await asyncio.to_thread(store.set, name, ask.key)
-        except LLMError as exc:
-            detail = f"cannot keep the key in this computer's credential store: {exc}"
-            return JSONResponse(status_code=503, content={"detail": detail})
-        if ask.key is not None:
-            credentials.choose(ask.provider)
-            return await _answer_with(credentials.build_backend(ask.provider, ask.key))
-        if credentials.read_choice() == ask.provider:
-            credentials.choose(credentials.OFF)
-            return await _answer_with(None)
-        return _assistant_info_response(llm.backend, llm.model)
-
-    @app.post("/api/assistant/provider")
-    async def _choose_assistant(request: Request) -> JSONResponse:
-        """Answer with a credential already saved (no key typed again), or turn the AI off."""
-        refused = _json_only(request)
-        if refused is not None:
-            return refused
-        try:
-            ask = _AssistantChoiceRequest.model_validate(await request.json())
-        except ValueError:
-            detail = "give the provider: chatgpt, anthropic, openai or off"
-            return JSONResponse(status_code=422, content={"detail": detail})
-        if ask.provider == credentials.OFF:
-            credentials.choose(credentials.OFF)
-            return await _answer_with(None)
-        backend = await asyncio.to_thread(credentials.backend_for, ask.provider)
-        if backend is None:
-            what = "ChatGPT sign-in" if ask.provider == credentials.CHATGPT else "key"
-            detail = f"no {ask.provider} {what} is saved on this computer"
-            return JSONResponse(status_code=409, content={"detail": detail})
-        credentials.choose(ask.provider)
-        return await _answer_with(backend)
-
-    # The AI on a ChatGPT plan, through Sign in with ChatGPT
-    # (llm/backends/chatgpt.py). The sign-in waits for the browser.
-    async def _answer_with(
-        backend: LLMBackend | None, extra: Mapping[str, Any] | None = None
-    ) -> JSONResponse:
-        llm.backend = backend
-        llm.model = None  # the model picked for the account, or the provider's default
-        started = current.app
-        if started is not None:
-            source: _ProjectSource = started.state.source
-            rebuilt = await asyncio.to_thread(
-                _project_app,
-                source.path,
-                observed=source.observed,
-                backend=llm.backend,
-                model=llm.model,
-                calibration=source.calibration,
-                reuse=started,
-            )
-            if current.app is started:
-                current.app = rebuilt
-        return _assistant_info_response(llm.backend, llm.model, extra)
-
-    @app.post("/api/assistant/chatgpt/sign-in")
-    async def _chatgpt_sign_in(request: Request) -> JSONResponse:
-        """Sign in with ChatGPT in the browser and answer with its plan from now on.
-
-        The account signed in last is reauthorized with its client;
-        ``{"newAccount": true}`` registers another. ``POST
-        /api/assistant/chatgpt/cancel`` stops the wait (HTTP 409 here).
-        """
-        refused = _json_only(request)
-        if refused is not None:
-            return refused
-        try:
-            body = await request.body()
-            ask = _SignInRequest.model_validate(json.loads(body) if body.strip() else {})
-        except ValueError:
-            return JSONResponse(
-                status_code=422, content={"detail": "give newAccount: true or false"}
-            )
-        store = chatgpt.SessionStore()
-        cancel = threading.Event()
-        signing.cancel = cancel
-        try:
-            async with httpx.AsyncClient(timeout=30.0) as client:
-                session = await chatgpt.sign_in(
-                    store, client=client, new_account=ask.new_account, cancel=cancel
-                )
-        except chatgpt.SignInCancelled as exc:
-            return JSONResponse(status_code=409, content={"detail": str(exc)})
-        except LLMError as exc:
-            return JSONResponse(status_code=502, content={"detail": str(exc)})
-        finally:
-            if signing.cancel is cancel:
-                signing.cancel = None
-        credentials.choose(credentials.CHATGPT)
-        return await _answer_with(chatgpt.ChatGPTBackend(store, session))
-
-    @app.post("/api/assistant/chatgpt/cancel")
-    def _chatgpt_cancel(request: Request) -> JSONResponse:
-        """Stop a sign-in that waits for the browser; it then saves nothing."""
-        refused = _json_only(request)
-        if refused is not None:
-            return refused
-        waiting = signing.cancel
-        if waiting is not None:
-            waiting.set()
-        return JSONResponse(content={"cancelled": waiting is not None})
-
-    @app.post("/api/assistant/chatgpt/sign-out")
-    async def _chatgpt_sign_out(request: Request) -> JSONResponse:
-        """Sign out of ChatGPT and turn the AI off; no other saved credential answers instead.
-
-        New questions stop first, then the session is revoked at OpenAI
-        (tried again on a network failure) and its tokens are cleared. The
-        answer says whether OpenAI confirmed the revocation (``signOut``).
-        """
-        refused = _json_only(request)
-        if refused is not None:
-            return refused
-        credentials.choose(credentials.OFF)
-        await _answer_with(None)
-        async with httpx.AsyncClient(timeout=30.0) as client:
-            revoked = await chatgpt.sign_out(chatgpt.SessionStore(), client=client)
-        if not revoked:
-            _LOG.warning("OpenAI did not confirm the ChatGPT sign-out; disconnect in ChatGPT")
-        return _assistant_info_response(llm.backend, llm.model, {"signOut": {"revoked": revoked}})
+    register_assistant_routes(
+        app, current=current, llm=llm, signing=signing, project_app=_project_app
+    )
 
     @app.api_route("/api/{rest:path}", methods=["GET", "POST"], include_in_schema=False)
     async def _no_project(rest: str) -> JSONResponse:
-        return _no_project_open(f"/api/{rest}")
+        return no_project_open(f"/api/{rest}")
 
     if static_dir is not None:
         app.mount("/", _SpaStaticFiles(directory=static_dir, html=True), name="ui")
 
     return app
-
-
-@dataclasses.dataclass
-class _Llm:
-    """The LLM the project apps use; replaced when a key is given in the app."""
-
-    backend: LLMBackend | None
-    model: str | None
-
-
-class _SignIn:
-    """The ChatGPT sign-in waiting for the browser, if any: setting ``cancel`` stops it."""
-
-    def __init__(self) -> None:
-        self.cancel: threading.Event | None = None
 
 
 class _OpenProject:
@@ -1311,15 +765,6 @@ class _OpenProject:
         self.run = ProjectRun()  # one SWAT+ run at a time, in the open project
         self.calibration = CalibrationJob()  # one calibration block at a time
         self.sensitivity = SensitivityJob()  # one sensitivity analysis at a time
-
-
-@dataclasses.dataclass(frozen=True)
-class _ProjectSource:
-    """What a project app was built from, so a setup check can read it again."""
-
-    path: Path
-    observed: Path | None
-    calibration: Path | None
 
 
 class _SetupCheck:
@@ -1404,7 +849,7 @@ def _run_setup_check(
     fresh project replaces the open one (every screen then serves it),
     unless another project was opened meanwhile.
     """
-    source: _ProjectSource = started.state.source
+    source: ProjectSource = started.state.source
 
     def reading(done: int, total: int, item: str) -> None:
         check.update(stage="reading", done=done, total=total, item=item)
@@ -1447,11 +892,6 @@ def _open_state(txtinout: Path) -> None:
         note_opening(txtinout)
     except OSError:  # a read-only project still opens; nothing of it can be kept
         _LOG.warning("cannot create the swatplusai folder of %s", txtinout, exc_info=True)
-
-
-def _no_project_open(path: str) -> JSONResponse:
-    detail = f"{path} needs an open project: open one with POST /api/project/open."
-    return JSONResponse(status_code=409, content={"detail": detail})
 
 
 # Routes of the server itself, served whether or not a project is open.
@@ -1521,31 +961,6 @@ class _FindObservedRequest(BaseModel):
     folder: str | None = Field(default=None, max_length=1000)
 
 
-class _AssistantKeyRequest(BaseModel):
-    """Body of ``POST /api/assistant/key``: a provider and its API key (null removes it)."""
-
-    model_config = ConfigDict(extra="ignore")
-
-    provider: Literal["anthropic", "openai"]
-    key: str | None = Field(default=None, min_length=8, max_length=500)
-
-
-class _AssistantChoiceRequest(BaseModel):
-    """Body of ``POST /api/assistant/provider``: the saved credential to answer with, or off."""
-
-    model_config = ConfigDict(extra="ignore")
-
-    provider: Literal["chatgpt", "anthropic", "openai", "off"]
-
-
-class _SignInRequest(BaseModel):
-    """Body of ``POST /api/assistant/chatgpt/sign-in``: register another account, or not."""
-
-    model_config = ConfigDict(extra="ignore", alias_generator=to_camel, populate_by_name=True)
-
-    new_account: bool = False
-
-
 def _near_channels(project: TxtInOutProject) -> Keep | None:
     """Whether a station lies within the project's channels, with a margin of about 10 km.
 
@@ -1608,278 +1023,6 @@ def _download_view(download: Download, keep: Keep | None = None) -> dict[str, An
 _NEAR_DEGREES = 0.1
 
 
-class _KeepBody(BaseModel):
-    """The Keep of one print.prt row: "all", or the names chosen."""
-
-    model_config = ConfigDict(extra="ignore")
-
-    variables: Literal["all"] | list[Annotated[str, Field(max_length=64)]] = Field(
-        default="all", max_length=500
-    )
-    objects: Literal["all"] | list[Annotated[str, Field(max_length=64)]] = Field(
-        default="all", max_length=50_000
-    )
-    kept: bool = True  # false: printed for Run SWAT+ only, not kept by the runs of a batch
-
-
-class _PrintObjectBody(BaseModel):
-    model_config = ConfigDict(extra="ignore")
-
-    name: str = Field(min_length=1, max_length=64)
-    daily: bool
-    monthly: bool
-    yearly: bool
-    avann: bool
-    keep: _KeepBody | None = None  # the Keep column: what each run of a batch keeps
-
-
-class _PrintOptionsBody(BaseModel):
-    model_config = ConfigDict(extra="ignore", alias_generator=to_camel, populate_by_name=True)
-
-    csvout: bool
-    crop_yld: bool
-    mgtout: bool
-    hydcon: bool
-    fdcout: bool
-
-
-class _CalibrationStartRequest(BaseModel):
-    """Body of ``POST /api/calibration/start``: the block (step) to run, ``iteration1/morris``."""
-
-    model_config = ConfigDict(extra="ignore")
-
-    block: str = Field(min_length=1, max_length=100)
-
-
-def _in_state(txtinout: Path, folder: Path) -> str:
-    """``folder`` as the project's record names it: under ``swatplusai/`` when it is there."""
-    try:
-        return Path(folder).relative_to(project_state_dir(txtinout)).as_posix()
-    except ValueError:
-        return Path(folder).name
-
-
-def _results(summary: Callable[[], Mapping[str, Any]], state: str) -> dict[str, Any]:
-    """What a finished calibration block or analysis gave, for the record; else nothing."""
-    if state != "done":
-        return {}
-    try:
-        return {"results": dict(summary())}
-    except Exception:  # the record keeps how it ended even when its results cannot be read
-        _LOG.warning("cannot summarise the results for the project's record", exc_info=True)
-        return {}
-
-
-def _ran_with(config: CalibrationConfig | SensitivityConfig) -> dict[str, str | None]:
-    """The executable a calibration or an analysis runs (its file name) and its revision."""
-    command = config.executable
-    program = Path(command if isinstance(command, Path) else command[0]).name
-    return {"executable": program, "swatplus_revision": executable_revision(program)}
-
-
-def _calibration_executable(txtinout: Path) -> Path | tuple[str, ...] | None:
-    """The SWAT+ executable the calibration runs: the one chosen on the Run screen."""
-    return remembered_executable(txtinout)
-
-
-def _postprocess_calibration(
-    config: CalibrationConfig, root: Path, txtinout: Path, graph: BasinGraph | None
-) -> None:
-    """The calibrated model of a finished calibration, for the Evaluation (its parquet cache)."""
-    names = {c.id: c.name for c in graph.channels.values()} if graph is not None else {}
-    postprocess(
-        config,
-        root,
-        cache_dir=series_cache_dir(txtinout),
-        channel_names=names,
-        workers_dir=workers_dir(config, root),
-    )
-
-
-def _calibration_plan(
-    project: TxtInOutProject, txtinout: Path, block: str, graph: BasinGraph | None = None
-) -> tuple[CalibrationConfig, Path]:
-    """The configuration and folder ``block`` runs with, once it may run; else ``ValueError``.
-
-    The calibration set up on the screen runs in the newest
-    ``swatplusai/runs/calibration/v<N>``, or in a new one for the first block and
-    after "new calibration". What the blocks that ran used is kept
-    (:func:`keep_started`); the block must be the next one: the one before
-    it finished, and after a calibration with at least two accepted sets to
-    narrow the ranges from. The folder gets its ``calibration.json`` and
-    observed flow here, so the screen shows the calibration at once.
-    """
-    saved = read_setup(txtinout)
-    view = setup_view(project, txtinout, saved, graph=graph)
-    method = read_options(txtinout).effective
-    executable = _calibration_executable(txtinout)
-    if executable is None:
-        raise ValueError(
-            "choose the SWAT+ executable on the Run screen first: the calibration runs the one "
-            "chosen there"
-        )
-    root = None if saved.new_calibration else app_root(txtinout)
-    if root is None:
-        root = new_app_root(txtinout)
-    stored = read_stored_config(root) if (root / CONFIG_NAME).is_file() else None
-    record = read_calibration(stored, root) if stored is not None else None
-    statuses: dict[str, str] = {}
-    narrowed: dict[str, bool] = {}
-    for it in record.iterations if record is not None else ():
-        for step in (it.morris, it.runs):
-            if step is not None:
-                statuses[step.name] = step.status
-        narrowed[it.runs.name] = it.ranges is not None
-    started = {name for name, status in statuses.items() if status != "waiting"}
-    if stored is not None and started:
-        # The data and criteria are locked once a block ran; the scales not run yet follow the setup.
-        config = keep_started(stored, build_iterations(view, method), started)
-    else:
-        config = build_config(
-            view,
-            method,
-            txtinout=txtinout,
-            executable=executable,
-            flow_file=root / FLOW_FILE,
-            et_file=root / ET_FILE,
-        ).model_copy(update={"keep": _kept_for_batches(txtinout)})
-    steps = step_names(config)
-    if block not in steps:
-        raise ValueError(f"unknown block {block!r}; the blocks are {list(steps)}")
-    index = steps.index(block)
-    if statuses.get(block) == "finished":
-        raise ValueError(f"block {index + 1} has finished already")
-    if index > 0:
-        before = steps[index - 1]
-        if statuses.get(before) != "finished":
-            raise ValueError(f"block {index + 1} opens when block {index} has finished")
-        if before.endswith("/runs") and not narrowed.get(before, False):
-            raise ValueError(
-                f"block {index} accepted fewer than two parameter sets, so block {index + 1} has "
-                "no ranges to start from: widen the ranges or the acceptance limits (Settings) "
-                "and start a new calibration"
-            )
-    if block.endswith("/morris") and index > 0:
-        scale = SCALES[[f"iteration{i}/morris" for i in (1, 2, 3)].index(block)]
-        issues = setup_issues(view, scale)
-        if issues:
-            raise ValueError(" ".join(issues))
-    if project.observed is None:
-        raise ValueError("import the observed streamflow on Home first")
-    if not Path(config.observed.flow).is_file() or not started:
-        write_flow_file(project.observed, config.gauges.all, Path(config.observed.flow))
-    if config.observed.et is not None and (not Path(config.observed.et).is_file() or not started):
-        kept = observed_et_file(txtinout)
-        if kept is None:
-            raise ValueError("import the observed ET on Home first, or turn ET off")
-        Path(config.observed.et).parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(kept, config.observed.et)
-    root.mkdir(parents=True, exist_ok=True)
-    (root / CONFIG_NAME).write_text(config.model_dump_json(indent=2), encoding="utf-8")
-    if saved.new_calibration:
-        write_setup(txtinout, saved.model_copy(update={"new_calibration": False}))
-    return config, root
-
-
-# A calibration started on the screen: ``runs/calibration/v<N>``.
-_SCREEN_CALIBRATION = re.compile(r"v\d+")
-
-
-def _with_job(view: Any, root: Path, job: CalibrationJob | None) -> Any:
-    """A calibration started on the screen runs only while its job does: a "running" step
-    whose job ended is stopped, and the block its job just started is running."""
-    if job is None or not _SCREEN_CALIBRATION.fullmatch(root.name):
-        return view
-    status = job.status()
-    here = status.state == "running" and status.root == root.as_posix()
-
-    def fix(block: Any) -> Any:
-        if here and block.id == status.block and block.status == "waiting":
-            return block.model_copy(update={"status": "running"})
-        if not here and block.status == "running":
-            return block.model_copy(update={"status": "stopped"})
-        return block
-
-    return view.model_copy(update={"blocks": tuple(fix(b) for b in view.blocks)})
-
-
-class _RunChoice(BaseModel):
-    """The Run screen's choices: the period, the time step, the model options and the prints."""
-
-    model_config = ConfigDict(extra="ignore", alias_generator=to_camel, populate_by_name=True)
-
-    start: datetime.date
-    end: datetime.date
-    warmup_years: int = Field(ge=0, le=100)
-    outputs: list[_PrintObjectBody] = Field(max_length=500)
-    options: _PrintOptionsBody
-    step: int | None = Field(default=None, ge=0, le=1440)  # no step: the one of time.sim
-    model_options: dict[str, str] = Field(default_factory=dict, max_length=50)
-
-
-class _RunRequest(_RunChoice):
-    """Body of ``POST /api/run``: the executable and the choices to write and run."""
-
-    executable: str = Field(min_length=1, max_length=1000)
-
-
-class _RunDraft(_RunChoice):
-    """Body of ``POST /api/run/draft``: the Run screen as it is, the executable if one is chosen."""
-
-    executable: str | None = Field(default=None, max_length=1000)
-
-
-# The Run screen as the user left it, kept until SWAT+ runs (its files then hold it).
-_RUN_DRAFT = "run_setup.json"
-
-
-def _run_draft_path(txtinout: Path) -> Path:
-    return project_settings_dir(txtinout) / _RUN_DRAFT
-
-
-def _write_run_draft(txtinout: Path, draft: _RunDraft) -> None:
-    """Keep the draft in the project's settings; the executable goes to the user's own folder.
-
-    A program is never kept in the project folder (a project may come
-    from someone else): the chosen one is remembered as the Run button
-    does, for this user and project.
-    """
-    if draft.executable and Path(draft.executable).is_file():
-        remember_executable(txtinout, Path(draft.executable))
-    write_run_keep(txtinout, [o.model_dump(mode="json") for o in draft.outputs])
-    path = _run_draft_path(txtinout)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    body = draft.model_dump(mode="json", by_alias=True, exclude={"executable"})
-    path.write_text(json.dumps(body, indent=2) + "\n", encoding="utf-8")
-
-
-def _kept_for_batches(txtinout: Path) -> tuple[KeptOutput, ...]:
-    """What a sensitivity analysis or a calibration started now keeps of every run.
-
-    The rows the Run screen prints (its draft, else ``print.prt``) with
-    their Keep choice; see :func:`~swatplus_ai.api.run_keep.kept_outputs`.
-    """
-    draft = _read_run_draft(txtinout)
-    if draft is not None:
-        rows: list[dict[str, Any]] = list(draft["outputs"])
-    else:
-        try:
-            rows = [o.model_dump() for o in read_run_setup(txtinout).outputs]
-        except (OSError, ValueError):
-            return ()
-    return kept_outputs(rows, read_run_keep(txtinout))
-
-
-def _read_run_draft(txtinout: Path) -> dict[str, Any] | None:
-    """The kept draft as the screen sends it (camelCase), or None when there is none or it is unreadable."""
-    try:
-        body = json.loads(_run_draft_path(txtinout).read_text(encoding="utf-8"))
-        draft = _RunDraft.model_validate(body)
-    except (OSError, ValueError):
-        return None
-    return draft.model_dump(mode="json", by_alias=True, exclude={"executable"})
-
-
 class _ComputerSettingsRequest(BaseModel):
     """Body of ``POST /api/settings/computer``."""
 
@@ -1894,72 +1037,6 @@ def _computer_settings_view() -> dict[str, Any]:
         "standardParallelRuns": computer_settings.standard_parallel_runs(),
         "cores": computer_settings.cores(),
     }
-
-
-def _run_setup_view(
-    setup: RunSetup,
-    executables: Sequence[SwatExecutable],
-    revision: str | None,
-    txtinout: Path | None = None,
-) -> dict[str, Any]:
-    """The Run tab's starting point: executables, period, time step, model options, warm-up, prints."""
-    return {
-        "step": setup.step,
-        "modelOptions": [] if txtinout is None else option_views(txtinout),
-        "precipitation": []
-        if txtinout is None
-        else [{"file": f, "tstep": s} for f, s in sorted(precipitation_steps(txtinout).items())],
-        "executables": [
-            {"path": str(e.path), "label": e.label, "revision": e.revision} for e in executables
-        ],
-        "executable": str(executables[0].path) if executables else None,
-        "projectRevision": revision,
-        "start": setup.start.isoformat(),
-        "end": setup.end.isoformat(),
-        "warmupYears": setup.warmup_years,
-        "outputs": [o.model_dump() for o in setup.outputs],
-        "options": {
-            "csvout": setup.options.csvout,
-            "cropYld": setup.options.crop_yld,
-            "mgtout": setup.options.mgtout,
-            "hydcon": setup.options.hydcon,
-            "fdcout": setup.options.fdcout,
-        },
-    }
-
-
-def _run_status_view(status: RunStatus) -> dict[str, Any]:
-    return {
-        "state": status.state,
-        "year": status.year,
-        "yearIndex": status.year_index,
-        "years": status.years,
-        "fraction": status.fraction,
-        "startedAt": status.started_at,
-        "finishedAt": status.finished_at,
-        "log": list(status.log),
-        "error": status.error,
-    }
-
-
-def _ask_executable() -> str | None:
-    """The SWAT+ executable chosen in this machine's file dialog, or None when cancelled."""
-    import tkinter
-    from tkinter import filedialog
-
-    root = tkinter.Tk()
-    root.withdraw()
-    root.attributes("-topmost", True)
-    editor = editor_executables_folder()
-    try:
-        chosen = filedialog.askopenfilename(
-            title="SWAT+ai: choose the SWAT+ executable",
-            filetypes=[("Programs", "*.exe"), ("All files", "*.*")],
-            initialdir=str(editor) if editor is not None else None,
-        )
-    finally:
-        root.destroy()
-    return chosen or None
 
 
 def _reveal(folder: Path) -> None:
@@ -2211,14 +1288,6 @@ class _OpenProjectRequest(BaseModel):
     path: str = Field(min_length=1, max_length=1000)
 
 
-def _json_only(request: Request) -> JSONResponse | None:
-    # A JSON body forces a CORS preflight, which this server never grants,
-    # so a page from another origin cannot open projects or dialogs here.
-    if request.headers.get("content-type", "").startswith("application/json"):
-        return None
-    return JSONResponse(status_code=415, content={"detail": "send application/json"})
-
-
 def _ask_folder() -> str | None:
     """The folder chosen in this machine's folder dialog, or None when cancelled."""
     import tkinter
@@ -2235,40 +1304,6 @@ def _ask_folder() -> str | None:
     finally:
         root.destroy()
     return chosen or None
-
-
-# The backends that answered a question in this process: a saved key is
-# only known to work once it has, and no paid call is made to find out.
-_ANSWERED: weakref.WeakSet[Any] = weakref.WeakSet()
-
-_USES: Final[dict[str, str]] = {
-    "chatgpt": "plan",
-    "anthropic": "api_key",
-    "openai": "api_key",
-    "mock": "offline",
-}
-
-
-def _assistant_info_response(
-    backend: LLMBackend | None, model: str | None, extra: Mapping[str, Any] | None = None
-) -> JSONResponse:
-    """Which AI answers, how it is paid, what is saved and what was chosen (no secret)."""
-    provider = None if backend is None else _provider_name(backend)
-    saved = credentials.saved_credentials()
-    account = chatgpt.SessionStore().last_account()
-    info = AssistantInfoVM(
-        connected=backend is not None,
-        provider=provider,
-        # a ChatGPT sign-in answers with the model picked for its account
-        model=model or getattr(backend, "model", None),
-        use=None if provider is None else _USES.get(provider),
-        saved=list(saved.providers),
-        choice=credentials.read_choice(),
-        store_problem=saved.problem,
-        chatgpt_account=None if account is None else (account.email or "ChatGPT account"),
-        verified=backend is not None and backend in _ANSWERED,
-    )
-    return JSONResponse(content={**info.model_dump(by_alias=True), **(extra or {})})
 
 
 def _saved_findings(txtinout: Path) -> tuple[Finding, ...]:
@@ -2349,7 +1384,7 @@ def _project_app(
     app.state.findings = findings
     app.state.base_project = base
     app.state.project = project
-    app.state.source = _ProjectSource(project_path, observed, calibration)
+    app.state.source = ProjectSource(project_path, observed, calibration)
 
     @app.get("/api/project")
     def _project() -> JSONResponse:
@@ -2358,7 +1393,7 @@ def _project_app(
     @app.post("/api/project/name")
     async def _name_project(request: Request) -> JSONResponse:
         """Keep the name the user gives the project (its folder is often just TxtInOut)."""
-        refused = _json_only(request)
+        refused = json_only(request)
         if refused is not None:
             return refused
         try:
@@ -2412,132 +1447,13 @@ def _project_app(
     # for gauges and the hydrograph at once, so build one at a time.
     series_lock = threading.Lock()
 
-    @functools.cache
-    def gauge_fits() -> list[GaugeFitVM]:
-        return to_gauge_fit_vms(
-            project_gauge_fits(project, project.observed, timestep=step) for step in _TIMESTEPS
-        )
-
-    def model_flow(model: str, timestep: str) -> pd.DataFrame | None:
-        """A calibrated model's band at ``timestep``, or None when it has none."""
-        return read_band(series_cache_dir(project_path), model, timestep)
-
-    def banded_pairs(
-        gauge: Gauge, band: pd.DataFrame, names: Mapping[str, str], timestep: Timestep
-    ) -> tuple[AlignedPairs, pd.DataFrame] | None:
-        """A gauge paired with a calibrated model's mean flow, and the model's rows at it.
-
-        None when the model has no flow at the gauge's channel or the gauge
-        no file at ``timestep``, or when the two do not overlap.
-        """
-        rows = band[band["name"] == names.get(gauge.code)].set_index("date")
-        has_file = gauge.daily_file if timestep == "daily" else gauge.monthly_file
-        if rows.empty or has_file is None:
-            return None
-        try:
-            paired = align_series(gauge.read_series(timestep), rows["flo_out"], timestep=timestep)
-        except ValueError:
-            return None
-        return paired, rows
-
-    def band_fields(
-        gauge: Gauge | None, band: pd.DataFrame | None, names: Mapping[str, str], step: Timestep
-    ) -> dict[str, Any]:
-        """The p-factor and r-factor of a calibrated model at a gauge, over its common window."""
-        if band is None:
-            return {"band_note": f"the calibrated model has no {step} flow"}
-        paired = None if gauge is None else banded_pairs(gauge, band, names, step)
-        if paired is None:
-            return {"band_note": "the calibrated model has no band at this gauge"}
-        pairs, rows = paired
-        when = pairs.pairs.index
-        factors = band_factors(
-            pairs.pairs["obs"],
-            rows["flo_out_p025"].reindex(when),
-            rows["flo_out_p975"].reindex(when),
-        )
-        return {
-            "p_factor": factors.p_factor,
-            "r_factor": factors.r_factor,
-            "band_note": factors.note,
-        }
-
-    def model_fits(model: str) -> list[GaugeFitVM]:
-        """The gauges scored against a calibrated model's mean flow (the accepted sets' mean).
-
-        Each row adds the band's p-factor and r-factor, computed here once
-        over the gauge's common window (the screen no longer computes them).
-        """
-        index: GaugeIndex = project.observed
-        channels = check_channels(index.gauges, project)
-        bands = {step: model_flow(model, step) for step in _TIMESTEPS}
-        reports = []
-        for step in _TIMESTEPS:
-            band = bands[step]
-            simulated = (
-                pd.DataFrame(index=pd.DatetimeIndex([], name="date"))
-                if band is None
-                else band.pivot_table(index="date", columns="name", values="flo_out")
-            )
-            reports.append(
-                score_gauges(index, channels, simulated, timestep=step, simulated_source=model)
-            )
-        by_code = {g.code: g for g in index.gauges}
-        return [
-            vm.model_copy(
-                update=band_fields(
-                    by_code.get(vm.code), bands[vm.timestep], channels.names, vm.timestep
-                )
-            )
-            for vm in to_gauge_fit_vms(reports)
-        ]
-
-    @app.get("/api/gauges")
-    def _gauges(source: str = "last") -> JSONResponse:
-        if project.observed is None:
-            return _no_observed("/api/gauges")
-        with series_lock:
-            fits = gauge_fits() if source == "last" else model_fits(source)
-        return JSONResponse(content=[vm.model_dump(by_alias=True) for vm in fits])
-
-    @app.get("/api/hydrograph")
-    def _hydrograph(
-        gauge: str | None = None,
-        timestep: Literal["daily", "monthly"] = "monthly",
-        source: str = "last",
-    ) -> JSONResponse:
-        """Observed and simulated flow of a gauge; a calibrated model adds its 95 % band."""
-        if project.observed is None:
-            return _no_observed("/api/hydrograph")
-        index: GaugeIndex = project.observed
-        candidates = [g for g in index.gauges if gauge is None or g.code == gauge]
-        if not candidates:
-            return JSONResponse(status_code=404, content={"detail": f"unknown gauge {gauge!r}"})
-        if source != "last":
-            band = model_flow(source, timestep)
-            if band is None:
-                detail = f"no calibrated model {source!r} with {timestep} flow"
-                return JSONResponse(status_code=404, content={"detail": detail})
-            names = check_channels(candidates, project).names
-            for candidate in candidates:
-                paired = banded_pairs(candidate, band, names, timestep)
-                if paired is None:
-                    continue
-                model_pairs, rows = paired
-                points = to_hydrograph_points(
-                    model_pairs, low=rows["flo_out_p025"], high=rows["flo_out_p975"]
-                )
-                return JSONResponse(content=points)
-        with series_lock:
-            for candidate in candidates if source == "last" else ():
-                pairs = project_gauge_pairs(project, candidate, timestep=timestep)
-                if pairs is not None:
-                    return JSONResponse(content=to_hydrograph_points(pairs))
-        which = "any gauge" if gauge is None else f"gauge {gauge}"
-        return JSONResponse(
-            status_code=404,
-            content={"detail": f"no {timestep} observed and simulated flow to pair for {which}"},
-        )
+    register_evaluation_routes(
+        app,
+        project=project,
+        project_path=project_path,
+        series_lock=series_lock,
+        basin_graph=lambda: basin_graph(),
+    )
 
     @functools.cache
     def channel_names() -> dict[int, str]:
@@ -2571,9 +1487,9 @@ def _project_app(
             plan = plan_view(calibration_setup(), read_options(project_path).effective)
             return JSONResponse(content=plan.model_dump(by_alias=True))
         config, root = found
-        names = channel_names() if _same_project(Path(config.project), project_path) else None
+        names = channel_names() if same_project(Path(config.project), project_path) else None
         view = calibration_view(config, root, channel_names=names)
-        view = _with_job(view, root, calibration_job())
+        view = with_job(view, root, calibration_job())
         return JSONResponse(content=view.model_dump(by_alias=True))
 
     @app.post("/api/calibration/new")
@@ -2601,7 +1517,7 @@ def _project_app(
         from its results); the blocks before stay. The block runs next with
         the setup and Settings as they are then.
         """
-        refused = _json_only(request)
+        refused = json_only(request)
         if refused is not None:
             return refused
         job = calibration_job()
@@ -2616,11 +1532,11 @@ def _project_app(
         except ValueError as exc:
             return JSONResponse(status_code=422, content={"detail": str(exc)})
         found = None if calibration is not None else find_calibration(project_path, None)
-        if found is None or not _SCREEN_CALIBRATION.fullmatch(found[1].name):
+        if found is None or not SCREEN_CALIBRATION.fullmatch(found[1].name):
             detail = "only a calibration set up on the screen can have a block reset here"
             return JSONResponse(status_code=409, content={"detail": detail})
         config, root = found
-        view = _with_job(calibration_view(config, root), root, job)
+        view = with_job(calibration_view(config, root), root, job)
         status = next((b.status for b in view.blocks if b.id == block), None)
         if status is None:
             return JSONResponse(status_code=422, content={"detail": f"no block {block!r}"})
@@ -2632,7 +1548,7 @@ def _project_app(
             note_analysis(
                 project_path,
                 "calibrations",
-                {"id": root.name, "folder": _in_state(project_path, root), **_ran_with(config)},
+                {"id": root.name, "folder": in_state(project_path, root), **ran_with(config)},
                 block={
                     "block": block,
                     "status": "reset",
@@ -2645,7 +1561,7 @@ def _project_app(
         except OSError:
             _LOG.warning("cannot keep the reset in %s's record", project_path, exc_info=True)
         fresh = calibration_view(config, root, channel_names=channel_names())
-        return JSONResponse(content=_with_job(fresh, root, job).model_dump(by_alias=True))
+        return JSONResponse(content=with_job(fresh, root, job).model_dump(by_alias=True))
 
     def final_view(config: CalibrationConfig, root: Path) -> dict[str, Any]:
         """The post-processing of the screen's calibration: its final ranges and model."""
@@ -2685,7 +1601,7 @@ def _project_app(
     @app.post("/api/calibration/postprocess")
     async def _postprocess_again(request: Request) -> JSONResponse:
         """Post-process the screen's calibration again (its last block must have finished)."""
-        refused = _json_only(request)
+        refused = json_only(request)
         if refused is not None:
             return refused
         job = calibration_job()
@@ -2700,20 +1616,11 @@ def _project_app(
         config, root = found
         try:
             await asyncio.to_thread(
-                _postprocess_calibration, config, root, project_path, basin_graph()
+                postprocess_calibration, config, root, project_path, basin_graph()
             )
         except (OSError, ValueError) as exc:
             return JSONResponse(status_code=409, content={"detail": str(exc)})
         return JSONResponse(content=final_view(config, root))
-
-    @app.get("/api/evaluation/sources")
-    def _evaluation_sources() -> JSONResponse:
-        """What the Evaluation can show: the last run, and each calibrated model."""
-        models = read_models(series_cache_dir(project_path))
-        return JSONResponse(
-            content=[{"id": "last", "label": "Last run (Run SWAT+)", "accepted": None}]
-            + [{"id": m["id"], "label": m["label"], "accepted": m["accepted"]} for m in models]
-        )
 
     @app.get("/api/calibration/setup")
     def _calibration_setup() -> JSONResponse:
@@ -2760,54 +1667,10 @@ def _project_app(
     @app.get("/api/calibration/hydrograph")
     def _calibration_hydrograph(block: str, gauge: int | None = None) -> JSONResponse:
         def build(config: Any, root: Path) -> Any:
-            names = channel_names() if _same_project(Path(config.project), project_path) else None
+            names = channel_names() if same_project(Path(config.project), project_path) else None
             return calibration_hydrograph(config, root, block, gauge, channel_names=names)
 
         return _calibration_block("/api/calibration/hydrograph", build)
-
-    def _no_hru_outputs(path: str) -> JSONResponse | None:
-        if project.outputs.hru_wb_aa is None:
-            detail = f"{path} needs the HRU average annual outputs of a run (hru_wb_aa.txt)."
-            return JSONResponse(status_code=501, content={"detail": detail})
-        return None
-
-    @functools.cache
-    def balance_options() -> BalanceOptionsVM:
-        return to_balance_options_vm(*metrics_balance.balance_options(project))
-
-    @functools.cache
-    def carbon_tables() -> dict[str, Any]:
-        return metrics_balance.read_hru_carbon(Path(project.outputs.folder))
-
-    @functools.lru_cache(maxsize=64)
-    def balance_view(scope: Literal["basin", "subbasin", "hru"], ident: str) -> BalanceViewVM:
-        result = metrics_balance.balance(project, scope, ident, carbon_tables=carbon_tables())
-        return to_balance_vm(result)
-
-    @app.get("/api/balance/options")
-    def _balance_options() -> JSONResponse:
-        missing = _no_hru_outputs("/api/balance/options")
-        if missing is not None:
-            return missing
-        return JSONResponse(content=balance_options().model_dump(by_alias=True))
-
-    @app.get("/api/balance")
-    def _balance(
-        scope: Literal["basin", "subbasin", "hru"] = "basin", id: str = "basin"
-    ) -> JSONResponse:
-        missing = _no_hru_outputs("/api/balance")
-        if missing is not None:
-            return missing
-        try:
-            view = balance_view(scope, id)
-        except (KeyError, ValueError) as exc:
-            return JSONResponse(status_code=404, content={"detail": str(exc).strip("'\"")})
-        return JSONResponse(content=view.model_dump(by_alias=True))
-
-    @functools.cache
-    def lai_view() -> LaiCurvesVM | None:
-        curves = lai_curves(project)
-        return None if curves is None else to_lai_curves_vm(curves)
 
     @app.get("/api/calibration/options")
     def _calibration_options() -> JSONResponse:
@@ -2826,81 +1689,6 @@ def _project_app(
         await asyncio.to_thread(write_options, project_path, options)
         return JSONResponse(content=options_view(options))
 
-    @app.get("/api/outputs")
-    def _outputs() -> JSONResponse:
-        """The output files to plot, with their variables and objects."""
-        return JSONResponse(content=output_files(project))
-
-    @app.get("/api/outputs/series")
-    def _output_series(file: str, variable: str, objects: str) -> JSONResponse:
-        """One variable of some objects (comma-separated) of one output file."""
-        try:
-            with series_lock:  # the first request of a file converts it to parquet
-                rows = output_series(project, file, variable, objects.split(","))
-        except ValueError as exc:
-            return JSONResponse(status_code=422, content={"detail": str(exc)})
-        return JSONResponse(content=rows)
-
-    @app.get("/api/lai")
-    def _lai() -> JSONResponse:
-        with series_lock:  # the first request converts hru_pw_mon to parquet
-            view = lai_view()
-        if view is None:
-            detail = (
-                "/api/lai needs the HRU plant outputs by month (hru_pw_mon.txt) or by day: "
-                "set the print.prt hru_pw monthly flag and run SWAT+ again."
-            )
-            return JSONResponse(status_code=501, content={"detail": detail})
-        return JSONResponse(content=view.model_dump(by_alias=True))
-
-    @functools.cache
-    def lsu_et() -> tuple[pd.DataFrame, bool | None] | None:
-        return simulated_et(project)
-
-    def _no_lsu_outputs(path: str) -> JSONResponse:
-        detail = (
-            f"{path} needs the landscape unit water balance by month (lsunit_wb_mon.txt): "
-            "set the print.prt lsunit_wb monthly flag and run SWAT+ again."
-        )
-        return JSONResponse(status_code=501, content={"detail": detail})
-
-    @app.get("/api/et")
-    def _et() -> JSONResponse:
-        """Simulated against observed monthly ET by landscape unit (LSU)."""
-        with series_lock:  # the first request converts lsunit_wb_mon to parquet
-            simulated = lsu_et()
-        if simulated is None:
-            return _no_lsu_outputs("/api/et")
-        table, listed = simulated
-        view = et_comparison(
-            table,
-            read_observed_et(project_path),
-            record=read_et_import(project_path),
-            listed_in_files_out=listed,
-            lsus=project_lsus(project),
-            graph=basin_graph(),
-        )
-        return JSONResponse(content=view.model_dump(by_alias=True))
-
-    @app.get("/api/et/series")
-    def _et_series(lsus: str) -> JSONResponse:
-        """Month by month, the simulated and observed ET of some LSUs (``lsus=11,12``)."""
-        try:
-            wanted = [int(t) for t in lsus.split(",") if t.strip()]
-        except ValueError:
-            return JSONResponse(status_code=422, content={"detail": "lsus: LSUIDs, as in 11,12"})
-        if not wanted or len(wanted) > 12:
-            return JSONResponse(status_code=422, content={"detail": "lsus: 1 to 12 LSUIDs"})
-        with series_lock:
-            simulated = lsu_et()
-        if simulated is None:
-            return _no_lsu_outputs("/api/et/series")
-        try:
-            view = et_series(simulated[0], read_observed_et(project_path), wanted)
-        except KeyError as exc:
-            return JSONResponse(status_code=404, content={"detail": str(exc).strip("'\"")})
-        return JSONResponse(content=view.model_dump(by_alias=True))
-
     @app.get("/api/observed/et")
     def _observed_et() -> JSONResponse:
         """The observed ET imported into the project, or null."""
@@ -2910,7 +1698,7 @@ def _project_app(
     @app.post("/api/observed/et/import")
     async def _import_observed_et(request: Request) -> JSONResponse:
         """Import an observed ET file by LSU (``{"path": ..., "source": "modis"}``)."""
-        refused = _json_only(request)
+        refused = json_only(request)
         if refused is not None:
             return refused
         try:
@@ -2928,7 +1716,7 @@ def _project_app(
 
     @app.post("/api/observed/et/clear")
     async def _clear_observed_et(request: Request) -> JSONResponse:
-        refused = _json_only(request)
+        refused = json_only(request)
         if refused is not None:
             return refused
         await asyncio.to_thread(clear_et, project_path)
@@ -2960,7 +1748,7 @@ def _project_app(
 
     @app.get("/api/assistant")
     def _assistant_info() -> JSONResponse:
-        return _assistant_info_response(backend, model)
+        return assistant_info_response(backend, model)
 
     @app.post("/api/assistant")
     async def _assistant(request: Request) -> Response:
@@ -2988,7 +1776,7 @@ def _project_app(
                         brief=ask.mode == "concise",
                         screen=ask.screen,
                     )
-                _ANSWERED.add(backend)
+                ANSWERED.add(backend)
                 note = unknown_citations_note(response.unknown_citations)
                 if note:
                     chunks.put_nowait(note)
@@ -3017,7 +1805,7 @@ def _project_app(
         if backend is None:
             detail = "/api/setup-check/explain needs an LLM backend."
             return JSONResponse(status_code=501, content={"detail": detail})
-        refused = _json_only(request)
+        refused = json_only(request)
         if refused is not None:
             return refused
         try:
@@ -3042,7 +1830,7 @@ def _project_app(
                 async for delta in backend.stream(messages, model=model):
                     written.append(delta)
                     chunks.put_nowait(delta)
-                _ANSWERED.add(backend)
+                ANSWERED.add(backend)
                 handles = collect_handles([finding], passages)
                 checked = format_module1_response("".join(written), handles)
                 note = unknown_citations_note(checked.unknown_citations)
@@ -3077,30 +1865,6 @@ def unknown_citations_note(unknown: Sequence[str]) -> str:
         return ""
     cited = ", ".join(f"[doc:{handle}]" for handle in unknown)
     return f"\n\n_Not among the documentation passages SWAT+ai gave the AI: {cited}._"
-
-
-def _same_project(a: Path, b: Path) -> bool:
-    """Whether two project paths (Editor root or TxtInOut) name the same TxtInOut folder."""
-    from swatplus_ai.project_state import resolve_txtinout_dir
-
-    try:
-        return resolve_txtinout_dir(a).resolve() == resolve_txtinout_dir(b).resolve()
-    except (OSError, ValueError):
-        return False
-
-
-def _provider_name(backend: LLMBackend) -> str:
-    """``anthropic`` / ``openai`` / ``mock`` from the backend class name."""
-    return type(backend).__name__.removesuffix("Backend").lower()
-
-
-def _no_observed(path: str) -> JSONResponse:
-    """501 for an observed-data endpoint of a project without observed data."""
-    detail = (
-        f"{path} needs observed streamflow: import it on Home, under Observed data"
-        " (or start swatplus-ai serve with --observed <folder>)."
-    )
-    return JSONResponse(status_code=501, content={"detail": detail})
 
 
 def _register_not_implemented(app: FastAPI, path: str) -> None:

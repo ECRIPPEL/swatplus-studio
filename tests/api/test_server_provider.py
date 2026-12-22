@@ -18,6 +18,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
+import swatplus_ai.api.assistant_routes as assistant_routes
 import swatplus_ai.api.server as server
 from swatplus_ai.llm import credentials
 from swatplus_ai.llm.backends import chatgpt
@@ -104,7 +105,7 @@ def test_signing_out_of_chatgpt_never_moves_to_a_saved_key(
         store.clear()
         return False
 
-    monkeypatch.setattr(server.chatgpt, "sign_out", unconfirmed)
+    monkeypatch.setattr(assistant_routes.chatgpt, "sign_out", unconfirmed)
     out = client.post("/api/assistant/chatgpt/sign-out", json={}).json()
     assert out["connected"] is False and out["choice"] == "off"
     assert out["signOut"] == {"revoked": False}
@@ -121,7 +122,7 @@ def test_a_sign_in_chooses_chatgpt(project: Path, monkeypatch: pytest.MonkeyPatc
         store.save(_session())
         return _session()
 
-    monkeypatch.setattr(server.chatgpt, "sign_in", fake_sign_in)
+    monkeypatch.setattr(assistant_routes.chatgpt, "sign_in", fake_sign_in)
     client = _app(project)
     info = client.post("/api/assistant/chatgpt/sign-in", json={"newAccount": True}).json()
     assert (info["provider"], info["choice"]) == ("chatgpt", "chatgpt")
@@ -140,7 +141,7 @@ def test_cancel_stops_a_sign_in_that_waits(project: Path, monkeypatch: pytest.Mo
             await asyncio.sleep(0.02)
         raise AssertionError("not cancelled")
 
-    monkeypatch.setattr(server.chatgpt, "sign_in", fake_sign_in)
+    monkeypatch.setattr(assistant_routes.chatgpt, "sign_in", fake_sign_in)
     client = _app(project)
     answers: list[Any] = []
     thread = threading.Thread(

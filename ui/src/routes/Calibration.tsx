@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import StopButton from "@/components/StopButton";
 import CalibrationFinalCard from "@/components/CalibrationFinalCard";
 import { Link } from "react-router-dom";
@@ -32,26 +32,32 @@ import {
   type WizardStep,
 } from "@/components/CalibrationSetupSteps";
 import {
-  getCalibration,
-  getCalibrationJob,
-  newCalibration,
-  startCalibrationBlock,
-  stopCalibrationBlock,
-  resetCalibrationBlock,
-} from "@/lib/client";
+  blockNumbers,
+  closedReason,
+  hoursLeft,
+  lastScreening,
+  methodOf,
+  narrowedRange,
+  plannedBlock,
+  plannedRuns,
+  withScreenedParameters,
+} from "@/lib/calibrationPlan";
+import {
+  REFRESH_SECONDS,
+  useBlockActions,
+  useCalibrationData,
+  useSetupAutosave,
+} from "@/lib/useCalibrationJob";
 import {
   activeParameters,
   criteriaIssues,
   criteriaWarnings,
   dataIssues,
-  getCalibrationSetup,
   parameterIssues,
-  saveCalibrationSetup,
-  scaleRows,
   SCALES,
   type CalibrationSetup,
 } from "@/lib/calibrationSetup";
-import { getCalibrationOptions, type CalibrationOptionsView, type MethodValues } from "@/lib/calibrationOptions";
+import type { CalibrationOptionsView } from "@/lib/calibrationOptions";
 import type {
   Block,
   BlockParameter,
@@ -64,7 +70,7 @@ import type {
   MorrisGroup,
   SensitivityBlock,
 } from "@/lib/types";
-import { dataOf, useEndpoint } from "@/lib/useEndpoint";
+import { dataOf } from "@/lib/useEndpoint";
 import { cn, formatNumber } from "@/lib/utils";
 
 // Module 2, as four steps with Back and Next: 1 the observed data (imported
@@ -164,55 +170,12 @@ const OWN_RESUME_HINT = "Stopped. Resume it to go on from the runs already saved
 
 const kindLabel = (block: Block) => (block.kind === "sensitivity" ? "Sensitivity analysis" : "Calibration");
 
-function hoursLeft(step: CalibrationStep, workers: number): number | null {
-  if (step.meanSeconds === null || step.pending === 0) return null;
-  return (Math.ceil(step.pending / workers) * step.meanSeconds) / 3600;
-}
-
-function plannedRuns(block: Block): number {
-  if (block.kind === "calibration") return block.settings.runs;
-  const active = block.parameters.filter((p) => p.active).length;
-  return block.settings.trajectories * (active + 1);
-}
-
 const pct = (value: number | null) => (value === null ? "–" : `${formatNumber(value * 100, 1)}%`);
 
-/** Seconds between refreshes while a block runs; nothing is asked while none does or the tab is hidden. */
-const REFRESH_SECONDS = MOCK ? 3 : 30;
-
-/** A counter that ticks every REFRESH_SECONDS while `active` and the page is visible. */
-function useRefresh(active: boolean): [number, Date | null] {
-  const [tick, setTick] = useState(0);
-  const [at, setAt] = useState<Date | null>(null);
-  useEffect(() => {
-    if (!active) return;
-    const id = window.setInterval(() => {
-      if (document.visibilityState === "visible") {
-        setTick((t) => t + 1);
-        setAt(new Date());
-      }
-    }, REFRESH_SECONDS * 1000);
-    return () => window.clearInterval(id);
-  }, [active]);
-  return [tick, at];
-}
-
 export default function Calibration() {
-  const [running, setRunning] = useState(false);
-  const [tick, refreshedAt] = useRefresh(running);
-  // Bumped after a block is started, to read the calibration again at once.
-  const [started, setStarted] = useState(0);
-  // The tick reads the same calibration again: its last answer stays meanwhile.
-  const state = useEndpoint(getCalibration, `${tick}|${started}`, { keepPrevious: true });
-  const view = dataOf(state);
-  const setupState = useEndpoint(getCalibrationSetup);
-  const options = dataOf(useEndpoint(getCalibrationOptions));
-  const job = dataOf(
-    useEndpoint(getCalibrationJob, `${tick}|${started}`, { keepPrevious: true })
-  );
-  useEffect(() => {
-    setRunning(Boolean(view?.blocks.some((b) => b.status === "running")));
-  }, [view]);
+  // The calibration and its job, read again while a block runs (lib/useCalibrationJob).
+  const { state, view, setupState, options, job, running, refreshedAt, refresh } =
+    useCalibrationData();
 
   return (
     <div className="mx-auto max-w-[1280px] space-y-5">
@@ -243,7 +206,7 @@ export default function Calibration() {
             initialSetup={dataOf(setupState)}
             options={options}
             job={job}
-            onStarted={() => setStarted((n) => n + 1)}
+            onStarted={refresh}
           />
         )
       ) : state.status === "unavailable" ? (
@@ -298,112 +261,6 @@ function RunBadge({ blocks }: { blocks: Block[] }) {
   );
 }
 
-/** The method values a waiting block will run with: the standard ones, or the user's (Settings). */
-function methodOf(options: CalibrationOptionsView | null): MethodValues | null {
-  if (!options) return null;
-  return options.standard ? options.defaults : options.values;
-}
-
-/** Why block `index` cannot open yet, or null when it is open (it ran, or it can run now). */
-function closedReason(blocks: Block[], index: number): string | null {
-  const block = blocks[index];
-  if (block.status !== "waiting" || index === 0) return null;
-  const before = blocks[index - 1];
-  if (before.status !== "finished") return `Opens when block ${index} has finished.`;
-  if (before.kind === "calibration" && (before.accepted ?? 0) < 2) {
-    return `Block ${index} accepted fewer than two parameter sets, so the next scale has no ranges to start from.`;
-  }
-  return null;
-}
-
-/** Block numbers (1-based) of each scale: [sensitivity analysis, calibration]. */
-function blockNumbers(blocks: Block[]): Record<CalibrationScale, [number, number]> {
-  const find = (scale: CalibrationScale, kind: Block["kind"]) =>
-    blocks.findIndex((b) => b.scale === scale && b.kind === kind) + 1;
-  return {
-    annual: [find("annual", "sensitivity"), find("annual", "calibration")],
-    monthly: [find("monthly", "sensitivity"), find("monthly", "calibration")],
-    daily: [find("daily", "sensitivity"), find("daily", "calibration")],
-  };
-}
-
-/** The calibration block of the scale before `scale`, whose accepted sets narrow its ranges. */
-function narrowingBlock(blocks: Block[], scale: CalibrationScale): CalibrationBlock | null {
-  const index = SCALES.indexOf(scale);
-  if (index === 0) return null;
-  const before = SCALES[index - 1];
-  return (
-    blocks.find((b): b is CalibrationBlock => b.kind === "calibration" && b.scale === before) ?? null
-  );
-}
-
-function narrowedRange(blocks: Block[], scale: CalibrationScale, key: string): { min: number; max: number } | null {
-  const block = narrowingBlock(blocks, scale);
-  if (!block || block.status !== "finished") return null;
-  const p = block.parameters.find((q) => q.key === key);
-  return p && p.newMin !== null && p.newMax !== null ? { min: p.newMin, max: p.newMax } : null;
-}
-
-/** The parameters a waiting block will test, from the setup. */
-function plannedParameters(setup: CalibrationSetup, scale: CalibrationScale, blocks: Block[]): BlockParameter[] {
-  return scaleRows(setup, scale)
-    .filter((r) => r.parameter.active)
-    .map(({ parameter: p, from }) => {
-      const range = from ? narrowedRange(blocks, scale, p.key) : null;
-      return {
-        key: p.key,
-        name: p.name,
-        change: p.change,
-        min: range?.min ?? p.min,
-        max: range?.max ?? p.max,
-        active: true,
-        rangeFrom: from ? "previous" : "initial",
-        muStar: null,
-        sigma: null,
-        group: null,
-        newMin: null,
-        newMax: null,
-      };
-    });
-}
-
-/** A waiting block as it will run: the setup's parameters and the method values of Settings. */
-function plannedBlock(block: Block, blocks: Block[], setup: CalibrationSetup | null, method: MethodValues | null): Block {
-  if (block.status !== "waiting") return block;
-  const parameters = setup ? plannedParameters(setup, block.scale, blocks) : block.parameters;
-  if (block.kind === "sensitivity") {
-    const settings = method ? { trajectories: method.trajectories, delta: method.delta } : block.settings;
-    return { ...block, parameters, settings };
-  }
-  const fit = block.scale === "annual" || !method ? null : method.fit[block.scale];
-  const settings = method
-    ? {
-        runs: method.runs,
-        rcPct: method.tolerances.rc,
-        bfiPct: method.tolerances.bfi,
-        etPct: method.tolerances.et,
-        nseMin: fit?.nse ?? null,
-        kgeMin: fit?.kge ?? null,
-      }
-    : block.settings;
-  return { ...block, parameters, settings };
-}
-
-function useAutosave(setup: CalibrationSetup | null): void {
-  // The setup as read or last saved: only a change from it is saved.
-  const last = useRef<CalibrationSetup | null>(null);
-  useEffect(() => {
-    if (!setup) return;
-    if (last.current === null) last.current = setup;
-    if (setup === last.current) return;
-    const id = window.setTimeout(() => {
-      last.current = setup;
-      void saveCalibrationSetup(setup).catch(() => undefined);
-    }, 500);
-    return () => window.clearTimeout(id);
-  }, [setup]);
-}
-
 /** Something to change before a block can run, and the step where it is changed. */
 interface Issue {
   text: string;
@@ -424,7 +281,7 @@ function CalibrationBody({
   onStarted: () => void;
 }) {
   const [setup, setSetup] = useState<CalibrationSetup | null>(initialSetup);
-  useAutosave(setup);
+  useSetupAutosave(setup);
   // The calibration set up on this screen ("app"), which it can run; one
   // started from the command line is only followed here.
   const own = setup !== null && (MOCK || view.name === "app");
@@ -501,41 +358,15 @@ function CalibrationBody({
     return list;
   };
 
-  const [starting, setStarting] = useState(false);
-  const [startError, setStartError] = useState<string | null>(null);
-  const run = async (index: number) => {
-    setStarting(true);
-    setStartError(null);
-    try {
-      if (setup) await saveCalibrationSetup(setup); // an edit made a moment ago counts
-      await startCalibrationBlock(raw[index].id);
-      onStarted();
-    } catch (err) {
-      setStartError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setStarting(false);
-    }
-  };
-  const stop = async () => {
-    setStartError(null);
-    try {
-      await stopCalibrationBlock();
-      onStarted();
-    } catch (err) {
-      setStartError(err instanceof Error ? err.message : String(err));
-    }
-  };
-  const reset = async (index: number) => {
-    setStartError(null);
-    await resetCalibrationBlock(raw[index].id);
-    onStarted();
-  };
+  // Start, stop and reset a block (lib/useCalibrationJob).
+  const actions = useBlockActions(setup, raw, onStarted);
+  const { starting, run, stop, reset } = actions;
+  const startError = actions.error;
   const startOver = async () => {
-    await newCalibration();
+    await actions.startOver();
     setSelected(0);
     setStep("data");
     setScale("annual");
-    onStarted();
   };
   // The block that goes on when asked: the next one, or the one stopped here.
   const resumable = own && stopped >= 0 && running < 0 ? stopped : -1;
@@ -724,34 +555,6 @@ function StatusLine({
           : null,
   ].filter(Boolean);
   return <div className="text-[12.5px] text-muted-foreground">{parts.join(" · ")}</div>;
-}
-
-/**
- * A calibration block uses the parameters and ranges of the sensitivity block
- * before it (same scale); only its narrowed ranges are its own. Once the
- * screening ran, a parameter it left out (Morris auto-drop) is off here.
- */
-function withScreenedParameters(blocks: Block[], index: number): Block {
-  const block = blocks[index];
-  const screen = blocks[index - 1];
-  if (block.kind !== "calibration" || !screen || screen.kind !== "sensitivity") return block;
-  const own = new Map(block.parameters.map((p) => [p.key, p]));
-  const parameters = screen.parameters.map((p) => ({
-    ...p,
-    active: p.active && (screen.status === "waiting" || own.has(p.key)),
-    muStar: null,
-    sigma: null,
-    group: null,
-    newMin: own.get(p.key)?.newMin ?? null,
-    newMax: own.get(p.key)?.newMax ?? null,
-  }));
-  return { ...block, parameters };
-}
-
-/** Block number (1-based) of the last sensitivity analysis up to `index`, or null. */
-function lastScreening(blocks: Block[], index: number): number | null {
-  for (let i = index; i >= 0; i--) if (blocks[i].kind === "sensitivity") return i + 1;
-  return null;
 }
 
 function Stepper({
