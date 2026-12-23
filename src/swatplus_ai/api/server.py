@@ -690,14 +690,22 @@ def create_app(
 
         The stations imported before stay, with the choices made for them
         (a channel chosen by hand, a position along the channel, being left
-        out); one imported again is read anew and keeps them too, unless
-        ``chosen`` (the channel picked for a ``Date,Flow`` series) says otherwise.
+        out). One imported again is read anew and comes back in: importing
+        it says it is wanted, so it is no longer left out; it keeps its
+        channel chosen by hand and its position, unless ``chosen`` (the
+        channel picked for a ``Date,Flow`` series) says otherwise.
         """
         kept = await asyncio.to_thread(read_saved_flow, folder)
         merged = merge_flows(kept, flow)
         saved = read_pairings(folder)
+        imported = {s.code for s in flow.stations}
         choices = [
-            p for p in (saved[2] if saved else ()) if chosen is None or p.station != chosen.station
+            # Paired again from scratch, at the position it had.
+            p.model_copy(update={"status": "unmatched", "channel_id": None})
+            if p.status == "excluded" and p.station in imported
+            else p
+            for p in (saved[2] if saved else ())
+            if chosen is None or p.station != chosen.station
         ]
         if chosen is not None:
             previous = next(

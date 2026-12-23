@@ -200,3 +200,20 @@ def test_position_and_left_out_stations_through_the_api(tmp_path: Path) -> None:
     assert (rows["USGS-1"]["match"], rows["USGS-1"]["position"]) == ("area", "inlet")
     unknown = client.post("/api/observed/station", json={"station": "NOPE", "included": False})
     assert unknown.status_code == 404
+
+
+def test_a_left_out_station_imported_again_comes_back(tmp_path: Path) -> None:
+    """Importing a station says it is wanted: it is no longer left out, and keeps its position."""
+    project = Path(shutil.copytree(FIXTURE, tmp_path / "TxtInOut"))
+    client = TestClient(server.create_app(project))
+    path = str(_two_stations(tmp_path))
+    client.post("/api/observed/import", json={"path": path})
+    client.post("/api/observed/station", json={"station": "USGS-1", "position": "inlet"})
+    for code in ("USGS-1", "USGS-2"):
+        client.post("/api/observed/station", json={"station": code, "included": False})
+
+    res = client.post("/api/observed/import", json={"path": path})
+    assert res.status_code == 200, res.text
+    rows = {r["code"]: r for r in res.json()["stations"]}
+    assert (rows["USGS-1"]["match"], rows["USGS-1"]["position"]) == ("area", "inlet")
+    assert rows["USGS-2"]["match"] != "excluded"
