@@ -935,7 +935,7 @@ function RunProgress({ status }: { status: RunStatus }) {
           ) : null}
           {status.state === "done" ? (
             <Button asChild size="sm">
-              <Link to="/evaluation/streamflow">Open Evaluation</Link>
+              <Link to="/evaluation/balance">Open Evaluation</Link>
             </Button>
           ) : null}
         </div>

@@ -58,7 +58,7 @@ export default function CalibrationFinalCard({
             </Button>
             {model ? (
               <Button asChild size="sm" className="h-8 gap-1.5">
-                <Link to={`/evaluation/streamflow?source=${encodeURIComponent(model.id)}`}>
+                <Link to="/evaluation/balance">
                   Go to Evaluation
                   <ArrowRight className="h-3.5 w-3.5" />
                 </Link>

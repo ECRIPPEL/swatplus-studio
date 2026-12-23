@@ -74,7 +74,7 @@ const NAV: NavItem[] = [
     badge: null,
     parts: [
       { to: "/evaluation/balance", label: "Water and Nutrient Balance" },
-      { to: "/evaluation/streamflow", label: "Streamflow" },
+      { to: "/evaluation/streamflow", label: "Time series" },
     ],
   },
 ];
