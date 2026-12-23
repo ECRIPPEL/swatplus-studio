@@ -63,7 +63,6 @@ export default function Rules() {
       <PageHeader
         overline="Resources"
         title="Rule catalog"
-        desc="Every check SWAT+ai can make on a project, in plain words. A rule only reports what it finds in your files; it never changes them."
       />
 
       <div className="flex flex-wrap items-center gap-2">

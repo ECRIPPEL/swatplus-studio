@@ -114,12 +114,7 @@ export default function AboutDialog({ onClose }: { onClose: () => void }) {
 
         <p className="mt-4 text-[13px] leading-relaxed">
           {info?.description ??
-            "Calibration and analysis of SWAT+ models: setup check, sensitivity analysis, calibration and evaluation."}
-        </p>
-        <p className="mt-2 text-[12.5px] leading-relaxed text-muted-foreground">
-          It checks a project&apos;s input files, runs SWAT+, follows a calibration and compares
-          the outputs with observed data. Everything runs on this computer; only a question to
-          the AI assistant, when you ask one, leaves it.
+            "Calibration and analysis of SWAT+ models: Setup check, Sensitivity analysis, Calibration, Evaluation and LLM-Assisted Diagnostics."}
         </p>
         {info ? (
           <p className="mt-2 text-[12.5px] text-muted-foreground">{info.status}</p>

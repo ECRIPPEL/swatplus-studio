@@ -236,7 +236,7 @@ def test_the_setup_comes_from_the_project_and_is_saved(project: Path) -> None:
     assert plan["blocks"][1]["settings"]["runs"] == 12  # Settings' values
 
 
-def test_blocks_run_one_at_a_time_in_order(project: Path) -> None:
+def test_a_start_runs_the_blocks_in_order_to_the_last(project: Path) -> None:
     client = TestClient(server.create_app(project))
     setup = client.get("/api/calibration/setup").json()
     setup["criteria"]["fit"] = False
@@ -259,19 +259,21 @@ def test_blocks_run_one_at_a_time_in_order(project: Path) -> None:
         "/api/calibration/start", json={"block": "iteration1/morris"}, headers=JSON
     )
     assert started.status_code == 202
-    assert _wait(client)["state"] == "done"
+    # Block 1 started: every block runs after it, with the setup of the start.
+    job = _wait(client)
+    assert (job["state"], job["block"]) == ("done", "iteration3/runs")
     view = client.get("/api/calibration").json()
     assert view["folder"] == "v1"
-    assert [b["status"] for b in view["blocks"][:2]] == ["finished", "waiting"]
+    assert [b["status"] for b in view["blocks"]] == ["finished"] * 6
+    assert all(b["accepted"] >= 2 for b in view["blocks"] if b["id"].endswith("/runs"))
+    v1 = project / "swatplusai" / "runs" / "calibration" / "v1"
+    assert (v1 / "final_ranges.csv").is_file()  # post-processed after the last block
+    record = json.loads((project / "swatplusai" / "project.json").read_text(encoding="utf-8"))
+    kept = [b["block"] for b in record["calibrations"][-1]["blocks"]]
+    assert kept == [b["id"] for b in view["blocks"]]  # each block kept as it ended
 
     again = client.post("/api/calibration/start", json={"block": "iteration1/morris"}, headers=JSON)
     assert again.status_code == 422 and "finished already" in again.json()["detail"]
-
-    client.post("/api/calibration/start", json={"block": "iteration1/runs"}, headers=JSON)
-    assert _wait(client)["state"] == "done"
-    blocks = client.get("/api/calibration").json()["blocks"]
-    assert [b["status"] for b in blocks[:3]] == ["finished", "finished", "waiting"]
-    assert blocks[1]["accepted"] >= 2
     assert (project / "swatplusai" / "runs" / "calibration" / "v1" / "observed_flow.csv").is_file()
 
     # A new calibration: the plan again, then a new folder; the first one stays.
@@ -282,7 +284,7 @@ def test_blocks_run_one_at_a_time_in_order(project: Path) -> None:
     assert client.get("/api/calibration").json()["folder"] == "v2"  # shown at once
     assert _wait(client)["state"] == "done"
     view = client.get("/api/calibration").json()
-    assert [b["status"] for b in view["blocks"][:2]] == ["finished", "waiting"]
+    assert [b["status"] for b in view["blocks"]] == ["finished"] * 6
     assert (
         project
         / "swatplusai"
@@ -293,6 +295,23 @@ def test_blocks_run_one_at_a_time_in_order(project: Path) -> None:
         / "runs"
         / "scores.csv"
     ).is_file()
+
+
+def test_a_later_scale_to_fix_refuses_the_start_of_block_1(project: Path) -> None:
+    """The blocks run with the setup of the start: a scale still to come is checked at once."""
+    client = TestClient(server.create_app(project))
+    setup = client.get("/api/calibration/setup").json()
+    setup["criteria"]["fit"] = False
+    # The monthly scale leaves out every parameter it carries from the annual one.
+    annual = [p["key"] for p in setup["scales"]["annual"]["own"] if p["active"]]
+    setup["scales"]["monthly"] = {"own": [], "dropped": annual}
+    client.post("/api/calibration/setup", json=setup, headers=JSON)
+    refused = client.post(
+        "/api/calibration/start", json={"block": "iteration1/morris"}, headers=JSON
+    )
+    assert refused.status_code == 422
+    assert refused.json()["detail"] == "block 3: monthly: switch on at least one parameter."
+    assert client.get("/api/calibration/job").json()["state"] == "idle"
 
 
 def test_a_stopped_block_shows_stopped_and_resumes(

@@ -265,11 +265,10 @@ export async function importObservedDownloads(
   downloads: DownloadChoice[]
 ): Promise<ObservedStations> {
   await sleep(1200);
-  mockObserved = {
-    source: downloads[0]?.path ?? null,
-    stations: MOCK_STATIONS.map((s) => ({ ...s, series: "Streamflow (00060), daily mean" })),
-  };
-  return mockObserved;
+  return mockAddStations(
+    downloads[0]?.path ?? "",
+    MOCK_STATIONS.map((s) => ({ ...s, series: "Streamflow (00060), daily mean" }))
+  );
 }
 
 export async function revealObservedFolder(): Promise<void> {
@@ -433,9 +432,11 @@ export async function importObserved(
 ): Promise<ObservedStations> {
   await sleep(900);
   if (series) {
+    // Named after the file, as the server names a Date,Flow series.
+    const code = path.split(/[\\/]/).pop()?.replace(/\.[^.]+$/, "") || "observedFlow";
     const station: ObservedStation = {
-      code: "observedFlow",
-      name: "observedFlow",
+      code,
+      name: code,
       lat: null,
       lon: null,
       areaKm2: null,
@@ -450,10 +451,16 @@ export async function importObserved(
       position: "outlet",
       series: `${series.timestep} mean (flow CSV)`,
     };
-    mockObserved = { source: path, stations: [station] };
-    return mockObserved;
+    return mockAddStations(path, [station]);
   }
-  mockObserved = { source: path, stations: MOCK_STATIONS };
+  return mockAddStations(path, MOCK_STATIONS);
+}
+
+/** An import adds to the stations there, as on the server; one imported again is replaced. */
+function mockAddStations(path: string, stations: ObservedStation[]): ObservedStations {
+  const codes = new Set(stations.map((s) => s.code));
+  const kept = (mockObserved?.stations ?? []).filter((s) => !codes.has(s.code));
+  mockObserved = { source: path, stations: [...kept, ...stations] };
   return mockObserved;
 }
 
@@ -800,8 +807,12 @@ function newMockCalibration(): CalibrationView {
   };
 }
 
+// A start runs every block after it, as the server does; a stop ends the chain.
+let mockChain = false;
+
 function advanceMockCalibration(): void {
   const now = Date.now();
+  const before = mockCalibration.blocks;
   mockCalibration = {
     ...mockCalibration,
     blocks: mockCalibration.blocks.map((b) => {
@@ -817,30 +828,17 @@ function advanceMockCalibration(): void {
       return { ...b, progress: { ...b.progress, ok, pending: b.progress.total - ok } };
     }),
   };
+  // The block that just finished hands over to the next one.
+  const ended = mockCalibration.blocks.findIndex(
+    (b, i) => before[i].status === "running" && b.status === "finished"
+  );
+  const next = mockCalibration.blocks[ended + 1];
+  if (mockChain && ended >= 0 && next && next.status === "waiting") startMockBlock(ended + 1);
+  else if (ended >= 0) mockChain = false;
 }
 
-export async function getCalibration(): Promise<CalibrationView> {
-  await sleep(300);
-  const asked = new URLSearchParams(window.location.search).get("example");
-  if ((asked === "new" || asked === "progress") && asked !== mockCalibrationMode) {
-    mockCalibrationMode = asked;
-    mockCalibration = asked === "new" ? newMockCalibration() : EXAMPLE_CALIBRATION;
-    mockBlockStarts.clear();
-  }
-  advanceMockCalibration();
-  return mockCalibration;
-}
-
-/** Start a waiting block whose block before has finished. */
-export async function startCalibrationBlock(id: string): Promise<CalibrationView> {
-  await sleep(300);
-  const index = mockCalibration.blocks.findIndex((b) => b.id === id);
-  const block = mockCalibration.blocks[index];
-  const before = mockCalibration.blocks[index - 1];
-  const startable = block && (block.status === "waiting" || block.status === "stopped");
-  if (!startable || (before && before.status !== "finished")) {
-    throw new Error(`block ${index + 1} cannot start yet`);
-  }
+function startMockBlock(index: number): void {
+  const id = mockCalibration.blocks[index].id;
   const total = EXAMPLE_CALIBRATION.blocks[index]?.progress?.total ?? 250;
   mockBlockStarts.set(id, Date.now());
   mockCalibration = {
@@ -855,6 +853,32 @@ export async function startCalibrationBlock(id: string): Promise<CalibrationView
         : b
     ),
   };
+}
+
+export async function getCalibration(): Promise<CalibrationView> {
+  await sleep(300);
+  const asked = new URLSearchParams(window.location.search).get("example");
+  if ((asked === "new" || asked === "progress") && asked !== mockCalibrationMode) {
+    mockCalibrationMode = asked;
+    mockCalibration = asked === "new" ? newMockCalibration() : EXAMPLE_CALIBRATION;
+    mockBlockStarts.clear();
+  }
+  advanceMockCalibration();
+  return mockCalibration;
+}
+
+/** Start a waiting block whose block before has finished; the ones after it follow. */
+export async function startCalibrationBlock(id: string): Promise<CalibrationView> {
+  await sleep(300);
+  const index = mockCalibration.blocks.findIndex((b) => b.id === id);
+  const block = mockCalibration.blocks[index];
+  const before = mockCalibration.blocks[index - 1];
+  const startable = block && (block.status === "waiting" || block.status === "stopped");
+  if (!startable || (before && before.status !== "finished")) {
+    throw new Error(`block ${index + 1} cannot start yet`);
+  }
+  mockChain = true;
+  startMockBlock(index);
   return mockCalibration;
 }
 
@@ -867,6 +891,7 @@ export async function getCalibrationJob(): Promise<CalibrationJob> {
 export async function stopCalibrationBlock(): Promise<CalibrationJob> {
   await sleep(200);
   advanceMockCalibration();
+  mockChain = false;
   mockBlockStarts.clear();
   mockCalibration = {
     ...mockCalibration,

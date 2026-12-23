@@ -158,13 +158,6 @@ export default function Settings() {
       <PageHeader
         overline="Resources"
         title="Settings"
-        desc={
-          tab === "general"
-            ? "A few choices about how the app looks and works on this computer. Nothing here changes your SWAT+ project."
-            : tab === "rules"
-              ? "Turn each rule of the Setup Check on or off, and change the limits of the rules that test a value against a range. The defaults are a starting point: an unusual basin or a modified SWAT+ may need others."
-              : "How a calibration searches for parameter values: runs, sampling, sensitivity analysis, when a run is accepted and how the ranges narrow. The standard method needs no change here."
-        }
       />
 
       <div className="flex gap-1 border-b border-border/70">

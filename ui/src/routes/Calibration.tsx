@@ -168,6 +168,9 @@ const RESUME_HINT =
   "No run was saved for a while: run swatplus-ai calibrate with the same YAML to resume where it stopped.";
 const OWN_RESUME_HINT = "Stopped. Resume it to go on from the runs already saved.";
 
+/** "Blocks 3 to 6" (or "Block 6"): a start at block `index` runs every block after it. */
+const chainLabel = (index: number, count: number, word = "Block") =>
+  index >= count - 1 ? `${word} ${index + 1}` : `${word}s ${index + 1} to ${count}`;
 const kindLabel = (block: Block) => (block.kind === "sensitivity" ? "Sensitivity analysis" : "Calibration");
 
 const pct = (value: number | null) => (value === null ? "–" : `${formatNumber(value * 100, 1)}%`);
@@ -298,9 +301,17 @@ function CalibrationBody({
   const stopped = raw.findIndex((b) => b.status === "stopped");
   const nothingRan = raw.every((b) => b.status === "waiting");
 
+  // The blocks run on to the last with the setup of their start: while they
+  // run, every step is locked, the scales still to come included.
+  const chainRuns = own && job?.state === "running";
+  const chainFrom = running >= 0 ? running : raw.findIndex((b) => b.id === job?.block);
+  const chainText =
+    chainRuns && chainFrom >= 0
+      ? `${chainLabel(chainFrom, raw.length)} ${chainFrom === raw.length - 1 ? "is" : "are"} running with these choices.`
+      : null;
   const lockText = (scale: CalibrationScale) => {
     const sa = raw.find((b) => b.scale === scale && b.kind === "sensitivity");
-    if (!sa || sa.status === "waiting") return null;
+    if (!sa || sa.status === "waiting") return chainText;
     const n = raw.indexOf(sa) + 1;
     return sa.status === "running" ? `Block ${n} is running with these choices.` : `Block ${n} ran with these choices.`;
   };
@@ -343,6 +354,10 @@ function CalibrationBody({
   const pIssues = Object.fromEntries(
     SCALES.map((s) => [s, setup ? parameterIssues(setup, s) : []])
   ) as Record<CalibrationScale, string[]>;
+
+  /** What must change in the setup before block `index` and those after it can run. */
+  const chainIssuesOf = (index: number): Issue[] =>
+    raw.flatMap((_, i) => (i >= index && raw[i].status !== "finished" ? issuesOf(i) : []));
 
   /** What must change in the setup before block `index` can run. */
   const issuesOf = (index: number): Issue[] => {
@@ -394,7 +409,7 @@ function CalibrationBody({
           criteria={planned?.criteria ?? null}
           isNext={selected === nextIndex}
           resumable={selected === resumable}
-          issues={own ? issuesOf(selected) : []}
+          issues={own ? chainIssuesOf(selected) : []}
           canStart={own}
           starting={starting}
           error={
@@ -836,7 +851,7 @@ function BlockCard({
               ) : null}
               <Button size="sm" className="h-8 gap-1.5" onClick={onRun} disabled={blocked || starting}>
                 {starting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Play className="h-3.5 w-3.5" />}
-                {resumable ? "Resume" : "Run"} block {index + 1}
+                {resumable ? "Resume" : "Run"} {chainLabel(index, blockCount, "block")}
               </Button>
             </div>
           ) : (

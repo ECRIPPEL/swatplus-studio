@@ -38,7 +38,7 @@ def about() -> dict[str, Any]:
         "name": "SWAT+ai",
         "version": None if __version__ == _UNKNOWN_VERSION else __version__,
         "description": (
-            "Calibration and analysis of SWAT+ models: setup check, sensitivity analysis, calibration and evaluation."
+            "Calibration and analysis of SWAT+ models: Setup check, Sensitivity analysis, Calibration, Evaluation and LLM-Assisted Diagnostics."
         ),
         "status": "Alpha: expect changes between versions.",
         "author": "Elzon Rippel",

@@ -104,9 +104,50 @@ def test_a_monthly_series_through_the_api(tmp_path: Path) -> None:
 
     # Changed by hand later, it is written again from what was kept: still monthly.
     saved = read_saved_flow(folder)
-    assert saved is not None and saved.timestep == "monthly"
+    assert saved is not None and saved.is_monthly(saved.stations[0])
     moved = client.post(
         "/api/observed/station", json={"station": "observedFlow", "position": "middle"}
     )
     assert moved.status_code == 200, moved.text
     assert not list(folder.glob("cha*_obs_daily_*.csv"))
+
+
+def test_a_second_csv_adds_its_station_and_keeps_the_first(tmp_path: Path) -> None:
+    """An import adds to the stations there: the first CSV stays, with the choices made for it."""
+    project = Path(shutil.copytree(FIXTURE, tmp_path / "TxtInOut"))
+    first = _csv(tmp_path / "upper.csv", "Date,Flow\n2000/1,1.0\n2000/2,2.0\n")
+    second = _csv(tmp_path / "lower.csv", "Date,Flow\n2000-01-01,5.0\n2000-01-02,6.0\n")
+    client = TestClient(server.create_app(project))
+    ask = {"path": str(first), "timestep": "monthly", "channelId": 1}
+    assert client.post("/api/observed/import", json=ask).status_code == 200
+    # Left out by the user, then a second station imported.
+    off = client.post("/api/observed/station", json={"station": "upper", "included": False})
+    assert off.status_code == 200, off.text
+    ask = {"path": str(second), "timestep": "daily", "channelId": 1}
+    res = client.post("/api/observed/import", json=ask)
+    assert res.status_code == 200, res.text
+    rows = {r["code"]: r for r in res.json()["stations"]}
+    assert set(rows) == {"upper", "lower"}
+    assert rows["upper"]["match"] == "excluded"  # still left out
+    assert (rows["lower"]["channelId"], rows["lower"]["match"]) == (1, "manual")
+    # Each keeps its own step: the monthly one has no daily file, the daily one has.
+    folder = project / "swatplusai" / "observed" / "streamflow"
+    saved = read_saved_flow(folder)
+    assert saved is not None
+    steps = {s.code: saved.is_monthly(s) for s in saved.stations}
+    assert steps == {"upper": True, "lower": False}
+    (gauge,) = read_gauge_index(folder / "obs_index.csv").gauges  # the one kept
+    assert gauge.code == "lower" and gauge.daily_file is not None
+
+    # The first one imported again on a channel picked for it: read anew, once, and back in.
+    again = _csv(first, "Date,Flow\n2000/1,1.5\n2000/2,2.5\n2000/3,3.5\n")
+    res = client.post(
+        "/api/observed/import", json={"path": str(again), "timestep": "monthly", "channelId": 1}
+    )
+    assert res.status_code == 200, res.text
+    codes = [r["code"] for r in res.json()["stations"]]
+    assert sorted(codes) == ["lower", "upper"]
+    saved = read_saved_flow(folder)
+    assert saved is not None
+    upper = saved.daily[saved.daily["station"] == "upper"]["flow"].tolist()
+    assert upper == [1.5, 2.5, 3.5]

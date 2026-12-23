@@ -81,8 +81,18 @@ const NAV: NavItem[] = [
 
 // Independent of the open project: they work before one is opened.
 const RESOURCES: NavItem[] = [
-  { to: "/rules", label: "Rule catalog", icon: Terminal },
-  { to: "/settings", label: "Settings", icon: Settings },
+  {
+    to: "/rules",
+    label: "Rule catalog",
+    icon: Terminal,
+    hint: "Evaluation rules for all steps in the project.",
+  },
+  {
+    to: "/settings",
+    label: "Settings",
+    icon: Settings,
+    hint: "General and advanced options for your projects.",
+  },
 ];
 
 /** Light or dark, next to Settings: one click switches. */
@@ -296,8 +306,13 @@ export default function Sidebar() {
         <div className="px-2 pb-1.5 pt-5 text-[10px] font-medium uppercase tracking-[0.14em] text-muted-foreground">
           Resources
         </div>
-        {RESOURCES.map(({ to, label, icon: Icon }) => (
-          <NavLink key={to} to={to} className={({ isActive }) => navClass(isActive, true)}>
+        {RESOURCES.map(({ to, label, icon: Icon, hint }) => (
+          <NavLink
+            key={to}
+            to={to}
+            title={hint}
+            className={({ isActive }) => navClass(isActive, true)}
+          >
             <Icon className="h-[14px] w-[14px]" strokeWidth={1.75} />
             <span className="flex-1 text-left">{label}</span>
           </NavLink>

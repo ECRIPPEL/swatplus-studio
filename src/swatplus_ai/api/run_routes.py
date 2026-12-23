@@ -194,6 +194,12 @@ def postprocess_calibration(
     )
 
 
+def chain_of(config: CalibrationConfig, block: str) -> tuple[str, ...]:
+    """The blocks a start at ``block`` runs: it and every one after it, up to the last."""
+    steps = step_names(config)
+    return steps[steps.index(block) : steps.index(last_step(config)) + 1]
+
+
 def _calibration_plan(
     project: TxtInOutProject, txtinout: Path, block: str, graph: BasinGraph | None = None
 ) -> tuple[CalibrationConfig, Path]:
@@ -257,11 +263,14 @@ def _calibration_plan(
                 "no ranges to start from: widen the ranges or the acceptance limits (Settings) "
                 "and start a new calibration"
             )
-    if block.endswith("/morris") and index > 0:
-        scale = SCALES[[f"iteration{i}/morris" for i in (1, 2, 3)].index(block)]
-        issues = setup_issues(view, scale)
-        if issues:
-            raise ValueError(" ".join(issues))
+    # The blocks run on to the last one with this setup, frozen at the start:
+    # the scales of the sensitivity blocks still to come are checked now.
+    screenings = [f"iteration{i}/morris" for i in (1, 2, 3)]
+    for later in chain_of(config, block):
+        if later in screenings and steps.index(later) > 0:
+            issues = setup_issues(view, SCALES[screenings.index(later)])
+            if issues:
+                raise ValueError(f"block {steps.index(later) + 1}: " + " ".join(issues))
     if project.observed is None:
         raise ValueError("import the observed streamflow on Home first")
     if not Path(config.observed.flow).is_file() or not started:
@@ -622,7 +631,7 @@ def register_run_routes(
 
     @app.post("/api/calibration/start")
     async def _start_calibration(request: Request) -> JSONResponse:
-        """Run the next block of the calibration set up on the screen, in the background."""
+        """Run the calibration set up on the screen from the block asked for to its last, in the background."""
         refused = json_only(request)
         if refused is not None:
             return refused
@@ -670,9 +679,10 @@ def register_run_routes(
             graph = started.state.basin_graph()
             postprocess_calibration(config, root, source.path, graph)
 
-        last = ask.block == last_step(config)
+        # The block asked for and every one after it, with the setup of now;
+        # each one is kept in the record as it ends.
         if not current.calibration.start(
-            config, root, ask.block, on_end=keep_block, after=after if last else None
+            config, root, chain_of(config, ask.block), on_end=keep_block, after=after
         ):
             detail = "a calibration block is running already"
             return JSONResponse(status_code=409, content={"detail": detail})

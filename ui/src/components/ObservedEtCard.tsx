@@ -49,7 +49,7 @@ export default function ObservedEtCard() {
           <div className="mt-0.5 text-[11.5px] text-muted-foreground">
             {current
               ? `${sourceLabel(current.source)} · ${current.lsus} of ${current.projectLsus} LSUs · ${month(current.firstMonth)} → ${month(current.lastMonth)} · ${formatNumber(current.months, 0)} LSU-months`
-              : "Monthly ET by landscape unit, for the Evaluation screen and the calibration: a CSV with one row per LSU and month (lsu, date, modis_et_mm or openet_et_mm), such as the Weather Extractor's mean over the QSWAT+ LSU polygons. lsu is the shapefile's LSUID."}
+              : "Import observed ET at LSU level for your project using Weather Extractor (QGIS plugin). Check the documentation for details of the input format."}
           </div>
         </div>
         <div className="flex shrink-0 gap-2">

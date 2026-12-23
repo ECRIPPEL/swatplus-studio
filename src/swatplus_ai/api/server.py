@@ -156,6 +156,7 @@ from swatplus_ai.observed.stations import (
     MatchStatus,
     Pairing,
     StationFlow,
+    merge_flows,
     pair_stations,
     peek_flow_csv,
     read_flow_series,
@@ -527,19 +528,15 @@ def create_app(
                     area_ratio=None,
                     status="manual",
                 )
-                return await _attach_stations(flow, [chosen])
+                folder = project_streamflow_dir(current.app.state.source.path)
+                return await _add_stations(folder, flow, chosen=chosen)
             elif ask.path:
                 flow = await asyncio.to_thread(read_station_flow, Path(ask.path))
             else:
                 raise ValueError("give the path of a flow CSV or the downloads to read")
         except (ValueError, OSError) as exc:
             return JSONResponse(status_code=422, content={"detail": str(exc)})
-        # A station imported again keeps the choices made for it: its channel
-        # chosen by hand, its position along the channel, being left out.
-        saved = read_pairings(project_streamflow_dir(current.app.state.source.path))
-        codes = {s.code for s in flow.stations}
-        kept = [p for p in (saved[2] if saved else ()) if p.station in codes]
-        return await _attach_stations(flow, kept)
+        return await _add_stations(project_streamflow_dir(current.app.state.source.path), flow)
 
     @app.post("/api/observed/peek")
     async def _peek_observed(request: Request) -> JSONResponse:
@@ -685,6 +682,33 @@ def create_app(
                 pair = pair.model_copy(update={"status": "area"})
         pairs[ask.station] = pair
         return await _attach_stations(flow, tuple(pairs.values()))
+
+    async def _add_stations(
+        folder: Path, flow: StationFlow, *, chosen: Pairing | None = None
+    ) -> JSONResponse:
+        """Add the stations of an import to those of the project, and pair them all.
+
+        The stations imported before stay, with the choices made for them
+        (a channel chosen by hand, a position along the channel, being left
+        out); one imported again is read anew and keeps them too, unless
+        ``chosen`` (the channel picked for a ``Date,Flow`` series) says otherwise.
+        """
+        kept = await asyncio.to_thread(read_saved_flow, folder)
+        merged = merge_flows(kept, flow)
+        saved = read_pairings(folder)
+        choices = [
+            p for p in (saved[2] if saved else ()) if chosen is None or p.station != chosen.station
+        ]
+        if chosen is not None:
+            previous = next(
+                (p for p in (saved[2] if saved else ()) if p.station == chosen.station), None
+            )
+            choices.append(
+                chosen
+                if previous is None
+                else chosen.model_copy(update={"position": previous.position})
+            )
+        return await _attach_stations(merged, choices)
 
     async def _attach_stations(flow: StationFlow, choices: Sequence[Pairing]) -> JSONResponse:
         """Pair (keeping the user's ``choices``), write the multisite files, attach them."""

@@ -144,7 +144,6 @@ export default function FindObservedDialog({
   const downloads = search?.downloads ?? [];
   // The path box differs from the folder last searched: Search applies it.
   const edited = search !== null && folder.trim() !== search.folder;
-  const awayFromProject = search !== null && search.folder !== search.projectFolder;
 
   return (
     <div
@@ -185,11 +184,6 @@ export default function FindObservedDialog({
           />
         ) : (
           <>
-        <p className="mt-2 text-[12.5px] leading-relaxed text-muted-foreground">
-          Choose the folder of a Weather Extractor download, or a folder above it: SWAT+ai looks
-          in it and up to three levels below. Browse, or type or paste the path.
-        </p>
-
         <form
           className="mt-3 flex items-center gap-2"
           onSubmit={(e) => {
@@ -242,16 +236,6 @@ export default function FindObservedDialog({
             <span className="text-destructive">{searchError}</span>
           ) : edited ? (
             <span className="text-muted-foreground">Press Search (or Enter) to look in this folder.</span>
-          ) : null}
-          {awayFromProject && search ? (
-            <button
-              type="button"
-              onClick={() => void find(search.projectFolder)}
-              disabled={busy !== null}
-              className="text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
-            >
-              Search the project&apos;s observed folder instead
-            </button>
           ) : null}
         </div>
 
@@ -313,15 +297,6 @@ export default function FindObservedDialog({
               </div>
             ))
           )}
-          {downloads.length && busy !== "searching" ? (
-            <p className="text-[11px] text-muted-foreground">
-              Each station keeps one series: its daily mean first, then tide-filtered values,
-              then continuous readings averaged by local day. Only the stations near the
-              project&apos;s channels are read; they are then paired with the channels by their
-              coordinates and drainage area, and their series are saved in the project, so the
-              download folder can stay where it is.
-            </p>
-          ) : null}
         </div>
 
         {error ? <p className="mt-3 text-[12px] text-destructive">{error}</p> : null}

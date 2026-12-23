@@ -30,6 +30,8 @@ the hydrographs, the evaluation rules and the calibration use them
 unchanged. :func:`write_pairings` keeps the stations,
 their daily flows and their pairing, so a pairing changed by hand is
 written again without reading the source (:func:`read_saved_flow`).
+:func:`merge_flows` adds the stations of an import to those kept, so a
+second file or download does not drop the first.
 Weather Extractor downloads are read by
 :mod:`swatplus_ai.observed.weather_extractor`.
 """
@@ -57,6 +59,7 @@ __all__ = [
     "Pairing",
     "Station",
     "StationFlow",
+    "merge_flows",
     "pair_stations",
     "peek_flow_csv",
     "read_flow_series",
@@ -116,6 +119,11 @@ class Station(BaseModel):
     # The dataset the daily series came from (a Weather Extractor download),
     # e.g. "Streamflow (00060), daily mean"; None for a flow CSV.
     series: str | None = None
+    # The file or download the station was imported from (its name), and
+    # whether its series is monthly; set when stations of several imports
+    # are kept together (:func:`merge_flows`).
+    source: str | None = None
+    monthly: bool = False
 
 
 class StationFlow(BaseModel):
@@ -123,6 +131,8 @@ class StationFlow(BaseModel):
 
     With ``timestep`` monthly the rows are months instead, dated at the
     month's end (a monthly ``Date,Flow`` file); the frame keeps its name.
+    Stations of several imports kept together say their own source and
+    step (:attr:`Station.source`, :attr:`Station.monthly`).
     """
 
     model_config = ConfigDict(frozen=True, arbitrary_types_allowed=True)
@@ -131,6 +141,14 @@ class StationFlow(BaseModel):
     stations: tuple[Station, ...]
     daily: pd.DataFrame  # columns: station, date (datetime64), flow (float)
     timestep: FlowStep = "daily"
+
+    def is_monthly(self, station: Station) -> bool:
+        """Whether ``station``'s series is monthly (month-end rows)."""
+        return self.timestep == "monthly" or station.monthly
+
+    def source_of(self, station: Station) -> str:
+        """The name of the file or download ``station`` came from."""
+        return station.source or self.source_path.name
 
 
 class Pairing(BaseModel):
@@ -488,6 +506,34 @@ def _pair(station: Station, row: object, status: MatchStatus) -> Pairing:
     )
 
 
+def merge_flows(kept: StationFlow | None, new: StationFlow) -> StationFlow:
+    """The stations of ``kept`` and ``new`` together: an import adds to what is there.
+
+    A station of ``new`` whose code is kept already replaces it (its series
+    read again); the others stay as they were. Each station says the
+    source and the step it came with, so a monthly ``Date,Flow`` file and a
+    daily download can be kept together. ``kept`` None: ``new`` alone.
+    """
+
+    def own(flow: StationFlow) -> list[Station]:
+        return [
+            s.model_copy(update={"source": flow.source_of(s), "monthly": flow.is_monthly(s)})
+            for s in flow.stations
+        ]
+
+    added = own(new)
+    codes = {s.code for s in added}
+    stations = [s for s in (own(kept) if kept is not None else []) if s.code not in codes]
+    frames = [new.daily]
+    if kept is not None and stations:
+        stay = {s.code for s in stations}
+        frames.insert(0, kept.daily[kept.daily["station"].isin(stay)])
+    daily = pd.concat(frames, ignore_index=True)
+    return StationFlow(
+        source_path=new.source_path, stations=(*stations, *added), daily=daily, timestep="daily"
+    )
+
+
 def write_gauge_index(folder: Path, flow: StationFlow, pairs: Sequence[Pairing]) -> Path:
     """Write the paired stations as ``obs_index.csv`` plus daily and monthly files.
 
@@ -509,7 +555,7 @@ def write_gauge_index(folder: Path, flow: StationFlow, pairs: Sequence[Pairing])
         safe = "".join(c if c.isalnum() or c in "-_" else "_" for c in pair.station)
         daily_name = f"cha{pair.channel_id:03d}_obs_daily_{safe}.csv"
         monthly_name = f"cha{pair.channel_id:03d}_obs_mon_{safe}.csv"
-        if flow.timestep == "daily":
+        if not flow.is_monthly(station):
             _write_series(folder / daily_name, series)
         else:
             daily_name = ""  # a monthly series has no daily file
@@ -517,7 +563,7 @@ def write_gauge_index(folder: Path, flow: StationFlow, pairs: Sequence[Pairing])
         _write_series(folder / monthly_name, monthly)
         rows.append(
             {
-                "source": flow.source_path.name,
+                "source": flow.source_of(station),
                 "code": pair.station,
                 "channel_id": pair.channel_id,
                 "channel_position": pair.position,
