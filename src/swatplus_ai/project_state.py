@@ -47,6 +47,13 @@ data, and stays in ``~/.swatplus-ai/config.toml``
 (:mod:`swatplus_ai.telemetry.config`). What a project folder must not
 decide (the SWAT+ executable to run) is kept in :func:`user_state_dir`.
 
+A TxtInOut may hold several SWAT+ai projects, one per **subproject**
+folder: ``swatplusai`` (v1), then ``swatplusai2``, ``swatplusai3``...,
+each started from zero by "Restart project" (:func:`new_subproject`),
+the earlier ones kept as they were. :func:`project_state_dir` names the
+one open (:func:`use_subproject`), else the one opened last. The
+project's name is one for all of them.
+
 A path may name a TxtInOut folder or a **SWAT+ Editor project** root
 (``Scenarios/<name>/TxtInOut/`` underneath); a root's state goes into
 the TxtInOut :func:`resolve_txtinout_dir` picks (``Default``, or the only
@@ -63,6 +70,7 @@ import contextlib
 import datetime
 import json
 import os
+import shutil
 import threading
 from collections.abc import Callable
 from pathlib import Path
@@ -155,7 +163,97 @@ def project_state_dir(path: Path) -> Path:
         txtinout = resolve_txtinout_dir(path)
     except ValueError:
         txtinout = Path(path)
-    return _absolute(txtinout) / STATE_DIR_NAME
+    folder = _absolute(txtinout)
+    chosen = _OPEN_SUBPROJECTS.get(folder)
+    if chosen is not None:
+        return chosen
+    found = _subproject_dirs(folder)
+    if len(found) <= 1:
+        return folder / STATE_DIR_NAME
+    # Opened in the same second: the newer subproject.
+    return max(found, key=lambda state: (_last_opened(state), subproject_number(state)))
+
+
+# The subproject open in this process, by TxtInOut (absolute).
+_OPEN_SUBPROJECTS: dict[Path, Path] = {}
+
+
+def _subproject_dir(txtinout: Path, number: int) -> Path:
+    return txtinout / (STATE_DIR_NAME if number == 1 else f"{STATE_DIR_NAME}{number}")
+
+
+def _subproject_dirs(txtinout: Path) -> list[Path]:
+    """The subproject folders of ``txtinout``, v1 first; they are numbered in turn."""
+    found = []
+    number = 1
+    while True:
+        folder = _subproject_dir(txtinout, number)
+        if folder.is_dir():
+            found.append(folder)
+        elif number > 1:
+            return found
+        number += 1
+
+
+def _last_opened(state: Path) -> str:
+    try:
+        known = json.loads((state / PROJECT_FILE_NAME).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return ""
+    when = known.get("last_opened") if isinstance(known, dict) else None
+    return when if isinstance(when, str) else ""
+
+
+def subproject_number(state: Path) -> int:
+    """1 for ``swatplusai``, 2 for ``swatplusai2``..."""
+    rest = Path(state).name[len(STATE_DIR_NAME) :]
+    return int(rest) if rest.isdigit() else 1
+
+
+def subprojects(path: Path) -> list[Path]:
+    """The subproject folders of the project at ``path`` (none before its first opening)."""
+    return _subproject_dirs(_absolute(resolve_txtinout_dir(path)))
+
+
+def use_subproject(path: Path, number: int) -> Path:
+    """Make subproject ``number`` the one open for ``path``; returns its folder.
+
+    :raises ValueError: when the project has no such subproject (v1 always
+        exists, made on its first opening).
+    """
+    txtinout = _absolute(resolve_txtinout_dir(path))
+    folder = _subproject_dir(txtinout, number)
+    if number != 1 and not folder.is_dir():
+        raise ValueError(f"the project has no v{number}")
+    _OPEN_SUBPROJECTS[txtinout] = folder
+    return folder
+
+
+def new_subproject(path: Path) -> Path:
+    """Start the project again from zero, in a new subproject; returns its folder.
+
+    The new folder (``swatplusai<N>``, the next number) gets the project's
+    name and the original copies of the input files SWAT+ai changed
+    (``runs/simulation/original/``: ``time.sim``, ``print.prt``,
+    ``codes.bsn``, ``file.cio``), which go back into the TxtInOut too. The
+    subprojects before it stay as they are. The new one is made the open one.
+    """
+    txtinout = _absolute(resolve_txtinout_dir(path))
+    current = project_state_dir(txtinout)
+    name, named = read_project_name(txtinout)
+    originals = current / "runs" / "simulation" / "original"
+    number = max((subproject_number(f) for f in _subproject_dirs(txtinout)), default=1) + 1
+    folder = _subproject_dir(txtinout, number)
+    kept = folder / "runs" / "simulation" / "original"
+    kept.mkdir(parents=True)
+    for original in sorted(originals.glob("*")) if originals.is_dir() else ():
+        if original.is_file():
+            shutil.copy2(original, kept / original.name)
+            shutil.copy2(original, txtinout / original.name)
+    _OPEN_SUBPROJECTS[txtinout] = folder
+    if named:
+        write_project_name(txtinout, name)
+    return folder
 
 
 def project_app_dir(path: Path) -> Path:
@@ -294,9 +392,16 @@ def update_manifest(path: Path, change: Callable[[dict[str, Any]], dict[str, Any
     so a crash never leaves half a record. Raises :class:`OSError` when the
     folder cannot be written.
     """
-    manifest = project_manifest_file(path)
+    _rewrite(project_manifest_file(path), change)
+
+
+def _rewrite(manifest: Path, change: Callable[[dict[str, Any]], dict[str, Any]]) -> None:
     with _MANIFEST_LOCK:
-        record = change(read_manifest(path))
+        try:
+            known = json.loads(manifest.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            known = {}
+        record = change(known if isinstance(known, dict) else {})
         manifest.parent.mkdir(parents=True, exist_ok=True)
         text = json.dumps(record, indent=2, ensure_ascii=False) + "\n"
         partial = manifest.with_name(manifest.name + ".partial")
@@ -326,6 +431,12 @@ def write_project_name(path: Path, name: str) -> str:
     if len(name) > _MAX_NAME:
         raise ValueError(f"a project name has at most {_MAX_NAME} characters")
     update_manifest(path, lambda record: record | {"name": name, "named": True})
+    # One name for the project: its other subprojects take it too.
+    current = project_state_dir(path)
+    for state in _subproject_dirs(current.parent):
+        manifest = state / PROJECT_FILE_NAME
+        if state != current and manifest.is_file():
+            _rewrite(manifest, lambda record: record | {"name": name, "named": True})
     return name
 
 
@@ -527,6 +638,7 @@ __all__ = [
     "default_project_name",
     "editor_project_root",
     "is_editor_project_root",
+    "new_subproject",
     "open_project_state",
     "project_app_dir",
     "project_bfi_dir",
@@ -555,8 +667,11 @@ __all__ = [
     "read_manifest",
     "read_project_name",
     "resolve_txtinout_dir",
+    "subproject_number",
+    "subprojects",
     "update_manifest",
     "upgrade_state_layout",
+    "use_subproject",
     "user_state_dir",
     "write_project_name",
 ]

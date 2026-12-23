@@ -23,6 +23,8 @@ export const {
   setProjectName,
   pickProjectFolder,
   openProject,
+  listSubprojects,
+  restartProject,
   getSetupCheck,
   runSetupCheck,
   streamFindingDetail,

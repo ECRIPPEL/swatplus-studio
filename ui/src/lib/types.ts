@@ -17,6 +17,7 @@ export type {
   LanduseSlice as LanduseClass,
   ProjectMeta,
   SetupCheckStatusVM as SetupCheckStatus,
+  SubprojectVM as Subproject,
 } from "./schemas";
 
 export type Severity = FindingVM["severity"];

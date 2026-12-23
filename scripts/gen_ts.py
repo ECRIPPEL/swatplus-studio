@@ -57,6 +57,7 @@ from swatplus_ai.api.models import (  # noqa: E402
     ProjectMeta,
     RuleSettingsVM,
     SetupCheckStatusVM,
+    SubprojectVM,
 )
 
 _MODELS = [
@@ -77,6 +78,7 @@ _MODELS = [
     (ProjectMeta, "validation"),
     (RuleSettingsVM, "validation"),  # brings RuleSettingVM and ThresholdVM
     (SetupCheckStatusVM, "validation"),
+    (SubprojectVM, "validation"),
 ]
 
 

@@ -45,6 +45,7 @@ import type {
   Timestep,
   LanduseClass,
   ProjectMeta,
+  Subproject,
   SetupCheckStatus,
   ObservedStation,
   ObservedStations,
@@ -94,7 +95,58 @@ function storedProjectName(): string | null {
 
 function mockProject(path: string): ProjectMeta {
   const name = storedProjectName();
-  return { ...(projectData as ProjectMeta), path, name: name ?? projectData.name, named: name !== null };
+  const { open, count } = mockSubprojects();
+  return {
+    ...(projectData as ProjectMeta),
+    path,
+    name: name ?? projectData.name,
+    named: name !== null,
+    subproject: open,
+    subprojects: count,
+  };
+}
+
+// The SWAT+ai projects of the example folder ("Restart project" adds one),
+// kept like the open project, so a reload shows the same.
+const MOCK_SUBPROJECTS_KEY = "swatplus-ai.mock.subprojects";
+
+function mockSubprojects(): { open: number; count: number } {
+  try {
+    const kept = JSON.parse(localStorage.getItem(MOCK_SUBPROJECTS_KEY) ?? "null");
+    if (kept && Number.isInteger(kept.open) && Number.isInteger(kept.count)) return kept;
+  } catch {
+    // Unreadable: one project, as a folder opened for the first time.
+  }
+  return { open: 1, count: 1 };
+}
+
+function keepMockSubprojects(next: { open: number; count: number }): void {
+  try {
+    localStorage.setItem(MOCK_SUBPROJECTS_KEY, JSON.stringify(next));
+  } catch {
+    // Private window: kept until the next reload.
+  }
+}
+
+export async function listSubprojects(_path: string): Promise<Subproject[]> {
+  await sleep(300);
+  const { count } = mockSubprojects();
+  return Array.from({ length: count }, (_, i) => ({
+    number: i + 1,
+    folder: i === 0 ? "swatplusai" : `swatplusai${i + 1}`,
+    firstOpened: `2026-12-${String(10 + i * 3).padStart(2, "0")}T09:00:00`,
+    lastOpened: `2026-12-${String(12 + i * 3).padStart(2, "0")}T17:30:00`,
+    runs: i === 0 ? 4 : 1,
+    calibrations: i === 0 ? 1 : 0,
+  }));
+}
+
+/** A new SWAT+ai project in the example folder, started from zero and opened. */
+export async function restartProject(): Promise<ProjectMeta> {
+  await sleep(1200);
+  const { count } = mockSubprojects();
+  keepMockSubprojects({ open: count + 1, count: count + 1 });
+  return mockProject(storedProjectPath() ?? "C:\\SWAT\\Robit");
 }
 
 export async function getProject(): Promise<ProjectMeta | null> {
@@ -681,8 +733,10 @@ export async function setStationChannel(
   return mockObserved;
 }
 
-export async function openProject(path: string): Promise<ProjectMeta> {
+export async function openProject(path: string, subproject?: number): Promise<ProjectMeta> {
   await sleep(1500);
+  const known = mockSubprojects();
+  if (subproject) keepMockSubprojects({ ...known, open: Math.min(subproject, known.count) });
   try {
     localStorage.setItem(MOCK_PROJECT_KEY, path);
   } catch {

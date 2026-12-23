@@ -114,6 +114,7 @@ from swatplus_ai.api.models import (
     RuleSettingsVM,
     RuleSettingVM,
     SetupCheckStatusVM,
+    SubprojectVM,
     ThresholdVM,
 )
 from swatplus_ai.api.network import basin_network
@@ -178,6 +179,7 @@ from swatplus_ai.parser.outputs.series import series_cache_dir
 from swatplus_ai.parser.txtinout import Progress, TxtInOutProject
 from swatplus_ai.project_record import note_analysis, note_opening, note_setup_check
 from swatplus_ai.project_state import (
+    new_subproject,
     open_project_state,
     project_chats_dir,
     project_observed_dir,
@@ -185,9 +187,13 @@ from swatplus_ai.project_state import (
     project_settings_dir,
     project_setup_check_file,
     project_setup_findings_file,
+    project_state_dir,
     project_streamflow_dir,
     read_project_name,
     resolve_txtinout_dir,
+    subproject_number,
+    subprojects,
+    use_subproject,
     write_project_name,
 )
 from swatplus_ai.prompts import (
@@ -414,24 +420,40 @@ def create_app(
         refused = json_only(request)
         if refused is not None:
             return refused
+        busy = _busy("opening another")
+        if busy is not None:
+            return busy
+        try:
+            ask = _OpenProjectRequest.model_validate(await request.json())
+            txtinout = resolve_txtinout_dir(Path(ask.path))
+            if ask.subproject is not None:
+                use_subproject(txtinout, ask.subproject)
+            return await _open(txtinout, Path(ask.path))
+        except ValueError as exc:
+            return JSONResponse(status_code=422, content={"detail": str(exc)})
+
+    def _busy(doing: str) -> JSONResponse | None:
+        """409 while SWAT+ runs in the open project (``doing``: "opening another")."""
         if current.run.running():
-            detail = "SWAT+ is running in the open project: stop the run before opening another"
+            detail = f"SWAT+ is running in the open project: stop the run before {doing}"
             return JSONResponse(status_code=409, content={"detail": detail})
         if current.calibration.running():
             detail = (
                 "a calibration block is running in the open project: stop it on the Calibration "
-                "screen before opening another"
+                f"screen before {doing}"
             )
             return JSONResponse(status_code=409, content={"detail": detail})
         if current.sensitivity.running():
             detail = (
                 "a sensitivity analysis is running in the open project: stop it on the "
-                "Sensitivity Analysis screen before opening another"
+                f"Sensitivity Analysis screen before {doing}"
             )
             return JSONResponse(status_code=409, content={"detail": detail})
+        return None
+
+    async def _open(txtinout: Path, asked: Path) -> JSONResponse:
+        """Read the project at ``txtinout`` (its subproject open) and make it the open one."""
         try:
-            ask = _OpenProjectRequest.model_validate(await request.json())
-            txtinout = resolve_txtinout_dir(Path(ask.path))
             opened = await asyncio.to_thread(
                 _project_app,
                 txtinout,
@@ -447,8 +469,42 @@ def create_app(
         current.check = _SetupCheck.restored(txtinout)
         _open_state(txtinout)
         if on_project_open is not None:
-            on_project_open(Path(ask.path))
-        return JSONResponse(content=opened.state.project_meta.model_dump(by_alias=True))
+            on_project_open(asked)
+        meta = opened.state.project_meta.model_copy(update=_subproject_fields(txtinout))
+        opened.state.project_meta = meta
+        return JSONResponse(content=meta.model_dump(by_alias=True))
+
+    @app.post("/api/project/subprojects")
+    async def _list_subprojects(request: Request) -> JSONResponse:
+        """The SWAT+ai projects of a folder, for the screen to ask which one to open."""
+        refused = json_only(request)
+        if refused is not None:
+            return refused
+        try:
+            ask = _OpenProjectRequest.model_validate(await request.json())
+            found = await asyncio.to_thread(_subproject_views, Path(ask.path))
+        except ValueError as exc:
+            return JSONResponse(status_code=422, content={"detail": str(exc)})
+        return JSONResponse(content=[v.model_dump(by_alias=True) for v in found])
+
+    @app.post("/api/project/restart")
+    async def _restart_project(request: Request) -> JSONResponse:
+        """Start the open project again from zero, in a new SWAT+ai project of its folder."""
+        refused = json_only(request)
+        if refused is not None:
+            return refused
+        if current.app is None:
+            return no_project_open("/api/project/restart")
+        busy = _busy("restarting the project")
+        if busy is not None:
+            return busy
+        txtinout: Path = current.app.state.source.path
+        try:
+            await asyncio.to_thread(new_subproject, txtinout)
+        except OSError as exc:
+            detail = f"cannot start a new SWAT+ai project in {txtinout}: {exc}"
+            return JSONResponse(status_code=503, content={"detail": detail})
+        return await _open(txtinout, txtinout)
 
     @app.post("/api/project/pick")
     async def _pick_project(request: Request) -> JSONResponse:
@@ -928,6 +984,48 @@ def _run_setup_check(
         _LOG.warning("cannot keep the setup check in %s's record", source.path, exc_info=True)
 
 
+def _subproject_fields(txtinout: Path) -> dict[str, int]:
+    """Which SWAT+ai project of the folder is open, and how many it has."""
+    try:
+        return {
+            "subproject": subproject_number(project_state_dir(txtinout)),
+            "subprojects": max(1, len(subprojects(txtinout))),
+        }
+    except ValueError:
+        return {}
+
+
+def _subproject_views(path: Path) -> list[SubprojectVM]:
+    """The SWAT+ai projects of the folder at ``path``, v1 first, with what each holds."""
+    views = []
+    for state in subprojects(path):
+        try:
+            known = json.loads((state / "project.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            known = {}
+        known = known if isinstance(known, dict) else {}
+
+        def text(key: str, record: dict[str, Any] = known) -> str | None:
+            value = record.get(key)
+            return value if isinstance(value, str) else None
+
+        def count(key: str, record: dict[str, Any] = known) -> int:
+            value = record.get(key)
+            return len(value) if isinstance(value, list) else 0
+
+        views.append(
+            SubprojectVM(
+                number=subproject_number(state),
+                folder=state.name,
+                first_opened=text("first_opened"),
+                last_opened=text("last_opened"),
+                runs=count("runs"),
+                calibrations=count("calibrations"),
+            )
+        )
+    return views
+
+
 def _open_state(txtinout: Path) -> None:
     """Create the project's swatplusai/ folder and record the opening (see project_state)."""
     try:
@@ -942,6 +1040,8 @@ _SERVER_PATHS = frozenset(
     {
         "/api/project/open",
         "/api/project/pick",
+        "/api/project/subprojects",
+        "/api/project/restart",
         "/api/setup-check",
         "/api/observed",
         "/api/observed/pick",
@@ -1329,6 +1429,9 @@ class _OpenProjectRequest(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     path: str = Field(min_length=1, max_length=1000)
+    # Which SWAT+ai project of the folder to open (1 is swatplusai); the
+    # one opened last when not given.
+    subproject: int | None = Field(default=None, ge=1, le=999)
 
 
 def _ask_folder() -> str | None:
@@ -1423,7 +1526,9 @@ def _project_app(
         openapi_url=None,
     )
     name, named = read_project_name(project_path)
-    app.state.project_meta = to_project_meta(project, ready_to_run=ready, name=name, named=named)
+    app.state.project_meta = to_project_meta(
+        project, ready_to_run=ready, name=name, named=named
+    ).model_copy(update=_subproject_fields(project_path))
     app.state.findings = findings
     app.state.base_project = base
     app.state.project = project

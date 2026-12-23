@@ -97,6 +97,23 @@ class ProjectMeta(BaseModel):
     outlet_lat: float
     outlet_lon: float
     biome: str
+    # The SWAT+ai project open in the folder (1 for swatplusai, 2 for
+    # swatplusai2...), and how many the folder has ("Restart project").
+    subproject: int = 1
+    subprojects: int = 1
+
+
+class SubprojectVM(BaseModel):
+    """One SWAT+ai project in a TxtInOut (``POST /api/project/subprojects``)."""
+
+    model_config = _vm_config()
+
+    number: int
+    folder: str
+    first_opened: str | None
+    last_opened: str | None
+    runs: int
+    calibrations: int
 
 
 class LanduseSlice(BaseModel):
@@ -847,6 +864,7 @@ __all__ = [
     "SensitivityBlockVM",
     "SensitivitySettingsVM",
     "Severity",
+    "SubprojectVM",
     "ThresholdVM",
     "WaterBalanceVM",
 ]

@@ -41,6 +41,7 @@ import type {
   Timestep,
   LanduseClass,
   ProjectMeta,
+  Subproject,
   SetupCheckStatus,
   ObservedStations,
   ObservedSearch,
@@ -320,8 +321,19 @@ export async function setStationChannel(
 }
 
 /** Read the project in `path` and make it the open one. */
-export async function openProject(path: string): Promise<ProjectMeta> {
-  return postJson<ProjectMeta>("/api/project/open", { path });
+/** Open the project at `path`; `subproject` picks one of its SWAT+ai projects (1 is swatplusai). */
+export async function openProject(path: string, subproject?: number): Promise<ProjectMeta> {
+  return postJson<ProjectMeta>("/api/project/open", subproject ? { path, subproject } : { path });
+}
+
+/** The SWAT+ai projects of the folder at `path` (swatplusai, swatplusai2...), v1 first. */
+export async function listSubprojects(path: string): Promise<Subproject[]> {
+  return postJson<Subproject[]>("/api/project/subprojects", { path });
+}
+
+/** Start the open project again from zero, in a new SWAT+ai project of its folder. */
+export async function restartProject(): Promise<ProjectMeta> {
+  return postJson<ProjectMeta>("/api/project/restart", {});
 }
 
 export async function getFindings(): Promise<Finding[]> {

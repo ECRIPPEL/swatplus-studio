@@ -2,22 +2,35 @@
 //
 // The app starts with the project the server has open (the last one used),
 // or none. Clicking the project box in the sidebar asks to confirm, then the
-// Windows folder dialog asks for the folder, and the server reads it. Every
-// screen is mounted again under a new `version` once a project opens, so
-// each one fetches the new project's data.
+// Windows folder dialog asks for the folder, and the server reads it; a
+// folder with several SWAT+ai projects (swatplusai, swatplusai2...) asks
+// which one first. "Restart project" starts the open one again from zero,
+// in a new SWAT+ai project of the same folder. Every screen is mounted
+// again under a new `version` once a project opens, so each one fetches
+// the new project's data.
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import OpenProjectDialog from "@/components/OpenProjectDialog";
 import ProjectNameDialog from "@/components/ProjectNameDialog";
-import { getProject, openProject, pickProjectFolder, setProjectName } from "@/lib/client";
-import type { ProjectMeta } from "@/lib/types";
+import {
+  getProject,
+  listSubprojects,
+  openProject,
+  pickProjectFolder,
+  restartProject,
+  setProjectName,
+} from "@/lib/client";
+import type { ProjectMeta, Subproject } from "@/lib/types";
 
 export type OpenStep =
   | { step: "closed" }
   | { step: "confirm" }
   | { step: "picking" }
+  | { step: "choosing"; path: string; subprojects: Subproject[] }
   | { step: "opening"; path: string }
+  | { step: "restart" }
+  | { step: "restarting" }
   | { step: "failed"; path: string; message: string };
 
 type ProjectState =
@@ -73,14 +86,36 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
       setOpenStep({ step: "closed" });
       return;
     }
+    // A folder with several SWAT+ai projects: which one, first.
+    const found = await listSubprojects(path).catch(() => [] as Subproject[]);
+    if (found.length > 1) {
+      setOpenStep({ step: "choosing", path, subprojects: found });
+      return;
+    }
+    await openAt(path);
+  }, []);
+
+  const openAt = useCallback(async (path: string, subproject?: number) => {
     setOpenStep({ step: "opening", path });
     try {
-      const project = await openProject(path);
+      const project = await openProject(path, subproject);
       setState({ status: "open", project });
       setVersion((v) => v + 1);
       setOpenStep({ step: "closed" });
     } catch (err) {
       setOpenStep({ step: "failed", path, message: err instanceof Error ? err.message : String(err) });
+    }
+  }, []);
+
+  const restart = useCallback(async () => {
+    setOpenStep({ step: "restarting" });
+    try {
+      const project = await restartProject();
+      setState({ status: "open", project });
+      setVersion((v) => v + 1);
+      setOpenStep({ step: "closed" });
+    } catch (err) {
+      setOpenStep({ step: "failed", path: "", message: err instanceof Error ? err.message : String(err) });
     }
   }, []);
 
@@ -103,6 +138,9 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
         step={openStep}
         current={value.project}
         onChooseFolder={() => void chooseFolder()}
+        onChoose={(path, subproject) => void openAt(path, subproject)}
+        onRestart={() => setOpenStep({ step: "restart" })}
+        onConfirmRestart={() => void restart()}
         onCancel={cancel}
       />
       {/* The first time a project opens, its name (the folder is often just TxtInOut). */}

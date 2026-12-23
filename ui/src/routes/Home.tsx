@@ -56,7 +56,18 @@ export default function Home() {
         overline="Project overview"
         title={
           opened ? (
-            <ProjectTitle name={opened.name} onRename={rename} />
+            <span className="inline-flex items-baseline gap-2">
+              <ProjectTitle name={opened.name} onRename={rename} />
+              {/* Which SWAT+ai project of the folder ("Restart project"): not part of the name. */}
+              {(opened.subprojects ?? 1) > 1 ? (
+                <span
+                  className="text-[15px] font-normal tracking-normal text-muted-foreground"
+                  title={`SWAT+ai project ${opened.subproject ?? 1} of ${opened.subprojects} in this folder`}
+                >
+                  v{opened.subproject ?? 1}
+                </span>
+              ) : null}
+            </span>
           ) : (
             project?.name ??
             (projectLoading ? <Skeleton className="h-8 w-48" /> : "Project unavailable")
