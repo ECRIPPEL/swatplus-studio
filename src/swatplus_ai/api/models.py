@@ -146,7 +146,9 @@ class HydrographPointVM(BaseModel):
 
     The points cover every day (or month end) of the gauge's common window,
     so a gap stays where it is in time: ``observed`` or ``simulated`` is
-    ``None`` on a step without that value. ``low`` and ``high`` (a
+    ``None`` on a step without that value. A gauge without an observed
+    value in the last run's period gets the run's simulated flow at its
+    channel, with ``observed`` ``None`` throughout. ``low`` and ``high`` (a
     calibrated model's 2.5 and 97.5 percentiles) are left out for the last
     run, and ``None`` on a step without the band.
     """

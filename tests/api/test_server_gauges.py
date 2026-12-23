@@ -123,6 +123,27 @@ def test_hydrograph_returns_the_paired_flows(
     assert seen[-1] == ("11110000", "monthly")
 
 
+def test_hydrograph_of_a_gauge_outside_the_run_period_is_the_simulated_alone(
+    monkeypatch: pytest.MonkeyPatch, observed_client: TestClient
+) -> None:
+    months = pd.date_range("1980-01-31", periods=2, freq="ME", name="date")
+    asked: list[str] = []
+
+    def simulated(project: Any, gauge: Any, *, timestep: str) -> Any:
+        asked.append(gauge.code)
+        return pd.Series([4.0, float("nan")], index=months).dropna()
+
+    monkeypatch.setattr(evaluation_routes, "project_gauge_pairs", lambda *a, **k: None)
+    monkeypatch.setattr(evaluation_routes, "project_gauge_simulated", simulated)
+    res = observed_client.get("/api/hydrograph", params={"gauge": "22220000"})
+    assert res.status_code == 200
+    assert res.json() == [{"date": "1980-01-31", "observed": None, "simulated": 4.0}]
+    assert asked == ["22220000"]
+    # Without a gauge named, no simulated flow stands in for a pair.
+    assert observed_client.get("/api/hydrograph").status_code == 404
+    assert asked == ["22220000"]
+
+
 def test_hydrograph_errors(observed_client: TestClient) -> None:
     assert observed_client.get("/api/hydrograph", params={"gauge": "999"}).status_code == 404
     assert observed_client.get("/api/hydrograph", params={"timestep": "yearly"}).status_code == 422

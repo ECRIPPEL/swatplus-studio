@@ -31,7 +31,6 @@ export default function App() {
             <EvaluationGate
               overline="Step 5 of 5"
               title="Water and Nutrient balance"
-              desc="Evaluates the annual average balances from SWAT+ outputs."
             >
               <EvaluationBalance />
             </EvaluationGate>
@@ -43,7 +42,6 @@ export default function App() {
             <EvaluationGate
               overline="Step 5 of 5"
               title="Evaluation"
-              desc="Evaluates the last run: water and nutrient balances, the fit to observed data and plant growth."
             >
               <EvaluationStreamflow />
             </EvaluationGate>

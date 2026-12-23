@@ -72,7 +72,7 @@ const evaluated = new Set<number>();
 interface EvaluationGateProps {
   overline: string;
   title: string;
-  desc: string;
+  desc?: string;
   children: ReactNode;
 }
 

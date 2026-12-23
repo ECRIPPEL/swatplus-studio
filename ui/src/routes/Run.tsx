@@ -490,7 +490,6 @@ export default function Run() {
       <PageHeader
         overline="Step 2 of 5"
         title="Run SWAT+"
-        desc="Runs the model simulation one time."
         actions={
           <div className="flex flex-col items-end gap-2">
             {running ? (

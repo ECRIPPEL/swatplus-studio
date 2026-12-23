@@ -334,10 +334,25 @@ def to_hydrograph_points(
     return points
 
 
+def to_simulated_points(flow: pd.Series) -> list[dict[str, object]]:
+    """``HydrographPointVM`` rows of a simulated flow alone: ``observed`` is ``None`` throughout.
+
+    For a gauge without an observed value in the run's period, so the plot
+    still shows the flow it would be compared with.
+    """
+    return [
+        HydrographPointVM(
+            date=when.date().isoformat(), observed=None, simulated=_finite(sim)
+        ).model_dump(by_alias=True, exclude_unset=True)
+        for when, sim in flow.sort_index().items()
+    ]
+
+
 __all__ = [
     "to_finding_vm",
     "to_gauge_fit_vms",
     "to_hydrograph_points",
     "to_landuse_slices",
     "to_project_meta",
+    "to_simulated_points",
 ]

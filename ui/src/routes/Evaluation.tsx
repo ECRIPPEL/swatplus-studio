@@ -45,7 +45,7 @@ import {
   getHydrograph,
   getObservedStations,
 } from "@/lib/client";
-import { lastDays, pairedCount, toBand } from "@/lib/hydrograph";
+import { lastDays, toBand } from "@/lib/hydrograph";
 import type { GaugeFit, Timestep } from "@/lib/types";
 import { dataOf, useEndpoint } from "@/lib/useEndpoint";
 import { cn, formatNumber } from "@/lib/utils";
@@ -117,11 +117,18 @@ export default function EvaluationStreamflow() {
     () => (gauges ?? []).filter((g) => g.timestep === timestep),
     [gauges, timestep]
   );
-  // The gauge the user picked, else the first one scored at this step.
+  // The gauge the user picked, else the first one scored at this step, else
+  // (for the last run) the first on a channel: the server then sends its
+  // simulated flow alone, drawn without the observed.
   const selected = useMemo(
-    () => rows.find((g) => g.code === picked) ?? rows.find((g) => g.note === null) ?? null,
-    [rows, picked]
+    () =>
+      rows.find((g) => g.code === picked) ??
+      rows.find((g) => g.note === null) ??
+      (calibrated ? undefined : rows.find((g) => g.channel !== null)) ??
+      null,
+    [rows, picked, calibrated]
   );
+  const scored = selected !== null && selected.note === null;
 
   // The hydrograph of the selected gauge only: none is asked for while no
   // gauge is selected or scored (the server would answer with any gauge).
@@ -133,7 +140,10 @@ export default function EvaluationStreamflow() {
   );
   const hydro = dataOf(hydroState);
 
-  const metrics = useMemo(() => (selected ? metricViews(selected) : null), [selected]);
+  const metrics = useMemo(
+    () => (selected && scored ? metricViews(selected) : null),
+    [selected, scored]
+  );
   // The channels of the gauges, offered first on the output plots.
   const gaugeChannels = useMemo(
     () => [...new Set((gauges ?? []).flatMap((g) => (g.channel ? [g.channel] : [])))],
@@ -153,18 +163,26 @@ export default function EvaluationStreamflow() {
     const shown = timestep === "daily" ? lastDays(hydro, 365) : hydro;
     return shown.map((d) => ({ ...d, band: toBand(d) }));
   }, [hydro, timestep]);
-  const shownPairs = hydroWindow ? pairedCount(hydroWindow) : 0;
+  // No observed value in what the chart shows: the legend says so.
+  const observedShown = !hydroWindow || hydroWindow.some((d) => d.observed !== null);
 
   // Gauges loaded, but none could be scored at this step (each row has a note).
-  const noneScored = gaugesState.status === "ready" && selected === null;
+  const ready = gaugesState.status === "ready";
+  const noneScored = ready && !rows.some((g) => g.note === null);
   const noneScoredText = `No gauge could be scored at the ${timestep} step; the gauge table says why.`;
+  const metricsText = noneScored
+    ? noneScoredText
+    : selected && !scored
+      ? `Gauge ${selected.code} could not be scored at the ${timestep} step: ${selected.note}.`
+      : null;
+  // Not even a gauge on a channel to draw the simulated flow of.
+  const nothingToDraw = ready && selected === null;
 
   return (
     <div className="mx-auto max-w-[1280px] space-y-6">
       <PageHeader
         overline="Step 5 of 5"
         title="Evaluation"
-        desc="Evaluates the last run, or a calibrated model: water and nutrient balances, the fit to observed data and plant growth."
       />
 
       <CollapsibleSection
@@ -227,9 +245,9 @@ export default function EvaluationStreamflow() {
                 display={m.fmt(m.value)}
               />
             ))
-          ) : noneScored ? (
+          ) : ready && metricsText ? (
             <div className="col-span-2 text-[12.5px] text-muted-foreground md:col-span-4">
-              {noneScoredText}
+              {metricsText}
             </div>
           ) : (
             <EndpointPlaceholder
@@ -245,7 +263,7 @@ export default function EvaluationStreamflow() {
 
         <Card result className="shadow-card">
           <CardHeader className="pb-2">
-            <CardTitle className="text-[14px] font-semibold">
+            <CardTitle className="text-center text-[14px] font-semibold">
               Observed vs simulated
               {selected ? ` · gauge ${selected.code} (${selected.channel ?? "channel unknown"})` : ""}
             </CardTitle>
@@ -254,22 +272,12 @@ export default function EvaluationStreamflow() {
                 <div>
                   {timestep === "daily" ? "Daily discharge (m³/s)" : "Monthly mean discharge (m³/s)"}
                   {hydroWindow && hydroWindow.length > 0
-                    ? ` · shown: ${hydroWindow[0].date} to ${hydroWindow.at(-1)?.date}` +
-                      (timestep === "daily" ? " (the last 365 days)" : " (the whole window)") +
-                      `, ${shownPairs} ${shownPairs === 1 ? "pair" : "pairs"}`
+                    ? ` · shown: ${hydroWindow[0].date} to ${hydroWindow.at(-1)?.date}`
                     : ""}
                   {calibrated
                     ? " · simulated: the mean of the accepted sets, with their 95 % band (2.5 to 97.5 percentiles)"
                     : ""}
                 </div>
-                {selected && selected.windowStart ? (
-                  <div>
-                    Metrics over the common window: {selected.windowStart} to {selected.windowEnd},{" "}
-                    {selected.nPairs} {selected.nPairs === 1 ? "pair" : "pairs"}.{" "}
-                    {timestep === "daily" ? "Days" : "Months"} without an observed value are left
-                    blank.
-                  </div>
-                ) : null}
               </div>
               {calibrated && selected ? (
                 <div
@@ -289,7 +297,7 @@ export default function EvaluationStreamflow() {
           </CardHeader>
           <CardContent>
             <div className="h-[340px]">
-              {noneScored ? (
+              {nothingToDraw ? (
                 <div className="flex h-full items-center justify-center text-[12.5px] text-muted-foreground">
                   {noneScoredText}
                 </div>
@@ -387,7 +395,15 @@ export default function EvaluationStreamflow() {
               )}
             </div>
             <div className="mt-3 flex items-center gap-4 text-[11px] text-muted-foreground">
-              <LegendSwatch color={OBSERVED_STROKE} label="Observed" dashed />
+              <LegendSwatch
+                color={OBSERVED_STROKE}
+                label={
+                  observedShown
+                    ? "Observed"
+                    : "Observed: no data found in this period for this channel"
+                }
+                dashed
+              />
               <LegendSwatch
                 color="hsl(var(--primary))"
                 label={calibrated ? "Simulated (mean of the accepted sets)" : "Simulated"}

@@ -198,6 +198,31 @@ def project_gauge_pairs(
         return None
 
 
+def project_gauge_simulated(
+    project: TxtInOutProject,
+    gauge: Gauge,
+    *,
+    timestep: Timestep,
+    series: SeriesAccessor | None = None,
+) -> pd.Series | None:
+    """The simulated flow at a gauge's channel alone, indexed by date.
+
+    For a gauge with no observed value in the run's period (or no observed
+    file at ``timestep``): the flow it would be compared with, at the same
+    position. ``None`` when the channel does not resolve or the run has no
+    flow for it.
+    """
+    channel = check_channels([gauge], project).names.get(gauge.code)
+    if channel is None:
+        return None
+    accessor = project.series if series is None else series
+    simulated, _ = _simulated_flow(accessor, {channel: gauge.position}, timestep)
+    if channel not in simulated.columns:
+        return None
+    flow = simulated[channel].dropna()
+    return flow if not flow.empty else None
+
+
 def monthly_means(daily: pd.DataFrame) -> pd.DataFrame:
     """Month-end means of a date-indexed frame, NaN for months with a missing day."""
     grouped = daily.resample("ME")
@@ -298,4 +323,5 @@ __all__ = [
     "monthly_means",
     "project_gauge_fits",
     "project_gauge_pairs",
+    "project_gauge_simulated",
 ]

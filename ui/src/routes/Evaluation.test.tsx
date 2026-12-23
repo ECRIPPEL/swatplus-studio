@@ -75,9 +75,28 @@ describe("Streamflow at gauges", () => {
   it("never asks for a hydrograph without a gauge", async () => {
     open();
     await release("sources", SOURCES);
-    await release("gauges:last", [gauge("monthly", 0.7, { note: "no monthly observed file" })]);
+    await release("gauges:last", [
+      gauge("monthly", 0.7, { channel: null, note: "channel id does not resolve in chandeg.con" }),
+    ]);
     expect([...pending.keys()].some((k) => k.startsWith("hydro:"))).toBe(false);
     expect(screen.getAllByText(/No gauge could be scored/).length).toBeGreaterThan(0);
+  });
+
+  it("draws the simulated flow of a gauge with no observed value in the run's period", async () => {
+    open();
+    await release("sources", SOURCES);
+    const note = "observed and simulated values do not overlap";
+    await release("gauges:last", [
+      gauge("monthly", 0.7, { windowStart: null, windowEnd: null, nPairs: 0, note }),
+    ]);
+    // No metric cards (the line stands in their place), but the simulated flow is drawn.
+    expect(screen.getByText(/No gauge could be scored at the monthly step/)).toBeTruthy();
+    await release("hydro:G1|monthly|last", [
+      { date: "1980-01-31", observed: null, simulated: 3 },
+      { date: "1980-02-29", observed: null, simulated: 4 },
+    ]);
+    expect(screen.getByText(/shown: 1980-01-31 to 1980-02-29$/)).toBeTruthy();
+    expect(screen.getByText("Observed: no data found in this period for this channel")).toBeTruthy();
   });
 
   it("shows no number of the previous source under the new one", async () => {
@@ -110,6 +129,6 @@ describe("Streamflow at gauges", () => {
       { date: "2020-12-30", observed: 2, simulated: 2 },
       { date: "2020-12-31", observed: null, simulated: 2 },
     ]);
-    expect(screen.getByText(/shown: 2020-12-30 to 2020-12-31 \(the last 365 days\), 1 pair/)).toBeTruthy();
+    expect(screen.getByText(/shown: 2020-12-30 to 2020-12-31$/)).toBeTruthy();
   });
 });

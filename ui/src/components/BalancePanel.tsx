@@ -94,9 +94,6 @@ export default function BalancePanel({
               <h1 className="text-[26px] font-semibold leading-[1.15] tracking-[-0.02em]">
                 Water and Nutrient balance
               </h1>
-              <p className="mt-1.5 max-w-2xl text-[13px] leading-relaxed text-muted-foreground">
-                Evaluates the annual average balances from SWAT+ outputs in {unit}.
-              </p>
             </div>
           ) : (
             <div>

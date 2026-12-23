@@ -113,7 +113,6 @@ export default function SetupCheck() {
       <PageHeader
         overline="Step 1 of 5"
         title="Setup Check"
-        desc="Reads the project's input files and lists what looks wrong before you run SWAT+."
         status={
           findings ? (
             <div className="flex items-center gap-2">

@@ -311,7 +311,6 @@ function Header({ actions }: { actions?: React.ReactNode }) {
     <PageHeader
       overline="Step 4 of 5"
       title="Validation"
-      desc="Runs the accepted parameter sets of a calibration over years it did not use, and shows how well they still fit."
       actions={actions}
     />
   );

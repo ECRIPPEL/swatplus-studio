@@ -227,6 +227,27 @@ def test_project_gauge_pairs_for_one_gauge(index: GaugeIndex, chandeg: ChandegCo
     assert project_gauge_pairs(chandeg, gauge, timestep="daily", series=_StubAccessor({})) is None  # type: ignore[arg-type]
 
 
+def test_project_gauge_simulated_is_the_flow_at_the_gauge(
+    index: GaugeIndex, chandeg: ChandegCon
+) -> None:
+    from swatplus_ai.observed import project_gauge_pairs, project_gauge_simulated
+
+    output = _daily_output(index)
+    accessor = _StubAccessor({"channel_sdmorph_day": output})
+    gauge = index.by_code("11110000")
+    flow = project_gauge_simulated(chandeg, gauge, timestep="daily", series=accessor)  # type: ignore[arg-type]
+    pairs = project_gauge_pairs(chandeg, gauge, timestep="daily", series=accessor)  # type: ignore[arg-type]
+    assert flow is not None and pairs is not None
+    # The same flow the gauge is scored on, over every date the run printed.
+    assert flow.reindex(pairs.pairs.index).tolist() == pairs.pairs["sim"].tolist()
+    # Another gauge, at its own channel and position.
+    other = index.by_code("22220000")
+    assert project_gauge_simulated(chandeg, other, timestep="daily", series=accessor) is not None  # type: ignore[arg-type]
+    assert (
+        project_gauge_simulated(chandeg, gauge, timestep="daily", series=_StubAccessor({})) is None
+    )  # type: ignore[arg-type]
+
+
 def test_the_gauge_position_sets_the_simulated_flow(index: GaugeIndex, chandeg: ChandegCon) -> None:
     """flo_in at the start of the channel, the mean in its middle, flo_out at its end."""
     from swatplus_ai.observed import project_gauge_pairs

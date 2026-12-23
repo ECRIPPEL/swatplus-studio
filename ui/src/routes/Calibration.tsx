@@ -182,7 +182,6 @@ export default function Calibration() {
       <PageHeader
         overline="Step 3 of 5"
         title="Calibration"
-        desc="Choose the data, the criteria and the parameters, then calibrate one scale at a time: the annual water balance, then monthly and daily streamflow."
         status={
           view ? (
             <div className="flex items-center gap-2">

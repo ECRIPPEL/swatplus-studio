@@ -26,16 +26,25 @@ type NavItem = {
   label: string;
   icon: typeof Droplets;
   badge?: string | number | null;
+  // what the module does, shown on hover
+  hint?: string;
   // the parts of the module, listed below it while it is open
   parts?: { to: string; label: string; end?: boolean }[];
 };
 
 // No badge until a count comes from the open project.
 const NAV: NavItem[] = [
-  { to: "/setup", label: "Setup Check", icon: Droplets, badge: null },
+  {
+    to: "/setup",
+    label: "Setup Check",
+    icon: Droplets,
+    badge: null,
+    hint: "Reads the project's input files and lists what looks wrong before you run SWAT+.",
+  },
   {
     to: "/run",
     label: "Run",
+    hint: "Runs the model simulation one time.",
     icon: Play,
     badge: null,
     parts: [
@@ -43,11 +52,24 @@ const NAV: NavItem[] = [
       { to: "/run/sensitivity", label: "Sensitivity Analysis" },
     ],
   },
-  { to: "/calibration", label: "Calibration", icon: Sliders, badge: null },
-  { to: "/validation", label: "Validation", icon: ShieldCheck, badge: null },
+  {
+    to: "/calibration",
+    label: "Calibration",
+    icon: Sliders,
+    badge: null,
+    hint: "Choose the data, the criteria and the parameters, then calibrate one scale at a time: the annual water balance, then monthly and daily streamflow.",
+  },
+  {
+    to: "/validation",
+    label: "Validation",
+    icon: ShieldCheck,
+    badge: null,
+    hint: "Runs the accepted parameter sets of a calibration over years it did not use, and shows how well they still fit.",
+  },
   {
     to: "/evaluation",
     label: "Evaluation",
+    hint: "Evaluates the last run, or a calibrated model: water and nutrient balances, the fit to observed data and plant growth.",
     icon: BarChart3,
     badge: null,
     parts: [
@@ -207,7 +229,7 @@ export default function Sidebar() {
         <div className="px-2 pb-1.5 pt-1 text-[10px] font-medium uppercase tracking-[0.14em] text-muted-foreground">
           Workspace
         </div>
-        {NAV.map(({ to, label, icon: Icon, badge, parts }) =>
+        {NAV.map(({ to, label, icon: Icon, badge, parts, hint }) =>
           !project ? (
             // The modules need a project; until one is open they only show.
             <div
@@ -223,6 +245,7 @@ export default function Sidebar() {
           <div key={to}>
           <NavLink
             to={to}
+            title={hint}
             className={({ isActive }) => navClass(isActive)}
           >
             {({ isActive }) => (

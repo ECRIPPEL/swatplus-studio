@@ -20,6 +20,7 @@ from fastapi.responses import JSONResponse
 from swatplus_ai.api.adapters import (
     to_gauge_fit_vms,
     to_hydrograph_points,
+    to_simulated_points,
 )
 from swatplus_ai.api.balance import to_balance_options_vm, to_balance_vm
 from swatplus_ai.api.common import (
@@ -56,6 +57,7 @@ from swatplus_ai.observed import (
     check_channels,
     project_gauge_fits,
     project_gauge_pairs,
+    project_gauge_simulated,
 )
 from swatplus_ai.observed.align import align_series
 from swatplus_ai.observed.evaluate import gauge_fits as score_gauges
@@ -205,6 +207,12 @@ def register_evaluation_routes(
                 pairs = project_gauge_pairs(project, candidate, timestep=timestep)
                 if pairs is not None:
                     return JSONResponse(content=to_hydrograph_points(pairs))
+            # A named gauge with no observed value in the run's period: its
+            # channel's simulated flow alone, every observed value null.
+            if source == "last" and gauge is not None:
+                flow = project_gauge_simulated(project, candidates[0], timestep=timestep)
+                if flow is not None:
+                    return JSONResponse(content=to_simulated_points(flow))
         which = "any gauge" if gauge is None else f"gauge {gauge}"
         return JSONResponse(
             status_code=404,
