@@ -244,12 +244,16 @@ def test_a_start_runs_the_blocks_in_order_to_the_last(project: Path) -> None:
     client.post("/api/calibration/setup", json=setup, headers=JSON)
 
     assert setup["printed"] == {"start": "2001-01-01", "end": "2001-12-31"}
+    # The calibration's warm-up is the Run screen's until changed: 1 year here.
+    assert (setup["warmupYears"], setup["run"]) == (1, {"start": "2000-01-01", "end": "2001-12-31"})
     outside = setup | {"window": {"start": "2000-01-01", "end": "2001-12-31"}}
     client.post("/api/calibration/setup", json=outside, headers=JSON)
     refused = client.post(
         "/api/calibration/start", json={"block": "iteration1/morris"}, headers=JSON
     )
-    assert refused.status_code == 422 and "simulates and prints" in refused.json()["detail"]
+    assert (
+        refused.status_code == 422 and "inside the Run screen's period" in refused.json()["detail"]
+    )
     client.post("/api/calibration/setup", json=setup, headers=JSON)
 
     early = client.post("/api/calibration/start", json={"block": "iteration1/runs"}, headers=JSON)
@@ -268,6 +272,9 @@ def test_a_start_runs_the_blocks_in_order_to_the_last(project: Path) -> None:
     assert all(b["accepted"] >= 2 for b in view["blocks"] if b["id"].endswith("/runs"))
     v1 = project / "swatplus_studio_v1" / "runs" / "calibration" / "v1"
     assert (v1 / "final_ranges.csv").is_file()  # post-processed after the last block
+    # Every run simulated the period compared and its warm-up year before it.
+    stored = json.loads((v1 / "calibration.json").read_text(encoding="utf-8"))
+    assert stored["simulation"] == {"first_year": 2000, "last_year": 2001, "warmup_years": 1}
     record = json.loads(
         (project / "swatplus_studio_v1" / "project.json").read_text(encoding="utf-8")
     )

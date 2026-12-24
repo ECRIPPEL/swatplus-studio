@@ -184,8 +184,6 @@ def test_bad_dates_raise_with_line(write_csv: WriteCsv, text: str, reason: str) 
         ("1,5", "expected 2 comma-separated fields"),
         ("inf", "is not a finite number"),
         ("nan", "is not a finite number"),
-        ("-999", "is negative"),
-        ("-0.5", "is negative"),
     ],
 )
 def test_bad_flow_values_raise_with_line(write_csv: WriteCsv, token: str, reason: str) -> None:
@@ -196,10 +194,15 @@ def test_bad_flow_values_raise_with_line(write_csv: WriteCsv, token: str, reason
     assert info.value.line_no == 4
 
 
-def test_negative_flow_message_points_at_the_missing_value_markers(write_csv: WriteCsv) -> None:
-    path = write_csv("d.csv", "Date,Flow", "2020-01-01,-9999")
-    with pytest.raises(ObservedDataError, match="NA or an empty field"):
-        read_observed_series(path, "daily")
+def test_a_negative_flow_is_a_missing_value(write_csv: WriteCsv) -> None:
+    """-99 (the Weather Extractor's mark), -999 or any negative: no value that day."""
+    path = write_csv(
+        "d.csv", "Date,Flow", "2020-01-01,-99.0000", "2020-01-02,-999", "2020-01-03,2.5",
+        "2020-01-04,-0.5", "2020-01-05,0",
+    )  # fmt: skip
+    series = read_observed_series(path, "daily")
+    assert series.flow.isna().tolist() == [True, True, False, True, False]
+    assert (series.n_missing, series.n_valid) == (3, 2)
 
 
 def test_short_row_raises(write_csv: WriteCsv) -> None:

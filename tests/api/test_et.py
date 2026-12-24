@@ -194,7 +194,9 @@ def test_the_calibration_compares_the_imported_et(project_dir: Path, tmp_path: P
         fit=False,
         bfi=False,
     )
-    view = view.model_copy(update={"stations": (station,), "printed": None})
+    # The fixture runs 2000-2001; the run must cover 2002 and its warm-up year.
+    run = Period(start=date(2001, 1, 1), end=date(2003, 12, 31))
+    view = view.model_copy(update={"stations": (station,), "printed": None, "run": run})
 
     def config(et_on: bool) -> object:
         criteria = view.criteria.model_copy(update={"et": et_on})

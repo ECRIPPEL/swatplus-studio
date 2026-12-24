@@ -138,6 +138,28 @@ class Window(_Model):
     end: date | None = None
 
 
+class SimulationYears(_Model):
+    """The years every run of the calibration simulates, its own warm-up first.
+
+    The runs simulate ``first_year`` to ``last_year`` (``time.sim``) and
+    print after ``warmup_years`` (``print.prt`` ``nyskip``), whatever the
+    project's own period; without it they keep the project's period.
+    """
+
+    first_year: int
+    last_year: int
+    warmup_years: int = Field(default=0, ge=0)
+
+    @model_validator(mode="after")
+    def _ordered(self) -> Self:
+        if not self.first_year + self.warmup_years <= self.last_year:
+            raise ValueError(
+                f"simulation {self.first_year}-{self.last_year} with {self.warmup_years} warm-up "
+                "years prints nothing"
+            )
+        return self
+
+
 class ValidationConfig(_Model):
     """Split-sample validation: the last iteration's accepted sets run over other years.
 
@@ -177,6 +199,9 @@ class CalibrationConfig(_Model):
     timeout_s: float | None = Field(default=None, gt=0)
     runs_dir: Path | None = None
     window: Window = Window()
+    # The years the runs simulate, with their warm-up (the Calibration
+    # screen sets it); None: the project's period (time.sim, print.prt).
+    simulation: SimulationYears | None = None
     observed: ObservedConfig
     gauges: GaugeConfig
     et_lsus: tuple[int, ...] | None = None  # LSUIDs (rout_unit.con gis_id); default: the file's

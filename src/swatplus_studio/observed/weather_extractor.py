@@ -366,6 +366,7 @@ def _read_daily(file: Path, dataset: FlowDataset) -> pd.Series | None:
     frame = pd.read_csv(file, usecols=["date", column])
     dates = pd.to_datetime(frame["date"], errors="coerce")
     flow = pd.to_numeric(frame[column], errors="coerce") * factor
+    flow = flow.mask(flow < 0)  # -99 and other negatives: no value that day
     series = pd.Series(flow.values, index=dates).dropna()
     series = series[series.index.notna()]
     return series[~series.index.duplicated()].sort_index()
@@ -398,6 +399,7 @@ def _read_continuous(file: Path, lon: float | None) -> pd.Series | None:
         flow = pd.to_numeric(frame["value"], errors="coerce") * _CFS_TO_M3S
     else:
         return None
+    flow = flow.mask(flow < 0)  # -99 and other negatives: no reading
     when = pd.to_datetime(frame["datetime_utc"], utc=True, errors="coerce", format="ISO8601")
     readings = pd.DataFrame({"when": when, "flow": flow}).dropna()
     readings = readings.drop_duplicates(subset="when")

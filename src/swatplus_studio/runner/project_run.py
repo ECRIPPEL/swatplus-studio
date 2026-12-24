@@ -497,7 +497,10 @@ class ProjectRun:
             self._finish(on_end, state="stopped", finished_at=_now(), log=log_lines)
             return
         if code != 0 or not success:
-            last = " | ".join(line.strip() for line in list(tail)[-4:] if line.strip())
+            # SWAT+'s last words, before its progress began too: a file it cannot read
+            # stops it there ("The output object ... is not a valid object").
+            written = [line.strip() for line in log_lines if line.strip()]
+            last = " | ".join(written[-4:])
             detail = f"SWAT+ ended with exit code {code}" + (f": {last}" if last else "")
             self._finish(on_end, state="failed", finished_at=_now(), log=log_lines, error=detail)
             return

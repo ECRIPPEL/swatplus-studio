@@ -139,3 +139,10 @@ def test_flow_series_by_channel() -> None:
         }
     )
     assert list(observed_flows(long)[33].index.day) == [1, 2]
+
+
+def test_a_negative_flow_in_the_long_csv_is_missing(tmp_path: Path) -> None:
+    path = tmp_path / "flow.csv"
+    path.write_text("channel,date,flow\n1,2000-01-01,-99\n1,2000-01-02,3.5\n", encoding="utf-8")
+    flow = read_flow_long(path)
+    assert flow["flow"].isna().tolist() == [True, False]

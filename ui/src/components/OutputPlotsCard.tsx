@@ -96,10 +96,6 @@ export default function OutputPlotsCard({ suggested = [] }: { suggested?: string
     <Card result className="shadow-card">
       <CardHeader className="pb-2">
         <CardTitle className="text-[14px] font-semibold">Model outputs</CardTitle>
-        <div className="text-[11.5px] text-muted-foreground">
-          Plot any variable of the channel, aquifer and HRU outputs SWAT+ printed by day or
-          month: pick the output, the variable and up to twelve objects.
-        </div>
       </CardHeader>
       <CardContent className="space-y-6">
         {error ? <p className="text-[12.5px] text-muted-foreground">{error}</p> : null}

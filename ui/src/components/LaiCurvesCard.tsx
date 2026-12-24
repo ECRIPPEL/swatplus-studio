@@ -46,10 +46,6 @@ export default function LaiCurvesCard() {
     <Card result className="shadow-card">
       <CardHeader className="pb-2">
         <CardTitle className="text-[15px] font-semibold">Plant growth: LAI by land use</CardTitle>
-        <div className="text-[12px] text-muted-foreground">
-          The leaf area index through the year, area-weighted over each land use's HRUs: does it green up,
-          peak and senesce when and as much as the plant should?
-        </div>
       </CardHeader>
       <CardContent>
         {curves ? (
@@ -145,10 +141,6 @@ function LaiBody({ curves }: { curves: LaiCurves }) {
               </button>
             );
           })}
-        </div>
-        <div className="text-[11px] text-muted-foreground">
-          Up to {MAX_SELECTED} land uses at a time, largest first. With one land use, its plants' lai_pot (dashed) and
-          lai_min (dotted) are drawn.
         </div>
       </div>
 

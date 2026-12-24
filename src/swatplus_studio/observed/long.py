@@ -45,8 +45,8 @@ def read_flow_long(path: Path) -> pd.DataFrame:
             if text is None
             else parse_float(text, path=path, line_no=row.line_no, column="flow")
         )
-        if flow < 0:
-            raise ObservedDataError(path, row.line_no, f"negative flow {flow:g}")
+        if flow < 0:  # flow cannot be negative: a missing-value code (-99)
+            flow = float("nan")
         key = (channel, day)
         if key in seen:
             raise ObservedDataError(

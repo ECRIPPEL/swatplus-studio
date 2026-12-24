@@ -91,9 +91,18 @@ export interface CalibrationSetup {
   criteria: { fit: boolean; bfi: boolean; et: boolean };
   et: EtData | null;
   window: { start: string; end: string };
-  // the days the model simulates and prints (time.sim after the warm-up years)
+  // the days the Run screen's model run prints (time.sim after the warm-up years)
   printed: { start: string; end: string } | null;
+  // the calibration's warm-up: its runs simulate from that many years before the
+  // period compared to its end, inside the Run screen's period (`run`)
+  warmupYears: number;
+  run: { start: string; end: string } | null;
   scales: Record<CalibrationScale, ScaleSetup>;
+}
+
+/** The first and last year the calibration's runs simulate, the warm-up included. */
+export function simulatedYears(setup: CalibrationSetup): [number, number] {
+  return [Number(setup.window.start.slice(0, 4)) - setup.warmupYears, Number(setup.window.end.slice(0, 4))];
 }
 
 export const SCALES: CalibrationScale[] = ["annual", "monthly", "daily"];
@@ -173,10 +182,11 @@ export function dataIssues(setup: CalibrationSetup): string[] {
   const issues: string[] = [];
   if (setup.stations.length === 0) issues.push("Import the observed streamflow on Home.");
   if (!(setup.window.start < setup.window.end)) issues.push("The period compared must end after it starts.");
-  const printed = setup.printed;
-  if (printed && (setup.window.start < printed.start || setup.window.end > printed.end))
+  const run = setup.run;
+  const [first] = simulatedYears(setup);
+  if (run && (first < Number(run.start.slice(0, 4)) || setup.window.end > run.end))
     issues.push(
-      `The period compared must lie inside the days the model simulates and prints, ${printed.start} to ${printed.end}: change it, or the run period on the Run screen.`
+      `The period compared, with its ${setup.warmupYears} warm-up years before it, must lie inside the Run screen's period, ${run.start} to ${run.end}: change it or the warm-up, or the run period on the Run screen.`
     );
   return issues;
 }
@@ -343,6 +353,8 @@ function standardSetup(): CalibrationSetup {
     et: { file: "et_monthly_lsu.csv", source: "modis", lsus: MOCK_ET_IMPORT.lsus, firstDate: "2001-01-01", lastDate: "2012-12-31" },
     window: { start: "1993-01-01", end: "1997-12-31" },
     printed: { start: "1993-01-01", end: "2013-12-31" },
+    warmupYears: 3,
+    run: { start: "1990-01-01", end: "2013-12-31" },
     scales: {
       annual: { own: STANDARD_ANNUAL.map((p) => ({ ...p })), dropped: [] },
       monthly: { own: [], dropped: [] },

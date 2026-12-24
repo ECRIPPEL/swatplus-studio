@@ -11,9 +11,10 @@ Format, per the HMSCal README ("Observed Data") and the shipped example
   ambiguous and are not guessed;
 * ``Flow`` is streamflow in m³/s. Missing values are ``NA`` (daily
   files, R ``write.csv``) or an empty field (monthly files); ``NaN`` is
-  accepted too. The example uses no numeric sentinel. A negative value
-  raises, because flow cannot be negative and a code such as ``-999``
-  must not reach a metric as data; zero is valid (intermittent rivers);
+  accepted too. A negative value is missing too: flow cannot be negative,
+  and a missing-value code such as ``-99`` or ``-999`` (the Weather
+  Extractor's -99) must not reach a metric as data; zero is valid
+  (intermittent rivers);
 * monthly rows are dated at the **month end** in every example file
   (Feb 29 in leap years), although the README says to date them on the
   1st. HMSCal floors both observed and simulated dates to the month
@@ -130,14 +131,8 @@ def _parse_flow(text: str, *, path: Path, line_no: int) -> float:
     if text in MISSING_TOKENS:
         return math.nan
     value = parse_float(text, path=path, line_no=line_no, column=_FLOW_COLUMN)
-    if value < 0:
-        raise ObservedDataError(
-            path,
-            line_no,
-            f"{_FLOW_COLUMN} {text!r} is negative; flow in m3/s cannot be, and a "
-            "missing-value code must be written as NA or an empty field",
-        )
-    return value
+    # Flow cannot be negative: a value below zero is a missing-value code (-99).
+    return math.nan if value < 0 else value
 
 
 def _convention(days: set[str]) -> MonthConvention:
@@ -153,7 +148,7 @@ def read_observed_series(path: Path, timestep: Timestep) -> ObservedSeries:
 
     Raises :class:`~swatplus_studio.observed.ObservedDataError` (path and
     line) for a missing file, a bad header, a malformed row, an invalid
-    date, a non-numeric or negative flow, a repeated date (or month), or
+    date, a non-numeric flow, a repeated date (or month), or
     a file without data rows. Raises ``ValueError`` for an unknown
     ``timestep``.
     """

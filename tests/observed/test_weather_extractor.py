@@ -377,3 +377,27 @@ def test_an_ana_download_is_found_and_imported_through_the_api(tmp_path: Path) -
     (station,) = res.json()["stations"]  # the far one is not read
     assert station["code"] == "ANA-100" and station["channelName"] == "cha001"
     assert station["match"] == "area_far"  # 4 km from cha001's centroid, 2 % off its area
+
+
+def test_a_usgs_daily_value_of_minus_99_is_no_value(tmp_path: Path) -> None:
+    """The Weather Extractor marks a day without a value with -99: it is not a flow."""
+    from swatplus_studio.observed.weather_extractor import FlowDataset, _read_daily
+
+    file = tmp_path / "USGS-1_daily.csv"
+    file.write_text(
+        "date,streamflow_m3s\n2020-01-01,-99.0000\n2020-01-02,4.2\n2020-01-03,-0.5\n",
+        encoding="utf-8",
+    )
+    dataset = FlowDataset(
+        key="streamflow:daily:00003",
+        variable="streamflow",
+        format="daily",
+        statistic="00003",
+        label="Streamflow (00060), daily mean",
+        stations=("USGS-1",),
+        comparable=True,
+    )
+    series = _read_daily(file, dataset)
+    assert series is not None
+    assert [d.date().isoformat() for d in series.index] == ["2020-01-02"]
+    assert series.tolist() == [4.2]

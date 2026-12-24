@@ -58,6 +58,7 @@ from swatplus_studio.calibration.config import (
     IterationConfig,
     MorrisSettings,
     ObservedConfig,
+    SimulationYears,
     Window,
 )
 from swatplus_studio.metrics.signatures import observed_bfi
@@ -200,6 +201,8 @@ class StoredSetup(_Model):
     roles: dict[str, Roles] = Field(default_factory=dict)
     criteria: SetupCriteria = Field(default_factory=SetupCriteria)
     window: Period | None = None
+    # The calibration's warm-up years; None: the Run screen's.
+    warmup_years: int | None = Field(default=None, ge=0, le=50)
     scales: dict[Scale, ScaleSetup] | None = None
     # The user asked for a new calibration: the screen shows the plan again
     # and the next block starts in a new folder, which resets this.
@@ -243,10 +246,19 @@ class CalibrationSetupView(_Model):
     criteria: SetupCriteria
     et: EtData | None
     window: Period
-    # The days the model simulates and prints (time.sim after the warm-up
-    # years of print.prt): the period compared must lie inside them.
+    # The days the Run screen's model run prints (time.sim after the warm-up
+    # years of print.prt).
     printed: Period | None = None
+    # The calibration's warm-up: its runs simulate from that many years before
+    # the period compared to its end, inside the Run screen's period (``run``).
+    warmup_years: int = 0
+    run: Period | None = None
     scales: dict[Scale, ScaleSetup]
+
+    @property
+    def simulated(self) -> tuple[int, int]:
+        """The first and last year the calibration's runs simulate (the warm-up included)."""
+        return self.window.start.year - self.warmup_years, self.window.end.year
 
 
 class _StationRoles(_Model):
@@ -262,6 +274,7 @@ class SetupRequest(_Model):
     stations: tuple[_StationRoles, ...] = ()
     criteria: SetupCriteria
     window: Period
+    warmup_years: int | None = Field(default=None, ge=0, le=50)
     scales: dict[Scale, ScaleSetup]
 
     def stored(self, *, new_calibration: bool = False) -> StoredSetup:
@@ -269,6 +282,7 @@ class SetupRequest(_Model):
             roles={s.code: Roles(rc=s.rc, fit=s.fit, bfi=s.bfi) for s in self.stations},
             criteria=self.criteria,
             window=self.window,
+            warmup_years=self.warmup_years,
             scales=self.scales,
             new_calibration=new_calibration,
         )
@@ -436,6 +450,18 @@ def _printed_period(txtinout: Path) -> Period | None:
     return Period(start=start, end=run.end) if start < run.end else None
 
 
+def _run_period(txtinout: Path) -> tuple[Period | None, int]:
+    """The Run screen's period (``time.sim``) and its warm-up years (``print.prt``)."""
+    from swatplus_studio.runner.project_run import read_run_setup
+
+    try:
+        run = read_run_setup(txtinout)
+    except (OSError, ValueError):
+        return None, 0
+    period = Period(start=run.start, end=run.end) if run.start < run.end else None
+    return period, run.warmup_years
+
+
 def _default_window(printed: Period | None, stations: Sequence[_Station]) -> Period:
     """The printed days the stations all have a record for; else the printed days, else the record."""
     record = None
@@ -543,6 +569,7 @@ def setup_view(
             graph = None
     stations = _stations(project, graph)
     printed = _printed_period(txtinout)
+    run, run_warmup = _run_period(txtinout)
     window = stored.window or _default_window(printed, stations)
     known = {s.gauge.code for s in stations} & set(stored.roles)
     roles = stored.roles if known else _default_roles(stations)
@@ -569,6 +596,8 @@ def setup_view(
         et=_et_data(txtinout),
         window=window,
         printed=printed,
+        warmup_years=run_warmup if stored.warmup_years is None else stored.warmup_years,
+        run=run,
         scales=stored.scales or _standard_scales(project),
     )
     _keep_bfi_proxy(txtinout, view)
@@ -629,11 +658,13 @@ def setup_issues(view: CalibrationSetupView, scale: Scale | None = None) -> list
             issues.append("Import the observed streamflow on Home.")
         if not view.window.start < view.window.end:
             issues.append("The period compared must end after it starts.")
-        printed = view.printed
-        if printed and (view.window.start < printed.start or view.window.end > printed.end):
+        run = view.run
+        first, _ = view.simulated
+        if run and (first < run.start.year or view.window.end > run.end):
             issues.append(
-                f"The period compared must lie inside the days the model simulates and prints, "
-                f"{printed.start} to {printed.end}: change it, or the run period on the Run screen."
+                f"The period compared, with its {view.warmup_years} warm-up years before it, must "
+                f"lie inside the Run screen's period, {run.start} to {run.end}: change it or the "
+                "warm-up, or the run period on the Run screen."
             )
         if stations and not any(s.rc for s in stations):
             issues.append("Tick a station for the water volume (RC).")
@@ -794,6 +825,11 @@ def build_config(
         seed=SEED,
         sampling=method.sampling,
         window=Window(start=view.window.start, end=view.window.end),
+        simulation=SimulationYears(
+            first_year=view.simulated[0],
+            last_year=view.simulated[1],
+            warmup_years=view.warmup_years,
+        ),
         observed=ObservedConfig(
             flow=flow_file, et=et_file if on.et and view.et is not None else None
         ),

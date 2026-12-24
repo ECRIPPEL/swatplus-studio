@@ -223,13 +223,11 @@ export default function AssistantKeyDialog({
               <ExternalLink className="h-3 w-3" />
             </a>
           </>
-        ) : (
+        ) : !signingIn && inUse ? null : (
           <p className="mt-4 text-[12.5px] text-muted-foreground">
             {signingIn
               ? "Finish the sign-in in the browser window that opened. Cancel stops it."
-              : inUse
-                ? `In use: the AI features use your ChatGPT plan${info?.model ? ` (${info.model})` : ""}.`
-                : isSaved
+              : isSaved
                   ? "Signed in with ChatGPT on this computer, not in use."
                   : account
                     ? `The AI features use your ChatGPT Plus or Pro plan instead of an API key. The sign-in continues with ${account}, in your browser; the session is kept on this computer, not in the project.`

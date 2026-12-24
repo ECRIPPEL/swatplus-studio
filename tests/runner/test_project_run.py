@@ -193,6 +193,25 @@ def test_a_run_follows_the_swat_console_and_reads_the_outputs(
     ).is_file()
 
 
+def test_a_run_that_stops_before_simulating_says_why(project: Path, tmp_path: Path) -> None:
+    """An older SWAT+ stops while reading print.prt: its message, not only the exit code."""
+    lines = [
+        "                 SWAT+",
+        "          Revision 61.0.2.61",
+        "     Program reading . . . executing",
+        " Error: The output object gwflow_wb       in the input file print.prt is not a valid object.",
+        "       and cannot be processed",
+    ]
+    exe = _fake_swat(tmp_path / "bin", lines, code=128)
+    run = ProjectRun()
+    run.start([str(exe)], project)
+    _wait(run)
+    status = run.status()
+    assert status.state == "failed"
+    assert status.error is not None and "exit code 128" in status.error
+    assert "gwflow_wb" in status.error and "not a valid object" in status.error
+
+
 def test_a_failed_run_says_why(project: Path, tmp_path: Path) -> None:
     exe = _fake_swat(tmp_path / "bin", [_DAYS[0], " ERROR: soil file missing"], code=1)
     run = ProjectRun()

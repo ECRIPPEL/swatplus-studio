@@ -13,6 +13,7 @@ import {
   outsideLegalRange,
   scaleRows,
   SCALES,
+  simulatedYears,
   type CalibrationSetup,
   type ChangeType,
   type ScaleRow,
@@ -263,15 +264,41 @@ export function DataStep({
           <DateField value={setup.window.start} disabled={locked} label="Start of the period compared" onChange={(start) => onChange({ ...setup, window: { ...setup.window, start } })} />
           <span className="text-muted-foreground">to</span>
           <DateField value={setup.window.end} disabled={locked} label="End of the period compared" onChange={(end) => onChange({ ...setup, window: { ...setup.window, end } })} />
+          <span
+            className="ml-3 flex items-center gap-2"
+            title="The years each run simulates before the period compared, so the soil water and the aquifers settle first; they are not compared."
+          >
+            <span className="text-muted-foreground">warm-up</span>
+            <NumberField
+              integer
+              value={setup.warmupYears}
+              disabled={locked}
+              label="Warm-up years"
+              className="w-[64px]"
+              onChange={(v) => onChange({ ...setup, warmupYears: Math.min(50, Math.max(0, Math.round(v))) })}
+            />
+            <span className="text-muted-foreground">{setup.warmupYears === 1 ? "year" : "years"}</span>
+          </span>
         </span>
         <span className="font-medium">Model run</span>
         <span className="text-muted-foreground">
-          {setup.printed ? (
-            <>
-              prints <span className="font-mono text-[12px]">{setup.printed.start}</span> to{" "}
-              <span className="font-mono text-[12px]">{setup.printed.end}</span> ·{" "}
-            </>
-          ) : null}
+          {(() => {
+            const [first, last] = simulatedYears(setup);
+            return (
+              <>
+                each run simulates <span className="font-mono text-[12px]">{first}</span> to{" "}
+                <span className="font-mono text-[12px]">{last}</span>
+                {setup.run ? (
+                  <>
+                    , inside the Run screen&apos;s{" "}
+                    <span className="font-mono text-[12px]">{setup.run.start.slice(0, 4)}</span> to{" "}
+                    <span className="font-mono text-[12px]">{setup.run.end.slice(0, 4)}</span>
+                  </>
+                ) : null}{" "}
+                ·{" "}
+              </>
+            );
+          })()}
           <Link to="/run" className="text-primary underline-offset-2 hover:underline">
             period and executable on the Run screen
           </Link>

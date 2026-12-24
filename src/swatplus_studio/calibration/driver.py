@@ -180,6 +180,23 @@ def run_calibration(
 
     extract = make_extractor(graph, outputs)
     configure = configure_worker(outputs)
+    # The calibration's own years and warm-up, set in every run's worker;
+    # without them the runs keep the project's period.
+    run_hook: Configure = configure
+    run_settings: dict[str, Any] | None = None
+    if config.simulation is not None:
+        years = config.simulation
+
+        def run_hook(worker: Path) -> None:
+            configure(worker)
+            set_period(
+                worker,
+                first_year=years.first_year,
+                last_year=years.last_year,
+                warmup_years=years.warmup_years,
+            )
+
+        run_settings = outputs.settings() | {"period": years.model_dump()}
 
     def batch(
         folder: Path,
@@ -246,7 +263,14 @@ def run_calibration(
                 delta=iteration.morris.delta,
                 rng=step_rng(config.seed, step),
             )
-            store = batch(folder / "morris", ranges, scale(design, ranges), step)
+            store = batch(
+                folder / "morris",
+                ranges,
+                scale(design, ranges),
+                step,
+                hook=run_hook,
+                settings=run_settings,
+            )
             scores = scored(store, criteria, config.window, observed)
             effects = elementary_effects(design, scores[list(METRICS)].reset_index(drop=True), keys)
             indices = morris_indices(effects)
@@ -271,7 +295,7 @@ def run_calibration(
         assert classes is not None
         step = f"{iteration.name}/sample"
         sets = sample(ranges, iteration.runs, method=config.sampling, seed=config.seed, step=step)
-        store = batch(folder / "runs", ranges, sets, step)
+        store = batch(folder / "runs", ranges, sets, step, hook=run_hook, settings=run_settings)
         scores = scored(store, criteria, config.window, observed)
         accepted = scores[scores["accepted"]]
         if len(accepted) < 2:

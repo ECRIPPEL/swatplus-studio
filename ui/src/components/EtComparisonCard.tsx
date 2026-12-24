@@ -1,6 +1,5 @@
 import { useMemo, useState } from "react";
-import { Link } from "react-router-dom";
-import { ArrowRight, Info } from "lucide-react";
+import { Info } from "lucide-react";
 import {
   CartesianGrid,
   Legend,
@@ -16,7 +15,6 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import ChartTooltip from "@/components/ChartTooltip";
 import EndpointPlaceholder from "@/components/EndpointPlaceholder";
-import { OBSERVED_ON_HOME } from "@/components/ObservedDataNotice";
 import { getEtComparison, getEtSeries } from "@/lib/client";
 import { sourceLabel } from "@/lib/et";
 import type { EtComparison, EtLsu } from "@/lib/types";
@@ -46,10 +44,6 @@ export default function EtComparisonCard() {
     <Card result className="shadow-card">
       <CardHeader className="pb-2">
         <CardTitle className="text-[15px] font-semibold">Evapotranspiration by landscape unit (LSU)</CardTitle>
-        <div className="text-[12px] text-muted-foreground">
-          The simulated monthly ET of each LSU (lsunit_wb_mon) against the observed ET imported on Home: does
-          the model evaporate as much, and in the same months, as the basin does?
-        </div>
       </CardHeader>
       <CardContent>
         {view ? (
@@ -118,14 +112,7 @@ function EtBody({ view }: { view: EtComparison }) {
         />
       </div>
 
-      {!observed ? (
-        <Note>
-          No observed ET in this project yet: it is imported on Home, by LSU. The curves show the simulated ET.{" "}
-          <Link to={OBSERVED_ON_HOME} className="inline-flex items-center gap-1 font-medium text-primary hover:underline">
-            Import it on Home <ArrowRight className="h-3 w-3" />
-          </Link>
-        </Note>
-      ) : !common ? (
+      {!observed ? null : !common ? (
         <Note>
           The observed ET ({month(observed.firstMonth)} → {month(observed.lastMonth)}) and the months the run printed (
           {month(view.simFirstMonth)} → {month(view.simLastMonth)}) have no month in common: each curve is drawn over its
@@ -234,10 +221,6 @@ function EtBody({ view }: { view: EtComparison }) {
             })}
           </tbody>
         </table>
-      </div>
-      <div className="text-[11px] text-muted-foreground">
-        The means and the bias, (simulated - observed) / observed, are over the months both series have. LSUIDs as QSWAT+
-        numbers them: channel × 10 + 1 on the floodplain, + 2 upslope.
       </div>
     </div>
   );
