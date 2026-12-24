@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from swatplus_ai.prompts import ProjectSummary
+
 from swatplus_studio.parser.txtinout import TxtInOutProject
 
 # ``object.cnt`` reports ``tot_area`` in hectares (SWAT+ I/O docs).
