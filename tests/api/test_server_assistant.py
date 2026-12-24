@@ -10,10 +10,10 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
+from swatplus_ai.chat import BRIEF_INSTRUCTION
+from swatplus_ai.llm.backends.mock import MockBackend
+from swatplus_ai.llm.interface import LLMError, Message
 from swatplus_studio.api.server import create_app
-from swatplus_studio.llm.backends.mock import MockBackend
-from swatplus_studio.llm.interface import LLMError, Message
-from swatplus_studio.modules.chat import BRIEF_INSTRUCTION
 
 MINIMAL = Path(__file__).parent.parent / "fixtures" / "txtinout_minimal"
 
@@ -196,7 +196,7 @@ def test_the_chat_reads_the_projects_record(project: Path) -> None:
 def test_the_status_comes_first_and_the_documentation_follows_swat_names(
     project: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from swatplus_studio.prompts import grounding
+    from swatplus_ai.prompts import grounding
 
     searched: list[list[str]] = []
     monkeypatch.setattr(

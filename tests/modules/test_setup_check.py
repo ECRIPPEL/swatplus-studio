@@ -19,15 +19,15 @@ import httpx
 import pytest
 from typer.testing import CliRunner
 
-from swatplus_studio.cli import app as root_app
-from swatplus_studio.diagnostics.finding import Finding
-from swatplus_studio.llm.backends.mock import MockBackend
-from swatplus_studio.llm.interface import LLMError, LLMResponse, Message
-from swatplus_studio.modules import SetupCheckResult, run_setup_check
-from swatplus_studio.prompts import ProjectSummary, StaticPassage
-from swatplus_studio.prompts.grounding import (
+from swatplus_ai.llm.backends.mock import MockBackend
+from swatplus_ai.llm.interface import LLMError, LLMResponse, Message
+from swatplus_ai.prompts import ProjectSummary, StaticPassage
+from swatplus_ai.prompts.grounding import (
     retrieve_passages_for_findings as _real_retrieve_passages_for_findings,
 )
+from swatplus_studio.cli import app as root_app
+from swatplus_studio.diagnostics.finding import Finding
+from swatplus_studio.modules import SetupCheckResult, run_setup_check
 
 
 class FakeStreamingBackend:
@@ -320,9 +320,7 @@ async def test_run_setup_check_grounded_validates_retrieved_handles(
         del findings
         return retrieved
 
-    monkeypatch.setattr(
-        "swatplus_studio.prompts.grounding.retrieve_passages_for_findings", _scripted
-    )
+    monkeypatch.setattr("swatplus_ai.prompts.grounding.retrieve_passages_for_findings", _scripted)
     reply = (
         "See [doc:io:time.sim:day-start] for the simulation window. "
         "Also [doc:io:invented:handle] for unrelated context."
@@ -353,12 +351,12 @@ async def test_run_setup_check_degrades_when_retrieval_raises(
     # Undo the autouse stub so the real grounding step runs, over a
     # retriever that always raises.
     monkeypatch.setattr(
-        "swatplus_studio.prompts.grounding.retrieve_passages_for_findings",
+        "swatplus_ai.prompts.grounding.retrieve_passages_for_findings",
         _real_retrieve_passages_for_findings,
     )
-    monkeypatch.setattr("swatplus_studio.prompts.grounding.retrieve", _retrieval_down)
+    monkeypatch.setattr("swatplus_ai.prompts.grounding.retrieve", _retrieval_down)
     backend = MockBackend(replies=["See [doc:fabricated_handle] for detail."])
-    with caplog.at_level("WARNING", logger="swatplus_studio.prompts.grounding"):
+    with caplog.at_level("WARNING", logger="swatplus_ai.prompts.grounding"):
         result = await run_setup_check(
             minimal_project_path, backend=backend, skip_llm=False, stream=False
         )
@@ -420,7 +418,7 @@ async def test_run_setup_check_skip_llm_does_not_call_retriever(
     def _boom(*_args: Any, **_kwargs: Any) -> Any:
         raise AssertionError("retrieve_passages_for_findings was called despite skip_llm=True")
 
-    monkeypatch.setattr("swatplus_studio.prompts.grounding.retrieve_passages_for_findings", _boom)
+    monkeypatch.setattr("swatplus_ai.prompts.grounding.retrieve_passages_for_findings", _boom)
     result = await run_setup_check(minimal_project_path, backend=MockBackend(), skip_llm=True)
     assert result.response is None
 
@@ -553,9 +551,7 @@ async def test_run_setup_check_caches_retrieval_inside_the_project(
         seen.append(kwargs.get("cache_dir"))
         return ()
 
-    monkeypatch.setattr(
-        "swatplus_studio.prompts.grounding.retrieve_passages_for_findings", _capture
-    )
+    monkeypatch.setattr("swatplus_ai.prompts.grounding.retrieve_passages_for_findings", _capture)
     root = _editor_project(tmp_path / "projects", minimal_project_path)
     txtinout = root / "Scenarios" / "Default" / "TxtInOut"
     explicit = tmp_path / "explicit-cache"

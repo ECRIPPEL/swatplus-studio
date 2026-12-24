@@ -20,9 +20,9 @@ import httpx
 import pytest
 
 import swatplus_studio.telemetry as telemetry
-from swatplus_studio.llm.backends.api_key import AnthropicBackend, OpenAIBackend
-from swatplus_studio.llm.backends.mock import MockBackend
-from swatplus_studio.llm.interface import AuthError, Message, RateLimitError
+from swatplus_ai.llm.backends.api_key import AnthropicBackend, OpenAIBackend
+from swatplus_ai.llm.backends.mock import MockBackend
+from swatplus_ai.llm.interface import AuthError, Message, RateLimitError
 from swatplus_studio.telemetry.sinks import InMemorySink
 
 _MESSAGES = [

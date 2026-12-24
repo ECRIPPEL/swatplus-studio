@@ -1,4 +1,4 @@
-"""Tests for :mod:`swatplus_studio.prompts.builder`."""
+"""Tests for :mod:`swatplus_ai.prompts.builder`."""
 
 from __future__ import annotations
 
@@ -7,15 +7,16 @@ from pathlib import Path
 
 import pytest
 
-from swatplus_studio.diagnostics.engine import INTERNAL_ERROR_KEY
-from swatplus_studio.diagnostics.finding import Finding
-from swatplus_studio.llm.interface import Message
-from swatplus_studio.parser.txtinout import TxtInOutProject
-from swatplus_studio.prompts.builder import (
+from swatplus_ai.llm.interface import Message
+from swatplus_ai.prompts.builder import (
     ProjectSummary,
     StaticPassage,
     build_module1_prompt,
 )
+from swatplus_studio.assistant.summary import summarize_project
+from swatplus_studio.diagnostics.engine import INTERNAL_ERROR_KEY
+from swatplus_studio.diagnostics.finding import Finding
+from swatplus_studio.parser.txtinout import TxtInOutProject
 
 
 def test_returns_two_messages_system_then_user(
@@ -125,7 +126,7 @@ def test_static_passages_two_blocks_in_order(
 
 def test_project_summary_from_project_extracts_fields(minimal_project_path: Path) -> None:
     project = TxtInOutProject.read(minimal_project_path)
-    s = ProjectSummary.from_project(project)
+    s = summarize_project(project)
     assert s.sim_start_year == project.time_sim.yrc_start
     assert s.sim_end_year == project.time_sim.yrc_end
     assert s.warmup_years == project.print_prt.nyskip
@@ -146,14 +147,14 @@ def test_project_summary_converts_tot_area_hectares_to_km2(minimal_project_path:
     project = TxtInOutProject.read(minimal_project_path)
     assert project.object_cnt is not None
     assert project.object_cnt.tot_area == pytest.approx(200.0)
-    s = ProjectSummary.from_project(project)
+    s = summarize_project(project)
     assert s.basin_area_km2 == pytest.approx(2.0)
 
 
 def test_project_summary_tolerates_missing_object_cnt(minimal_project_path: Path) -> None:
     project = TxtInOutProject.read(minimal_project_path)
     trimmed = project.model_copy(update={"object_cnt": None})
-    s = ProjectSummary.from_project(trimmed)
+    s = summarize_project(trimmed)
     # Required fields still populated.
     assert s.sim_start_year == project.time_sim.yrc_start
     assert s.warmup_years == project.print_prt.nyskip

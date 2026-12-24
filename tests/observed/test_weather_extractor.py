@@ -263,8 +263,8 @@ def test_find_import_and_edit_through_the_api(
 def test_an_api_key_given_in_the_app_is_kept_and_used(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from swatplus_studio.llm import credentials
-    from swatplus_studio.llm.tokens import MemoryTokenStore
+    from swatplus_ai.llm import credentials
+    from swatplus_ai.llm.tokens import MemoryTokenStore
 
     store = MemoryTokenStore()
     monkeypatch.setattr(credentials, "default_store", lambda: store)

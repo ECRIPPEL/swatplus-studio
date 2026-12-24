@@ -1,4 +1,4 @@
-"""Tests for the project's status the assistant reads first (``swatplus_studio.prompts.project_status``)."""
+"""Tests for the project's status the assistant reads first (``swatplus_studio.assistant.project_status``)."""
 
 from __future__ import annotations
 
@@ -11,17 +11,17 @@ from pathlib import Path
 
 import pytest
 
-from swatplus_studio.diagnostics.finding import Finding
-from swatplus_studio.parser.txtinout import TxtInOutProject
-from swatplus_studio.project_record import note_run, note_setup_check
-from swatplus_studio.project_state import open_project_state, project_setup_check_file
-from swatplus_studio.prompts.project_status import (
+from swatplus_studio.assistant.project_status import (
     ProjectStatus,
     documentation_terms,
     project_status,
     render_status,
     swatplus_names,
 )
+from swatplus_studio.diagnostics.finding import Finding
+from swatplus_studio.parser.txtinout import TxtInOutProject
+from swatplus_studio.project_record import note_run, note_setup_check
+from swatplus_studio.project_state import open_project_state, project_setup_check_file
 from swatplus_studio.runner.model_options import read_model_options, write_model_options
 
 MINIMAL = Path(__file__).parents[1] / "fixtures" / "txtinout_minimal"

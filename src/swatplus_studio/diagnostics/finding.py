@@ -21,7 +21,7 @@ REFERENCE_HANDLE_PATTERN: Final = r"[A-Za-z0-9_.\-:]+"
 """Character class of a citation handle (the ``<id>`` in ``[doc:<id>]``).
 
 Shared by :class:`~swatplus_studio.diagnostics.rule.Rule`, which validates
-``references`` against it, and :mod:`swatplus_studio.prompts.formatter`,
+``references`` against it, and :mod:`swatplus_ai.prompts.formatter`,
 which extracts citations with it, so a rule can never ship a
 reference the formatter could not match. Letters, digits and
 underscores, plus hyphens, dots and colons

@@ -10,9 +10,10 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 
 import swatplus_studio.api.server as server
+from swatplus_ai.prompts.builder import EVIDENCE_CHARS
+from swatplus_studio.assistant.summary import summarize_project
 from swatplus_studio.diagnostics import DiagnosticEngine
 from swatplus_studio.parser.txtinout import TxtInOutProject
-from swatplus_studio.prompts.builder import EVIDENCE_CHARS
 
 FIXTURE = Path(__file__).parents[1] / "fixtures" / "txtinout_minimal"
 
@@ -136,7 +137,7 @@ def test_the_saved_check_lives_in_the_txtinout(tmp_path: Path) -> None:
 
 
 def test_the_ai_details_one_finding(tmp_path: Path, no_real_retrieval: None) -> None:
-    from swatplus_studio.llm.backends.mock import MockBackend
+    from swatplus_ai.llm.backends.mock import MockBackend
 
     project = _copy(tmp_path)
     (project / "object.cnt").unlink()  # a finding to detail: setup.files_present
@@ -160,8 +161,8 @@ def test_detailing_needs_an_llm_backend(tmp_path: Path) -> None:
 
 
 def test_the_detail_prompt_is_one_fixed_question() -> None:
+    from swatplus_ai.prompts import build_finding_detail_prompt
     from swatplus_studio.diagnostics.finding import Finding
-    from swatplus_studio.prompts import ProjectSummary, build_finding_detail_prompt
 
     finding = Finding(
         id="setup.files_present#1",
@@ -171,7 +172,7 @@ def test_the_detail_prompt_is_one_fixed_question() -> None:
         rule_ref="setup.files_present",
         message="object.cnt is missing",
     )
-    summary = ProjectSummary.from_project(TxtInOutProject.read(FIXTURE))
+    summary = summarize_project(TxtInOutProject.read(FIXTURE))
     system, user = build_finding_detail_prompt(finding, summary)
     assert user.content == "Detail this error of the setup check for my project."
     assert "object.cnt is missing" in system.content

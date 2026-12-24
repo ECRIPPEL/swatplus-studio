@@ -16,10 +16,10 @@ import httpx
 import pytest
 from typer.testing import CliRunner
 
+from swatplus_ai.llm.credentials import key_name
+from swatplus_ai.llm.interface import LLMError, LLMResponse, Message
+from swatplus_ai.llm.tokens import MemoryTokenStore
 from swatplus_studio.cli import app as root_app
-from swatplus_studio.llm.credentials import key_name
-from swatplus_studio.llm.interface import LLMError, LLMResponse, Message
-from swatplus_studio.llm.tokens import MemoryTokenStore
 
 
 def _install_failing_backend(monkeypatch: pytest.MonkeyPatch, exc: Exception) -> None:
@@ -52,7 +52,7 @@ def _install_failing_backend(monkeypatch: pytest.MonkeyPatch, exc: Exception) ->
             yield "partial "
             raise exc
 
-    monkeypatch.setattr("swatplus_studio.llm.credentials.AnthropicBackend", _FailingBackend)
+    monkeypatch.setattr("swatplus_ai.llm.credentials.AnthropicBackend", _FailingBackend)
 
 
 def _assert_findings_rendered(stdout: str) -> None:

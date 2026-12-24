@@ -21,11 +21,11 @@ import pytest
 import typer
 from typer.testing import CliRunner
 
+from swatplus_ai.llm.backends.api_key import AnthropicBackend, OpenAIBackend
+from swatplus_ai.llm.credentials import key_name
+from swatplus_ai.llm.interface import LLMError, LLMResponse, Message
+from swatplus_ai.llm.tokens import MemoryTokenStore
 from swatplus_studio.cli import app as root_app
-from swatplus_studio.llm.backends.api_key import AnthropicBackend, OpenAIBackend
-from swatplus_studio.llm.credentials import key_name
-from swatplus_studio.llm.interface import LLMError, LLMResponse, Message
-from swatplus_studio.llm.tokens import MemoryTokenStore
 
 _ANSI = re.compile(r"\x1b\[[0-9;]*m")
 
@@ -74,7 +74,7 @@ class ClosableBackend:
 @pytest.fixture
 def closable_backends(monkeypatch: pytest.MonkeyPatch) -> type[ClosableBackend]:
     ClosableBackend.instances = []
-    monkeypatch.setattr("swatplus_studio.llm.credentials.AnthropicBackend", ClosableBackend)
+    monkeypatch.setattr("swatplus_ai.llm.credentials.AnthropicBackend", ClosableBackend)
     return ClosableBackend
 
 
@@ -188,7 +188,7 @@ def test_session_log_records_ctrl_c_as_130(
 def test_auto_detect_falls_back_to_mock_when_keychain_fails(
     minimal_project_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr("swatplus_studio.llm.credentials.default_store", _LockedKeychain)
+    monkeypatch.setattr("swatplus_ai.llm.credentials.default_store", _LockedKeychain)
     result = CliRunner().invoke(root_app, ["check", str(minimal_project_path), "--no-stream"])
     assert result.exit_code == 0, result.output
     assert "falling back to MockBackend" in result.stdout
@@ -201,7 +201,7 @@ def test_auto_detect_falls_back_to_mock_when_keychain_cannot_open(
     def _no_backend() -> MemoryTokenStore:
         raise LLMError("The OS keychain is not available (no recommended keyring backend).")
 
-    monkeypatch.setattr("swatplus_studio.llm.credentials.default_store", _no_backend)
+    monkeypatch.setattr("swatplus_ai.llm.credentials.default_store", _no_backend)
     result = CliRunner().invoke(root_app, ["check", str(minimal_project_path), "--no-stream"])
     assert result.exit_code == 0, result.output
     assert "falling back to MockBackend" in result.stdout

@@ -13,11 +13,11 @@ from pathlib import Path
 
 from rich.console import Console
 
+from swatplus_ai.prompts import FormattedResponse, ProjectSummary
+from swatplus_ai.prompts.formatter import Citation
 from swatplus_studio.diagnostics.drift import DriftRecord
 from swatplus_studio.diagnostics.finding import Finding
 from swatplus_studio.modules import SetupCheckResult, render_setup_check_result
-from swatplus_studio.prompts import FormattedResponse, ProjectSummary
-from swatplus_studio.prompts.formatter import Citation
 
 
 def _result(

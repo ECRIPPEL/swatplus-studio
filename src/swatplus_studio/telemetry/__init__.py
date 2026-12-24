@@ -189,6 +189,22 @@ def emit(event_type: EventType, **fields: Any) -> None:
     _write_event(event)
 
 
+def _forward_assistant_events() -> None:
+    """Record the AI assistant's events (its LLM calls) with the Studio's own."""
+    try:
+        from swatplus_ai import events
+    except ImportError:  # the Studio without its assistant
+        return
+    events.add_listener(_from_assistant)
+
+
+def _from_assistant(event_type: str, fields: dict[str, Any]) -> None:
+    emit(event_type, **fields)  # type: ignore[arg-type]
+
+
+_forward_assistant_events()
+
+
 __all__ = [
     "ENV_DISABLE",
     "REDACTED_MARKER",

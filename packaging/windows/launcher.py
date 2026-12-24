@@ -184,8 +184,8 @@ def _build_app(folder: Path | None, window_api: _WindowApi, token: str) -> FastA
     ``token`` is the session key: only the main window, which opens with it
     in its address, can use the API.
     """
+    from swatplus_ai.llm.credentials import stored_backend
     from swatplus_studio.api.server import allowed_hosts_for, create_app
-    from swatplus_studio.llm.credentials import stored_backend
     from swatplus_studio.project_state import resolve_txtinout_dir
 
     def opened(path: Path) -> None:

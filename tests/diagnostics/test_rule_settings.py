@@ -134,7 +134,7 @@ def test_settings_that_cannot_be_kept_say_why(engine: DiagnosticEngine) -> None:
 
 
 def test_the_assistant_is_told_what_the_project_changed(tmp_path: Path) -> None:
-    from swatplus_studio.prompts.app_context import render_project_settings
+    from swatplus_studio.assistant.app_context import render_project_settings
 
     folder = Path(shutil.copytree(FIXTURES / "txtinout_minimal", tmp_path / "TxtInOut"))
     assert "Rules this project" not in render_project_settings(folder)

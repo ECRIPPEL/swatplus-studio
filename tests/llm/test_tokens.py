@@ -8,8 +8,8 @@ from typing import Any
 
 import pytest
 
-from swatplus_studio.llm.interface import LLMError
-from swatplus_studio.llm.tokens import KeyringTokenStore, MemoryTokenStore
+from swatplus_ai.llm.interface import LLMError
+from swatplus_ai.llm.tokens import KeyringTokenStore, MemoryTokenStore
 
 
 def test_memory_store_round_trip() -> None:

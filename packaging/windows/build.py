@@ -101,6 +101,11 @@ def _freeze(out: Path, work: Path) -> Path:
             "swatplus_studio",
             "--collect-submodules",
             "swatplus_studio",
+            # The AI assistant (SWAT+ai): its instructions are data files too.
+            "--collect-data",
+            "swatplus_ai",
+            "--collect-submodules",
+            "swatplus_ai",
             # uvicorn picks its loop, protocol and lifespan modules at run time.
             "--collect-submodules",
             "uvicorn",

@@ -118,7 +118,7 @@ def _summarize_event(event: Event) -> str:
         return " ".join(f"{k}={v!r}" for k, v in shown) or "-"
     if kind == "llm_call":
         # Field names follow the backends' ``llm_call`` emission
-        # (``swatplus_studio.llm.backends``): tokens are input/output.
+        # (``swatplus_ai.llm.backends``): tokens are input/output.
         parts = [
             f"provider={fields.get('provider')!r}",
             f"model={fields.get('model')!r}",

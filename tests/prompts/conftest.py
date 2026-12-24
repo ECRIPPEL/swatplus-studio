@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
+from swatplus_ai.prompts.builder import ProjectSummary, StaticPassage
 from swatplus_studio.diagnostics.finding import Finding
-from swatplus_studio.prompts.builder import ProjectSummary, StaticPassage
 
 FIXTURES_DIR = Path(__file__).parent.parent / "fixtures"
 

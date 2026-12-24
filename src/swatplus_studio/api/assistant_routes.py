@@ -2,7 +2,7 @@
 
 Authentication of the AI only; the questions themselves are answered by the
 open project's app (``POST /api/assistant``, ``/api/setup-check/explain``).
-See :mod:`swatplus_studio.llm.credentials` for the policy: the AI answers with
+See :mod:`swatplus_ai.llm.credentials` for the policy: the AI answers with
 the provider the user chose, and turns off rather than switching.
 """
 
@@ -22,6 +22,9 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 from pydantic.alias_generators import to_camel
 
+from swatplus_ai.llm import credentials
+from swatplus_ai.llm.backends import chatgpt
+from swatplus_ai.llm.interface import LLMBackend, LLMError
 from swatplus_studio.api.common import (
     Llm,
     ProjectSource,
@@ -31,9 +34,6 @@ from swatplus_studio.api.common import (
 from swatplus_studio.api.models import (
     AssistantInfoVM,
 )
-from swatplus_studio.llm import credentials
-from swatplus_studio.llm.backends import chatgpt
-from swatplus_studio.llm.interface import LLMBackend, LLMError
 
 if TYPE_CHECKING:
     from swatplus_studio.api.server import _OpenProject

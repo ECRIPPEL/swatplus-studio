@@ -3,7 +3,7 @@
 Keyring integration with the host OS keychain is deliberately **not**
 exercised here: CI runners don't have one, and tests must never touch
 the developer's real credential store. The root ``memory_token_store``
-fixture patches :func:`swatplus_studio.llm.credentials.default_store` to a
+fixture patches :func:`swatplus_ai.llm.credentials.default_store` to a
 :class:`MemoryTokenStore`; the real :class:`KeyringTokenStore` is tested
 separately in ``tests/llm/test_tokens.py``.
 """
@@ -15,10 +15,10 @@ from typing import Any
 import pytest
 from typer.testing import CliRunner
 
+from swatplus_ai.llm.credentials import key_name
+from swatplus_ai.llm.interface import LLMError
+from swatplus_ai.llm.tokens import MemoryTokenStore
 from swatplus_studio.config_cli import app
-from swatplus_studio.llm.credentials import key_name
-from swatplus_studio.llm.interface import LLMError
-from swatplus_studio.llm.tokens import MemoryTokenStore
 
 
 @pytest.fixture
@@ -132,7 +132,7 @@ def test_keyring_missing_exits_with_install_hint(monkeypatch: pytest.MonkeyPatch
             "Install it with:  pip install 'swatplus-studio[secrets]'."
         )
 
-    monkeypatch.setattr("swatplus_studio.llm.credentials.default_store", _raise)
+    monkeypatch.setattr("swatplus_ai.llm.credentials.default_store", _raise)
     result = _run(["show-key", "anthropic"])
     assert result.exit_code == 1
     assert "swatplus-studio[secrets]" in result.stdout
@@ -178,7 +178,7 @@ def test_keychain_runtime_failure_exits_one_without_traceback(
 ) -> None:
     # Headless Linux / WSL: the store opens, then every call fails. Each
     # command must report the reason and exit 1, not crash.
-    monkeypatch.setattr("swatplus_studio.llm.credentials.default_store", _LockedKeychain)
+    monkeypatch.setattr("swatplus_ai.llm.credentials.default_store", _LockedKeychain)
     result = _run(args)
     assert result.exit_code == 1, result.output
     assert "OS keychain is not available" in result.stdout
@@ -191,7 +191,7 @@ def test_set_key_fails_before_prompting_when_keychain_unusable(
     def _no_backend() -> MemoryTokenStore:
         raise LLMError("The OS keychain is not available (no recommended keyring backend).")
 
-    monkeypatch.setattr("swatplus_studio.llm.credentials.default_store", _no_backend)
+    monkeypatch.setattr("swatplus_ai.llm.credentials.default_store", _no_backend)
     result = CliRunner().invoke(app, ["set-key", "anthropic"], input="sk-should-not-be-read\n")
     assert result.exit_code == 1
     assert "API key" not in result.stdout  # the hidden prompt never appeared

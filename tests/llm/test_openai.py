@@ -8,8 +8,8 @@ from typing import Any
 import httpx
 import pytest
 
-from swatplus_studio.llm.backends.api_key import RAW_ARGUMENTS_KEY, OpenAIBackend
-from swatplus_studio.llm.interface import (
+from swatplus_ai.llm.backends.api_key import RAW_ARGUMENTS_KEY, OpenAIBackend
+from swatplus_ai.llm.interface import (
     AuthError,
     LLMError,
     Message,

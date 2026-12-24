@@ -7,7 +7,7 @@ module tests:
 * ``_stub_retrieval``: autouses the root ``no_real_retrieval`` fixture
   so no module test reaches the gitbook fetcher or the BM25 cache on
   disk. Tests that want specific retrieved passages re-patch
-  :func:`swatplus_studio.prompts.grounding.retrieve_passages_for_findings`
+  :func:`swatplus_ai.prompts.grounding.retrieve_passages_for_findings`
   in their own body (later ``monkeypatch.setattr`` wins).
 * ``minimal_project_path``: a per-test copy of the synthetic project.
 """

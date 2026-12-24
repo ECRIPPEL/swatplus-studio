@@ -20,10 +20,10 @@ from fastapi.testclient import TestClient
 
 import swatplus_studio.api.assistant_routes as assistant_routes
 import swatplus_studio.api.server as server
-from swatplus_studio.llm import credentials
-from swatplus_studio.llm.backends import chatgpt
-from swatplus_studio.llm.interface import LLMError
-from swatplus_studio.llm.tokens import MemoryTokenStore
+from swatplus_ai.llm import credentials
+from swatplus_ai.llm.backends import chatgpt
+from swatplus_ai.llm.interface import LLMError
+from swatplus_ai.llm.tokens import MemoryTokenStore
 
 MINIMAL = Path(__file__).parent.parent / "fixtures" / "txtinout_minimal"
 
@@ -172,7 +172,7 @@ def test_an_unusable_credential_store_is_said(
 
 
 def test_a_saved_key_is_verified_only_once_it_has_answered(project: Path) -> None:
-    from swatplus_studio.llm.backends.mock import MockBackend
+    from swatplus_ai.llm.backends.mock import MockBackend
 
     client = TestClient(server.create_app(project, backend=MockBackend()))
     assert client.get("/api/assistant").json()["verified"] is False

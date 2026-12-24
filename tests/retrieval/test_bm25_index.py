@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from swatplus_studio.retrieval.index.bm25 import BM25Index, tokenize
-from swatplus_studio.retrieval.types import Chunk
+from swatplus_ai.retrieval.index.bm25 import BM25Index, tokenize
+from swatplus_ai.retrieval.types import Chunk
 
 
 def _make_corpus() -> tuple[Chunk, ...]:

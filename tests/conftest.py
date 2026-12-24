@@ -30,7 +30,7 @@ packages that never thought about isolation:
   failure flag, per-session enable cache). Each test starts from a
   clean slate; otherwise whichever test ran first would own the session
   id for the rest of the run.
-* ``memory_token_store``: :func:`swatplus_studio.llm.credentials.default_store`
+* ``memory_token_store``: :func:`swatplus_ai.llm.credentials.default_store`
   returns a fresh :class:`MemoryTokenStore`; the ``config`` sub-app and
   the root CLI both resolve the store through that one function. Request
   the fixture by name to get a handle on that store.
@@ -43,7 +43,7 @@ Opt-in fixtures live here because several packages share them:
   conftest; grounding unit tests in ``tests/prompts`` do not, because
   they exercise that step directly.
 * ``primed_cache``: a retrieval cache directory pre-populated with the
-  committed I/O docs excerpt, so :func:`swatplus_studio.retrieval.retrieve`
+  committed I/O docs excerpt, so :func:`swatplus_ai.retrieval.retrieve`
   runs BM25 for real without fetching anything.
 """
 
@@ -60,10 +60,10 @@ import httpx
 import pytest
 
 import swatplus_studio.telemetry as telemetry
+from swatplus_ai.llm.tokens import MemoryTokenStore
+from swatplus_ai.prompts.builder import StaticPassage
+from swatplus_ai.retrieval.sources.io_docs import IO_DOCS_URL
 from swatplus_studio.diagnostics.finding import Finding
-from swatplus_studio.llm.tokens import MemoryTokenStore
-from swatplus_studio.prompts.builder import StaticPassage
-from swatplus_studio.retrieval.sources.io_docs import IO_DOCS_URL
 
 _FIXTURES_DIR = Path(__file__).parent / "fixtures"
 _IO_DOCS_EXCERPT = Path(__file__).parent / "retrieval" / "fixtures" / "io_docs_excerpt.txt"
@@ -154,7 +154,7 @@ def memory_token_store(monkeypatch: pytest.MonkeyPatch) -> MemoryTokenStore:
     # Single patch point: ``config_cli`` and ``cli`` both call
     # ``credentials.default_store()`` through the module attribute.
     store = MemoryTokenStore()
-    monkeypatch.setattr("swatplus_studio.llm.credentials.default_store", lambda: store)
+    monkeypatch.setattr("swatplus_ai.llm.credentials.default_store", lambda: store)
     return store
 
 
@@ -178,7 +178,7 @@ def no_real_retrieval(monkeypatch: pytest.MonkeyPatch) -> None:
         del findings
         return ()
 
-    monkeypatch.setattr("swatplus_studio.prompts.grounding.retrieve_passages_for_findings", _empty)
+    monkeypatch.setattr("swatplus_ai.prompts.grounding.retrieve_passages_for_findings", _empty)
 
     def _empty_question(question: str, **_kwargs: Any) -> tuple[StaticPassage, ...]:
         del question
@@ -187,7 +187,7 @@ def no_real_retrieval(monkeypatch: pytest.MonkeyPatch) -> None:
     # Chat turns retrieve per question (``swatplus_studio.modules.chat`` calls it
     # through the module, so this one patch covers them too).
     monkeypatch.setattr(
-        "swatplus_studio.prompts.grounding.retrieve_passages_for_question", _empty_question
+        "swatplus_ai.prompts.grounding.retrieve_passages_for_question", _empty_question
     )
 
     def _empty_terms(terms: Sequence[str], **_kwargs: Any) -> tuple[StaticPassage, ...]:
@@ -195,13 +195,9 @@ def no_real_retrieval(monkeypatch: pytest.MonkeyPatch) -> None:
         return ()
 
     # The Module 2 prompt also searches the calibrated parameters' names.
-    monkeypatch.setattr(
-        "swatplus_studio.prompts.grounding.retrieve_passages_for_terms", _empty_terms
-    )
+    monkeypatch.setattr("swatplus_ai.prompts.grounding.retrieve_passages_for_terms", _empty_terms)
     # Chat turns search the SWAT+ names of their context.
-    monkeypatch.setattr(
-        "swatplus_studio.prompts.grounding.retrieve_passages_for_context", _empty_terms
-    )
+    monkeypatch.setattr("swatplus_ai.prompts.grounding.retrieve_passages_for_context", _empty_terms)
 
 
 @pytest.fixture

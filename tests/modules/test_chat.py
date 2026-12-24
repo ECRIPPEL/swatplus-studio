@@ -1,4 +1,4 @@
-"""Tests for the chat session and its transcript store (``swatplus_studio.modules.chat``)."""
+"""Tests for the chat session and its transcript store (``swatplus_ai.chat``), and ``open_chat``."""
 
 from __future__ import annotations
 
@@ -9,11 +9,13 @@ from typing import Any
 
 import pytest
 
+from swatplus_ai.chat import MAX_HISTORY_MESSAGES, ChatSession, ChatStore
+from swatplus_ai.llm.backends.mock import MockBackend
+from swatplus_ai.llm.interface import LLMError, Message
+from swatplus_ai.prompts import ProjectSummary, StaticPassage, build_chat_messages, grounding
+from swatplus_studio.assistant.app_context import screen_name
 from swatplus_studio.diagnostics.finding import Finding
-from swatplus_studio.llm.backends.mock import MockBackend
-from swatplus_studio.llm.interface import LLMError, Message
-from swatplus_studio.modules.chat import MAX_HISTORY_MESSAGES, ChatSession, ChatStore, open_chat
-from swatplus_studio.prompts import ProjectSummary, StaticPassage, build_chat_messages, grounding
+from swatplus_studio.modules.chat import open_chat
 
 MINIMAL = Path(__file__).parent.parent / "fixtures" / "txtinout_minimal"
 PASSAGE = StaticPassage(
@@ -55,7 +57,6 @@ def project(tmp_path: Path) -> Path:
 
 def _session(backend: MockBackend, store: ChatStore | None = None) -> ChatSession:
     return ChatSession(
-        project_path=Path("unused"),
         summary=ProjectSummary(n_channels=3),
         findings=(),
         backend=backend,
@@ -119,7 +120,7 @@ def test_chat_findings_keep_the_setup_check_and_the_run_outputs_apart() -> None:
     setup = (_finding("setup.a", "warning"), _finding("setup.b", "warning"))
     outputs = (_finding("instream.nitrogen", "info"), _finding("wb.surq_vs_cn", "warning"))
     system, last = build_chat_messages(
-        setup, ProjectSummary(), [], "how many warnings?", evaluation=outputs, screen="setup"
+        setup, ProjectSummary(), [], "how many warnings?", evaluation=outputs, screen="Setup Check"
     )
     text = system.content
     head_setup = text.index("### Setup Check findings (0 error, 2 warning, 0 info)")
@@ -130,7 +131,10 @@ def test_chat_findings_keep_the_setup_check_and_the_run_outputs_apart() -> None:
 
 
 def test_an_unknown_screen_is_left_out() -> None:
-    _, last = build_chat_messages((), ProjectSummary(), [], "q", screen="<script>")
+    # The Studio names the screen from its key; any other key names none.
+    assert screen_name("setup") == "Setup Check"
+    assert screen_name("<script>") is None
+    _, last = build_chat_messages((), ProjectSummary(), [], "q", screen=screen_name("<script>"))
     assert "## Screen" not in last.content
 
 

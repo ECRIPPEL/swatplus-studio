@@ -1,15 +1,15 @@
-"""Tests for :mod:`swatplus_studio.prompts.formatter`."""
+"""Tests for :mod:`swatplus_ai.prompts.formatter`."""
 
 from __future__ import annotations
 
-from swatplus_studio.diagnostics.finding import Finding
-from swatplus_studio.prompts.builder import StaticPassage
-from swatplus_studio.prompts.formatter import (
+from swatplus_ai.prompts.builder import StaticPassage
+from swatplus_ai.prompts.formatter import (
     Citation,
     FormattedResponse,
     collect_handles,
     format_module1_response,
 )
+from swatplus_studio.diagnostics.finding import Finding
 
 
 def _finding(rule_id: str, *references: str) -> Finding:

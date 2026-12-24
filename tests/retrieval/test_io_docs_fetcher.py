@@ -19,7 +19,7 @@ from pathlib import Path
 import httpx
 import pytest
 
-from swatplus_studio.retrieval.sources.io_docs import (
+from swatplus_ai.retrieval.sources.io_docs import (
     IO_DOCS_URL,
     IODocsFetchError,
     fetch_io_docs,

@@ -61,6 +61,12 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.types import ASGIApp, Receive, Scope, Send
 from starlette.types import Message as ASGIMessage
 
+from swatplus_ai.llm.interface import LLMBackend, LLMError
+from swatplus_ai.prompts import (
+    build_grounded_finding_detail_prompt,
+    collect_handles,
+    format_module1_response,
+)
 from swatplus_studio import __version__, computer_settings
 from swatplus_studio.api import resources
 from swatplus_studio.api.adapters import (
@@ -129,6 +135,9 @@ from swatplus_studio.api.run_routes import (
 from swatplus_studio.api.sensitivity import (
     SensitivityJob,
 )
+from swatplus_studio.assistant.context import StudioContext
+from swatplus_studio.assistant.project_status import swatplus_names
+from swatplus_studio.assistant.summary import summarize_project
 from swatplus_studio.calibration.config import CalibrationConfig
 from swatplus_studio.calibration.driver import reset_steps
 from swatplus_studio.calibration.postprocess import (
@@ -147,7 +156,6 @@ from swatplus_studio.diagnostics.rule_settings import (
     values_in_force,
     write_rule_settings,
 )
-from swatplus_studio.llm.interface import LLMBackend, LLMError
 from swatplus_studio.modules.chat import ChatSession, ChatStore
 from swatplus_studio.observed import (
     read_gauge_index,
@@ -196,13 +204,6 @@ from swatplus_studio.project_state import (
     use_subproject,
     write_project_name,
 )
-from swatplus_studio.prompts import (
-    ProjectSummary,
-    build_grounded_finding_detail_prompt,
-    collect_handles,
-    format_module1_response,
-)
-from swatplus_studio.prompts.project_status import swatplus_names
 from swatplus_studio.runner.model_options import (
     read_model_options,
 )
@@ -1963,14 +1964,14 @@ def _project_app(
                 evaluation = DiagnosticEngine.from_builtin_rules().run(project, stage="evaluation")
             chat_sessions.append(
                 ChatSession(
-                    project_path=project_path,
-                    summary=ProjectSummary.from_project(project),
+                    summary=summarize_project(project),
                     findings=tuple(findings),
                     evaluation=tuple(evaluation),
-                    names=swatplus_names(project),
+                    context=StudioContext(project_path, swatplus_names(project)),
                     backend=backend,
                     store=ChatStore.new(project_chats_dir(project_path)),
                     model=model,
+                    retrieval_cache_dir=project_retrieval_cache_dir(project_path),
                 )
             )
         return chat_sessions[0]
@@ -2054,7 +2055,7 @@ def _project_app(
                 messages, passages = await asyncio.to_thread(
                     build_grounded_finding_detail_prompt,
                     finding,
-                    ProjectSummary.from_project(project),
+                    summarize_project(project),
                     cache_dir=project_retrieval_cache_dir(project_path),
                 )
                 written: list[str] = []

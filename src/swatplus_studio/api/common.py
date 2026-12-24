@@ -14,7 +14,7 @@ from pathlib import Path
 from fastapi import Request
 from fastapi.responses import JSONResponse
 
-from swatplus_studio.llm.interface import LLMBackend
+from swatplus_ai.llm.interface import LLMBackend
 from swatplus_studio.project_state import (
     resolve_txtinout_dir,
 )

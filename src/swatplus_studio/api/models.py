@@ -68,7 +68,7 @@ class FindingVM(BaseModel):
 class ProjectMeta(BaseModel):
     """Landing-page snapshot of a parsed SWAT+ project.
 
-    Supersets :class:`~swatplus_studio.prompts.builder.ProjectSummary` with the
+    Supersets :class:`~swatplus_ai.prompts.builder.ProjectSummary` with the
     fields the UI Home screen asks for (outlet lat/lon, biome, ready-to-run
     flag, etc.). Fields the current parser can't populate yet are typed as
     ``str`` / ``float`` with empty-string or ``0.0`` defaults rather than

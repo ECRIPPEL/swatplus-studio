@@ -14,19 +14,19 @@ from rich.live import Live
 from rich.panel import Panel
 from rich.text import Text
 
-from swatplus_studio import __version__, telemetry
-from swatplus_studio.config_cli import app as config_app
-from swatplus_studio.diagnostics.rule import Stage
-from swatplus_studio.llm import credentials
-from swatplus_studio.llm.backends.mock import MockBackend
-from swatplus_studio.llm.credentials import (
+from swatplus_ai.llm import credentials
+from swatplus_ai.llm.backends.mock import MockBackend
+from swatplus_ai.llm.credentials import (
     DEFAULT_MODELS,
     MOCK_PROVIDER,
     PROVIDER_CHOICES,
     PROVIDERS,
 )
-from swatplus_studio.llm.interface import LLMBackend, LLMError
-from swatplus_studio.llm.tokens import TokenStore
+from swatplus_ai.llm.interface import LLMBackend, LLMError
+from swatplus_ai.llm.tokens import TokenStore
+from swatplus_studio import __version__, telemetry
+from swatplus_studio.config_cli import app as config_app
+from swatplus_studio.diagnostics.rule import Stage
 from swatplus_studio.modules import SetupCheckResult, render_setup_check_result, run_setup_check
 from swatplus_studio.modules.chat import open_chat
 from swatplus_studio.project_state import (

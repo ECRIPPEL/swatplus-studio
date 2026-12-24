@@ -16,10 +16,10 @@ from typing import Any, ClassVar
 import pytest
 from typer.testing import CliRunner
 
+from swatplus_ai.llm.credentials import key_name
+from swatplus_ai.llm.interface import LLMResponse, Message
+from swatplus_ai.llm.tokens import MemoryTokenStore
 from swatplus_studio.cli import app as root_app
-from swatplus_studio.llm.credentials import key_name
-from swatplus_studio.llm.interface import LLMResponse, Message
-from swatplus_studio.llm.tokens import MemoryTokenStore
 
 
 class FakeBackend:
@@ -70,8 +70,8 @@ class FakeBackend:
 def fake_backends(monkeypatch: pytest.MonkeyPatch) -> type[FakeBackend]:
     """Patch both real backends that ``credentials.build_backend`` builds."""
     FakeBackend.instances = []
-    monkeypatch.setattr("swatplus_studio.llm.credentials.AnthropicBackend", FakeBackend)
-    monkeypatch.setattr("swatplus_studio.llm.credentials.OpenAIBackend", FakeBackend)
+    monkeypatch.setattr("swatplus_ai.llm.credentials.AnthropicBackend", FakeBackend)
+    monkeypatch.setattr("swatplus_ai.llm.credentials.OpenAIBackend", FakeBackend)
     return FakeBackend
 
 

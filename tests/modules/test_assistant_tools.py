@@ -7,14 +7,15 @@ from typing import Any
 
 import pytest
 
+from swatplus_ai import chat
+from swatplus_ai.chat import SHALLOW_TOOL_CALLS, ChatSession, ChatStore
+from swatplus_ai.llm.backends.api_key import RAW_ARGUMENTS_KEY
+from swatplus_ai.llm.backends.mock import MockBackend
+from swatplus_ai.llm.interface import LLMResponse, Message, ToolCall
+from swatplus_ai.prompts import ProjectSummary, StaticPassage, grounding
+from swatplus_ai.tools import TOOLS, AssistantTools
+from swatplus_studio.assistant.app_context import lookup_app_guide
 from swatplus_studio.diagnostics.finding import Finding
-from swatplus_studio.llm.backends.api_key import RAW_ARGUMENTS_KEY
-from swatplus_studio.llm.backends.mock import MockBackend
-from swatplus_studio.llm.interface import LLMResponse, Message, ToolCall
-from swatplus_studio.modules import chat
-from swatplus_studio.modules.assistant_tools import TOOLS, AssistantTools
-from swatplus_studio.modules.chat import SHALLOW_TOOL_CALLS, ChatSession, ChatStore
-from swatplus_studio.prompts import ProjectSummary, StaticPassage, grounding
 
 PASSAGE = StaticPassage(
     id="io:hydrology.hyd:esco", title="esco", body="Soil evaporation compensation.", source="io"
@@ -65,7 +66,7 @@ def _asks(*calls: ToolCall) -> LLMResponse:
 def test_the_tools_answer_from_the_app_guide_the_docs_and_the_findings(
     docs: list[list[str]],
 ) -> None:
-    tools = AssistantTools(SETUP, OUTPUTS)
+    tools = AssistantTools(SETUP, OUTPUTS, app_guide=lookup_app_guide)
     guide = tools.run(_call("lookup_app_guide", topic="Soil carbon model"))
     assert "Run SWAT+, step 3" in guide and "2: Century" in guide
     assert "esco" in tools.run(_call("lookup_docs", term="esco"))
@@ -90,7 +91,6 @@ def test_a_call_the_tools_cannot_answer_gets_an_error_text() -> None:
 
 def _session(backend: MockBackend, store: ChatStore | None = None) -> ChatSession:
     return ChatSession(
-        project_path=Path("unused"),
         summary=ProjectSummary(n_hrus=295),
         findings=SETUP,
         evaluation=OUTPUTS,

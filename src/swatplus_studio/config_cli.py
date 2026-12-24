@@ -13,15 +13,15 @@ Four sibling commands:
 * ``config delete-key <provider>`` — idempotent remove.
 * ``config status`` — two-line summary across both providers.
 
-Backing store: :func:`swatplus_studio.llm.credentials.default_store` (the
-OS keychain via :class:`~swatplus_studio.llm.tokens.KeyringTokenStore`),
+Backing store: :func:`swatplus_ai.llm.credentials.default_store` (the
+OS keychain via :class:`~swatplus_ai.llm.tokens.KeyringTokenStore`),
 patched to an in-memory store by the test suite so it never touches the
 user's real keychain. The keyring package is optional, and a machine may
 have no usable keychain at all (headless Linux, WSL): both surface as
 :class:`LLMError`, which every command maps to exit 1 with the message
 instead of a traceback.
 
-Key naming (:func:`swatplus_studio.llm.credentials.key_name`):
+Key naming (:func:`swatplus_ai.llm.credentials.key_name`):
 ``<provider>_api_key`` inside the ``swatplus-ai`` keyring service, so a
 single keyring inspection shows every stored key.
 """
@@ -34,10 +34,10 @@ from contextlib import contextmanager
 
 import typer
 
-from swatplus_studio.llm import credentials
-from swatplus_studio.llm.credentials import PROVIDERS, key_name
-from swatplus_studio.llm.interface import LLMError
-from swatplus_studio.llm.tokens import TokenStore
+from swatplus_ai.llm import credentials
+from swatplus_ai.llm.credentials import PROVIDERS, key_name
+from swatplus_ai.llm.interface import LLMError
+from swatplus_ai.llm.tokens import TokenStore
 
 app = typer.Typer(
     name="config",

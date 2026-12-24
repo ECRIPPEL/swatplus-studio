@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from swatplus_studio.llm.backends.mock import MockBackend
+from swatplus_ai.llm.backends.mock import MockBackend
 from swatplus_studio.modules.setup_check import run_setup_check
 from swatplus_studio.parser.outputs import OutputParseError, SeriesAccessor
 from swatplus_studio.parser.txtinout import TxtInOutProject

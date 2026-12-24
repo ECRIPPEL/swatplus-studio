@@ -238,7 +238,7 @@ def test_default_project_is_resolved_from_cwd(
 
 
 def _llm_call_event(**overrides: object) -> Event:
-    # Field names exactly as ``swatplus_studio.llm.backends`` emit them.
+    # Field names exactly as ``swatplus_ai.llm.backends`` emit them.
     fields: dict[str, object] = {
         "provider": "anthropic",
         "model": "claude-haiku-4-5-20251001",

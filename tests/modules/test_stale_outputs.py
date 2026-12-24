@@ -7,13 +7,13 @@ from pathlib import Path
 import pandas as pd
 from rich.console import Console
 
+from swatplus_ai.prompts import ProjectSummary
 from swatplus_studio.modules.setup_check import (
     SetupCheckResult,
     render_setup_check_result,
     stale_output_files,
 )
 from swatplus_studio.parser.txtinout import TxtInOutProject
-from swatplus_studio.prompts import ProjectSummary
 
 MINIMAL = Path(__file__).parent.parent / "fixtures" / "txtinout_minimal"
 

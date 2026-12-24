@@ -78,4 +78,4 @@ swatplus_studio_v*/
 dogfood/
 
 # --- LLM static-passage cache (local only, fetched on demand) ---
-src/swatplus_studio/prompts/static_passages/
+src/swatplus_ai/prompts/static_passages/

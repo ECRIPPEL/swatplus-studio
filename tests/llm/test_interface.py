@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 from pydantic import ValidationError
 
-from swatplus_studio.llm.interface import (
+from swatplus_ai.llm.interface import (
     AuthError,
     LLMError,
     LLMResponse,

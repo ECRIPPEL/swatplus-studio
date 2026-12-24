@@ -35,13 +35,9 @@ from rich.panel import Panel
 from rich.table import Table
 from rich.text import Text
 
-from swatplus_studio.diagnostics import DiagnosticEngine, DriftRecord, Finding
-from swatplus_studio.diagnostics.rule import Stage
-from swatplus_studio.llm.interface import LLMBackend, Message
-from swatplus_studio.observed import read_gauge_index
-from swatplus_studio.parser.txtinout import TxtInOutProject
-from swatplus_studio.project_state import project_retrieval_cache_dir
-from swatplus_studio.prompts import (
+from swatplus_ai.chat import send_messages
+from swatplus_ai.llm.interface import LLMBackend
+from swatplus_ai.prompts import (
     FormattedResponse,
     ProjectSummary,
     build_grounded_module1_prompt,
@@ -50,6 +46,12 @@ from swatplus_studio.prompts import (
     collect_handles,
     format_module1_response,
 )
+from swatplus_studio.assistant.summary import summarize_project
+from swatplus_studio.diagnostics import DiagnosticEngine, DriftRecord, Finding
+from swatplus_studio.diagnostics.rule import Stage
+from swatplus_studio.observed import read_gauge_index
+from swatplus_studio.parser.txtinout import TxtInOutProject
+from swatplus_studio.project_state import project_retrieval_cache_dir
 
 _LOG = logging.getLogger(__name__)
 
@@ -116,7 +118,7 @@ async def run_setup_check(
     backend:
         Backend used when ``skip_llm`` is ``False``. Unused otherwise —
         callers that know they only want the rule-engine output can
-        still pass a :class:`~swatplus_studio.llm.backends.mock.MockBackend`
+        still pass a :class:`~swatplus_ai.llm.backends.mock.MockBackend`
         or any sentinel that satisfies the protocol.
     skip_llm:
         When ``True``, return ``response=None`` without dispatching a
@@ -164,7 +166,7 @@ async def run_setup_check(
 
     Parse failures propagate; a rule that fails is reported by the
     engine as an internal-error finding. Retrieval failures degrade
-    inside :mod:`swatplus_studio.prompts.grounding` (the prompt then carries
+    inside :mod:`swatplus_ai.prompts.grounding` (the prompt then carries
     no passages), so there is no second fallback layer here: a bug in
     prompt assembly propagates. An exception raised by the backend call
     does not: the result keeps its findings, carries ``response=None``,
@@ -189,7 +191,7 @@ async def run_setup_check(
         terms = tuple(dict.fromkeys(r.name for it in record.iterations for r, _active in it.listed))
     engine = DiagnosticEngine.from_builtin_rules()
     findings = tuple(engine.run(project, stage=stage))
-    summary = ProjectSummary.from_project(project)
+    summary = summarize_project(project)
 
     response: FormattedResponse | None = None
     llm_error: str | None = None
@@ -212,7 +214,7 @@ async def run_setup_check(
             )
             messages, passages = build_prompt(list(findings), summary, cache_dir=cache_dir)
         try:
-            raw_text = await _dispatch(
+            raw_text = await send_messages(
                 backend, messages, stream=stream, on_delta=on_delta, model=model
             )
         except Exception as exc:
@@ -238,26 +240,6 @@ async def run_setup_check(
         output_errors=project.outputs.errors,
         stale_outputs=stale_output_files(project),
     )
-
-
-async def _dispatch(
-    backend: LLMBackend,
-    messages: list[Message],
-    *,
-    stream: bool,
-    on_delta: Callable[[str], None] | None,
-    model: str | None,
-) -> str:
-    """Send ``messages`` to ``backend`` and return the full reply text."""
-    if stream:
-        chunks: list[str] = []
-        async for delta in backend.stream(messages, model=model):
-            chunks.append(delta)
-            if on_delta is not None:
-                on_delta(delta)
-        return "".join(chunks)
-    llm_response = await backend.complete(messages, model=model)
-    return llm_response.text
 
 
 def _describe_exception(exc: BaseException) -> str:

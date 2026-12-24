@@ -16,9 +16,9 @@ from pathlib import Path
 import httpx
 import pytest
 
-from swatplus_studio.retrieval.chunking.io_spec import MAX_CHUNK_CHARS, chunk_io_docs
-from swatplus_studio.retrieval.sources.io_docs import IO_DOCS_URL, fetch_io_docs
-from swatplus_studio.retrieval.types import Chunk
+from swatplus_ai.retrieval.chunking.io_spec import MAX_CHUNK_CHARS, chunk_io_docs
+from swatplus_ai.retrieval.sources.io_docs import IO_DOCS_URL, fetch_io_docs
+from swatplus_ai.retrieval.types import Chunk
 
 _FIXTURE = Path(__file__).parent / "fixtures" / "io_docs_excerpt.txt"
 _PAGES_DIR = Path(__file__).parent / "fixtures" / "io_docs_pages"

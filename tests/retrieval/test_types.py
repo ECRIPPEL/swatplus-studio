@@ -7,7 +7,7 @@ from dataclasses import FrozenInstanceError
 import pytest
 from pydantic import ValidationError
 
-from swatplus_studio.retrieval.types import Chunk, RetrievedPassage
+from swatplus_ai.retrieval.types import Chunk, RetrievedPassage
 
 
 def _make_passage() -> RetrievedPassage:

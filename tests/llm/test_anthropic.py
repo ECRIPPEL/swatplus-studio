@@ -7,8 +7,8 @@ import json
 import httpx
 import pytest
 
-from swatplus_studio.llm.backends.api_key import AnthropicBackend
-from swatplus_studio.llm.interface import AuthError, LLMError, Message, RateLimitError
+from swatplus_ai.llm.backends.api_key import AnthropicBackend
+from swatplus_ai.llm.interface import AuthError, LLMError, Message, RateLimitError
 
 _MESSAGES = [
     Message(role="system", content="be terse"),

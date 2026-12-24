@@ -63,7 +63,7 @@ Repository = "https://github.com/ECRIPPEL/swatplus-studio"
 Issues = "https://github.com/ECRIPPEL/swatplus-studio/issues"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/swatplus_studio"]
+packages = ["src/swatplus_studio", "src/swatplus_ai"]
 
 [tool.ruff]
 line-length = 100
