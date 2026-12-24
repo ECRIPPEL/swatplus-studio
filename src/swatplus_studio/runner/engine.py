@@ -208,10 +208,17 @@ def run_batch(
     active: set[subprocess.Popen[bytes]] = set()
     lock = threading.Lock()
 
+    def stopping() -> bool:
+        return stop.is_set() or (cancel is not None and cancel.is_set())
+
     def task(run_id: int) -> tuple[RunResult, Mapping[str, pd.DataFrame]] | None:
-        if stop.is_set():
+        # A stop asked for starts no new run, even before this loop sees it.
+        if stopping():
             return None
         worker = free.get()
+        if stopping():
+            free.put(worker)
+            return None
         try:
             return _run_one(
                 worker,
