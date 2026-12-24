@@ -373,13 +373,21 @@ class ProjectRun:
     def running(self) -> bool:
         return self.status().state in ("running", "reading")
 
-    def _ended(self, on_end: Callable[[RunStatus], None] | None) -> None:
-        if on_end is None:
-            return
-        try:
-            on_end(self.status())
-        except Exception:  # keeping the record must not change how the run ended
-            _LOG.warning("could not keep the run in the project's record", exc_info=True)
+    def _finish(self, on_end: Callable[[RunStatus], None] | None, **changes: object) -> None:
+        """End the run with ``changes``: kept in the record first, then said.
+
+        So a reader that sees the run ended also finds it in the project's
+        record (``on_end``); an exception ``on_end`` raises is logged.
+        """
+        with self._lock:
+            final = self._status.model_copy(update=changes)
+        if on_end is not None:
+            try:
+                on_end(final)
+            except Exception:  # keeping the record must not change how the run ended
+                _LOG.warning("could not keep the run in the project's record", exc_info=True)
+        with self._lock:
+            self._status = final
 
     def start(
         self,
@@ -408,8 +416,9 @@ class ProjectRun:
                 creationflags=flags,
             )
         except OSError as exc:
-            self._set(state="failed", finished_at=_now(), error=f"SWAT+ did not start: {exc}")
-            self._ended(on_end)
+            self._finish(
+                on_end, state="failed", finished_at=_now(), error=f"SWAT+ did not start: {exc}"
+            )
             return True
         self._proc = proc
         threading.Thread(
@@ -434,12 +443,17 @@ class ProjectRun:
         on_end: Callable[[RunStatus], None] | None = None,
     ) -> None:
         try:
-            self._watch(proc, txtinout, after)
-        finally:
-            self._ended(on_end)
+            self._watch(proc, txtinout, after, on_end)
+        except Exception as exc:  # following the run failed: it ends, and says why
+            _LOG.exception("following the SWAT+ run failed")
+            self._finish(on_end, state="failed", finished_at=_now(), error=str(exc))
 
     def _watch(
-        self, proc: subprocess.Popen[bytes], txtinout: Path, after: Callable[[], None] | None
+        self,
+        proc: subprocess.Popen[bytes],
+        txtinout: Path,
+        after: Callable[[], None] | None,
+        on_end: Callable[[RunStatus], None] | None,
     ) -> None:
         head: list[str] = []
         tail: collections.deque[str] = collections.deque(maxlen=_LOG_LINES)
@@ -480,25 +494,26 @@ class ProjectRun:
         self._proc = None
         log_lines = (*head, *([last_day] if last_day else []), *tail)
         if self._stopping:
-            self._set(state="stopped", finished_at=_now(), log=log_lines)
+            self._finish(on_end, state="stopped", finished_at=_now(), log=log_lines)
             return
         if code != 0 or not success:
             last = " | ".join(line.strip() for line in list(tail)[-4:] if line.strip())
             detail = f"SWAT+ ended with exit code {code}" + (f": {last}" if last else "")
-            self._set(state="failed", finished_at=_now(), log=log_lines, error=detail)
+            self._finish(on_end, state="failed", finished_at=_now(), log=log_lines, error=detail)
             return
         self._set(state="reading", fraction=1.0, log=log_lines)
         if after is not None:
             try:
                 after()
             except Exception as exc:  # the run is done; reading its outputs failed
-                self._set(
+                self._finish(
+                    on_end,
                     state="failed",
                     finished_at=_now(),
                     error=f"SWAT+ finished, but its outputs could not be read: {exc}",
                 )
                 return
-        self._set(state="done", finished_at=_now())
+        self._finish(on_end, state="done", finished_at=_now())
 
 
 def setup_from_choice(
