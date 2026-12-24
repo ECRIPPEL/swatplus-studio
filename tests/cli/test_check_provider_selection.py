@@ -14,11 +14,11 @@ from pathlib import Path
 from typing import Any, ClassVar
 
 import pytest
-from typer.testing import CliRunner
-
 from swatplus_ai.llm.credentials import key_name
 from swatplus_ai.llm.interface import LLMResponse, Message
 from swatplus_ai.llm.tokens import MemoryTokenStore
+from typer.testing import CliRunner
+
 from swatplus_studio.cli import app as root_app
 
 

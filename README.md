@@ -4,8 +4,6 @@
 
 SWAT+ Studio is software for the calibration and analysis of SWAT+ models. The program offers a complete setup, sensitivity analysis, calibration based on a soft/hard approach and a complete evaluation of model outputs. An optional AI assistant, SWAT+ai, can be connected with your own API key to explore the model outputs for a better and faster understanding of warnings and errors faced during the modeling process.
 
-> **Alpha version.**
-
 ![Home](docs/images/home.png)
 *Fig. 01 - Home: the project's river network with the observed stations, and its land use and soil distribution.*
 
@@ -82,11 +80,7 @@ If you use SWAT+ Studio, please cite:
 
 > Rippel, E. C. (2026). *SWAT+ Studio* (version 1.2.0) [Computer software]. https://github.com/ECRIPPEL/swatplus-studio
 
-The HMSCal calibration method:
-
-> Rippel, E. C., et al. (2026). A Hierarchical Multiscale Calibration Framework (HMSCal) for SWAT+ to Reduce Internal Flux Equifinality. Submitted to *Environmental Modelling & Software* (October 2026).
-
-Original code in R:
+The HMSCal calibration method (Original code in R)
 
 > Rippel, E. C. (2026). *swatplus-hmscal: Hierarchical Multiscale Calibration (HMSCal) of SWAT+ guided by Adaptive Sensitivity Analysis* (version 1.1.0) [Computer software]. https://doi.org/10.5281/zenodo.19793606
 

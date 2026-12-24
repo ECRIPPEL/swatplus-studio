@@ -17,14 +17,14 @@ from typing import Any
 
 import httpx
 import pytest
-from typer.testing import CliRunner
-
 from swatplus_ai.llm.backends.mock import MockBackend
 from swatplus_ai.llm.interface import LLMError, LLMResponse, Message
 from swatplus_ai.prompts import ProjectSummary, StaticPassage
 from swatplus_ai.prompts.grounding import (
     retrieve_passages_for_findings as _real_retrieve_passages_for_findings,
 )
+from typer.testing import CliRunner
+
 from swatplus_studio.cli import app as root_app
 from swatplus_studio.diagnostics.finding import Finding
 from swatplus_studio.modules import SetupCheckResult, run_setup_check

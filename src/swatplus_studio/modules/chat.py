@@ -16,6 +16,7 @@ from pathlib import Path
 
 from swatplus_ai.chat import BRIEF_INSTRUCTION, MAX_HISTORY_MESSAGES, ChatSession, ChatStore
 from swatplus_ai.llm.interface import LLMBackend, Message
+
 from swatplus_studio.assistant.context import StudioContext
 from swatplus_studio.assistant.project_status import swatplus_names
 from swatplus_studio.assistant.summary import summarize_project

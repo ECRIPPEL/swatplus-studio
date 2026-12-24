@@ -1278,6 +1278,21 @@ wheels = [
 ]
 
 [[package]]
+name = "swatplus-ai"
+version = "0.1.0"
+source = { git = "https://github.com/ECRIPPEL/swatplus-ai?tag=v0.1.0#7fc908e72c168e7e847ff9220fb89ba95851b603" }
+dependencies = [
+    { name = "httpx" },
+    { name = "pydantic" },
+    { name = "rank-bm25" },
+]
+
+[package.optional-dependencies]
+secrets = [
+    { name = "keyring" },
+]
+
+[[package]]
 name = "swatplus-studio"
 version = "1.2.0"
 source = { editable = "." }
@@ -1290,6 +1305,7 @@ dependencies = [
     { name = "pyyaml" },
     { name = "rank-bm25" },
     { name = "rich" },
+    { name = "swatplus-ai" },
     { name = "typer" },
 ]
 
@@ -1306,7 +1322,7 @@ dev = [
     { name = "uvicorn", extra = ["standard"] },
 ]
 secrets = [
-    { name = "keyring" },
+    { name = "swatplus-ai", extra = ["secrets"] },
 ]
 serve = [
     { name = "fastapi" },
@@ -1317,7 +1333,6 @@ serve = [
 requires-dist = [
     { name = "fastapi", marker = "extra == 'serve'", specifier = ">=0.110" },
     { name = "httpx", specifier = ">=0.27" },
-    { name = "keyring", marker = "extra == 'secrets'", specifier = ">=24" },
     { name = "mypy", marker = "extra == 'dev'", specifier = ">=1.10" },
     { name = "numpy", specifier = ">=1.26" },
     { name = "pandas", specifier = ">=2.2" },
@@ -1331,6 +1346,8 @@ requires-dist = [
     { name = "rank-bm25", specifier = ">=0.2.2" },
     { name = "rich", specifier = ">=13.7" },
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.4" },
+    { name = "swatplus-ai", git = "https://github.com/ECRIPPEL/swatplus-ai?tag=v0.1.0" },
+    { name = "swatplus-ai", extras = ["secrets"], marker = "extra == 'secrets'", git = "https://github.com/ECRIPPEL/swatplus-ai?tag=v0.1.0" },
     { name = "swatplus-studio", extras = ["serve"], marker = "extra == 'dev'" },
     { name = "typer", specifier = ">=0.12" },
     { name = "types-pyyaml", marker = "extra == 'dev'" },

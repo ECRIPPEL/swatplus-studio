@@ -7,8 +7,6 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-
-import swatplus_studio.modules.setup_check as setup_check
 from swatplus_ai.llm.backends.mock import MockBackend
 from swatplus_ai.prompts import (
     ProjectSummary,
@@ -18,6 +16,8 @@ from swatplus_ai.prompts import (
     retrieve_passages_for_terms,
 )
 from swatplus_ai.retrieval import RetrievedPassage
+
+import swatplus_studio.modules.setup_check as setup_check
 from swatplus_studio.diagnostics.finding import Finding
 
 

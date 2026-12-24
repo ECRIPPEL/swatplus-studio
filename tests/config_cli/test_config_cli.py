@@ -13,11 +13,11 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
-from typer.testing import CliRunner
-
 from swatplus_ai.llm.credentials import key_name
 from swatplus_ai.llm.interface import LLMError
 from swatplus_ai.llm.tokens import MemoryTokenStore
+from typer.testing import CliRunner
+
 from swatplus_studio.config_cli import app
 
 

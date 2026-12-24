@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import cast
 
 from swatplus_ai.findings import FindingLike
+
 from swatplus_studio.assistant.app_context import (
     lookup_app_guide,
     render_app_screens,

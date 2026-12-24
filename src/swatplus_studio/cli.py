@@ -13,7 +13,6 @@ from rich.console import Console
 from rich.live import Live
 from rich.panel import Panel
 from rich.text import Text
-
 from swatplus_ai.llm import credentials
 from swatplus_ai.llm.backends.mock import MockBackend
 from swatplus_ai.llm.credentials import (
@@ -24,6 +23,7 @@ from swatplus_ai.llm.credentials import (
 )
 from swatplus_ai.llm.interface import LLMBackend, LLMError
 from swatplus_ai.llm.tokens import TokenStore
+
 from swatplus_studio import __version__, telemetry
 from swatplus_studio.config_cli import app as config_app
 from swatplus_studio.diagnostics.rule import Stage

@@ -42,15 +42,10 @@ Opt-in fixtures live here because several packages share them:
   step. ``tests/cli`` and ``tests/modules`` autouse it from their own
   conftest; grounding unit tests in ``tests/prompts`` do not, because
   they exercise that step directly.
-* ``primed_cache``: a retrieval cache directory pre-populated with the
-  committed I/O docs excerpt, so :func:`swatplus_ai.retrieval.retrieve`
-  runs BM25 for real without fetching anything.
 """
 
 from __future__ import annotations
 
-import hashlib
-import json
 from collections import deque
 from collections.abc import Iterator, Sequence
 from pathlib import Path
@@ -58,15 +53,13 @@ from typing import Any, NoReturn
 
 import httpx
 import pytest
-
-import swatplus_studio.telemetry as telemetry
 from swatplus_ai.llm.tokens import MemoryTokenStore
 from swatplus_ai.prompts.builder import StaticPassage
-from swatplus_ai.retrieval.sources.io_docs import IO_DOCS_URL
+
+import swatplus_studio.telemetry as telemetry
 from swatplus_studio.diagnostics.finding import Finding
 
 _FIXTURES_DIR = Path(__file__).parent / "fixtures"
-_IO_DOCS_EXCERPT = Path(__file__).parent / "retrieval" / "fixtures" / "io_docs_excerpt.txt"
 
 
 def _fixture_state_dirs() -> set[Path]:
@@ -198,28 +191,6 @@ def no_real_retrieval(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("swatplus_ai.prompts.grounding.retrieve_passages_for_terms", _empty_terms)
     # Chat turns search the SWAT+ names of their context.
     monkeypatch.setattr("swatplus_ai.prompts.grounding.retrieve_passages_for_context", _empty_terms)
-
-
-@pytest.fixture
-def primed_cache(tmp_path: Path) -> Path:
-    """Return a cache_dir pre-populated with the committed I/O docs excerpt.
-
-    The manifest SHA matches the payload, so the fetcher's cache check
-    succeeds and ``retrieve`` never attempts a download.
-    """
-    cache_dir = tmp_path / "cache"
-    cache_dir.mkdir()
-    payload = _IO_DOCS_EXCERPT.read_bytes()
-    (cache_dir / "llms-full.txt").write_bytes(payload)
-    manifest = {
-        "url": IO_DOCS_URL,
-        "sha256": hashlib.sha256(payload).hexdigest(),
-        "size_bytes": len(payload),
-        "page_count": 1,
-        "fetched_at": "2026-04-21T00:00:00Z",
-    }
-    (cache_dir / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
-    return cache_dir
 
 
 @pytest.fixture(scope="session")

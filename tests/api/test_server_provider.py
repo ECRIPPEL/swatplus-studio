@@ -17,13 +17,13 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-
-import swatplus_studio.api.assistant_routes as assistant_routes
-import swatplus_studio.api.server as server
 from swatplus_ai.llm import credentials
 from swatplus_ai.llm.backends import chatgpt
 from swatplus_ai.llm.interface import LLMError
 from swatplus_ai.llm.tokens import MemoryTokenStore
+
+import swatplus_studio.api.assistant_routes as assistant_routes
+import swatplus_studio.api.server as server
 
 MINIMAL = Path(__file__).parent.parent / "fixtures" / "txtinout_minimal"
 

@@ -6,7 +6,10 @@ import ast
 from pathlib import Path
 from typing import get_args
 
-AI_PACKAGE = Path(__file__).parents[1] / "src" / "swatplus_ai"
+import swatplus_ai
+
+# The assistant's package as installed (from its own repository).
+AI_PACKAGE = Path(swatplus_ai.__file__).parent
 
 
 def _imported_modules(path: Path) -> set[str]:
@@ -21,7 +24,7 @@ def _imported_modules(path: Path) -> set[str]:
 
 
 def test_the_assistant_never_imports_the_studio() -> None:
-    """The harness gets what it needs from its host; it moves to its own repository."""
+    """The harness gets what it needs from its host (its own repository checks it too)."""
     files = sorted(AI_PACKAGE.rglob("*.py"))
     assert files, "the swatplus_ai package is where it should be"
     offenders = {
@@ -35,6 +38,7 @@ def test_the_assistant_never_imports_the_studio() -> None:
 
 def test_the_finding_constants_are_the_same_on_both_sides() -> None:
     import swatplus_ai.findings as ai
+
     import swatplus_studio.diagnostics.engine as engine
     import swatplus_studio.diagnostics.finding as studio
 
@@ -45,6 +49,7 @@ def test_the_finding_constants_are_the_same_on_both_sides() -> None:
 
 def test_a_studio_finding_is_what_the_assistant_reads() -> None:
     from swatplus_ai.findings import FindingLike
+
     from swatplus_studio.diagnostics.finding import Finding
 
     finding: FindingLike = Finding(

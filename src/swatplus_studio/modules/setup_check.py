@@ -34,7 +34,6 @@ from rich.console import Console
 from rich.panel import Panel
 from rich.table import Table
 from rich.text import Text
-
 from swatplus_ai.chat import send_messages
 from swatplus_ai.llm.interface import LLMBackend
 from swatplus_ai.prompts import (
@@ -46,6 +45,7 @@ from swatplus_ai.prompts import (
     collect_handles,
     format_module1_response,
 )
+
 from swatplus_studio.assistant.summary import summarize_project
 from swatplus_studio.diagnostics import DiagnosticEngine, DriftRecord, Finding
 from swatplus_studio.diagnostics.rule import Stage

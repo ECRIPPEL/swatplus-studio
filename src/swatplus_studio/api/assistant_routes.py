@@ -21,10 +21,10 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 from pydantic.alias_generators import to_camel
-
 from swatplus_ai.llm import credentials
 from swatplus_ai.llm.backends import chatgpt
 from swatplus_ai.llm.interface import LLMBackend, LLMError
+
 from swatplus_studio.api.common import (
     Llm,
     ProjectSource,

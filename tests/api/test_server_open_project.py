@@ -7,9 +7,9 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
+from swatplus_ai.llm.backends.mock import MockBackend
 
 import swatplus_studio.api.server as server
-from swatplus_ai.llm.backends.mock import MockBackend
 from swatplus_studio.api.models import ProjectMeta
 
 FIXTURE = Path(__file__).parents[1] / "fixtures" / "txtinout_minimal"

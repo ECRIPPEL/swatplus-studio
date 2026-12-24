@@ -8,9 +8,9 @@ from collections.abc import AsyncIterator
 from pathlib import Path
 
 from fastapi.testclient import TestClient
+from swatplus_ai.prompts.builder import EVIDENCE_CHARS
 
 import swatplus_studio.api.server as server
-from swatplus_ai.prompts.builder import EVIDENCE_CHARS
 from swatplus_studio.assistant.summary import summarize_project
 from swatplus_studio.diagnostics import DiagnosticEngine
 from swatplus_studio.parser.txtinout import TxtInOutProject
@@ -162,6 +162,7 @@ def test_detailing_needs_an_llm_backend(tmp_path: Path) -> None:
 
 def test_the_detail_prompt_is_one_fixed_question() -> None:
     from swatplus_ai.prompts import build_finding_detail_prompt
+
     from swatplus_studio.diagnostics.finding import Finding
 
     finding = Finding(

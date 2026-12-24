@@ -29,6 +29,15 @@ jobs:
           enable-cache: true
           cache-dependency-glob: "uv.lock"
 
+      # The AI assistant (swatplus-ai) is a private repository: uv reads its
+      # tag with a read-only token kept as this repository's secret.
+      - name: Let uv read the assistant's repository
+        shell: bash
+        run: >-
+          git config --global
+          url."https://x-access-token:${{ secrets.SWATPLUS_AI_TOKEN }}@github.com/ECRIPPEL/swatplus-ai".insteadOf
+          "https://github.com/ECRIPPEL/swatplus-ai"
+
       - name: Install project
         run: uv sync --locked --extra dev --extra secrets
 
@@ -53,6 +62,15 @@ jobs:
           python-version: "3.12"
           enable-cache: true
           cache-dependency-glob: "uv.lock"
+
+      # The AI assistant (swatplus-ai) is a private repository: uv reads its
+      # tag with a read-only token kept as this repository's secret.
+      - name: Let uv read the assistant's repository
+        shell: bash
+        run: >-
+          git config --global
+          url."https://x-access-token:${{ secrets.SWATPLUS_AI_TOKEN }}@github.com/ECRIPPEL/swatplus-ai".insteadOf
+          "https://github.com/ECRIPPEL/swatplus-ai"
 
       - name: Install project
         run: uv sync --locked --extra dev --extra secrets

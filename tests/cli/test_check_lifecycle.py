@@ -19,12 +19,12 @@ from typing import Any, ClassVar
 
 import pytest
 import typer
-from typer.testing import CliRunner
-
 from swatplus_ai.llm.backends.api_key import AnthropicBackend, OpenAIBackend
 from swatplus_ai.llm.credentials import key_name
 from swatplus_ai.llm.interface import LLMError, LLMResponse, Message
 from swatplus_ai.llm.tokens import MemoryTokenStore
+from typer.testing import CliRunner
+
 from swatplus_studio.cli import app as root_app
 
 _ANSI = re.compile(r"\x1b\[[0-9;]*m")

@@ -33,7 +33,6 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 
 import typer
-
 from swatplus_ai.llm import credentials
 from swatplus_ai.llm.credentials import PROVIDERS, key_name
 from swatplus_ai.llm.interface import LLMError

@@ -60,13 +60,13 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.types import ASGIApp, Receive, Scope, Send
 from starlette.types import Message as ASGIMessage
-
 from swatplus_ai.llm.interface import LLMBackend, LLMError
 from swatplus_ai.prompts import (
     build_grounded_finding_detail_prompt,
     collect_handles,
     format_module1_response,
 )
+
 from swatplus_studio import __version__, computer_settings
 from swatplus_studio.api import resources
 from swatplus_studio.api.adapters import (

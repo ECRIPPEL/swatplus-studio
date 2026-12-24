@@ -9,10 +9,10 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-
 from swatplus_ai.chat import BRIEF_INSTRUCTION
 from swatplus_ai.llm.backends.mock import MockBackend
 from swatplus_ai.llm.interface import LLMError, Message
+
 from swatplus_studio.api.server import create_app
 
 MINIMAL = Path(__file__).parent.parent / "fixtures" / "txtinout_minimal"

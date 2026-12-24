@@ -7,14 +7,14 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-
-import swatplus_studio.modules.setup_check as setup_check
 from swatplus_ai.llm.backends.mock import MockBackend
 from swatplus_ai.prompts import (
     ProjectSummary,
     build_module1_prompt,
     build_module3_prompt,
 )
+
+import swatplus_studio.modules.setup_check as setup_check
 from swatplus_studio.diagnostics.finding import Finding
 
 MINIMAL = Path(__file__).parent.parent / "fixtures" / "txtinout_minimal"
