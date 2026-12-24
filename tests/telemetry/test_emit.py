@@ -1,4 +1,4 @@
-"""Integration tests for :func:`swatplus_ai.telemetry.emit`."""
+"""Integration tests for :func:`swatplus_studio.telemetry.emit`."""
 
 from __future__ import annotations
 
@@ -9,9 +9,9 @@ from pathlib import Path
 
 import pytest
 
-import swatplus_ai.telemetry as telemetry
-from swatplus_ai.telemetry.events import Event
-from swatplus_ai.telemetry.sinks import InMemorySink, JsonlFileSink, NullSink
+import swatplus_studio.telemetry as telemetry
+from swatplus_studio.telemetry.events import Event
+from swatplus_studio.telemetry.sinks import InMemorySink, JsonlFileSink, NullSink
 
 
 def test_emit_lands_in_configured_sink(enable_telemetry: None) -> None:
@@ -39,7 +39,7 @@ def test_emit_redacts_fields_before_writing(enable_telemetry: None) -> None:
 
 
 def test_emit_disabled_does_not_touch_sink(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("swatplus_ai.telemetry.config.is_enabled", lambda: False)
+    monkeypatch.setattr("swatplus_studio.telemetry.config.is_enabled", lambda: False)
     sink = InMemorySink()
     telemetry.configure(sink)
     telemetry.emit("session_start")
@@ -113,7 +113,7 @@ def test_enable_flag_is_read_once_per_session(monkeypatch: pytest.MonkeyPatch) -
         calls["n"] += 1
         return True
 
-    monkeypatch.setattr("swatplus_ai.telemetry.config.is_enabled", _counting_is_enabled)
+    monkeypatch.setattr("swatplus_studio.telemetry.config.is_enabled", _counting_is_enabled)
     sink = InMemorySink()
     telemetry.configure(sink)
     for i in range(5):
@@ -134,7 +134,7 @@ def test_disabled_flag_is_cached_for_the_session(monkeypatch: pytest.MonkeyPatch
         calls["n"] += 1
         return False
 
-    monkeypatch.setattr("swatplus_ai.telemetry.config.is_enabled", _counting_disabled)
+    monkeypatch.setattr("swatplus_studio.telemetry.config.is_enabled", _counting_disabled)
     sink = InMemorySink()
     telemetry.configure(sink)
     for _ in range(3):

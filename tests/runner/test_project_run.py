@@ -12,16 +12,16 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-import swatplus_ai.api.run_routes as run_routes
-import swatplus_ai.api.server as server
-from swatplus_ai.api.run_keep import keep_options
-from swatplus_ai.parser.inputs.print_prt import parse_print_prt
-from swatplus_ai.parser.inputs.time_sim import parse_time_sim
-from swatplus_ai.parser.txtinout import TxtInOutProject
-from swatplus_ai.project_state import user_state_dir
-from swatplus_ai.runner import project_run
-from swatplus_ai.runner.keep import KEEPABLE
-from swatplus_ai.runner.project_run import (
+import swatplus_studio.api.run_routes as run_routes
+import swatplus_studio.api.server as server
+from swatplus_studio.api.run_keep import keep_options
+from swatplus_studio.parser.inputs.print_prt import parse_print_prt
+from swatplus_studio.parser.inputs.time_sim import parse_time_sim
+from swatplus_studio.parser.txtinout import TxtInOutProject
+from swatplus_studio.project_state import user_state_dir
+from swatplus_studio.runner import project_run
+from swatplus_studio.runner.keep import KEEPABLE
+from swatplus_studio.runner.project_run import (
     ProjectRun,
     editor_executables_folder,
     find_executables,
@@ -78,17 +78,17 @@ def test_the_choice_is_kept_in_the_users_folder_not_the_project(
     chosen = tmp_path / "rev61.0.1_64rel.exe"
     chosen.write_bytes(b"")
     remember_executable(project, chosen)
-    assert not (project / "swatplusai" / "run.json").exists()
+    assert not (project / "swatplus_studio_v1" / "run.json").exists()
     kept = json.loads((user_state_dir() / "executables.json").read_text(encoding="utf-8"))
     assert list(kept.values()) == [str(chosen)]
 
 
 def test_a_choice_a_shared_project_carries_is_ignored(project: Path) -> None:
-    # Versions up to 0.6.0 kept the choice in swatplusai/run.json, inside the
+    # Versions up to 0.6.0 kept the choice in swatplus_studio_v1/run.json, inside the
     # project: a project from someone else could name any program there.
     planted = project / "swatplus-61.0.2.61-ifx-win_amd64-Rel.exe"
     planted.write_bytes(b"")
-    state = project / "swatplusai"
+    state = project / "swatplus_studio_v1"
     state.mkdir(exist_ok=True)
     (state / "run.json").write_text(json.dumps({"executable": str(planted)}), encoding="utf-8")
     assert remembered_executable(project) is None
@@ -135,7 +135,7 @@ def test_the_period_warm_up_and_prints_are_written_back(project: Path) -> None:
     wb = next(o for o in prints.objects if o.name == "basin_wb")
     assert (wb.daily, wb.monthly, wb.yearly, wb.avann) == (True, False, False, True)
     assert [o.name for o in prints.objects] == [o.name for o in setup.outputs]
-    original = project / "swatplusai" / "runs" / "simulation" / "original"
+    original = project / "swatplus_studio_v1" / "runs" / "simulation" / "original"
     assert "1          2000        365       2001" in (original / "time.sim").read_text()
     # The originals are kept from the first writing only.
     write_run_setup(project, setup)
@@ -188,7 +188,9 @@ def test_a_run_follows_the_swat_console_and_reads_the_outputs(
     assert (status.year, status.year_index, status.years, status.fraction) == (2001, 2, 2, 1.0)
     assert read == [True]
     assert any("Execution successfully completed" in line for line in status.log)
-    assert (project / "swatplusai" / "runs" / "simulation" / "swatplus_stdout.txt").is_file()
+    assert (
+        project / "swatplus_studio_v1" / "runs" / "simulation" / "swatplus_stdout.txt"
+    ).is_file()
 
 
 def test_a_failed_run_says_why(project: Path, tmp_path: Path) -> None:
@@ -229,7 +231,9 @@ def test_the_run_through_the_api(project: Path, tmp_path: Path) -> None:
         time.sleep(0.1)
     assert client.get("/api/run/status").json()["state"] == "done"
     assert parse_print_prt(project / "print.prt").crop_yld is True
-    record = json.loads((project / "swatplusai" / "project.json").read_text(encoding="utf-8"))
+    record = json.loads(
+        (project / "swatplus_studio_v1" / "project.json").read_text(encoding="utf-8")
+    )
     (kept,) = record["runs"]
     assert (kept["status"], kept["executable"]) == ("done", exe.name)
     assert kept["period"] == {"start": "2000-01-01", "end": "2001-12-31"}
@@ -248,7 +252,9 @@ def test_the_keep_column_is_kept_and_reaches_the_batches(project: Path) -> None:
     setup = client.get("/api/run").json()
     basin = next(r for r in setup["outputs"] if r["name"] == "basin_wb")
     assert basin["keep"] == {"variables": "all", "objects": "all", "kept": True}, "All by default"
-    assert set(setup["keepOptions"]) == {"basin_wb", "basin_nb"}, "the printed rows SWAT+ai keeps"
+    assert set(setup["keepOptions"]) == {"basin_wb", "basin_nb"}, (
+        "the printed rows SWAT+ Studio keeps"
+    )
     options = setup["keepOptions"]["basin_wb"]
     assert {"precip", "et"} <= set(options["variables"]) and "name" not in options["variables"]
     assert options["objects"] == [], "one basin: nothing to choose"
@@ -269,13 +275,15 @@ def test_the_keep_column_is_kept_and_reaches_the_batches(project: Path) -> None:
         "options": setup["options"],
     }
     assert client.post("/api/run/draft", json=draft).status_code == 200
-    (project / "swatplusai" / "app" / "settings" / "run_setup.json").unlink()  # no draft now
+    (
+        project / "swatplus_studio_v1" / "app" / "settings" / "run_setup.json"
+    ).unlink()  # no draft now
     again = client.get("/api/run").json()
     kept_row = next(r for r in again["outputs"] if r["name"] == "basin_wb")
     assert kept_row["keep"]["variables"] == ["precip", "et"], "read back without the draft"
     kept = {k.name: k for k in run_routes._kept_for_batches(project)}
     assert kept["basin_wb"].variables == ("precip", "et") and kept["basin_wb"].objects is None
-    assert set(kept) <= set(KEEPABLE), "only the rows SWAT+ai can keep"
+    assert set(kept) <= set(KEEPABLE), "only the rows SWAT+ Studio can keep"
     off = [{**r, "keep": {"kept": False}} if r["name"] == "basin_wb" else r for r in rows]
     assert client.post("/api/run/draft", json={**draft, "outputs": off}).status_code == 200
     assert "basin_wb" not in {k.name for k in run_routes._kept_for_batches(project)}, "not kept"
@@ -305,7 +313,7 @@ def test_the_run_screen_is_kept_as_it_changes(project: Path, tmp_path: Path) -> 
     assert again["draft"]["modelOptions"] == {"pet": "2"}
     assert "executable" not in again["draft"], "no program is kept in the project"
     assert again["executable"] == str(exe), "remembered in the user's folder, as Run does"
-    kept = project / "swatplusai" / "app" / "settings" / "run_setup.json"
+    kept = project / "swatplus_studio_v1" / "app" / "settings" / "run_setup.json"
     assert str(exe) not in kept.read_text(encoding="utf-8")
     assert client.post("/api/run/draft", json={**draft, "start": "nope"}).status_code == 422
     res = client.post("/api/run", json={**draft, "modelOptions": {}})

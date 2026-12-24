@@ -13,10 +13,10 @@ import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
 
-import swatplus_ai.api.run_routes as run_routes
-import swatplus_ai.api.server as server
-from swatplus_ai.observed.stations import Pairing, Station, StationFlow, write_gauge_index
-from swatplus_ai.project_state import project_streamflow_dir
+import swatplus_studio.api.run_routes as run_routes
+import swatplus_studio.api.server as server
+from swatplus_studio.observed.stations import Pairing, Station, StationFlow, write_gauge_index
+from swatplus_studio.project_state import project_streamflow_dir
 from tests.calibration.project import FAKE, write_setup
 
 JSON = {"content-type": "application/json"}
@@ -74,7 +74,7 @@ def test_an_analysis_runs_saves_its_setup_and_shows_its_result(project: Path) ->
     assert view["job"]["state"] == "done", view["job"]["error"]
     assert view["job"]["done"] == 9
     result = view["result"]
-    assert result["folder"].endswith("swatplusai/runs/sensitivity/v1")
+    assert result["folder"].endswith("swatplus_studio_v1/runs/sensitivity/v1")
     assert (result["runs"], result["ok"], result["trajectories"]) == (9, 9, 3)
     assert result["parameters"] == ["cn2", "esco"]
     ids = [r["id"] for r in result["responses"]]
@@ -98,7 +98,7 @@ def test_an_analysis_runs_saves_its_setup_and_shows_its_result(project: Path) ->
     assert again["setup"]["trajectories"] == 3
 
     # The project's record keeps the analysis and what it gave.
-    record = project / "swatplusai" / "project.json"
+    record = project / "swatplus_studio_v1" / "project.json"
     for _ in range(100):  # kept just after the job says it is done
         kept = json.loads(record.read_text(encoding="utf-8")).get("sensitivity_analyses")
         if kept:

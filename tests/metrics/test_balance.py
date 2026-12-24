@@ -13,14 +13,14 @@ from pathlib import Path
 
 import pytest
 
-from swatplus_ai.metrics.balance import (
+from swatplus_studio.metrics.balance import (
     CARBON,
     balance,
     balance_options,
     hru_subbasins,
     read_hru_carbon,
 )
-from swatplus_ai.parser.txtinout import TxtInOutProject
+from swatplus_studio.parser.txtinout import TxtInOutProject
 
 FIXTURE = Path(__file__).parents[1] / "fixtures" / "txtinout_minimal"
 TITLE = " TestBasin SWAT+ 2026-01-16 MODULAR Rev 2026.61.0.2.61"

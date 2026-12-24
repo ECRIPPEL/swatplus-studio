@@ -1,4 +1,4 @@
-"""End-to-end tests of :func:`swatplus_ai.calibration.driver.run_calibration` with a fake SWAT+."""
+"""End-to-end tests of :func:`swatplus_studio.calibration.driver.run_calibration` with a fake SWAT+."""
 
 from __future__ import annotations
 
@@ -13,12 +13,12 @@ import pytest
 import yaml
 from typer.testing import CliRunner
 
-from swatplus_ai.calibration import driver
-from swatplus_ai.calibration.config import load_config
-from swatplus_ai.calibration.driver import CONFIG_NAME, run_calibration, workers_dir
-from swatplus_ai.cli import app as root_app
-from swatplus_ai.runner import STORE_NAME, BatchCancelledError, RunStore
-from swatplus_ai.runner.engine import RunResult
+from swatplus_studio.calibration import driver
+from swatplus_studio.calibration.config import load_config
+from swatplus_studio.calibration.driver import CONFIG_NAME, run_calibration, workers_dir
+from swatplus_studio.cli import app as root_app
+from swatplus_studio.runner import STORE_NAME, BatchCancelledError, RunStore
+from swatplus_studio.runner.engine import RunResult
 
 FIXTURE = Path(__file__).parents[1] / "fixtures" / "txtinout_minimal"
 FAKE = Path(__file__).with_name("fake_swatplus_cal.py")
@@ -97,7 +97,7 @@ def test_two_iterations_narrow_the_ranges_and_resume(
     root = first.folder.parent
     assert root == outcome.root
     assert root.name == "test_v1"
-    assert root.parent == setup.parent / "TxtInOut" / "swatplusai" / "runs" / "calibration"
+    assert root.parent == setup.parent / "TxtInOut" / "swatplus_studio_v1" / "runs" / "calibration"
     assert (root / CONFIG_NAME).is_file()
     scores = pd.read_csv(first.folder / "runs" / "scores.csv")
     assert {"e_rc", "e_bfi", "e_et", "e_agg", "accepted"} <= set(scores.columns)

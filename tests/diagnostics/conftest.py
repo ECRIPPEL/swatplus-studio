@@ -7,8 +7,8 @@ from pathlib import Path
 
 import pytest
 
-from swatplus_ai.diagnostics import registry
-from swatplus_ai.parser.txtinout import TxtInOutProject
+from swatplus_studio.diagnostics import registry
+from swatplus_studio.parser.txtinout import TxtInOutProject
 
 FIXTURES_DIR = Path(__file__).parent.parent / "fixtures"
 RULES_DIR = FIXTURES_DIR / "diagnostic_rules"
@@ -108,7 +108,7 @@ def clean_setup_project(minimal_project: Path) -> TxtInOutProject:
     clean_cha_row = project.chandeg_con.rows[0].model_copy(update={"out_tot": 0, "connections": ()})
     # A second channel flows into the reservoir, which drains to cha001 (reservoir.con):
     # cha002 -> res001 -> cha001, so the reservoir is connected both ways.
-    from swatplus_ai.parser.models import ConConnection
+    from swatplus_studio.parser.models import ConConnection
 
     into_res = ConConnection(obj_typ="res", obj_id=1, hyd_typ="tot", frac=1.0)
     upstream = clean_cha_row.model_copy(

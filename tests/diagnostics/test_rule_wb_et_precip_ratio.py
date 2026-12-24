@@ -12,9 +12,9 @@ import math
 
 import pandas as pd
 
-from swatplus_ai.diagnostics import DiagnosticEngine, Finding
-from swatplus_ai.parser.outputs import OutputsNamespace
-from swatplus_ai.parser.txtinout import TxtInOutProject
+from swatplus_studio.diagnostics import DiagnosticEngine, Finding
+from swatplus_studio.parser.outputs import OutputsNamespace
+from swatplus_studio.parser.txtinout import TxtInOutProject
 
 _EDITOR_TEXT = "ET Greater than precipitation; may indicate a problem unless irrigated"
 

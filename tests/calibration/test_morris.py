@@ -1,7 +1,7 @@
-"""Tests for :mod:`swatplus_ai.calibration.morris`.
+"""Tests for :mod:`swatplus_studio.calibration.morris`.
 
 ``test_matches_hmscal_outputs`` compares the port with the outputs of
-HMSCal runs (R) when ``SWATPLUS_AI_HMSCAL_RESULTS`` names a folder of
+HMSCal runs (R) when ``SWATPLUS_STUDIO_HMSCAL_RESULTS`` names a folder of
 ``GSA<n>_v1`` / ``CAL<n>_v1`` result folders; it is skipped otherwise.
 """
 
@@ -14,7 +14,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from swatplus_ai.calibration.morris import (
+from swatplus_studio.calibration.morris import (
     HIGH,
     HIGH_INTERACTION,
     LOW,
@@ -28,7 +28,7 @@ from swatplus_ai.calibration.morris import (
     narrowed,
     scale,
 )
-from swatplus_ai.runner import ParameterRange, step_rng
+from swatplus_studio.runner import ParameterRange, step_rng
 
 KEYS = ["a", "b", "c"]
 
@@ -120,11 +120,11 @@ def test_narrowing_uses_type_8_quantiles_per_group() -> None:
     assert row["new_min"] < 2.917 and row["new_max"] > 8.083  # more of the accepted values kept
 
 
-RESULTS = os.environ.get("SWATPLUS_AI_HMSCAL_RESULTS")
+RESULTS = os.environ.get("SWATPLUS_STUDIO_HMSCAL_RESULTS")
 
 
 @pytest.mark.skipif(
-    RESULTS is None, reason="set SWATPLUS_AI_HMSCAL_RESULTS to HMSCal result folders"
+    RESULTS is None, reason="set SWATPLUS_STUDIO_HMSCAL_RESULTS to HMSCal result folders"
 )
 def test_matches_hmscal_outputs() -> None:
     root = Path(str(RESULTS))

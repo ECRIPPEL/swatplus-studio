@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from swatplus_ai.telemetry.redact import REDACTED_MARKER, redact
+from swatplus_studio.telemetry.redact import REDACTED_MARKER, redact
 
 
 def test_anthropic_key_is_redacted() -> None:

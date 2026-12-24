@@ -5,10 +5,10 @@ packages that never thought about isolation:
 
 * ``_isolated_cwd``: each test runs with its ``tmp_path`` as the working
   directory. Code that defaults to cwd-relative locations (the
-  ``swatplusai/`` state dir with session logs and the retrieval cache)
+  ``swatplus_studio_v1/`` state dir with session logs and the retrieval cache)
   writes into the per-test sandbox instead of the repo or wherever
   pytest was launched from. Commands that analyse a project write into
-  that project's own ``swatplusai/``, so ``_fixtures_stay_clean``
+  that project's own ``swatplus_studio_v1/``, so ``_fixtures_stay_clean``
   fails a test that leaves one behind in a committed fixture: copy the
   fixture to ``tmp_path`` first.
 * ``_block_real_network``: the real httpx transports are replaced with a
@@ -21,7 +21,7 @@ packages that never thought about isolation:
   keep working.
 * ``isolated_home``: the home directory is a per-test empty folder
   (``Path.home()``, ``HOME`` and ``USERPROFILE`` all point at it) and
-  ``XDG_CONFIG_HOME`` / ``SWATPLUS_AI_NO_LOG`` are cleared, so no test
+  ``XDG_CONFIG_HOME`` / ``SWATPLUS_STUDIO_NO_LOG`` are cleared, so no test
   reads or writes the real ``~/.swatplus-ai/config.toml``, and a
   developer's own telemetry setting cannot change test outcomes.
   Request it by name for the path.
@@ -30,7 +30,7 @@ packages that never thought about isolation:
   failure flag, per-session enable cache). Each test starts from a
   clean slate; otherwise whichever test ran first would own the session
   id for the rest of the run.
-* ``memory_token_store``: :func:`swatplus_ai.llm.credentials.default_store`
+* ``memory_token_store``: :func:`swatplus_studio.llm.credentials.default_store`
   returns a fresh :class:`MemoryTokenStore`; the ``config`` sub-app and
   the root CLI both resolve the store through that one function. Request
   the fixture by name to get a handle on that store.
@@ -43,7 +43,7 @@ Opt-in fixtures live here because several packages share them:
   conftest; grounding unit tests in ``tests/prompts`` do not, because
   they exercise that step directly.
 * ``primed_cache``: a retrieval cache directory pre-populated with the
-  committed I/O docs excerpt, so :func:`swatplus_ai.retrieval.retrieve`
+  committed I/O docs excerpt, so :func:`swatplus_studio.retrieval.retrieve`
   runs BM25 for real without fetching anything.
 """
 
@@ -59,18 +59,18 @@ from typing import Any, NoReturn
 import httpx
 import pytest
 
-import swatplus_ai.telemetry as telemetry
-from swatplus_ai.diagnostics.finding import Finding
-from swatplus_ai.llm.tokens import MemoryTokenStore
-from swatplus_ai.prompts.builder import StaticPassage
-from swatplus_ai.retrieval.sources.io_docs import IO_DOCS_URL
+import swatplus_studio.telemetry as telemetry
+from swatplus_studio.diagnostics.finding import Finding
+from swatplus_studio.llm.tokens import MemoryTokenStore
+from swatplus_studio.prompts.builder import StaticPassage
+from swatplus_studio.retrieval.sources.io_docs import IO_DOCS_URL
 
 _FIXTURES_DIR = Path(__file__).parent / "fixtures"
 _IO_DOCS_EXCERPT = Path(__file__).parent / "retrieval" / "fixtures" / "io_docs_excerpt.txt"
 
 
 def _fixture_state_dirs() -> set[Path]:
-    return {p for p in _FIXTURES_DIR.glob("*/swatplusai") if p.is_dir()}
+    return {p for p in _FIXTURES_DIR.glob("*/swatplus_studio_v1") if p.is_dir()}
 
 
 @pytest.fixture(autouse=True)
@@ -85,7 +85,7 @@ def _fixtures_stay_clean() -> Iterator[None]:
     created = sorted(_fixture_state_dirs() - before)
     if created:
         pytest.fail(
-            "test wrote a swatplusai state dir into committed fixtures: "
+            "test wrote a swatplus_studio_v1 state dir into committed fixtures: "
             f"{', '.join(str(p) for p in created)}; copy the fixture to tmp_path first"
         )
 
@@ -126,7 +126,7 @@ def isolated_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     # The desktop app's own folder (the SWAT+ executable chosen per project is kept there).
     monkeypatch.setenv("LOCALAPPDATA", str(home / "AppData" / "Local"))
     monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
-    monkeypatch.delenv("SWATPLUS_AI_NO_LOG", raising=False)
+    monkeypatch.delenv("SWATPLUS_STUDIO_NO_LOG", raising=False)
     return home
 
 
@@ -146,7 +146,7 @@ def enable_telemetry(monkeypatch: pytest.MonkeyPatch) -> None:
     def _always_enabled(*_args: Any, **_kwargs: Any) -> bool:
         return True
 
-    monkeypatch.setattr("swatplus_ai.telemetry.config.is_enabled", _always_enabled)
+    monkeypatch.setattr("swatplus_studio.telemetry.config.is_enabled", _always_enabled)
 
 
 @pytest.fixture(autouse=True)
@@ -154,7 +154,7 @@ def memory_token_store(monkeypatch: pytest.MonkeyPatch) -> MemoryTokenStore:
     # Single patch point: ``config_cli`` and ``cli`` both call
     # ``credentials.default_store()`` through the module attribute.
     store = MemoryTokenStore()
-    monkeypatch.setattr("swatplus_ai.llm.credentials.default_store", lambda: store)
+    monkeypatch.setattr("swatplus_studio.llm.credentials.default_store", lambda: store)
     return store
 
 
@@ -178,16 +178,16 @@ def no_real_retrieval(monkeypatch: pytest.MonkeyPatch) -> None:
         del findings
         return ()
 
-    monkeypatch.setattr("swatplus_ai.prompts.grounding.retrieve_passages_for_findings", _empty)
+    monkeypatch.setattr("swatplus_studio.prompts.grounding.retrieve_passages_for_findings", _empty)
 
     def _empty_question(question: str, **_kwargs: Any) -> tuple[StaticPassage, ...]:
         del question
         return ()
 
-    # Chat turns retrieve per question (``swatplus_ai.modules.chat`` calls it
+    # Chat turns retrieve per question (``swatplus_studio.modules.chat`` calls it
     # through the module, so this one patch covers them too).
     monkeypatch.setattr(
-        "swatplus_ai.prompts.grounding.retrieve_passages_for_question", _empty_question
+        "swatplus_studio.prompts.grounding.retrieve_passages_for_question", _empty_question
     )
 
     def _empty_terms(terms: Sequence[str], **_kwargs: Any) -> tuple[StaticPassage, ...]:
@@ -195,9 +195,13 @@ def no_real_retrieval(monkeypatch: pytest.MonkeyPatch) -> None:
         return ()
 
     # The Module 2 prompt also searches the calibrated parameters' names.
-    monkeypatch.setattr("swatplus_ai.prompts.grounding.retrieve_passages_for_terms", _empty_terms)
+    monkeypatch.setattr(
+        "swatplus_studio.prompts.grounding.retrieve_passages_for_terms", _empty_terms
+    )
     # Chat turns search the SWAT+ names of their context.
-    monkeypatch.setattr("swatplus_ai.prompts.grounding.retrieve_passages_for_context", _empty_terms)
+    monkeypatch.setattr(
+        "swatplus_studio.prompts.grounding.retrieve_passages_for_context", _empty_terms
+    )
 
 
 @pytest.fixture
@@ -229,8 +233,8 @@ def finished_calibration(tmp_path_factory: pytest.TempPathFactory) -> tuple[Path
     Run once per session (a few seconds); tests that change the folder
     copy it first.
     """
-    from swatplus_ai.calibration.config import load_config
-    from swatplus_ai.calibration.driver import run_calibration
+    from swatplus_studio.calibration.config import load_config
+    from swatplus_studio.calibration.driver import run_calibration
     from tests.calibration.project import write_setup
 
     yaml_path = write_setup(tmp_path_factory.mktemp("calibration"))

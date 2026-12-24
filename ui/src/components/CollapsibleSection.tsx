@@ -37,7 +37,7 @@ export default function CollapsibleSection({
   defaultOpen?: boolean;
   children: ReactNode;
 }) {
-  const key = `swatplusai.section.${id}.open`;
+  const key = `swatplus_studio_v1.section.${id}.open`;
   const [open, setOpen] = useState(() => readOpen(key, defaultOpen));
   const toggle = () => {
     writeOpen(key, !open);

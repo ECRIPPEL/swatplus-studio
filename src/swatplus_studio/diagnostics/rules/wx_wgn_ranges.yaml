@@ -1,0 +1,46 @@
+id: wx.wgn_ranges
+severity: warning
+origin: swatplus_studio
+category: empirical_screening
+caveat: >-
+  The ranges are the documented ones of the weather generator's file; an extreme climate can be outside them.
+parameters:
+  tmp_max_ave_low: {value: -30.0, unit: "", label: "tmp_max_ave: lowest"}
+  tmp_max_ave_high: {value: 50.0, unit: "", label: "tmp_max_ave: highest"}
+  tmp_min_ave_low: {value: -40.0, unit: "", label: "tmp_min_ave: lowest"}
+  tmp_min_ave_high: {value: 40.0, unit: "", label: "tmp_min_ave: highest"}
+  tmp_max_sd_low: {value: 0.1, unit: "", label: "tmp_max_sd: lowest"}
+  tmp_max_sd_high: {value: 100.0, unit: "", label: "tmp_max_sd: highest"}
+  tmp_min_sd_low: {value: 0.1, unit: "", label: "tmp_min_sd: lowest"}
+  tmp_min_sd_high: {value: 30.0, unit: "", label: "tmp_min_sd: highest"}
+  pcp_ave_low: {value: 0.0, unit: "", label: "pcp_ave: lowest"}
+  pcp_ave_high: {value: 600.0, unit: "", label: "pcp_ave: highest"}
+  pcp_sd_low: {value: 0.1, unit: "", label: "pcp_sd: lowest"}
+  pcp_sd_high: {value: 50.0, unit: "", label: "pcp_sd: highest"}
+  pcp_skew_low: {value: -50.0, unit: "", label: "pcp_skew: lowest"}
+  pcp_skew_high: {value: 20.0, unit: "", label: "pcp_skew: highest"}
+  wet_dry_low: {value: 0.0, unit: "", label: "wet_dry: lowest"}
+  wet_dry_high: {value: 0.95, unit: "", label: "wet_dry: highest"}
+  wet_wet_low: {value: 0.0, unit: "", label: "wet_wet: lowest"}
+  wet_wet_high: {value: 0.95, unit: "", label: "wet_wet: highest"}
+  pcp_days_low: {value: 0.0, unit: "", label: "pcp_days: lowest"}
+  pcp_days_high: {value: 31.0, unit: "", label: "pcp_days: highest"}
+  pcp_hhr_low: {value: 0.0, unit: "", label: "pcp_hhr: lowest"}
+  pcp_hhr_high: {value: 125.0, unit: "", label: "pcp_hhr: highest"}
+  slr_ave_low: {value: 0.0, unit: "", label: "slr_ave: lowest"}
+  slr_ave_high: {value: 750.0, unit: "", label: "slr_ave: highest"}
+  dew_ave_low: {value: -50.0, unit: "", label: "dew_ave: lowest"}
+  dew_ave_high: {value: 25.0, unit: "", label: "dew_ave: highest"}
+  wnd_ave_low: {value: 0.0, unit: "", label: "wnd_ave: lowest"}
+  wnd_ave_high: {value: 100.0, unit: "", label: "wnd_ave: highest"}
+stage: [setup]
+requires: [weather_sta]
+check: wx_wgn_ranges
+message: >-
+  {count} value(s) of weather-wgn.cli are outside the ranges of the SWAT+
+  documentation, or have the mean minimum temperature above the maximum:
+  {values}. The weather generator draws every generated day from these
+  statistics; check the station's values and units.
+references: []
+sources:
+  - https://swatplus.gitbook.io/io-docs/introduction/climate/weather-wgn.cli

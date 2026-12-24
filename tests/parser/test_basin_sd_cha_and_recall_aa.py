@@ -6,9 +6,9 @@ from pathlib import Path
 
 import pytest
 
-from swatplus_ai.parser.outputs import parse_basin_sd_cha_aa, parse_recall_aa
-from swatplus_ai.parser.outputs._base import OutputParseError
-from swatplus_ai.parser.outputs.basin_sd_cha_aa import COLUMNS
+from swatplus_studio.parser.outputs import parse_basin_sd_cha_aa, parse_recall_aa
+from swatplus_studio.parser.outputs._base import OutputParseError
+from swatplus_studio.parser.outputs.basin_sd_cha_aa import COLUMNS
 
 TITLE = " TestBasin SWAT+ 2026-01-16 MODULAR Rev 2026.61.0.2.61"
 RECALL_HEADER = "jday mon day yr name type flo sed orgn sedp no3 solp chla nh3 no2"

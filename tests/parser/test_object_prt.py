@@ -7,10 +7,10 @@ from pathlib import Path
 
 import pytest
 
-from swatplus_ai.diagnostics.drift import DriftRecord, DriftRegistry
-from swatplus_ai.parser._base import ParseError
-from swatplus_ai.parser.inputs.object_prt import ObjectPrt, ObjectPrtRow, parse_object_prt
-from swatplus_ai.parser.txtinout import TxtInOutProject
+from swatplus_studio.diagnostics.drift import DriftRecord, DriftRegistry
+from swatplus_studio.parser._base import ParseError
+from swatplus_studio.parser.inputs.object_prt import ObjectPrt, ObjectPrtRow, parse_object_prt
+from swatplus_studio.parser.txtinout import TxtInOutProject
 
 _HEAD = "object.prt: test\nNUMB  OBTYP  OBTYPNO  HYDTYP  FILENAME\n"
 

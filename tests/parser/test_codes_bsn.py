@@ -1,4 +1,4 @@
-"""Tests for ``swatplus_ai.parser.inputs.codes_bsn``."""
+"""Tests for ``swatplus_studio.parser.inputs.codes_bsn``."""
 
 from __future__ import annotations
 
@@ -6,9 +6,9 @@ from pathlib import Path
 
 import pytest
 
-from swatplus_ai.diagnostics.drift import DriftRegistry
-from swatplus_ai.parser._base import ParseError
-from swatplus_ai.parser.inputs.codes_bsn import CodesBsn, parse_codes_bsn
+from swatplus_studio.diagnostics.drift import DriftRegistry
+from swatplus_studio.parser._base import ParseError
+from swatplus_studio.parser.inputs.codes_bsn import CodesBsn, parse_codes_bsn
 
 
 def test_parse_minimal(minimal_project: Path) -> None:

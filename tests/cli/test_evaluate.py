@@ -1,4 +1,4 @@
-"""Tests for the ``swatplus-ai evaluate`` command."""
+"""Tests for the ``swatplus-studio evaluate`` command."""
 
 from __future__ import annotations
 
@@ -9,14 +9,14 @@ from typing import Any
 
 from typer.testing import CliRunner
 
-from swatplus_ai.cli import app as root_app
+from swatplus_studio.cli import app as root_app
 
 _ANSI = re.compile(r"\x1b\[[0-9;]*m")
 OBS_DIR = Path(__file__).parent.parent / "observed" / "fixtures" / "hmscal_mini" / "obs"
 
 
 def _session_events(project: Path) -> list[dict[str, Any]]:
-    sessions = sorted((project / "swatplusai" / "app" / "logs").glob("session-*.jsonl"))
+    sessions = sorted((project / "swatplus_studio_v1" / "app" / "logs").glob("session-*.jsonl"))
     assert len(sessions) == 1, sessions
     lines = sessions[0].read_text(encoding="utf-8").splitlines()
     return [json.loads(line) for line in lines if line.strip()]

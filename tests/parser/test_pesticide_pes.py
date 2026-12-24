@@ -1,4 +1,4 @@
-"""Tests for ``swatplus_ai.parser.inputs.pesticide_pes``."""
+"""Tests for ``swatplus_studio.parser.inputs.pesticide_pes``."""
 
 from __future__ import annotations
 
@@ -6,9 +6,9 @@ from pathlib import Path
 
 import pytest
 
-from swatplus_ai.diagnostics.drift import DriftRegistry
-from swatplus_ai.parser._base import ParseError
-from swatplus_ai.parser.inputs.pesticide_pes import PesticidePes, parse_pesticide_pes
+from swatplus_studio.diagnostics.drift import DriftRegistry
+from swatplus_studio.parser._base import ParseError
+from swatplus_studio.parser.inputs.pesticide_pes import PesticidePes, parse_pesticide_pes
 
 _BASELINE_HEADER = (
     "name soil_ads frac_wash hl_foliage hl_soil solub aq_hlife aq_volat mol_wt "

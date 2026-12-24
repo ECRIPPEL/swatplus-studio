@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
  * - unavailable (HTTP 501): a calm note; with the server's reason (such as
  *   the print.prt output the run lacks) it shows that reason, otherwise
  *   "not available yet", because the backend does not serve this data.
- * - error: the failure message, so a stopped `swatplus-ai serve` or a
+ * - error: the failure message, so a stopped `swatplus-studio serve` or a
  *   broken project is visible instead of an endless skeleton.
  *
  * Render it only while `state.status !== "ready"`.
@@ -56,7 +56,7 @@ export default function EndpointPlaceholder<T>({
       </div>
       <div className="max-w-[460px] text-[11px] leading-snug opacity-80">
         {unavailable
-          ? (detail ?? "The local swatplus-ai server does not provide this data in this release.")
+          ? (detail ?? "The local swatplus-studio server does not provide this data in this release.")
           : state.message}
       </div>
     </div>

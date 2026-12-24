@@ -1,4 +1,4 @@
-"""Tests for this computer's settings: the runs at once (``swatplus_ai.computer_settings``)."""
+"""Tests for this computer's settings: the runs at once (``swatplus_studio.computer_settings``)."""
 
 from __future__ import annotations
 
@@ -7,10 +7,10 @@ import json
 import pytest
 from fastapi.testclient import TestClient
 
-import swatplus_ai.api.server as server
-from swatplus_ai import computer_settings
-from swatplus_ai.project_state import user_state_dir
-from swatplus_ai.runner.engine import default_workers
+import swatplus_studio.api.server as server
+from swatplus_studio import computer_settings
+from swatplus_studio.project_state import user_state_dir
+from swatplus_studio.runner.engine import default_workers
 
 
 def test_four_runs_at_once_unless_the_user_chose_another_number(

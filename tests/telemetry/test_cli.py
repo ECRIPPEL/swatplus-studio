@@ -1,4 +1,4 @@
-"""Tests for the ``swatplus-ai telemetry`` sub-app."""
+"""Tests for the ``swatplus-studio telemetry`` sub-app."""
 
 from __future__ import annotations
 
@@ -7,8 +7,8 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-from swatplus_ai.telemetry import config
-from swatplus_ai.telemetry.cli import app
+from swatplus_studio.telemetry import config
+from swatplus_studio.telemetry.cli import app
 
 
 def _run(args: list[str]) -> object:

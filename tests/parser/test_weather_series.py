@@ -1,10 +1,10 @@
-"""Tests for :mod:`swatplus_ai.parser.inputs.weather_series`."""
+"""Tests for :mod:`swatplus_studio.parser.inputs.weather_series`."""
 
 from __future__ import annotations
 
 from pathlib import Path
 
-from swatplus_ai.parser.inputs.weather_series import is_missing, read_weather_series
+from swatplus_studio.parser.inputs.weather_series import is_missing, read_weather_series
 
 
 def _write(path: Path, header: str, rows: list[str]) -> Path:

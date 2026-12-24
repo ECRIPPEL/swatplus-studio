@@ -3,7 +3,7 @@
 The parser imports the diagnostics package (drift records), so a check
 that imports a parser module at runtime closes a cycle that only breaks
 when a parser module is imported first: ``import
-swatplus_ai.parser.txtinout`` raised ImportError while the test suite,
+swatplus_studio.parser.txtinout`` raised ImportError while the test suite,
 which had loaded the diagnostics first, passed. One interpreter per
 module keeps every import order honest.
 """
@@ -17,11 +17,11 @@ import pytest
 
 # Where the parser / diagnostics cycle can start (each takes a few seconds).
 _ENTRY_MODULES = (
-    "swatplus_ai.parser._base",
-    "swatplus_ai.parser.inputs.file_cio",
-    "swatplus_ai.parser.txtinout",
-    "swatplus_ai.diagnostics.checks.wx",
-    "swatplus_ai.cli",
+    "swatplus_studio.parser._base",
+    "swatplus_studio.parser.inputs.file_cio",
+    "swatplus_studio.parser.txtinout",
+    "swatplus_studio.diagnostics.checks.wx",
+    "swatplus_studio.cli",
 )
 
 

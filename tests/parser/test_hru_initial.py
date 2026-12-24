@@ -11,9 +11,9 @@ from pathlib import Path
 
 import pytest
 
-from swatplus_ai.parser._base import ParseError
-from swatplus_ai.parser.inputs.om_water_ini import parse_om_water_ini
-from swatplus_ai.parser.inputs.soil_plant_ini import parse_soil_plant_ini
+from swatplus_studio.parser._base import ParseError
+from swatplus_studio.parser.inputs.om_water_ini import parse_om_water_ini
+from swatplus_studio.parser.inputs.soil_plant_ini import parse_soil_plant_ini
 
 # --- soil_plant.ini ------------------------------------------------------
 

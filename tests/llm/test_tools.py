@@ -13,10 +13,10 @@ import httpx
 import pytest
 from pydantic import ValidationError
 
-from swatplus_ai.llm.backends import chatgpt
-from swatplus_ai.llm.backends.api_key import AnthropicBackend, OpenAIBackend
-from swatplus_ai.llm.backends.mock import MockBackend
-from swatplus_ai.llm.interface import (
+from swatplus_studio.llm.backends import chatgpt
+from swatplus_studio.llm.backends.api_key import AnthropicBackend, OpenAIBackend
+from swatplus_studio.llm.backends.mock import MockBackend
+from swatplus_studio.llm.interface import (
     LLMResponse,
     Message,
     RateLimitError,

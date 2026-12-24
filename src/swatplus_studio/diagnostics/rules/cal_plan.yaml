@@ -1,0 +1,8 @@
+id: cal.plan
+severity: info
+origin: swatplus_studio
+category: calibration_diagnostics
+stage: [calibration]
+requires: [calibration]
+check: cal_plan
+message: "Calibration {name}: {summary}"

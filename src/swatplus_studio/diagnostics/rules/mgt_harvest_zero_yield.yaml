@@ -1,0 +1,15 @@
+id: mgt.harvest_zero_yield
+severity: warning
+origin: swatplus_studio
+category: physical
+stage: [evaluation]
+requires: [outputs.folder]
+check: mgt_harvest_zero_yield
+message: "{text}"
+references: []
+sources:
+  - https://github.com/swat-model/swatplus/blob/61.0.2.61/src/mgt_sched.f90#L304-L312
+  - https://github.com/swat-model/swatplus/blob/61.0.2.61/src/mgt_harvgrain.f90#L44-L47
+  - https://github.com/swat-model/swatplus/blob/61.0.2.61/src/pl_seed_gro.f90#L31-L35
+  - https://github.com/swat-model/swatplus/blob/61.0.2.61/src/mgt_sched.f90#L289-L294
+  - https://github.com/swat-model/swatplus/blob/61.0.2.61/src/time_control.f90#L279-L299

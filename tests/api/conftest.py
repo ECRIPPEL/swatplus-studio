@@ -7,14 +7,14 @@ from pathlib import Path
 
 import pytest
 
-import swatplus_ai.api.server as server
+import swatplus_studio.api.server as server
 
 _FIXTURES = (Path(__file__).parents[1] / "fixtures").resolve()
 
 
 @pytest.fixture(autouse=True)
 def _committed_fixtures_stay_clean(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Opening a project writes its swatplusai/ folder; never into tests/fixtures.
+    """Opening a project writes its swatplus_studio_v1/ folder; never into tests/fixtures.
 
     Many API tests open the committed minimal fixture directly; a test
     that checks the folder works on a copy in tmp_path, where opening
@@ -24,7 +24,7 @@ def _committed_fixtures_stay_clean(monkeypatch: pytest.MonkeyPatch) -> None:
 
     def guarded(path: Path, *, version: str) -> Path:
         if Path(path).resolve().is_relative_to(_FIXTURES):
-            return Path(path) / "swatplusai"
+            return Path(path) / "swatplus_studio_v1"
         return real(path, version=version)
 
     monkeypatch.setattr(server, "open_project_state", guarded)

@@ -1,0 +1,14 @@
+id: setup.unused_inputs
+severity: info
+origin: swatplus_studio
+category: structural
+stage: [setup]
+requires: []
+check: setup_unused_inputs
+message: >-
+  {count} input file(s) in the project folder that SWAT+ will not use: {files}.
+  If any should be used, switch it on in the SWAT+ Editor.
+references: []
+sources:
+  - https://github.com/swat-model/swatplus/blob/61.0.2.61/src/readcio_read.f90
+  - https://github.com/swat-model/swatplus/blob/61.0.2.61/src/basin_read_objs.f90

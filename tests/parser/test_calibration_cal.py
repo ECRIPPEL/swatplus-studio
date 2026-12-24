@@ -7,15 +7,15 @@ from pathlib import Path
 
 import pytest
 
-from swatplus_ai.diagnostics.drift import DriftRecord, DriftRegistry
-from swatplus_ai.parser._base import DECLARED_COUNT_COLUMN, ParseError
-from swatplus_ai.parser.inputs.calibration_cal import (
+from swatplus_studio.diagnostics.drift import DriftRecord, DriftRegistry
+from swatplus_studio.parser._base import DECLARED_COUNT_COLUMN, ParseError
+from swatplus_studio.parser.inputs.calibration_cal import (
     CalibrationCal,
     CalibrationCondition,
     expand_elements,
     parse_calibration_cal,
 )
-from swatplus_ai.parser.txtinout import TxtInOutProject
+from swatplus_studio.parser.txtinout import TxtInOutProject
 
 # Header as the SWAT+ Toolbox writes it; SWAT+ skips it as a label.
 _HEADER = "cal_parm  chg_typ  chg_val  conds  soil_lyr1  soil_lyr2  yr1  yr2  day1  day2  obj_tot\n"

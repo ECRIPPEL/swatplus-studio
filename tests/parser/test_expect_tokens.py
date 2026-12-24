@@ -1,4 +1,4 @@
-"""Unit tests for :func:`swatplus_ai.parser._base.expect_tokens`."""
+"""Unit tests for :func:`swatplus_studio.parser._base.expect_tokens`."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from swatplus_ai.parser._base import Line, ParseError, expect_tokens
+from swatplus_studio.parser._base import Line, ParseError, expect_tokens
 
 _EXPECTED = ("id", "name", "gis_id", "area", "lat", "lon", "elev")
 

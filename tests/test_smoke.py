@@ -6,14 +6,14 @@ from importlib.metadata import version
 
 from typer.testing import CliRunner
 
-from swatplus_ai import __version__
-from swatplus_ai.cli import app
+from swatplus_studio import __version__
+from swatplus_studio.cli import app
 
 
 def test_version_matches_installed_metadata() -> None:
     # Single source of truth is pyproject.toml; __version__ must mirror
     # the installed distribution, not a hardcoded literal.
-    assert __version__ == version("swatplus-ai")
+    assert __version__ == version("swatplus-studio")
 
 
 def test_cli_version_command() -> None:

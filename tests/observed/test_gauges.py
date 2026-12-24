@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from swatplus_ai.observed import (
+from swatplus_studio.observed import (
     BfiTarget,
     Gauge,
     GaugeIndex,
@@ -20,7 +20,7 @@ from swatplus_ai.observed import (
     read_bfi_targets,
     read_gauge_index,
 )
-from swatplus_ai.parser import TxtInOutProject, parse_chandeg_con
+from swatplus_studio.parser import TxtInOutProject, parse_chandeg_con
 
 WriteCsv = Callable[..., Path]
 

@@ -1,6 +1,6 @@
 """Transport-level failures surface as :class:`LLMError`, never raw httpx errors.
 
-The :class:`~swatplus_ai.llm.interface.LLMBackend` contract promises
+The :class:`~swatplus_studio.llm.interface.LLMBackend` contract promises
 ``LLMError`` (or a subclass) for every failure, so callers can catch one
 type. These tests drive both API-key backends through ``httpx.MockTransport``
 with connect errors, timeouts, mid-stream read errors and undecodable
@@ -16,8 +16,8 @@ from typing import Any
 import httpx
 import pytest
 
-from swatplus_ai.llm.backends.api_key import AnthropicBackend, OpenAIBackend
-from swatplus_ai.llm.interface import AuthError, LLMError, Message, RateLimitError
+from swatplus_studio.llm.backends.api_key import AnthropicBackend, OpenAIBackend
+from swatplus_studio.llm.interface import AuthError, LLMError, Message, RateLimitError
 
 _MESSAGES = [Message(role="user", content="hi")]
 

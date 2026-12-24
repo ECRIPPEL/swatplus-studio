@@ -1,0 +1,14 @@
+id: setup.reservoir_connections
+severity: warning
+origin: swatplus_studio
+category: structural
+stage: [setup]
+requires: []
+check: setup_reservoir_connections
+message: >-
+  {count} of the {total} reservoir(s) of reservoir.con are not connected:
+  {reservoirs}. A reservoir should receive the outlet of a channel
+  (chandeg.con) and send its own outlet to a channel (reservoir.con).
+references: []
+sources:
+  - https://github.com/swat-model/swatplus/blob/61.0.2.61/src/hyd_read_connect.f90

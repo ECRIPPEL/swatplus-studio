@@ -340,10 +340,10 @@ function NotConnectedNotice() {
         </div>
         <p className="mt-1">
           Project data, findings and land use on these pages come from the
-          local <span className="font-mono text-[11.5px]">swatplus-ai serve</span>.
+          local <span className="font-mono text-[11.5px]">swatplus-studio serve</span>.
           Asking questions here arrives in a later release; for an LLM
           explanation of the setup findings today, run{" "}
-          <span className="font-mono text-[11.5px]">swatplus-ai check &lt;project&gt;</span>{" "}
+          <span className="font-mono text-[11.5px]">swatplus-studio check &lt;project&gt;</span>{" "}
           in a terminal.
         </p>
       </div>

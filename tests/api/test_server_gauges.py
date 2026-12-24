@@ -12,11 +12,11 @@ import pytest
 from fastapi.testclient import TestClient
 from typer.testing import CliRunner
 
-import swatplus_ai.api.evaluation_routes as evaluation_routes
-import swatplus_ai.api.server as server
-from swatplus_ai.cli import app as root_app
-from swatplus_ai.metrics import band_factors
-from swatplus_ai.observed import (
+import swatplus_studio.api.evaluation_routes as evaluation_routes
+import swatplus_studio.api.server as server
+from swatplus_studio.cli import app as root_app
+from swatplus_studio.metrics import band_factors
+from swatplus_studio.observed import (
     GaugeFit,
     GaugeFitReport,
     MetricValue,
@@ -163,9 +163,9 @@ def test_a_calibrated_model_scores_its_mean_and_draws_its_band(tmp_path: Path) -
     import json
     import shutil
 
-    from swatplus_ai.observed import check_channels, read_gauge_index
-    from swatplus_ai.parser.outputs.series import series_cache_dir
-    from swatplus_ai.parser.txtinout import TxtInOutProject
+    from swatplus_studio.observed import check_channels, read_gauge_index
+    from swatplus_studio.parser.outputs.series import series_cache_dir
+    from swatplus_studio.parser.txtinout import TxtInOutProject
 
     project = Path(shutil.copytree(MINIMAL, tmp_path / "TxtInOut"))
     obs = Path(shutil.copytree(OBS_DIR, tmp_path / "obs"))

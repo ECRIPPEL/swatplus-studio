@@ -1,4 +1,4 @@
-"""Tests for :mod:`swatplus_ai.parser.basin_graph`."""
+"""Tests for :mod:`swatplus_studio.parser.basin_graph`."""
 
 from __future__ import annotations
 
@@ -8,12 +8,12 @@ from typing import Any
 
 import pytest
 
-from swatplus_ai.parser.basin_graph import BasinGraph, build_basin_graph
-from swatplus_ai.parser.inputs.aquifer_con import parse_aquifer_con
-from swatplus_ai.parser.inputs.chandeg_con import parse_chandeg_con
-from swatplus_ai.parser.inputs.reservoir_con import parse_reservoir_con
-from swatplus_ai.parser.inputs.rout_unit_con import parse_rout_unit_con
-from swatplus_ai.parser.txtinout import TxtInOutProject
+from swatplus_studio.parser.basin_graph import BasinGraph, build_basin_graph
+from swatplus_studio.parser.inputs.aquifer_con import parse_aquifer_con
+from swatplus_studio.parser.inputs.chandeg_con import parse_chandeg_con
+from swatplus_studio.parser.inputs.reservoir_con import parse_reservoir_con
+from swatplus_studio.parser.inputs.rout_unit_con import parse_rout_unit_con
+from swatplus_studio.parser.txtinout import TxtInOutProject
 
 Row = tuple[int, int, float, list[tuple[str, int, str, float]]]  # id, gis_id, area, links
 _TYPE_COLUMN = {

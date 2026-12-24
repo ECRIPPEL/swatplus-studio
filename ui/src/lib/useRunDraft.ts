@@ -1,5 +1,5 @@
 // The Run screen's choices, kept as they change (the project's settings,
-// swatplusai/app/settings/run_setup.json), apart from the form: a moment
+// swatplus_studio_v1/app/settings/run_setup.json), apart from the form: a moment
 // after each change, and once more on leaving the tab if a change was
 // waiting. The first draft given is the screen as it was read, not kept.
 import { useEffect, useRef } from "react";

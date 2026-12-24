@@ -12,14 +12,14 @@ from pathlib import Path
 
 import pytest
 
-from swatplus_ai.diagnostics.drift import DriftRegistry
-from swatplus_ai.parser._base import ParseError
-from swatplus_ai.parser.inputs.cal_parms_cal import parse_cal_parms_cal
-from swatplus_ai.parser.inputs.codes_sft import parse_codes_sft
-from swatplus_ai.parser.inputs.plant_gro_sft import parse_plant_gro_sft
-from swatplus_ai.parser.inputs.plant_parms_sft import parse_plant_parms_sft
-from swatplus_ai.parser.inputs.water_balance_sft import parse_water_balance_sft
-from swatplus_ai.parser.inputs.wb_parms_sft import parse_wb_parms_sft
+from swatplus_studio.diagnostics.drift import DriftRegistry
+from swatplus_studio.parser._base import ParseError
+from swatplus_studio.parser.inputs.cal_parms_cal import parse_cal_parms_cal
+from swatplus_studio.parser.inputs.codes_sft import parse_codes_sft
+from swatplus_studio.parser.inputs.plant_gro_sft import parse_plant_gro_sft
+from swatplus_studio.parser.inputs.plant_parms_sft import parse_plant_parms_sft
+from swatplus_studio.parser.inputs.water_balance_sft import parse_water_balance_sft
+from swatplus_studio.parser.inputs.wb_parms_sft import parse_wb_parms_sft
 
 # --- cal_parms.cal -------------------------------------------------------
 

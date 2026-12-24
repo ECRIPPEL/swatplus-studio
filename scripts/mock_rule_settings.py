@@ -24,7 +24,7 @@ sys.path.insert(0, str(_REPO_ROOT / "src"))
 
 from fastapi.testclient import TestClient  # noqa: E402
 
-from swatplus_ai.api.server import create_app  # noqa: E402
+from swatplus_studio.api.server import create_app  # noqa: E402
 
 MINIMAL = _REPO_ROOT / "tests" / "fixtures" / "txtinout_minimal"
 TARGET = _REPO_ROOT / "ui" / "src" / "mock" / "rule_settings.json"

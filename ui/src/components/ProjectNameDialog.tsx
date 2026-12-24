@@ -3,7 +3,7 @@ import { Loader2, Tag } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { ProjectMeta } from "@/lib/types";
 
-// The first time a project is opened, its name: SWAT+ai suggests one (the
+// The first time a project is opened, its name: SWAT+ Studio suggests one (the
 // project's folder, or the folder above a TxtInOut folder, since every
 // SWAT+ project has one called TxtInOut) and the user keeps it or types
 // another. Either way the project counts as named and is not asked again;
@@ -46,7 +46,7 @@ export default function ProjectNameDialog({
           Name this project
         </div>
         <p className="mt-2 text-[12.5px] leading-relaxed text-muted-foreground">
-          SWAT+ai shows this name on every screen. You can change it later on Home.
+          SWAT+ Studio shows this name on every screen. You can change it later on Home.
         </p>
         <form
           className="mt-3"

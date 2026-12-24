@@ -19,12 +19,12 @@ import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
 
-import swatplus_ai.api.server as server
-from swatplus_ai.metrics import band_factors
-from swatplus_ai.observed import check_channels, read_gauge_index
-from swatplus_ai.observed.evaluate import monthly_means
-from swatplus_ai.parser.outputs.series import series_cache_dir
-from swatplus_ai.parser.txtinout import TxtInOutProject
+import swatplus_studio.api.server as server
+from swatplus_studio.metrics import band_factors
+from swatplus_studio.observed import check_channels, read_gauge_index
+from swatplus_studio.observed.evaluate import monthly_means
+from swatplus_studio.parser.outputs.series import series_cache_dir
+from swatplus_studio.parser.txtinout import TxtInOutProject
 
 FIXTURES_DIR = Path(__file__).parent.parent / "fixtures"
 MINIMAL = FIXTURES_DIR / "txtinout_minimal"

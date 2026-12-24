@@ -4,16 +4,16 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from swatplus_ai.diagnostics import DiagnosticEngine
-from swatplus_ai.diagnostics.finding import Finding
-from swatplus_ai.parser.inputs.harv_ops import HarvOps, HarvOpsRow
-from swatplus_ai.parser.inputs.management_sch import (
+from swatplus_studio.diagnostics import DiagnosticEngine
+from swatplus_studio.diagnostics.finding import Finding
+from swatplus_studio.parser.inputs.harv_ops import HarvOps, HarvOpsRow
+from swatplus_studio.parser.inputs.management_sch import (
     ManagementSch,
     ManagementSchedule,
     ScheduledOp,
 )
-from swatplus_ai.parser.inputs.plants_plt import PlantsPlt, PlantsPltRow
-from swatplus_ai.parser.txtinout import TxtInOutProject
+from swatplus_studio.parser.inputs.plants_plt import PlantsPlt, PlantsPltRow
+from swatplus_studio.parser.txtinout import TxtInOutProject
 
 HEADER = " title\n header\n units\n"
 

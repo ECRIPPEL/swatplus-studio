@@ -1,4 +1,4 @@
-"""Where per-project state lives (``<TxtInOut>/swatplusai``): :mod:`swatplus_ai.project_state`."""
+"""Where per-project state lives (``<TxtInOut>/swatplus_studio_v1``): :mod:`swatplus_studio.project_state`."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from swatplus_ai.project_state import (
+from swatplus_studio.project_state import (
     default_project_name,
     editor_project_root,
     open_project_state,
@@ -37,8 +37,8 @@ def test_bare_txtinout_keeps_state_inside_itself(tmp_path: Path) -> None:
     txtinout = tmp_path / "dump" / "TxtInOut"
     txtinout.mkdir(parents=True)
     assert editor_project_root(txtinout) is None
-    assert project_state_dir(txtinout) == txtinout / "swatplusai"
-    app = txtinout / "swatplusai" / "app"
+    assert project_state_dir(txtinout) == txtinout / "swatplus_studio_v1"
+    app = txtinout / "swatplus_studio_v1" / "app"
     assert project_logs_dir(txtinout) == app / "logs"
     assert project_retrieval_cache_dir(txtinout) == app / "cache" / "retrieval"
     assert project_outputs_cache_dir(txtinout) == app / "cache" / "outputs"
@@ -46,14 +46,14 @@ def test_bare_txtinout_keeps_state_inside_itself(tmp_path: Path) -> None:
 
 def test_each_scenario_keeps_its_state_in_its_txtinout(tmp_path: Path) -> None:
     root = _editor_project(tmp_path, "Default", "calib")
-    default = root / "Scenarios" / "Default" / "TxtInOut" / "swatplusai"
+    default = root / "Scenarios" / "Default" / "TxtInOut" / "swatplus_studio_v1"
     assert editor_project_root(root) == root
     assert project_state_dir(root) == default  # the root opens its Default scenario
     for scenario in ("Default", "calib"):
         txtinout = root / "Scenarios" / scenario / "TxtInOut"
-        assert project_state_dir(txtinout) == txtinout / "swatplusai"
+        assert project_state_dir(txtinout) == txtinout / "swatplus_studio_v1"
         assert project_outputs_cache_dir(txtinout) == (
-            txtinout / "swatplusai" / "app" / "cache" / "outputs"
+            txtinout / "swatplus_studio_v1" / "app" / "cache" / "outputs"
         )
     assert project_logs_dir(root) == default / "app" / "logs"
     assert project_retrieval_cache_dir(root) == default / "app" / "cache" / "retrieval"
@@ -62,7 +62,7 @@ def test_each_scenario_keeps_its_state_in_its_txtinout(tmp_path: Path) -> None:
 
 def test_an_ambiguous_editor_root_keeps_its_state_in_itself(tmp_path: Path) -> None:
     root = _editor_project(tmp_path, "calib", "valid")
-    assert project_state_dir(root) == root / "swatplusai"
+    assert project_state_dir(root) == root / "swatplus_studio_v1"
 
 
 def test_relative_paths_are_resolved_against_cwd(
@@ -71,7 +71,7 @@ def test_relative_paths_are_resolved_against_cwd(
     root = _editor_project(tmp_path)
     txtinout = root / "Scenarios" / "Default" / "TxtInOut"
     monkeypatch.chdir(txtinout)
-    assert project_state_dir(Path(".")) == txtinout / "swatplusai"
+    assert project_state_dir(Path(".")) == txtinout / "swatplus_studio_v1"
 
 
 def test_helpers_never_create_directories(tmp_path: Path) -> None:
@@ -79,18 +79,18 @@ def test_helpers_never_create_directories(tmp_path: Path) -> None:
     project_logs_dir(root)
     project_retrieval_cache_dir(root)
     project_outputs_cache_dir(root)
-    assert not list(root.rglob("swatplusai"))
+    assert not list(root.rglob("swatplus_studio_v1"))
 
 
 def test_opening_creates_the_folder_and_project_json(tmp_path: Path) -> None:
     txtinout = tmp_path / "URU"
     txtinout.mkdir()
     state = open_project_state(txtinout, version="9.9")
-    assert state == txtinout / "swatplusai"
+    assert state == txtinout / "swatplus_studio_v1"
     first = json.loads((state / "project.json").read_text(encoding="utf-8"))
     assert first["name"] == "URU"
     assert first["txtinout"] == str(txtinout)
-    assert first["swatplus_ai_version"] == "9.9"
+    assert first["swatplus_studio_version"] == "9.9"
     assert first["first_opened"] == first["last_opened"]
     # A later opening keeps the first one and what other parts wrote.
     (state / "project.json").write_text(
@@ -162,8 +162,8 @@ def test_resolve_txtinout_dir_rejects_ambiguous_editor_root(tmp_path: Path) -> N
 
 
 def _old_layout(txtinout: Path) -> Path:
-    """A ``swatplusai/`` folder as versions up to 1.0.0 wrote it."""
-    state = txtinout / "swatplusai"
+    """A ``swatplus_studio_v1/`` folder as versions up to 1.0.0 wrote it."""
+    state = txtinout / "swatplus_studio_v1"
     for name in (
         "project.json",
         "setup_check.json",
@@ -283,11 +283,48 @@ def test_moving_the_older_layout_twice_changes_nothing(tmp_path: Path) -> None:
 
 def test_the_record_of_1_1_0_moves_up_from_app(tmp_path: Path) -> None:
     txtinout = tmp_path / "TxtInOut"
-    (txtinout / "swatplusai" / "app").mkdir(parents=True)
+    (txtinout / "swatplus_studio_v1" / "app").mkdir(parents=True)
     kept = {"name": "Basin", "named": True, "runs": [{"status": "done"}]}
-    (txtinout / "swatplusai" / "app" / "project.json").write_text(json.dumps(kept))
+    (txtinout / "swatplus_studio_v1" / "app" / "project.json").write_text(json.dumps(kept))
     state = open_project_state(txtinout, version="1.2.0")
     assert not (state / "app" / "project.json").exists()
     record = json.loads((state / "project.json").read_text(encoding="utf-8"))
     assert (record["name"], record["runs"]) == ("Basin", [{"status": "done"}])
-    assert record["swatplus_ai_version"] == "1.2.0"
+    assert record["swatplus_studio_version"] == "1.2.0"
+
+
+def test_the_folders_of_1_2_take_the_new_names(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """swatplusai and swatplusai2 (up to 1.2) become swatplus_studio_v1 and _v2, contents kept."""
+    import swatplus_studio.project_state as state
+
+    txtinout = tmp_path / "TxtInOut"
+    for name in ("swatplusai", "swatplusai2"):
+        (txtinout / name).mkdir(parents=True)
+        (txtinout / name / "project.json").write_text(json.dumps({"name": name}), encoding="utf-8")
+    monkeypatch.setattr(state, "_OPEN_SUBPROJECTS", {})
+    found = state.subprojects(txtinout)
+    assert [f.name for f in found] == ["swatplus_studio_v1", "swatplus_studio_v2"]
+    assert not (txtinout / "swatplusai").exists() and not (txtinout / "swatplusai2").exists()
+    kept = json.loads(
+        (txtinout / "swatplus_studio_v2" / "project.json").read_text(encoding="utf-8")
+    )
+    assert kept == {"name": "swatplusai2"}
+    assert [state.subproject_number(f) for f in found] == [1, 2]
+
+
+def test_a_folder_of_1_2_that_cannot_be_renamed_is_used_as_it_is(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import swatplus_studio.project_state as state
+
+    txtinout = tmp_path / "TxtInOut"
+    (txtinout / "swatplusai").mkdir(parents=True)
+
+    def refuse(self: Path, target: Path) -> Path:
+        raise PermissionError("in use")
+
+    monkeypatch.setattr(Path, "rename", refuse)
+    monkeypatch.setattr(state, "_OPEN_SUBPROJECTS", {})
+    assert state.project_state_dir(txtinout) == txtinout.absolute() / "swatplusai"

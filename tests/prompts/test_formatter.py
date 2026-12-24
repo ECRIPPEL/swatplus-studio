@@ -1,10 +1,10 @@
-"""Tests for :mod:`swatplus_ai.prompts.formatter`."""
+"""Tests for :mod:`swatplus_studio.prompts.formatter`."""
 
 from __future__ import annotations
 
-from swatplus_ai.diagnostics.finding import Finding
-from swatplus_ai.prompts.builder import StaticPassage
-from swatplus_ai.prompts.formatter import (
+from swatplus_studio.diagnostics.finding import Finding
+from swatplus_studio.prompts.builder import StaticPassage
+from swatplus_studio.prompts.formatter import (
     Citation,
     FormattedResponse,
     collect_handles,

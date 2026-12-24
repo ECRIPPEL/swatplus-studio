@@ -1,0 +1,14 @@
+id: setup.files_present
+severity: error
+origin: swatplus_studio
+category: structural
+stage: [setup]
+requires: []
+check: setup_files_present
+message: "Missing input files or data ({count}). {details}"
+references: []
+sources:
+  - https://github.com/swat-model/swatplus/blob/61.0.2.61/src/basin_read_objs.f90
+  - https://github.com/swat-model/swatplus/blob/61.0.2.61/src/hru_read.f90
+  - https://github.com/swat-model/swatplus/blob/61.0.2.61/src/time_read.f90
+  - https://github.com/swat-model/swatplus/blob/61.0.2.61/src/cli_wgnread.f90

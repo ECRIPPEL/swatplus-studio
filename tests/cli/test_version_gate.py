@@ -1,5 +1,5 @@
 """CLI-level regression for the SWAT+ rev.61 floor enforced in
-:func:`swatplus_ai.parser.inputs.file_cio.check_swatplus_version`.
+:func:`swatplus_studio.parser.inputs.file_cio.check_swatplus_version`.
 
 A rev.60.x project must exit the ``check`` command with a non-zero code
 and an actionable upgrade message — not crash deep inside a parser with
@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-from swatplus_ai.cli import app as root_app
+from swatplus_studio.cli import app as root_app
 
 FIXTURES_DIR = Path(__file__).parent.parent / "fixtures"
 
@@ -34,7 +34,7 @@ def rev60_project(tmp_path: Path) -> Path:
 
 
 def test_check_rejects_rev60_project(rev60_project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("SWATPLUS_AI_NO_LOG", "1")
+    monkeypatch.setenv("SWATPLUS_STUDIO_NO_LOG", "1")
     result = CliRunner().invoke(root_app, ["check", str(rev60_project), "--skip-llm"])
     assert result.exit_code == 1
     assert "rev.60.5.4" in result.output

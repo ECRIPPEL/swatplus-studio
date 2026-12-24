@@ -1,0 +1,17 @@
+id: setup.cal_parms.fused_limits
+severity: warning
+origin: swatplus_studio
+category: numerical
+stage: [setup]
+requires: [cal_parms_cal]
+check: setup_cal_parms_fused_limits
+message: >-
+  cal_parms.cal has abs_min and abs_max written without a blank between them
+  in {count} row(s): {rows}. SWAT+ reads each row of this file as free-format
+  values, so it cannot read that pair, and the row's abs_min, abs_max and
+  units are not taken from the file. Put a blank between the two numbers.
+  SWAT+ Studio split the pair by its decimals for this read.
+references: []
+sources:
+  - https://github.com/swat-model/swatplus/blob/62.0.1/src/cal_parm_read.f90
+  - https://github.com/swat-model/swatplus/blob/62.0.1/src/calibration_data_module.f90

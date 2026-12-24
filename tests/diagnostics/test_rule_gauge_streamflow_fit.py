@@ -8,11 +8,11 @@ from pathlib import Path
 
 import pytest
 
-import swatplus_ai.observed as observed
-from swatplus_ai.diagnostics import INTERNAL_ERROR_KEY, DiagnosticEngine
-from swatplus_ai.diagnostics.finding import Finding
-from swatplus_ai.metrics import classify
-from swatplus_ai.observed import (
+import swatplus_studio.observed as observed
+from swatplus_studio.diagnostics import INTERNAL_ERROR_KEY, DiagnosticEngine
+from swatplus_studio.diagnostics.finding import Finding
+from swatplus_studio.metrics import classify
+from swatplus_studio.observed import (
     ChannelProblem,
     GaugeFit,
     GaugeFitReport,
@@ -21,7 +21,7 @@ from swatplus_ai.observed import (
     Timestep,
     read_gauge_index,
 )
-from swatplus_ai.parser.txtinout import TxtInOutProject
+from swatplus_studio.parser.txtinout import TxtInOutProject
 
 RULE = "gauge.streamflow_fit"
 OBS_DIR = Path(__file__).parent.parent / "observed" / "fixtures" / "hmscal_mini" / "obs"

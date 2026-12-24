@@ -1,4 +1,4 @@
-"""Tests for the chat session and its transcript store (``swatplus_ai.modules.chat``)."""
+"""Tests for the chat session and its transcript store (``swatplus_studio.modules.chat``)."""
 
 from __future__ import annotations
 
@@ -9,11 +9,11 @@ from typing import Any
 
 import pytest
 
-from swatplus_ai.diagnostics.finding import Finding
-from swatplus_ai.llm.backends.mock import MockBackend
-from swatplus_ai.llm.interface import LLMError, Message
-from swatplus_ai.modules.chat import MAX_HISTORY_MESSAGES, ChatSession, ChatStore, open_chat
-from swatplus_ai.prompts import ProjectSummary, StaticPassage, build_chat_messages, grounding
+from swatplus_studio.diagnostics.finding import Finding
+from swatplus_studio.llm.backends.mock import MockBackend
+from swatplus_studio.llm.interface import LLMError, Message
+from swatplus_studio.modules.chat import MAX_HISTORY_MESSAGES, ChatSession, ChatStore, open_chat
+from swatplus_studio.prompts import ProjectSummary, StaticPassage, build_chat_messages, grounding
 
 MINIMAL = Path(__file__).parent.parent / "fixtures" / "txtinout_minimal"
 PASSAGE = StaticPassage(

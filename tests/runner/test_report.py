@@ -1,4 +1,4 @@
-"""Tests for :mod:`swatplus_ai.runner.report`."""
+"""Tests for :mod:`swatplus_studio.runner.report`."""
 
 from __future__ import annotations
 
@@ -9,8 +9,14 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from swatplus_ai.runner import Parameter, RunStore, read_object_flows, run_batch, write_object_prt
-from swatplus_ai.runner.report import (
+from swatplus_studio.runner import (
+    Parameter,
+    RunStore,
+    read_object_flows,
+    run_batch,
+    write_object_prt,
+)
+from swatplus_studio.runner.report import (
     batch_status,
     calibration_status,
     export_tables,
@@ -90,7 +96,7 @@ def test_export_tables(root: Path, tmp_path: Path) -> None:
 def test_the_runs_command(root: Path, tmp_path: Path) -> None:
     from typer.testing import CliRunner
 
-    from swatplus_ai.cli import app
+    from swatplus_studio.cli import app
 
     result = CliRunner().invoke(app, ["runs", str(root), "--workers", "2", "--failures"])
     assert result.exit_code == 0, result.output

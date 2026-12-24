@@ -9,10 +9,10 @@ from pathlib import Path
 
 import pytest
 
-from swatplus_ai.llm.backends.mock import MockBackend
-from swatplus_ai.modules.setup_check import run_setup_check
-from swatplus_ai.parser.outputs import OutputParseError, SeriesAccessor
-from swatplus_ai.parser.txtinout import TxtInOutProject
+from swatplus_studio.llm.backends.mock import MockBackend
+from swatplus_studio.modules.setup_check import run_setup_check
+from swatplus_studio.parser.outputs import OutputParseError, SeriesAccessor
+from swatplus_studio.parser.txtinout import TxtInOutProject
 from tests.parser._series_files import (
     CHANNELS,
     SDMORPH,
@@ -196,7 +196,10 @@ def test_project_series_is_cached_and_wired(tmp_path: Path, minimal_project: Pat
     accessor = project.series
     assert accessor.folder == project.outputs.folder == staging
     assert accessor.csvout is project.print_prt.csvout
-    assert accessor.cache_dir == staging / "swatplusai" / "app" / "cache" / "outputs" / "TxtInOut"
+    assert (
+        accessor.cache_dir
+        == staging / "swatplus_studio_v1" / "app" / "cache" / "outputs" / "TxtInOut"
+    )
     series = accessor.get("channel_sdmorph_day")
     assert series is not None
     series.query(variables=["flo_out"], objects=["cha003"])
@@ -224,7 +227,7 @@ async def test_check_never_opens_the_series(
     result = await run_setup_check(staging, backend=MockBackend(), skip_llm=True)
     assert result.findings is not None
     assert built == []
-    assert not (staging / "swatplusai" / "app" / "cache" / "outputs").exists()
+    assert not (staging / "swatplus_studio_v1" / "app" / "cache" / "outputs").exists()
 
 
 # --- out_path (D3) ------------------------------------------------------------
@@ -300,13 +303,13 @@ def test_out_path_null_keeps_txtinout(tmp_path: Path, minimal_project: Path, val
 
 
 @pytest.mark.skipif(
-    not os.environ.get("SWATPLUS_AI_BENCH_TXTINOUT"),
-    reason="set SWATPLUS_AI_BENCH_TXTINOUT to a real TxtInOut with channel_sdmorph_day.txt",
+    not os.environ.get("SWATPLUS_STUDIO_BENCH_TXTINOUT"),
+    reason="set SWATPLUS_STUDIO_BENCH_TXTINOUT to a real TxtInOut with channel_sdmorph_day.txt",
 )
 def test_benchmark_real_project(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     import time
 
-    folder = Path(os.environ["SWATPLUS_AI_BENCH_TXTINOUT"])
+    folder = Path(os.environ["SWATPLUS_STUDIO_BENCH_TXTINOUT"])
     # Cache in tmp_path: never write into the real project.
     accessor = SeriesAccessor(folder, csvout=False, cache_dir=tmp_path / "cache")
     series = accessor.get("channel_sdmorph_day")

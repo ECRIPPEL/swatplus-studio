@@ -1,4 +1,4 @@
-"""Tests for ``swatplus_ai.parser.inputs.topography_hyd``."""
+"""Tests for ``swatplus_studio.parser.inputs.topography_hyd``."""
 
 from __future__ import annotations
 
@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from swatplus_ai.parser._base import ParseError
-from swatplus_ai.parser.inputs.topography_hyd import (
+from swatplus_studio.parser._base import ParseError
+from swatplus_studio.parser.inputs.topography_hyd import (
     TopographyHyd,
     parse_topography_hyd,
 )

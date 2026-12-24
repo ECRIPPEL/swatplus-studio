@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils";
 
 // The Setup Check's rules for the open project: each one on or off, and the
 // limits of those that test a value against a range. The choices are kept in
-// the project (swatplusai/app/settings/rules.json) and travel with it; the
+// the project (swatplus_studio_v1/app/settings/rules.json) and travel with it; the
 // Setup Check uses them from its next run. The rules that reproduce the SWAT+
 // Editor's model check are a group of their own, with the Editor's limits as
 // defaults. Changes are kept a moment after they are made.
@@ -20,8 +20,8 @@ const SAVE_DELAY_MS = 500;
 
 const GROUPS: { origin: RuleSetting["origin"]; title: string; note: string }[] = [
   {
-    origin: "swatplus_ai",
-    title: "SWAT+ai rules",
+    origin: "swatplus_studio",
+    title: "SWAT+ Studio rules",
     note: "Written for this app, from the SWAT+ source code and modelling practice.",
   },
   {

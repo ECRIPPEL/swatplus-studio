@@ -11,8 +11,8 @@ from pathlib import Path
 
 import pytest
 
-from swatplus_ai.diagnostics import INTERNAL_ERROR_KEY, DiagnosticEngine, Finding
-from swatplus_ai.parser.txtinout import TxtInOutProject
+from swatplus_studio.diagnostics import INTERNAL_ERROR_KEY, DiagnosticEngine, Finding
+from swatplus_studio.parser.txtinout import TxtInOutProject
 
 _RULE = "hru.can_max_uniform"
 _URU = Path(__file__).parent.parent / "fixtures" / "txtinout_uru_min"

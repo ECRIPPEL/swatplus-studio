@@ -106,8 +106,8 @@ const OPTIONS: { key: keyof PrintOptions; label: string; field: string }[] = [
 const BLOCK_RUNS = 250;
 
 // Whether the print.prt table and the model options are open, remembered in this browser.
-const OUTPUTS_KEY = "swatplusai.section.run-outputs.open";
-const OPTIONS_KEY = "swatplusai.section.run-options.open";
+const OUTPUTS_KEY = "swatplus_studio_v1.section.run-outputs.open";
+const OPTIONS_KEY = "swatplus_studio_v1.section.run-options.open";
 
 function useOpenPart(key: string): [boolean, (open: boolean) => void] {
   const [open, setOpen] = useState(() => {
@@ -136,7 +136,7 @@ const PROGRAM_HINT =
 const OUTPUTS_HINT =
   "SWAT+ only writes the results you ask for (print.prt). The recommended choice covers what the Evaluation screen, the balances and the plots of this app need.";
 const OPTIONS_HINT =
-  "The SWAT+ switches of codes.bsn and file.cio, written when SWAT+ runs. Hover a name for what it does. The files as they were first are kept in swatplusai/runs/simulation/original; the calibration and the sensitivity analysis run with the options as they are in the project.";
+  "The SWAT+ switches of codes.bsn and file.cio, written when SWAT+ runs. Hover a name for what it does. The files as they were first are kept in swatplus_studio_v1/runs/simulation/original; the calibration and the sensitivity analysis run with the options as they are in the project.";
 
 function stepText(step: number): string {
   if (step <= 1) return "daily time step";
@@ -376,13 +376,13 @@ export default function Run() {
   const setColumn = (step: Step, value: boolean, names: string[]) =>
     setOutputs((rows) => rows.map((r) => (names.includes(r.name) ? { ...r, [step]: value } : r)));
 
-  // The recommended outputs: what SWAT+ai reads after Run SWAT+ (lib/runSetup).
+  // The recommended outputs: what SWAT+ Studio reads after Run SWAT+ (lib/runSetup).
   const tickWhatWeRead = () => {
     setOutputs(withRecommended);
     setOptions((o) => (o ? { ...o, cropYld: true, mgtout: true } : o));
   };
 
-  // SWAT+ai runs only the executable the user browses to here.
+  // SWAT+ Studio runs only the executable the user browses to here.
   const chooseExecutable = async () => {
     try {
       const path = await pickExecutable();
@@ -453,7 +453,7 @@ export default function Run() {
   const stop = job.stop;
 
   const grouped = useMemo(() => groupOutputs(outputs), [outputs]);
-  // How many objects are printed at each step, and what SWAT+ai reads that is not.
+  // How many objects are printed at each step, and what SWAT+ Studio reads that is not.
   const printed = useMemo(() => printedCounts(outputs), [outputs]);
   const missingNames = useMemo(() => missingOutputs(outputs, options), [outputs, options]);
   const missing = missingNames.length;
@@ -680,7 +680,7 @@ export default function Run() {
           notes={
             missing ? (
               <Callout
-                title={`Not ticked: ${missingNames.join(", ")}. SWAT+ai reads them after a run; without them some checks, balances or plots stay empty.`}
+                title={`Not ticked: ${missingNames.join(", ")}. SWAT+ Studio reads them after a run; without them some checks, balances or plots stay empty.`}
               >
                 {missing} recommended {missing === 1 ? "output" : "outputs"} missing.
                 <TextButton className="ml-2" onClick={tickWhatWeRead} disabled={running}>
@@ -692,7 +692,7 @@ export default function Run() {
         >
           <p className="text-[12px] text-muted-foreground">
             Tick a group to print all its objects, or open it to choose them. A dot marks what
-            SWAT+ai reads.
+            SWAT+ Studio reads.
             {keepOptions
               ? " Keep: what every run of a sensitivity analysis, a calibration or a validation keeps of a printed output (All unless you choose some)."
               : ""}
@@ -765,7 +765,7 @@ export default function Run() {
                             {SWATAI_READS[r.name] ? (
                               <span
                                 className="ml-1.5 inline-block h-1.5 w-1.5 rounded-full bg-primary align-middle"
-                                title={`SWAT+ai reads it (${SWATAI_READS[r.name].join(", ")})`}
+                                title={`SWAT+ Studio reads it (${SWATAI_READS[r.name].join(", ")})`}
                               />
                             ) : null}
                             <span className="ml-2 text-[11.5px] text-muted-foreground">{describe(r.name)}</span>

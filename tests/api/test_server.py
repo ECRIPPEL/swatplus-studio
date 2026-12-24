@@ -1,4 +1,4 @@
-"""Tests for :mod:`swatplus_ai.api.server`.
+"""Tests for :mod:`swatplus_studio.api.server`.
 
 The server is a thin translator: parse the project once, run the setup
 rules once, expose adapters via three endpoints, and return 501 for
@@ -20,8 +20,8 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from swatplus_ai import __version__
-from swatplus_ai.api.server import ProjectLoadError, allowed_hosts_for, create_app
+from swatplus_studio import __version__
+from swatplus_studio.api.server import ProjectLoadError, allowed_hosts_for, create_app
 
 FIXTURES_DIR = Path(__file__).parent.parent / "fixtures"
 MINIMAL = FIXTURES_DIR / "txtinout_minimal"
@@ -156,8 +156,8 @@ def test_per_app_cache_parses_once(monkeypatch: pytest.MonkeyPatch) -> None:
     project is parsed once in ``create_app``. A regression here would
     mean every UI navigation re-parses ~60 input files.
     """
-    import swatplus_ai.api.server as server_module
-    from swatplus_ai.parser.txtinout import TxtInOutProject
+    import swatplus_studio.api.server as server_module
+    from swatplus_studio.parser.txtinout import TxtInOutProject
 
     call_count = {"n": 0}
     original = TxtInOutProject.read
@@ -203,8 +203,8 @@ def test_unloadable_project_fails_at_create_app(rev60_project: Path) -> None:
 def test_project_load_error_parses_only_once(
     rev60_project: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    import swatplus_ai.api.server as server_module
-    from swatplus_ai.parser.txtinout import TxtInOutProject
+    import swatplus_studio.api.server as server_module
+    from swatplus_studio.parser.txtinout import TxtInOutProject
 
     calls = {"n": 0}
     original = TxtInOutProject.read

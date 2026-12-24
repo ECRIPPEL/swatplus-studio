@@ -14,11 +14,11 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from swatplus_ai.diagnostics.finding import Finding
-from swatplus_ai.prompts.builder import ProjectSummary
-from swatplus_ai.prompts.formatter import collect_handles, format_module1_response
-from swatplus_ai.prompts.grounding import build_grounded_module1_prompt
-from swatplus_ai.retrieval import retrieve
+from swatplus_studio.diagnostics.finding import Finding
+from swatplus_studio.prompts.builder import ProjectSummary
+from swatplus_studio.prompts.formatter import collect_handles, format_module1_response
+from swatplus_studio.prompts.grounding import build_grounded_module1_prompt
+from swatplus_studio.retrieval import retrieve
 
 
 def test_grounded_prompt_retrieves_real_passages_from_io_spec(

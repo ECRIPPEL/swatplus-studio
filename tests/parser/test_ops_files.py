@@ -13,13 +13,13 @@ from pathlib import Path
 
 import pytest
 
-from swatplus_ai.parser._base import ParseError
-from swatplus_ai.parser.inputs.chem_app_ops import parse_chem_app_ops
-from swatplus_ai.parser.inputs.fire_ops import parse_fire_ops
-from swatplus_ai.parser.inputs.graze_ops import parse_graze_ops
-from swatplus_ai.parser.inputs.harv_ops import parse_harv_ops
-from swatplus_ai.parser.inputs.irr_ops import parse_irr_ops
-from swatplus_ai.parser.inputs.sweep_ops import parse_sweep_ops
+from swatplus_studio.parser._base import ParseError
+from swatplus_studio.parser.inputs.chem_app_ops import parse_chem_app_ops
+from swatplus_studio.parser.inputs.fire_ops import parse_fire_ops
+from swatplus_studio.parser.inputs.graze_ops import parse_graze_ops
+from swatplus_studio.parser.inputs.harv_ops import parse_harv_ops
+from swatplus_studio.parser.inputs.irr_ops import parse_irr_ops
+from swatplus_studio.parser.inputs.sweep_ops import parse_sweep_ops
 
 
 def test_parse_harv_ops(minimal_project: Path) -> None:

@@ -1,4 +1,4 @@
-"""Tests for :mod:`swatplus_ai.api.adapters`.
+"""Tests for :mod:`swatplus_studio.api.adapters`.
 
 The adapters are pure functions over a parsed project / domain finding.
 These tests pin the three invariants that the ``serve`` API endpoints
@@ -16,15 +16,15 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from swatplus_ai.api import (
+from swatplus_studio.api import (
     to_finding_vm,
     to_landuse_slices,
     to_project_meta,
     to_soil_slices,
 )
-from swatplus_ai.diagnostics import DiagnosticEngine
-from swatplus_ai.diagnostics.finding import Finding
-from swatplus_ai.parser.txtinout import TxtInOutProject
+from swatplus_studio.diagnostics import DiagnosticEngine
+from swatplus_studio.diagnostics.finding import Finding
+from swatplus_studio.parser.txtinout import TxtInOutProject
 
 FIXTURES_DIR = Path(__file__).parent.parent / "fixtures"
 MINIMAL = FIXTURES_DIR / "txtinout_minimal"
@@ -226,8 +226,8 @@ def test_hydrograph_points_give_null_where_the_band_has_no_value() -> None:
 
     import pandas as pd
 
-    from swatplus_ai.api.adapters import to_hydrograph_points
-    from swatplus_ai.observed import align_series
+    from swatplus_studio.api.adapters import to_hydrograph_points
+    from swatplus_studio.observed import align_series
 
     days = pd.date_range("2020-01-01", periods=3, freq="D", name="date")
     pairs = align_series(

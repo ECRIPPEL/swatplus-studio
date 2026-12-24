@@ -14,10 +14,10 @@ from pathlib import Path
 
 import pytest
 
-from swatplus_ai.diagnostics.drift import DriftRegistry
-from swatplus_ai.parser._base import DECLARED_COUNT_COLUMN, ParseError
-from swatplus_ai.parser.inputs.lum_dtl import parse_lum_dtl
-from swatplus_ai.parser.inputs.res_rel_dtl import parse_res_rel_dtl
+from swatplus_studio.diagnostics.drift import DriftRegistry
+from swatplus_studio.parser._base import DECLARED_COUNT_COLUMN, ParseError
+from swatplus_studio.parser.inputs.lum_dtl import parse_lum_dtl
+from swatplus_studio.parser.inputs.res_rel_dtl import parse_res_rel_dtl
 
 # --- lum.dtl -------------------------------------------------------------
 

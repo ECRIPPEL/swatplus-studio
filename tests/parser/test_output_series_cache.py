@@ -11,8 +11,8 @@ from typing import Any
 
 import pytest
 
-import swatplus_ai.telemetry as telemetry
-from swatplus_ai.parser.outputs import (
+import swatplus_studio.telemetry as telemetry
+from swatplus_studio.parser.outputs import (
     OutputParseError,
     SeriesAccessor,
     _cache,
@@ -59,9 +59,9 @@ def test_series_cache_dir_layouts(tmp_path: Path) -> None:
     bare = tmp_path / "dump"
     bare.mkdir()
     for txtinout in (default, calib, bare):
-        expected = txtinout / "swatplusai" / "app" / "cache" / "outputs" / "TxtInOut"
+        expected = txtinout / "swatplus_studio_v1" / "app" / "cache" / "outputs" / "TxtInOut"
         assert series_cache_dir(txtinout) == expected
-    assert not list(tmp_path.rglob("swatplusai"))
+    assert not list(tmp_path.rglob("swatplus_studio_v1"))
 
 
 def test_first_query_writes_cache_in_editor_layout_then_reuses_it(
@@ -69,7 +69,7 @@ def test_first_query_writes_cache_in_editor_layout_then_reuses_it(
 ) -> None:
     txtinout = _editor_txtinout(tmp_path / "MyBasin")
     source = channel_sdmorph_day(txtinout)
-    cache = txtinout / "swatplusai" / "app" / "cache" / "outputs" / "TxtInOut"
+    cache = txtinout / "swatplus_studio_v1" / "app" / "cache" / "outputs" / "TxtInOut"
 
     accessor = SeriesAccessor(txtinout, csvout=False, cache_dir=series_cache_dir(txtinout))
     series = accessor.get("channel_sdmorph_day")
@@ -92,7 +92,7 @@ def test_bare_txtinout_cache_location(tmp_path: Path, conversions: Spy) -> None:
     folder.mkdir()
     channel_sdmorph_day(folder)
     _flo_out(folder)
-    cache = folder / "swatplusai" / "app" / "cache" / "outputs" / "TxtInOut"
+    cache = folder / "swatplus_studio_v1" / "app" / "cache" / "outputs" / "TxtInOut"
     assert (cache / "channel_sdmorph_day.parquet").is_file()
     assert (cache / "channel_sdmorph_day.meta.json").is_file()
     assert len(conversions) == 1
@@ -114,7 +114,7 @@ def test_meta_contents(tmp_path: Path) -> None:
     assert meta["non_numeric_tokens"] == 0
     assert meta["objects"] == ["cha001", "cha002", "cha003"]
     assert (meta["date_min"], meta["date_max"]) == ("1980-01-01", "1980-01-05")
-    assert {"swatplus_ai_version", "created_at"} <= meta.keys()
+    assert {"swatplus_studio_version", "created_at"} <= meta.keys()
     assert not list((tmp_path / "cache").glob("*.tmp"))
 
 
@@ -239,7 +239,7 @@ def test_two_scenarios_do_not_collide(tmp_path: Path, conversions: Spy) -> None:
     assert _flo_out(calib) == [99.0]
     assert _flo_out(default) == [10.0, 11.0, 12.0, 13.0, 14.0]
     for txtinout in (default, calib):
-        assert (txtinout / "swatplusai" / "app" / "cache" / "outputs" / "TxtInOut").is_dir()
+        assert (txtinout / "swatplus_studio_v1" / "app" / "cache" / "outputs" / "TxtInOut").is_dir()
     assert len(conversions) == 2
 
 

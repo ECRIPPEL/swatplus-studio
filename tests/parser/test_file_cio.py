@@ -1,4 +1,4 @@
-"""Tests for ``swatplus_ai.parser.inputs.file_cio``."""
+"""Tests for ``swatplus_studio.parser.inputs.file_cio``."""
 
 from __future__ import annotations
 
@@ -6,9 +6,9 @@ from pathlib import Path
 
 import pytest
 
-from swatplus_ai.diagnostics.drift import DriftRegistry
-from swatplus_ai.parser._base import UnsupportedSwatPlusVersionError
-from swatplus_ai.parser.inputs.file_cio import (
+from swatplus_studio.diagnostics.drift import DriftRegistry
+from swatplus_studio.parser._base import UnsupportedSwatPlusVersionError
+from swatplus_studio.parser.inputs.file_cio import (
     CIO_SECTIONS,
     CioSlot,
     FileCio,

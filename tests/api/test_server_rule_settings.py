@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-import swatplus_ai.api.server as server
+import swatplus_studio.api.server as server
 
 MINIMAL = Path(__file__).parent.parent / "fixtures" / "txtinout_minimal"
 
@@ -39,7 +39,7 @@ def test_every_rule_with_its_origin_category_and_thresholds(project: Path) -> No
         ("high", 0.69, 0.69),
     ]
     files = _rule(view, "setup.files_present")
-    assert (files["origin"], files["parameters"]) == ("swatplus_ai", [])
+    assert (files["origin"], files["parameters"]) == ("swatplus_studio", [])
 
 
 def test_choices_are_kept_in_the_project(project: Path) -> None:
@@ -52,7 +52,9 @@ def test_choices_are_kept_in_the_project(project: Path) -> None:
     assert view["changed"] is True
     assert _rule(view, "setup.files_present")["enabled"] is False
     assert [p["value"] for p in _rule(view, "wb.gw_ratio")["parameters"]] == [0.1, 0.69]
-    kept = json.loads((project / "swatplusai/app/settings/rules.json").read_text(encoding="utf-8"))
+    kept = json.loads(
+        (project / "swatplus_studio_v1/app/settings/rules.json").read_text(encoding="utf-8")
+    )
     # A threshold left at its default is not kept.
     assert kept == {
         "disabled": ["setup.files_present"],
@@ -70,7 +72,7 @@ def test_choices_that_cannot_be_kept_are_refused(project: Path) -> None:
     assert "low (0.9) is above high (0.69)" in above.json()["detail"]
     unknown = client.post("/api/rules/settings", json={"disabled": ["no.such_rule"]})
     assert unknown.status_code == 422
-    assert not (project / "swatplusai/app/settings/rules.json").exists()
+    assert not (project / "swatplus_studio_v1/app/settings/rules.json").exists()
 
 
 def test_without_a_project_there_are_no_choices() -> None:

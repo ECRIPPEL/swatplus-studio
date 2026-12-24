@@ -1,8 +1,0 @@
-id: cal.morris_classes
-severity: info
-origin: swatplus_ai
-category: calibration_diagnostics
-stage: [calibration]
-requires: [calibration]
-check: cal_morris_classes
-message: "{summary}"

@@ -22,7 +22,7 @@ const view: RuleSettings = {
   changed: false,
   rules: [
     rule("wb.gw_ratio", "swatplus_check_editor_original", [["low", 0.22], ["high", 0.69]]),
-    rule("setup.files_present", "swatplus_ai"),
+    rule("setup.files_present", "swatplus_studio"),
   ],
 };
 
@@ -44,7 +44,7 @@ describe("Setup Check rules", () => {
     const editor = screen.getByText("SWAT+ Editor model check").closest("div")!;
     expect(within(editor).getByText("wb.gw_ratio")).toBeTruthy();
     expect(within(editor).queryByText("setup.files_present")).toBeNull();
-    expect(screen.getByText("SWAT+ai rules")).toBeTruthy();
+    expect(screen.getByText("SWAT+ Studio rules")).toBeTruthy();
   });
 
   it("keeps a rule turned off, even a structural one", async () => {

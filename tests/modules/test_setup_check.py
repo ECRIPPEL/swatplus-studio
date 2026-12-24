@@ -1,4 +1,4 @@
-"""Tests for :func:`swatplus_ai.modules.setup_check.run_setup_check`.
+"""Tests for :func:`swatplus_studio.modules.setup_check.run_setup_check`.
 
 Covers the orchestrator contract (shape of the result, offline path,
 LLM path with a scripted :class:`MockBackend`) plus one typer-level
@@ -19,13 +19,13 @@ import httpx
 import pytest
 from typer.testing import CliRunner
 
-from swatplus_ai.cli import app as root_app
-from swatplus_ai.diagnostics.finding import Finding
-from swatplus_ai.llm.backends.mock import MockBackend
-from swatplus_ai.llm.interface import LLMError, LLMResponse, Message
-from swatplus_ai.modules import SetupCheckResult, run_setup_check
-from swatplus_ai.prompts import ProjectSummary, StaticPassage
-from swatplus_ai.prompts.grounding import (
+from swatplus_studio.cli import app as root_app
+from swatplus_studio.diagnostics.finding import Finding
+from swatplus_studio.llm.backends.mock import MockBackend
+from swatplus_studio.llm.interface import LLMError, LLMResponse, Message
+from swatplus_studio.modules import SetupCheckResult, run_setup_check
+from swatplus_studio.prompts import ProjectSummary, StaticPassage
+from swatplus_studio.prompts.grounding import (
     retrieve_passages_for_findings as _real_retrieve_passages_for_findings,
 )
 
@@ -320,7 +320,9 @@ async def test_run_setup_check_grounded_validates_retrieved_handles(
         del findings
         return retrieved
 
-    monkeypatch.setattr("swatplus_ai.prompts.grounding.retrieve_passages_for_findings", _scripted)
+    monkeypatch.setattr(
+        "swatplus_studio.prompts.grounding.retrieve_passages_for_findings", _scripted
+    )
     reply = (
         "See [doc:io:time.sim:day-start] for the simulation window. "
         "Also [doc:io:invented:handle] for unrelated context."
@@ -351,12 +353,12 @@ async def test_run_setup_check_degrades_when_retrieval_raises(
     # Undo the autouse stub so the real grounding step runs, over a
     # retriever that always raises.
     monkeypatch.setattr(
-        "swatplus_ai.prompts.grounding.retrieve_passages_for_findings",
+        "swatplus_studio.prompts.grounding.retrieve_passages_for_findings",
         _real_retrieve_passages_for_findings,
     )
-    monkeypatch.setattr("swatplus_ai.prompts.grounding.retrieve", _retrieval_down)
+    monkeypatch.setattr("swatplus_studio.prompts.grounding.retrieve", _retrieval_down)
     backend = MockBackend(replies=["See [doc:fabricated_handle] for detail."])
-    with caplog.at_level("WARNING", logger="swatplus_ai.prompts.grounding"):
+    with caplog.at_level("WARNING", logger="swatplus_studio.prompts.grounding"):
         result = await run_setup_check(
             minimal_project_path, backend=backend, skip_llm=False, stream=False
         )
@@ -376,7 +378,7 @@ async def test_run_setup_check_does_not_mask_prompt_assembly_bugs(
     def _boom(*_args: Any, **_kwargs: Any) -> Any:
         raise RuntimeError("prompt assembly bug")
 
-    monkeypatch.setattr("swatplus_ai.modules.setup_check.build_grounded_module1_prompt", _boom)
+    monkeypatch.setattr("swatplus_studio.modules.setup_check.build_grounded_module1_prompt", _boom)
     with pytest.raises(RuntimeError, match="prompt assembly bug"):
         await run_setup_check(minimal_project_path, backend=MockBackend(), skip_llm=False)
 
@@ -418,7 +420,7 @@ async def test_run_setup_check_skip_llm_does_not_call_retriever(
     def _boom(*_args: Any, **_kwargs: Any) -> Any:
         raise AssertionError("retrieve_passages_for_findings was called despite skip_llm=True")
 
-    monkeypatch.setattr("swatplus_ai.prompts.grounding.retrieve_passages_for_findings", _boom)
+    monkeypatch.setattr("swatplus_studio.prompts.grounding.retrieve_passages_for_findings", _boom)
     result = await run_setup_check(minimal_project_path, backend=MockBackend(), skip_llm=True)
     assert result.response is None
 
@@ -435,10 +437,10 @@ def test_check_cli_exit_zero_and_writes_session_log(
     result = CliRunner().invoke(root_app, ["check", str(minimal_project_path), "--skip-llm"])
     assert result.exit_code == 0, result.stdout
     # A bare TxtInOut keeps its state inside itself, not in the cwd.
-    logs_dir = minimal_project_path / "swatplusai" / "app" / "logs"
+    logs_dir = minimal_project_path / "swatplus_studio_v1" / "app" / "logs"
     sessions = sorted(logs_dir.glob("session-*.jsonl"))
     assert len(sessions) == 1
-    assert not (tmp_path / "swatplusai").exists()
+    assert not (tmp_path / "swatplus_studio_v1").exists()
     # The first event must be session_start and the last session_end —
     # log readers rely on those bookends to delimit a session.
     lines = [
@@ -465,7 +467,9 @@ def test_session_start_logs_the_project_name_for_a_relative_path(
     monkeypatch.chdir(minimal_project_path)
     result = CliRunner().invoke(root_app, ["check", ".", "--skip-llm"])
     assert result.exit_code == 0, result.stdout
-    (session,) = (minimal_project_path / "swatplusai" / "app" / "logs").glob("session-*.jsonl")
+    (session,) = (minimal_project_path / "swatplus_studio_v1" / "app" / "logs").glob(
+        "session-*.jsonl"
+    )
     first = json.loads(session.read_text(encoding="utf-8").splitlines()[0])
     assert first["fields"]["project_path"] == "txtinout_minimal"
 
@@ -493,11 +497,11 @@ def test_check_cli_no_log_when_telemetry_disabled(
     del isolated_home
     # Env-var disable is the cheapest way to prove the NullSink branch
     # fires — the CLI boots without writing the session file at all.
-    monkeypatch.setenv("SWATPLUS_AI_NO_LOG", "1")
+    monkeypatch.setenv("SWATPLUS_STUDIO_NO_LOG", "1")
     monkeypatch.chdir(tmp_path)
     result = CliRunner().invoke(root_app, ["check", str(minimal_project_path), "--skip-llm"])
     assert result.exit_code == 0
-    logs_dir = minimal_project_path / "swatplusai" / "app" / "logs"
+    logs_dir = minimal_project_path / "swatplus_studio_v1" / "app" / "logs"
     assert not logs_dir.exists() or not list(logs_dir.glob("session-*.jsonl"))
 
 
@@ -530,11 +534,11 @@ def test_check_cli_editor_project_logs_under_project_root(
     assert by_root.exit_code == 0, by_root.output
     assert by_txtinout.exit_code == 0, by_txtinout.output
     # Both spellings of the project share the Default scenario's
-    # <TxtInOut>/swatplusai/app/logs.
-    sessions = sorted((txtinout / "swatplusai" / "app" / "logs").glob("session-*.jsonl"))
+    # <TxtInOut>/swatplus_studio_v1/app/logs.
+    sessions = sorted((txtinout / "swatplus_studio_v1" / "app" / "logs").glob("session-*.jsonl"))
     assert len(sessions) == 2
-    assert not (root / "swatplusai").exists()
-    assert not (elsewhere / "swatplusai").exists()
+    assert not (root / "swatplus_studio_v1").exists()
+    assert not (elsewhere / "swatplus_studio_v1").exists()
 
 
 async def test_run_setup_check_caches_retrieval_inside_the_project(
@@ -549,7 +553,9 @@ async def test_run_setup_check_caches_retrieval_inside_the_project(
         seen.append(kwargs.get("cache_dir"))
         return ()
 
-    monkeypatch.setattr("swatplus_ai.prompts.grounding.retrieve_passages_for_findings", _capture)
+    monkeypatch.setattr(
+        "swatplus_studio.prompts.grounding.retrieve_passages_for_findings", _capture
+    )
     root = _editor_project(tmp_path / "projects", minimal_project_path)
     txtinout = root / "Scenarios" / "Default" / "TxtInOut"
     explicit = tmp_path / "explicit-cache"
@@ -561,8 +567,8 @@ async def test_run_setup_check_caches_retrieval_inside_the_project(
     )
 
     assert seen == [
-        minimal_project_path / "swatplusai" / "app" / "cache" / "retrieval",
-        txtinout / "swatplusai" / "app" / "cache" / "retrieval",
+        minimal_project_path / "swatplus_studio_v1" / "app" / "cache" / "retrieval",
+        txtinout / "swatplus_studio_v1" / "app" / "cache" / "retrieval",
         explicit,
     ]
 

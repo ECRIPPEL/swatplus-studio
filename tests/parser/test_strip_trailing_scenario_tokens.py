@@ -9,7 +9,7 @@ number. The helper splits that block off only when it is really there.
 
 from __future__ import annotations
 
-from swatplus_ai.parser.outputs._base import strip_trailing_scenario_tokens
+from swatplus_studio.parser.outputs._base import strip_trailing_scenario_tokens
 
 _IDS = ("365", "12", "31", "1989", "1", "1", "basin")
 

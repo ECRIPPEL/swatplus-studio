@@ -1,0 +1,15 @@
+id: setup.warmup_length
+severity: warning
+origin: swatplus_studio
+category: run_configuration
+caveat: >-
+  Three years is modelling practice; a basin with large stores (aquifers, reservoirs) may need more.
+parameters:
+  recommended: {value: 3.0, unit: "years", label: "Warm-up years recommended"}
+stage: [setup]
+requires: [time_sim, print_prt]
+check: setup_warmup_length
+message: "{reason}"
+references: []
+sources:
+  - https://github.com/swat-model/swatplus/blob/61.0.2.61/src/time_control.f90

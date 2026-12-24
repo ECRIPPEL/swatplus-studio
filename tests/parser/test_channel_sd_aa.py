@@ -1,4 +1,4 @@
-"""Tests for ``swatplus_ai.parser.outputs.channel_sd_aa``."""
+"""Tests for ``swatplus_studio.parser.outputs.channel_sd_aa``."""
 
 from __future__ import annotations
 
@@ -7,8 +7,8 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from swatplus_ai.parser.outputs._base import OutputParseError
-from swatplus_ai.parser.outputs.channel_sd_aa import parse_channel_sd_aa
+from swatplus_studio.parser.outputs._base import OutputParseError
+from swatplus_studio.parser.outputs.channel_sd_aa import parse_channel_sd_aa
 
 
 def test_parse_minimal(minimal_project: Path) -> None:
@@ -35,7 +35,7 @@ def test_row_width_differing_from_header_raises(tmp_path: Path, extra: int) -> N
     # ``sd_channel_output.f90`` writes one token per header column and
     # nothing after them, so any other width is a malformed row: raise
     # with path and line instead of padding or dropping values.
-    from swatplus_ai.parser.outputs.channel_sd_aa import COLUMNS
+    from swatplus_studio.parser.outputs.channel_sd_aa import COLUMNS
 
     p = tmp_path / "channel_sd_aa.txt"
     good_row = " ".join(["0"] * len(COLUMNS))

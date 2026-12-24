@@ -1,4 +1,4 @@
-"""Tests for :mod:`swatplus_ai.calibration.criteria`."""
+"""Tests for :mod:`swatplus_studio.calibration.criteria`."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from swatplus_ai.calibration import (
+from swatplus_studio.calibration import (
     Criteria,
     efficiencies,
     et_error,

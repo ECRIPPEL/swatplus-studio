@@ -1,0 +1,16 @@
+id: setup.sft.plant_layout
+severity: warning
+origin: swatplus_studio
+category: numerical
+stage: [setup]
+requires: []
+check: setup_sft_plant_layout
+message: >-
+  The plant soft-calibration files hold {count} group layout(s) that SWAT+
+  reads differently from how they are written: {issues}. Write each group as
+  SWAT+ reads it: in plant_gro.sft the group line is name, lum_num and nspu
+  (nspu = 0 for all HRUs), and a group without rows has no sub-header after it.
+references: []
+sources:
+  - https://github.com/swat-model/swatplus/blob/62.0.1/src/pl_read_parms_cal.f90
+  - https://github.com/swat-model/swatplus/blob/62.0.1/src/pl_read_regions_cal.f90

@@ -10,8 +10,8 @@ from __future__ import annotations
 import shutil
 from pathlib import Path
 
-from swatplus_ai.diagnostics import DiagnosticEngine, Finding
-from swatplus_ai.parser.txtinout import TxtInOutProject
+from swatplus_studio.diagnostics import DiagnosticEngine, Finding
+from swatplus_studio.parser.txtinout import TxtInOutProject
 
 _RULE = "setup.cal_parms.fused_limits"
 

@@ -6,7 +6,7 @@
  */
 
 /**
- * Auto-generated from src/swatplus_ai/api/models.py. Do not edit — run `pnpm -C ui gen:types` to refresh.
+ * Auto-generated from src/swatplus_studio/api/models.py. Do not edit — run `pnpm -C ui gen:types` to refresh.
  */
 export interface SwatplusAiApi {}
 /**
@@ -71,7 +71,7 @@ export interface BalanceOptionsVM {
 /**
  * The balance of the basin, a subbasin or an HRU (``GET /api/balance``).
  *
- * Built by :func:`swatplus_ai.metrics.balance.balance`: the HRU average
+ * Built by :func:`swatplus_studio.metrics.balance.balance`: the HRU average
  * annual outputs weighted by area, and for a subbasin or the basin its
  * aquifers. ``carbon_model`` is ``codes.bsn`` ``carbon`` (0 static, 1
  * C-FARM, 2 Century).
@@ -551,7 +551,7 @@ export interface EtSeriesVM {
   points: EtPointVM[];
 }
 /**
- * UI-shaped view of a :class:`~swatplus_ai.diagnostics.finding.Finding`.
+ * UI-shaped view of a :class:`~swatplus_studio.diagnostics.finding.Finding`.
  *
  * The domain ``Finding`` stores a rendered ``message`` plus raw evidence
  * (``dict``) and a rule-ref string; the UI wants a 4-panel layout (title
@@ -577,7 +577,7 @@ export interface FindingVM {
 /**
  * One gauge at one time step, as the Evaluation screen lists it.
  *
- * Built from :class:`swatplus_ai.observed.GaugeFit`. Metric values are
+ * Built from :class:`swatplus_studio.observed.GaugeFit`. Metric values are
  * ``None`` when undefined or when the gauge was skipped; ``note`` then
  * says why. Ratings are left to the UI's Moriasi table, as for the
  * other metric views.
@@ -685,7 +685,7 @@ export interface LanduseSlice {
 /**
  * Landing-page snapshot of a parsed SWAT+ project.
  *
- * Supersets :class:`~swatplus_ai.prompts.builder.ProjectSummary` with the
+ * Supersets :class:`~swatplus_studio.prompts.builder.ProjectSummary` with the
  * fields the UI Home screen asks for (outlet lat/lon, biome, ready-to-run
  * flag, etc.). Fields the current parser can't populate yet are typed as
  * ``str`` / ``float`` with empty-string or ``0.0`` defaults rather than
@@ -721,7 +721,7 @@ export interface ProjectMeta {
  * One rule as the Settings tab shows it, with the project's choices.
  *
  * ``origin`` is ``swatplus_check_editor_original`` for the rules that
- * reproduce the SWAT+ Editor's model check, ``swatplus_ai`` for the app's
+ * reproduce the SWAT+ Editor's model check, ``swatplus_studio`` for the app's
  * own; ``parameters`` are the limits it tests a value against (none for a
  * rule that only finds something or not).
  *
@@ -735,7 +735,7 @@ export interface RuleSettingVM {
   description: string;
   enabled: boolean;
   id: string;
-  origin: "swatplus_check_editor_original" | "swatplus_ai";
+  origin: "swatplus_check_editor_original" | "swatplus_studio";
   originLabel: string;
   parameters: ThresholdVM[];
   severity: "info" | "warning" | "error";
@@ -786,7 +786,7 @@ export interface SetupCheckStatusVM {
   total?: number;
 }
 /**
- * One SWAT+ai project in a TxtInOut (``POST /api/project/subprojects``).
+ * One SWAT+ Studio project in a TxtInOut (``POST /api/project/subprojects``).
  *
  * This interface was referenced by `SwatplusAiApi`'s JSON-Schema
  * via the `definition` "SubprojectVM".

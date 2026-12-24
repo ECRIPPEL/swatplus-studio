@@ -165,7 +165,7 @@ function Disclosure({
 }
 
 const RESUME_HINT =
-  "No run was saved for a while: run swatplus-ai calibrate with the same YAML to resume where it stopped.";
+  "No run was saved for a while: run swatplus-studio calibrate with the same YAML to resume where it stopped.";
 const OWN_RESUME_HINT = "Stopped. Resume it to go on from the runs already saved.";
 
 /** "Blocks 3 to 6" (or "Block 6"): a start at block `index` runs every block after it. */
@@ -225,10 +225,10 @@ export default function Calibration() {
               this screen then follows it and shows its results:
             </p>
             <div className="mt-3 inline-block rounded-md bg-muted px-3 py-1.5 font-mono text-[12px]">
-              swatplus-ai calibrate my_calibration.yaml
+              swatplus-studio calibrate my_calibration.yaml
             </div>
             <p className="mt-3 text-[12px] text-muted-foreground">
-              The settings file is described in docs/calibration.md of the SWAT+ai repository.
+              The settings file is described in docs/calibration.md of the SWAT+ Studio repository.
             </p>
           </CardContent>
         </Card>
@@ -393,7 +393,7 @@ function CalibrationBody({
       <StatusLine view={view} blocks={blocks} running={running} stopped={stopped} next={nextIndex} />
       {own ? null : (
         <p className="text-[12px] text-muted-foreground">
-          This calibration was started from the command line (swatplus-ai calibrate); the screen
+          This calibration was started from the command line (swatplus-studio calibrate); the screen
           follows it.
         </p>
       )}
@@ -876,7 +876,7 @@ function BlockCard({
                 : reusesClasses
                   ? `Runs ${runs.toLocaleString()} parameter sets with the classes of block ${screening ?? "–"} and the ranges of block ${index}, and keeps the sets within the limits.`
                   : `Runs ${runs.toLocaleString()} parameter sets of the ${active} parameters of block ${index}, and keeps the sets within the limits.`}
-              {canStart ? "" : " It goes on from the command line (swatplus-ai calibrate)."}
+              {canStart ? "" : " It goes on from the command line (swatplus-studio calibrate)."}
             </>
           ) : (
             <span className="flex items-center gap-1.5">

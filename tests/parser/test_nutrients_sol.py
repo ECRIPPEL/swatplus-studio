@@ -1,4 +1,4 @@
-"""Tests for ``swatplus_ai.parser.inputs.nutrients_sol``.
+"""Tests for ``swatplus_studio.parser.inputs.nutrients_sol``.
 
 Schema here mirrors the Fortran canonical ``soiltest_db`` type in
 ``soil_data_module.f90``. An earlier revision of this parser used an
@@ -13,8 +13,8 @@ from pathlib import Path
 
 import pytest
 
-from swatplus_ai.parser._base import ParseError
-from swatplus_ai.parser.inputs.nutrients_sol import (
+from swatplus_studio.parser._base import ParseError
+from swatplus_studio.parser.inputs.nutrients_sol import (
     NutrientsSol,
     parse_nutrients_sol,
 )

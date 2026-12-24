@@ -10,9 +10,9 @@ from pathlib import Path
 
 import pytest
 
-import swatplus_ai.metrics.balance as balance
-from swatplus_ai.diagnostics import DiagnosticEngine, Finding
-from swatplus_ai.parser.txtinout import TxtInOutProject
+import swatplus_studio.metrics.balance as balance
+from swatplus_studio.diagnostics import DiagnosticEngine, Finding
+from swatplus_studio.parser.txtinout import TxtInOutProject
 
 
 def _findings(project: TxtInOutProject, rule: str) -> list[Finding]:

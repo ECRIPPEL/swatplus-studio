@@ -1,4 +1,4 @@
-"""Tests for the ``swatplus-ai chat`` command (mock backend, no key configured)."""
+"""Tests for the ``swatplus-studio chat`` command (mock backend, no key configured)."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from pathlib import Path
 
 from typer.testing import CliRunner
 
-from swatplus_ai.cli import app as root_app
+from swatplus_studio.cli import app as root_app
 
 _ANSI = re.compile(r"\x1b\[[0-9;]*m")
 
@@ -18,7 +18,7 @@ def _chat(project: Path, *args: str, input: str) -> tuple[int, str]:
 
 
 def _transcripts(project: Path) -> list[Path]:
-    return sorted((project / "swatplusai" / "app" / "chats").glob("chat-*.jsonl"))
+    return sorted((project / "swatplus_studio_v1" / "app" / "chats").glob("chat-*.jsonl"))
 
 
 def test_chat_answers_and_saves_the_transcript(minimal_project_path: Path) -> None:

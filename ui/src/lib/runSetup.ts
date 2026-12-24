@@ -1,5 +1,5 @@
 // The rules of the Run screen, apart from how it looks: the period, what
-// stops a run, the outputs SWAT+ai reads, the executable's revision and the
+// stops a run, the outputs SWAT+ Studio reads, the executable's revision and the
 // summaries the boxes show. Pure functions, tested on their own
 // (runSetup.test.ts); the screen (routes/Run.tsx) only draws them.
 import { switchValues } from "@/components/ModelOptionsCard";
@@ -30,7 +30,7 @@ export const GROUPS: { label: string; match: (name: string) => boolean }[] = [
   { label: "Groundwater flow (gwflow)", match: (n) => n.startsWith("gwflow_") },
 ];
 
-// What SWAT+ai reads from a run: gauge fits, balances, the Editor-check
+// What SWAT+ Studio reads from a run: gauge fits, balances, the Editor-check
 // rules, ET by landscape unit, LAI curves, crop and management logs.
 export const SWATAI_READS: Record<string, Step[]> = {
   channel_sd: ["daily", "monthly", "avann"],
@@ -86,7 +86,7 @@ export function runBlocker(
   return period ?? optionProblems[0] ?? (!executable ? "Choose a SWAT+ program first." : null);
 }
 
-/** The outputs SWAT+ai reads that the run would not print ("channel_sd daily"...). */
+/** The outputs SWAT+ Studio reads that the run would not print ("channel_sd daily"...). */
 export function missingOutputs(outputs: PrintObject[], options: PrintOptions | null): string[] {
   return [
     ...outputs.flatMap((r) =>
@@ -100,7 +100,7 @@ export function missingOutputs(outputs: PrintObject[], options: PrintOptions | n
 }
 
 /**
- * The recommended outputs ticked: what SWAT+ai reads after Run SWAT+. The
+ * The recommended outputs ticked: what SWAT+ Studio reads after Run SWAT+. The
  * runs of a batch keep only the basin's averages of them (the Evaluation's
  * balances, a few kB a run).
  */

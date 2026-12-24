@@ -1,4 +1,4 @@
-"""Tests for ``swatplus_ai.parser.inputs.weather_wgn_cli``."""
+"""Tests for ``swatplus_studio.parser.inputs.weather_wgn_cli``."""
 
 from __future__ import annotations
 
@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from swatplus_ai.parser._base import ParseError
-from swatplus_ai.parser.inputs.weather_wgn_cli import WeatherWgnCli, parse_weather_wgn_cli
+from swatplus_studio.parser._base import ParseError
+from swatplus_studio.parser.inputs.weather_wgn_cli import WeatherWgnCli, parse_weather_wgn_cli
 
 
 def test_parse_minimal(minimal_project: Path) -> None:

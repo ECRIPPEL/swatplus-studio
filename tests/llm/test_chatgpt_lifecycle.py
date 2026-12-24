@@ -24,8 +24,8 @@ from pathlib import Path
 import httpx
 import pytest
 
-from swatplus_ai.llm.backends import chatgpt
-from swatplus_ai.llm.interface import AuthError, Message
+from swatplus_studio.llm.backends import chatgpt
+from swatplus_studio.llm.interface import AuthError, Message
 from tests.llm.test_chatgpt import _ISSUED, _b64, _Browser, _plain_store, _session, _sse
 
 

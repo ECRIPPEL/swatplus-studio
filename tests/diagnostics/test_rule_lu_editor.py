@@ -13,9 +13,9 @@ from typing import Any
 import pandas as pd
 import pytest
 
-from swatplus_ai.diagnostics import DiagnosticEngine, Finding
-from swatplus_ai.parser.outputs import OutputsNamespace
-from swatplus_ai.parser.txtinout import TxtInOutProject
+from swatplus_studio.diagnostics import DiagnosticEngine, Finding
+from swatplus_studio.parser.outputs import OutputsNamespace
+from swatplus_studio.parser.txtinout import TxtInOutProject
 
 _RULES = (
     "lu.name_lookup",

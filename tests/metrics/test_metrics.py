@@ -1,4 +1,4 @@
-"""Unit tests for swatplus_ai.metrics.
+"""Unit tests for swatplus_studio.metrics.
 
 Test strategy: pin each metric against a hand-computed reference value
 on small arrays, plus boundary cases (perfect fit, mean baseline,
@@ -14,7 +14,7 @@ from collections.abc import Callable
 import numpy as np
 import pytest
 
-from swatplus_ai.metrics import (
+from swatplus_studio.metrics import (
     Constituent,
     MetricName,
     TimeStep,
@@ -538,7 +538,7 @@ def test_classify_unknown_time_step_raises() -> None:
 
 
 def test_public_api_is_importable() -> None:
-    import swatplus_ai.metrics as m
+    import swatplus_studio.metrics as m
 
     for name in m.__all__:
         assert hasattr(m, name), f"metrics.__all__ lists {name!r} but it's not exported"

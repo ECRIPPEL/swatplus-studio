@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from swatplus_ai.parser.outputs import OutputParseError, OutputsNamespace, parse_basin_crop_yld
+from swatplus_studio.parser.outputs import OutputParseError, OutputsNamespace, parse_basin_crop_yld
 
 TITLE = " basin SWAT+ 61.0.2        MODULAR Rev 2025.61.0.2\n"
 HEADER = "       year     plant_no   plant_name       harv_area(ha)    yld(t)         yld(t/ha)\n"

@@ -1,4 +1,4 @@
-"""Tests for :mod:`swatplus_ai.runner.sampling`."""
+"""Tests for :mod:`swatplus_studio.runner.sampling`."""
 
 from __future__ import annotations
 
@@ -10,7 +10,13 @@ import numpy as np
 import pytest
 from pydantic import ValidationError
 
-from swatplus_ai.runner import Parameter, ParameterRange, read_swatrunr_inputs, read_table, sample
+from swatplus_studio.runner import (
+    Parameter,
+    ParameterRange,
+    read_swatrunr_inputs,
+    read_table,
+    sample,
+)
 
 RANGES = [
     ParameterRange(name="cn2", change="pctchg", min=-25, max=25),

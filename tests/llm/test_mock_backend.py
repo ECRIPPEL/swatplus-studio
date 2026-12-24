@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from swatplus_ai.llm.backends.mock import MockBackend
-from swatplus_ai.llm.interface import Message
+from swatplus_studio.llm.backends.mock import MockBackend
+from swatplus_studio.llm.interface import Message
 
 
 async def test_complete_returns_scripted_reply() -> None:

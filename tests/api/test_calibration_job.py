@@ -9,9 +9,9 @@ from typing import Any
 
 import pytest
 
-import swatplus_ai.api.calibration_job as calibration_job
-from swatplus_ai.api.calibration_job import CalibrationJob, JobStatus
-from swatplus_ai.runner.engine import BatchCancelledError
+import swatplus_studio.api.calibration_job as calibration_job
+from swatplus_studio.api.calibration_job import CalibrationJob, JobStatus
+from swatplus_studio.runner.engine import BatchCancelledError
 
 CHAIN = ("iteration1/morris", "iteration1/runs", "iteration2/morris")
 

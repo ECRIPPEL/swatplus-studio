@@ -11,10 +11,10 @@ from pathlib import Path
 
 import pytest
 
-from swatplus_ai.parser._base import ParseError
-from swatplus_ai.parser.inputs.cntable_lum import parse_cntable_lum
-from swatplus_ai.parser.inputs.cons_practice_lum import parse_cons_practice_lum
-from swatplus_ai.parser.inputs.ovn_table_lum import parse_ovn_table_lum
+from swatplus_studio.parser._base import ParseError
+from swatplus_studio.parser.inputs.cntable_lum import parse_cntable_lum
+from swatplus_studio.parser.inputs.cons_practice_lum import parse_cons_practice_lum
+from swatplus_studio.parser.inputs.ovn_table_lum import parse_ovn_table_lum
 
 
 def test_parse_cntable_lum(minimal_project: Path) -> None:

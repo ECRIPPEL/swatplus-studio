@@ -58,11 +58,11 @@ export default function Home() {
           opened ? (
             <span className="inline-flex items-baseline gap-2">
               <ProjectTitle name={opened.name} onRename={rename} />
-              {/* Which SWAT+ai project of the folder ("Restart project"): not part of the name. */}
+              {/* Which SWAT+ Studio project of the folder ("Restart project"): not part of the name. */}
               {(opened.subprojects ?? 1) > 1 ? (
                 <span
                   className="text-[15px] font-normal tracking-normal text-muted-foreground"
-                  title={`SWAT+ai project ${opened.subproject ?? 1} of ${opened.subprojects} in this folder`}
+                  title={`SWAT+ Studio project ${opened.subproject ?? 1} of ${opened.subprojects} in this folder`}
                 >
                   v{opened.subproject ?? 1}
                 </span>

@@ -1,4 +1,4 @@
-"""Tests for ``swatplus_ai.parser.outputs.basin_wb_aa``."""
+"""Tests for ``swatplus_studio.parser.outputs.basin_wb_aa``."""
 
 from __future__ import annotations
 
@@ -7,9 +7,9 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from swatplus_ai.diagnostics.drift import DriftRegistry
-from swatplus_ai.parser.outputs._base import OutputParseError
-from swatplus_ai.parser.outputs.basin_wb_aa import parse_basin_wb_aa
+from swatplus_studio.diagnostics.drift import DriftRegistry
+from swatplus_studio.parser.outputs._base import OutputParseError
+from swatplus_studio.parser.outputs.basin_wb_aa import parse_basin_wb_aa
 
 _CORE_HEADER = (
     "jday mon day yr unit gis_id name "

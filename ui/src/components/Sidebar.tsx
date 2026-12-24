@@ -189,18 +189,13 @@ export default function Sidebar() {
       <button
         type="button"
         onClick={() => setAboutOpen(true)}
-        title="About SWAT+ai"
+        title="About SWAT+ Studio"
         className="flex h-14 items-center gap-2.5 border-b border-border/70 px-5 text-left transition-colors hover:bg-accent/30"
       >
         <LogoMark />
-        <div className="leading-tight">
-          <div className="flex items-baseline gap-1.5">
-            <span className="text-[13.5px] font-semibold tracking-tight">SWAT+ai</span>
-            {version ? (
-              <span className="font-mono text-[9.5px] uppercase tracking-[0.14em] text-muted-foreground">
-                {version}
-              </span>
-            ) : null}
+        <div className="min-w-0 leading-tight">
+          <div className="flex items-baseline gap-1.5 whitespace-nowrap">
+            <span className="text-[13.5px] font-semibold tracking-tight">SWAT+ Studio</span>
             {/* The mock UI (VITE_USE_MOCK=1) shows example data, never a project's. */}
             {DEMO ? (
               <span
@@ -211,8 +206,9 @@ export default function Sidebar() {
               </span>
             ) : null}
           </div>
+          {/* The version and the way to About, under the name (it no longer fits beside it). */}
           <div className="font-mono text-[9.5px] uppercase tracking-[0.14em] text-muted-foreground">
-            About
+            {version ? `${version} · ` : ""}About
           </div>
         </div>
       </button>
@@ -330,7 +326,7 @@ export default function Sidebar() {
         className="m-3 rounded-xl border border-border/70 bg-card p-3 text-left transition-colors hover:bg-accent/30"
       >
         <div className="mb-2 text-[9.5px] font-medium uppercase tracking-[0.14em] text-muted-foreground">
-          AI assistant · optional
+          <span className="normal-case tracking-normal">SWAT+ai</span> · LLM assistant
         </div>
         <div className="flex items-center gap-2.5">
           <div className="flex h-7 w-7 items-center justify-center rounded-md bg-muted font-mono text-[10px] font-semibold text-muted-foreground">

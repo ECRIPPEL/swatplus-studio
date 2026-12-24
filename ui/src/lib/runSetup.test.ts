@@ -39,7 +39,7 @@ describe("what stops a run", () => {
 });
 
 describe("the outputs", () => {
-  it("lists what SWAT+ai reads and the run would not print", () => {
+  it("lists what SWAT+ Studio reads and the run would not print", () => {
     const rows = [row("channel_sd", { daily: true }), row("basin_wb", { avann: true }), row("hru_wb")];
     expect(missingOutputs(rows, { ...options, mgtout: false })).toEqual([
       "channel_sd monthly",

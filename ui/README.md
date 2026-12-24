@@ -1,6 +1,6 @@
-# SWAT+ai · UI
+# SWAT+ Studio · UI
 
-Vite + React + TypeScript front end for SWAT+ai. It talks to the local API started by `swatplus-ai serve` (or by the desktop app), or to an in-memory mock dataset for offline work. It does not import anything from `src/swatplus_ai`; the shared contract is the generated `src/lib/schemas.ts`.
+Vite + React + TypeScript front end for SWAT+ Studio. It talks to the local API started by `swatplus-studio serve` (or by the desktop app), or to an in-memory mock dataset for offline work. It does not import anything from `src/swatplus_studio`; the shared contract is the generated `src/lib/schemas.ts`.
 
 ## How to run
 
@@ -13,7 +13,7 @@ pnpm -C ui install
 **Against the real backend** (the default). Start the API, then the dev server in a second terminal:
 
 ```bash
-uv run swatplus-ai serve /path/to/project   # Editor project folder or TxtInOut folder; listens on 127.0.0.1:8765
+uv run swatplus-studio serve /path/to/project   # Editor project folder or TxtInOut folder; listens on 127.0.0.1:8765
 pnpm -C ui dev                              # proxies /api to 127.0.0.1:8765
 ```
 
@@ -27,7 +27,7 @@ The page keeps the key for the tab and removes it from the address. An address w
 
 **Mock mode.** Set `VITE_USE_MOCK=1` (uncomment the line in `ui/.env.development`, put it in a git-ignored `ui/.env.development.local`, or start with `VITE_USE_MOCK=1 pnpm -C ui dev`). Every call then goes to `src/lib/mockApi.ts`, which serves example data (the Robit example that ships with SWAT+, and `src/mock/`) with a short delay so loading states are visible; the sidebar says *Demo*. Streamflow at gauges shows what the app's Python code computes on an example series (`scripts/mock_evaluation.py` writes `src/mock/evaluation.json`). The mock is for working on the screens: its numbers are not a reference.
 
-**Built bundle.** `pnpm -C ui build` writes `ui/dist/`; `uv run swatplus-ai serve /path/to/project --static-dir ui/dist` serves it at the address it prints (with the key).
+**Built bundle.** `pnpm -C ui build` writes `ui/dist/`; `uv run swatplus-studio serve /path/to/project --static-dir ui/dist` serves it at the address it prints (with the key).
 
 Other scripts: `pnpm -C ui lint` (type check, as in CI), `pnpm -C ui test` (Vitest and Testing Library, in a jsdom window; the tests sit beside the code as `*.test.ts(x)`), `pnpm -C ui preview`, and `pnpm -C ui gen:types`, which regenerates `src/lib/schemas.ts` from the Python API view-models (`scripts/gen_ts.py`, run through `uv`). A Python test fails when the committed file is out of date.
 

@@ -30,7 +30,7 @@ const TABS = [
 ] as const;
 
 // What the screens remember in this browser: which sections are open.
-const LAYOUT_PREFIXES = ["swatplusai.section.", "swatplusai.observedStations."];
+const LAYOUT_PREFIXES = ["swatplus_studio_v1.section.", "swatplus_studio_v1.observedStations."];
 
 function resetLayout(): number {
   try {
@@ -216,8 +216,8 @@ export default function Settings() {
                 <>
                   <span className="break-all font-mono text-[11.5px]">{project.path}</span>
                   <br />
-                  SWAT+ai keeps its own files (observed data, run log, results cache) in the
-                  project&apos;s <span className="font-mono text-[11.5px]">swatplusai</span>{" "}
+                  SWAT+ Studio keeps its own files (observed data, run log, results cache) in the
+                  project&apos;s <span className="font-mono text-[11.5px]">swatplus_studio_v1</span>{" "}
                   folder, next to the SWAT+ files.
                 </>
               ) : (
@@ -266,7 +266,7 @@ export default function Settings() {
 
           <Setting
             icon={Info}
-            title="About SWAT+ai"
+            title="About SWAT+ Studio"
             desc="Version, author, licence, and where to find the source code or report a problem."
           >
             <Button size="sm" variant="outline" onClick={() => setAboutOpen(true)}>

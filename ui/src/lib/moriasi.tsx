@@ -3,7 +3,7 @@ import { Badge } from "@/components/ui/badge";
 /**
  * Moriasi et al. (2015) performance ratings for streamflow.
  *
- * Mirrors `swatplus_ai.metrics.classify` (Table 6 thresholds), which is the
+ * Mirrors `swatplus_studio.metrics.classify` (Table 6 thresholds), which is the
  * source of truth: keep the two in sync until the API serves the rating
  * directly. KGE has no Moriasi 2015 threshold, so it is shown but not rated.
  */

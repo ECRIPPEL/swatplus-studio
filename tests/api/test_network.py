@@ -6,9 +6,9 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 
-import swatplus_ai.api.server as server
-from swatplus_ai.api.network import basin_network
-from swatplus_ai.parser.txtinout import TxtInOutProject
+import swatplus_studio.api.server as server
+from swatplus_studio.api.network import basin_network
+from swatplus_studio.parser.txtinout import TxtInOutProject
 
 FIXTURE = Path(__file__).parents[1] / "fixtures" / "txtinout_minimal"
 

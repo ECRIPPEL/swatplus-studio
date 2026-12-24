@@ -1,4 +1,4 @@
-"""Tests for ``swatplus_ai.parser.inputs.fertilizer_frt``."""
+"""Tests for ``swatplus_studio.parser.inputs.fertilizer_frt``."""
 
 from __future__ import annotations
 
@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from swatplus_ai.parser._base import ParseError
-from swatplus_ai.parser.inputs.fertilizer_frt import (
+from swatplus_studio.parser._base import ParseError
+from swatplus_studio.parser.inputs.fertilizer_frt import (
     FertilizerFrt,
     parse_fertilizer_frt,
 )

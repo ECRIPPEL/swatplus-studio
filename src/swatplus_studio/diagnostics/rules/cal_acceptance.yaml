@@ -1,0 +1,8 @@
+id: cal.acceptance
+severity: info
+origin: swatplus_studio
+category: calibration_diagnostics
+stage: [calibration]
+requires: [calibration]
+check: cal_acceptance
+message: "{summary}"

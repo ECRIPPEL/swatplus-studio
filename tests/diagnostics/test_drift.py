@@ -1,4 +1,4 @@
-"""Tests for :mod:`swatplus_ai.diagnostics.drift`.
+"""Tests for :mod:`swatplus_studio.diagnostics.drift`.
 
 Covers the DriftRegistry context-manager contract that per-file parsers
 rely on to surface tool-bug / spec-divergence observations to the rule
@@ -12,7 +12,7 @@ import dataclasses
 
 import pytest
 
-from swatplus_ai.diagnostics.drift import (
+from swatplus_studio.diagnostics.drift import (
     DriftRecord,
     DriftRegistry,
     current_registry,

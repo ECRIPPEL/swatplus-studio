@@ -5,8 +5,8 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from pathlib import Path
 
-from swatplus_ai.telemetry.events import Event
-from swatplus_ai.telemetry.sinks import InMemorySink, JsonlFileSink, NullSink
+from swatplus_studio.telemetry.events import Event
+from swatplus_studio.telemetry.sinks import InMemorySink, JsonlFileSink, NullSink
 
 
 def _mk_event(i: int) -> Event:
@@ -14,7 +14,7 @@ def _mk_event(i: int) -> Event:
         event_type="user_action",
         session_id="sess",
         timestamp=datetime(2026, 4, 18, 12, i, 0, tzinfo=UTC),
-        swatplus_ai_version="0.0.1",
+        swatplus_studio_version="0.0.1",
         fields={"i": i},
     )
 

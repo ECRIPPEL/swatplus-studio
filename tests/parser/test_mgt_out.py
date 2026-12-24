@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from swatplus_ai.parser.outputs import OutputParseError
-from swatplus_ai.parser.outputs.mgt_out import iter_mgt_out
+from swatplus_studio.parser.outputs import OutputParseError
+from swatplus_studio.parser.outputs.mgt_out import iter_mgt_out
 
 HEADER = (
     " basin SWAT+ 2026-01-16        MODULAR Rev 2026.61.0.2.61\n"

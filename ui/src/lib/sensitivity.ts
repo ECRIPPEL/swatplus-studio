@@ -317,7 +317,7 @@ function mockResult(setup: ScreeningSetup, finishedAt: string): ScreeningResult 
   }
   const runs = setup.trajectories * (setup.parameters.length + 1);
   return {
-    folder: "C:/SWAT/Robit/swatplusai/runs/sensitivity/v1",
+    folder: "C:/SWAT/Robit/swatplus_studio_v1/runs/sensitivity/v1",
     finishedAt,
     runs,
     ok: runs,
@@ -361,7 +361,7 @@ function mockView(): ScreeningView {
       done,
       ok: done,
       total,
-      folder: "C:/SWAT/Robit/swatplusai/runs/sensitivity/v2",
+      folder: "C:/SWAT/Robit/swatplus_studio_v1/runs/sensitivity/v2",
       startedAt: new Date(mock.started).toISOString(),
       finishedAt,
       error: null,

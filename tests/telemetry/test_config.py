@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from swatplus_ai.telemetry import config
+from swatplus_studio.telemetry import config
 
 
 def test_is_enabled_defaults_true_when_config_absent(isolated_home: Path) -> None:

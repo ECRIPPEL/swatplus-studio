@@ -13,16 +13,16 @@ import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
 
-import swatplus_ai.api.run_routes as run_routes
-import swatplus_ai.api.server as server
-from swatplus_ai.api.calibration_options import (
+import swatplus_studio.api.run_routes as run_routes
+import swatplus_studio.api.server as server
+from swatplus_studio.api.calibration_options import (
     CalibrationOptions,
     MethodValues,
     Tolerances,
     standard_values,
     write_options,
 )
-from swatplus_ai.api.calibration_setup import (
+from swatplus_studio.api.calibration_setup import (
     CalibrationSetupView,
     Period,
     ScaleSetup,
@@ -34,9 +34,9 @@ from swatplus_ai.api.calibration_setup import (
     keep_started,
     plan_view,
 )
-from swatplus_ai.api.models import CalibrationViewVM
-from swatplus_ai.observed.stations import Pairing, Station, StationFlow, write_gauge_index
-from swatplus_ai.project_state import project_streamflow_dir
+from swatplus_studio.api.models import CalibrationViewVM
+from swatplus_studio.observed.stations import Pairing, Station, StationFlow, write_gauge_index
+from swatplus_studio.project_state import project_streamflow_dir
 from tests.calibration.project import FAKE, write_setup
 
 JSON = {"content-type": "application/json"}
@@ -266,15 +266,19 @@ def test_a_start_runs_the_blocks_in_order_to_the_last(project: Path) -> None:
     assert view["folder"] == "v1"
     assert [b["status"] for b in view["blocks"]] == ["finished"] * 6
     assert all(b["accepted"] >= 2 for b in view["blocks"] if b["id"].endswith("/runs"))
-    v1 = project / "swatplusai" / "runs" / "calibration" / "v1"
+    v1 = project / "swatplus_studio_v1" / "runs" / "calibration" / "v1"
     assert (v1 / "final_ranges.csv").is_file()  # post-processed after the last block
-    record = json.loads((project / "swatplusai" / "project.json").read_text(encoding="utf-8"))
+    record = json.loads(
+        (project / "swatplus_studio_v1" / "project.json").read_text(encoding="utf-8")
+    )
     kept = [b["block"] for b in record["calibrations"][-1]["blocks"]]
     assert kept == [b["id"] for b in view["blocks"]]  # each block kept as it ended
 
     again = client.post("/api/calibration/start", json={"block": "iteration1/morris"}, headers=JSON)
     assert again.status_code == 422 and "finished already" in again.json()["detail"]
-    assert (project / "swatplusai" / "runs" / "calibration" / "v1" / "observed_flow.csv").is_file()
+    assert (
+        project / "swatplus_studio_v1" / "runs" / "calibration" / "v1" / "observed_flow.csv"
+    ).is_file()
 
     # A new calibration: the plan again, then a new folder; the first one stays.
     plan = client.post("/api/calibration/new", headers=JSON).json()
@@ -287,7 +291,7 @@ def test_a_start_runs_the_blocks_in_order_to_the_last(project: Path) -> None:
     assert [b["status"] for b in view["blocks"]] == ["finished"] * 6
     assert (
         project
-        / "swatplusai"
+        / "swatplus_studio_v1"
         / "runs"
         / "calibration"
         / "v1"
@@ -345,10 +349,12 @@ def test_a_stopped_block_shows_stopped_and_resumes(
     reset = client.post("/api/calibration/reset", json={"block": "iteration1/morris"}, headers=JSON)
     assert reset.status_code == 200, reset.text
     assert reset.json()["blocks"][0]["status"] == "waiting"
-    folder = project / "swatplusai" / "runs" / "calibration" / "v1"
+    folder = project / "swatplus_studio_v1" / "runs" / "calibration" / "v1"
     assert not (folder / "iteration1" / "morris").exists()
     assert (folder / "calibration.json").is_file(), "the calibration itself stays"
-    record = json.loads((project / "swatplusai" / "project.json").read_text(encoding="utf-8"))
+    record = json.loads(
+        (project / "swatplus_studio_v1" / "project.json").read_text(encoding="utf-8")
+    )
     blocks = record["calibrations"][-1]["blocks"]
     assert blocks[-1]["status"] == "reset" and blocks[-1]["block"] == "iteration1/morris"
 

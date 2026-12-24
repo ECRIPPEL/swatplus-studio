@@ -1,4 +1,4 @@
-"""Tests for :mod:`swatplus_ai.prompts.builder`."""
+"""Tests for :mod:`swatplus_studio.prompts.builder`."""
 
 from __future__ import annotations
 
@@ -7,11 +7,11 @@ from pathlib import Path
 
 import pytest
 
-from swatplus_ai.diagnostics.engine import INTERNAL_ERROR_KEY
-from swatplus_ai.diagnostics.finding import Finding
-from swatplus_ai.llm.interface import Message
-from swatplus_ai.parser.txtinout import TxtInOutProject
-from swatplus_ai.prompts.builder import (
+from swatplus_studio.diagnostics.engine import INTERNAL_ERROR_KEY
+from swatplus_studio.diagnostics.finding import Finding
+from swatplus_studio.llm.interface import Message
+from swatplus_studio.parser.txtinout import TxtInOutProject
+from swatplus_studio.prompts.builder import (
     ProjectSummary,
     StaticPassage,
     build_module1_prompt,
@@ -223,7 +223,7 @@ def test_internal_error_reaches_the_llm_without_the_exception_text(
                 "exception": "KeyError",
                 "detail": "KeyError: 'C:/x'",
             },
-            "message": "Internal error in swatplus-ai: rule x could not be evaluated (KeyError: 'C:/x').",
+            "message": "Internal error in SWAT+ Studio: rule x could not be evaluated (KeyError: 'C:/x').",
         }
     )
     body = build_module1_prompt([internal], summary)[0].content

@@ -1,7 +1,7 @@
-# Calibration: `swatplus-ai calibrate`
+# Calibration: `swatplus-studio calibrate`
 
 ```bash
-uv run swatplus-ai calibrate calibration.yaml
+uv run swatplus-studio calibrate calibration.yaml
 ```
 
 Module 2 is new (alpha). Its pieces have been checked against the HMSCal R outputs on the URU project, but it has not yet been run end to end on a full calibration. Expect changes in the YAML and in the result tables.
@@ -17,10 +17,10 @@ Module 2 is new (alpha). Its pieces have been checked against the HMSCal R outpu
 Gauges are channel ids of `chandeg.con` (the number in `cha073`). Subbasins are the QSWAT+ subbasin numbers. To see both, build the basin graph:
 
 ```bash
-uv run swatplus-ai topology /path/to/project
+uv run swatplus-studio topology /path/to/project
 ```
 
-It prints the subbasins with their outlet channels and writes `channels.csv`, `subbasins.csv`, `aquifers.csv` and `routing_units.csv` (plus `notes.txt` when something did not fit together) to `swatplusai/app/topology/` inside the project's `TxtInOut` folder (for an Editor project root, the `TxtInOut` of its `Default` scenario). `--out <folder>` writes them elsewhere. The calibration results (`swatplusai/runs/calibration/`) and the session logs (`swatplusai/app/logs/`) go to the same `swatplusai/` folder.
+It prints the subbasins with their outlet channels and writes `channels.csv`, `subbasins.csv`, `aquifers.csv` and `routing_units.csv` (plus `notes.txt` when something did not fit together) to `swatplus_studio_v1/app/topology/` inside the project's `TxtInOut` folder (for an Editor project root, the `TxtInOut` of its `Default` scenario). `--out <folder>` writes them elsewhere. The calibration results (`swatplus_studio_v1/runs/calibration/`) and the session logs (`swatplus_studio_v1/app/logs/`) go to the same `swatplus_studio_v1/` folder.
 
 What to read from the tables:
 
@@ -92,8 +92,8 @@ Each worker folder is a full copy of the project's input files. Before creating 
 ## Running the command
 
 ```bash
-uv run swatplus-ai calibrate calibration.yaml
-uv run swatplus-ai calibrate calibration.yaml --root D:/calibrations/uru_try
+uv run swatplus-studio calibrate calibration.yaml
+uv run swatplus-studio calibrate calibration.yaml --root D:/calibrations/uru_try
 ```
 
 Each finished run prints one line with its step, status, time and the runs `ok` so far:
@@ -127,7 +127,7 @@ Every block rejects keys it does not know, so a typo stops the command with a me
 | `sampling` | `lhs` or `random` | `lhs` | Latin Hypercube, or plain uniform sampling, for the runs of each iteration. |
 | `workers` | integer, at least 1 | the Settings screen's "Parallel runs" (4 by default) | Parallel runs (never more than the runs left in a step). |
 | `timeout_s` | number above 0 | no limit | Seconds a run may take; a run past it is stopped and counted as `timeout`. |
-| `runs_dir` | path | `swatplusai/runs/calibration` in the project's `TxtInOut` | Where the `<name>_v<N>` folders go (see [Where results go](#where-results-go)). |
+| `runs_dir` | path | `swatplus_studio_v1/runs/calibration` in the project's `TxtInOut` | Where the `<name>_v<N>` folders go (see [Where results go](#where-results-go)). |
 | `window` | mapping | no limits | The evaluation window (below). |
 | `observed` | mapping | required | The observed files (below). |
 | `gauges` | mapping | required | The RC, fit and BFI gauges (below). |
@@ -291,7 +291,7 @@ The tolerances default to 20 %. The `failed` column of `scores.csv` lists the cr
 
 - **Relative tolerances.** Tolerances are relative errors in percent. HMSCal's configuration uses absolute limits of 0.10 on RC and on BFI; on URU that is about 19 % of the observed RC (0.519) and 18-20 % of the observed BFI at gauges 73, 79 and 194, close to the 20 % default.
 - **No PBIAS criterion.** HMSCal also limits |PBIAS| at the outlet (10 % in iteration 2, 15 % in iterations 3 and 4). Here, `e_RC` at the outfall over the paired days is the long-term PBIAS, so it is not a separate criterion; set `rc_tolerance_pct` on those iterations for a tighter limit.
-- **Seeds.** HMSCal sets `seed: 123` in each iteration's file. SWAT+ai takes one base seed and derives a separate seed for each step from it and the step's name.
+- **Seeds.** HMSCal sets `seed: 123` in each iteration's file. SWAT+ Studio takes one base seed and derives a separate seed for each step from it and the step's name.
 - **ET.** ET by landscape unit is an optional criterion, used only when an observed ET file is given.
 - **Sampling.** HMSCal draws its calibration runs uniformly. Here Latin Hypercube is the default, and `sampling: random` draws uniformly.
 
@@ -348,7 +348,7 @@ The `validation` block is part of the configuration, so adding it to a calibrati
 
 ## Where results go
 
-Each calibration has one folder, `swatplusai/runs/calibration/<name>_v<N>` inside the project's `TxtInOut` (or under `runs_dir`, or the `--root` folder): the same `swatplusai/` folder that holds the observed data, the other runs and SWAT+ai's own files (`app/`). SWAT+ reads only the files of its `TxtInOut`, and the runner copies only files into its workers, so the folder never takes part in a run. The workers, copies of the input files shared by every step, are kept in `swatplusai/app/cache/workers/calibration-<name>_v<N>/` while the calibration runs and removed when its last step ends (in `<root>/workers/` for a calibration under `runs_dir`).
+Each calibration has one folder, `swatplus_studio_v1/runs/calibration/<name>_v<N>` inside the project's `TxtInOut` (or under `runs_dir`, or the `--root` folder): the same `swatplus_studio_v1/` folder that holds the observed data, the other runs and SWAT+ Studio's own files (`app/`). SWAT+ reads only the files of its `TxtInOut`, and the runner copies only files into its workers, so the folder never takes part in a run. The workers, copies of the input files shared by every step, are kept in `swatplus_studio_v1/app/cache/workers/calibration-<name>_v<N>/` while the calibration runs and removed when its last step ends (in `<root>/workers/` for a calibration under `runs_dir`).
 
 ```text
 <name>_v<N>/
@@ -400,8 +400,8 @@ The three ways below only read the calibration folder, so they can be used while
 **From the command line**, `runs` counts the runs of every step (ok, failed, timed out, pending), with the mean run time and a rough time left:
 
 ```bash
-uv run swatplus-ai runs C:/SWAT/URU/swatplusai/runs/calibration/uru_v1
-uv run swatplus-ai runs C:/SWAT/URU/swatplusai/runs/calibration/uru_v1/iteration1/runs --failures
+uv run swatplus-studio runs C:/SWAT/URU/swatplus_studio_v1/runs/calibration/uru_v1
+uv run swatplus-studio runs C:/SWAT/URU/swatplus_studio_v1/runs/calibration/uru_v1/iteration1/runs --failures
 ```
 
 `--workers` sets the parallel runs of the time-left estimate, `--failures` lists the failed and timed-out runs with their messages, and `--export <folder>` writes one batch's runs and kept outputs as CSV.
@@ -409,17 +409,17 @@ uv run swatplus-ai runs C:/SWAT/URU/swatplusai/runs/calibration/uru_v1/iteration
 **In the UI**, the Calibration screen of `serve` shows the calibration as blocks: a sensitivity analysis (Morris) and a calibration per iteration, or only the calibration when the iteration has `morris: null`. Each block shows its progress, the Morris classes or the accepted runs and narrowed ranges, and the validation follows the last block.
 
 ```bash
-uv run swatplus-ai serve C:/SWAT/URU --static-dir ui/dist                                  # the calibration started or resumed last
-uv run swatplus-ai serve C:/SWAT/URU --static-dir ui/dist --calibration calibration.yaml   # this YAML's calibration
+uv run swatplus-studio serve C:/SWAT/URU --static-dir ui/dist                                  # the calibration started or resumed last
+uv run swatplus-studio serve C:/SWAT/URU --static-dir ui/dist --calibration calibration.yaml   # this YAML's calibration
 ```
 
-Open the UI at the address `serve` prints: it carries the session key the API asks of every request. Without `--calibration`, the screen shows the project's calibration started or resumed last (in `swatplusai/runs/calibration`). `--calibration` takes a calibration folder or the YAML; a YAML whose calibration has not started shows the plan, every block not run yet, with the configured ranges. The folder is read again on every page load, so reloading the page shows the latest progress. A step that started but saved no run for a while (three mean run times or twice `timeout_s`, whichever is longer, and at least 15 minutes; two hours while no run of the calibration has finished) shows as stopped: the calibration was interrupted, and running `calibrate` again resumes it. Until an iteration finishes, the blocks after it show the ranges it will narrow.
+Open the UI at the address `serve` prints: it carries the session key the API asks of every request. Without `--calibration`, the screen shows the project's calibration started or resumed last (in `swatplus_studio_v1/runs/calibration`). `--calibration` takes a calibration folder or the YAML; a YAML whose calibration has not started shows the plan, every block not run yet, with the configured ranges. The folder is read again on every page load, so reloading the page shows the latest progress. A step that started but saved no run for a while (three mean run times or twice `timeout_s`, whichever is longer, and at least 15 minutes; two hours while no run of the calibration has finished) shows as stopped: the calibration was interrupted, and running `calibrate` again resumes it. Until an iteration finishes, the blocks after it show the ranges it will narrow.
 
 **A review with an explanation**, `review`, reports what the folder holds as findings, like `check` and `evaluate` do for a project, and the LLM explains them:
 
 ```bash
-uv run swatplus-ai review C:/SWAT/URU/swatplusai/runs/calibration/uru_v1
-uv run swatplus-ai review calibration.yaml --skip-llm   # the findings only, no LLM call
+uv run swatplus-studio review C:/SWAT/URU/swatplus_studio_v1/runs/calibration/uru_v1
+uv run swatplus-studio review calibration.yaml --skip-llm   # the findings only, no LLM call
 ```
 
 | Rule | Reports |
@@ -527,12 +527,12 @@ validation:                     # iteration 4's accepted sets over 1986-1999, ju
 
 The Calibration screen of the app runs the same engine without a YAML file, one block at a time:
 
-- Its four steps set up the calibration: the observed stations imported on Home and the period compared, the criteria and the station each uses, the parameters of each scale (from the project's `cal_parms.cal`), then the blocks. The setup is kept in `swatplusai/app/settings/calibration_setup.json`.
+- Its four steps set up the calibration: the observed stations imported on Home and the period compared, the criteria and the station each uses, the parameters of each scale (from the project's `cal_parms.cal`), then the blocks. The setup is kept in `swatplus_studio_v1/app/settings/calibration_setup.json`.
 - It always has three iterations, annual, monthly and daily (`iteration1` to `iteration3`), each with its own Morris screening: six blocks. The runs per block, the sampling, the Morris trajectories and step, the acceptance limits and the narrowing quantiles are the ones of Settings, Calibration advanced options.
 - The SWAT+ executable is the one chosen on the Run screen, and the runs simulate the period set there: the period compared must lie inside the days the model prints.
 - "Run block N" starts the next block in the background; it can be stopped and resumed, and the screen follows it as it follows a calibration started from the command line. A block opens when the one before it has finished, and after a calibration only when it accepted at least two parameter sets.
 - The ET criterion uses the observed ET imported on Home (by LSU, see [Evaluation: ET by landscape unit](#evaluation-et-by-landscape-unit)); it compares every LSU of that file.
-- The calibration lives in `swatplusai/runs/calibration/v<N>`, with its `calibration.json`, the observed flow of its stations (`observed_flow.csv`) and, with the ET criterion on, the observed ET (`observed_et.csv`), so `swatplus-ai runs` and `swatplus-ai review` read it like any other. "Set up a new calibration" keeps that folder and starts the next one in `v<N+1>`. The observed BFI of the stations, as the calibration uses it, is kept in `swatplusai/observed/bfi/bfi_proxy.csv` (channel, station, period, BFI).
+- The calibration lives in `swatplus_studio_v1/runs/calibration/v<N>`, with its `calibration.json`, the observed flow of its stations (`observed_flow.csv`) and, with the ET criterion on, the observed ET (`observed_et.csv`), so `swatplus-studio runs` and `swatplus-studio review` read it like any other. "Set up a new calibration" keeps that folder and starts the next one in `v<N+1>`. The observed BFI of the stations, as the calibration uses it, is kept in `swatplus_studio_v1/observed/bfi/bfi_proxy.csv` (channel, station, period, BFI).
 - Not in the app yet: the split-sample validation, `morris: null` iterations and automatic parameter dropping.
 
 ## From the app: a sensitivity analysis on its own
@@ -542,12 +542,12 @@ The Run step's Sensitivity Analysis screen runs one Morris screening (the LH-OAT
 - The parameters start as ten standard ones (`cn2`, `awc`, `esco`, `epco`, `perco`, `latq_co`, `alpha` as `alpha_bf`, `flo_min`, `revap_co`, `surlag`, with the calibration's starting ranges); any other parameter of the project's `cal_parms.cal` can be added, and each one's change type and range edited. The design is the trajectories `r` and the step (a fraction of each range); the seed is 123. SWAT+ runs `r (p + 1)` times.
 - The runs use the executable, period and warm-up of the Run SWAT+ screen and as many workers as a calibration ("Parallel runs" in Settings, 4 by default); a calibration block or a single run waits while the analysis runs.
 - Each run is read for the basin's average annual water yield, ET, surface runoff, lateral flow and percolation (`basin_wb_aa`), and at each observed station paired on Home for its mean daily flow and, with observed daily flow, the NSE and KGE of the daily flows and of their monthly means and the PBIAS, over the days both series have. mu*, sigma and the Morris class (as in a calibration: above the means of the parameters) are computed for each of these responses.
-- The analysis lives in `swatplusai/runs/sensitivity/v<N>`: `sensitivity.json` (the analysis, a hash of the input files and of the observed flow), `runs.sqlite`, and once it ends `parameters.csv`, `design.csv` (the trajectories in the unit hypercube), `runs.csv` (each run's trajectory, step, status, parameter values and responses), `effects.csv` (each elementary effect), `morris.csv` (mu*, sigma, the number of effects and the class per parameter and response) and `observed_flow.csv`. Running the same analysis on the same input files and observed flow resumes, or reopens, the same folder; anything else starts `v<N+1>`. Its worker folders are in `swatplusai/app/cache/workers/sensitivity-v<N>/` while it runs and removed when it ends.
-- In Python: `swatplus_ai.calibration.sensitivity.run_sensitivity(SensitivityConfig(...))`.
+- The analysis lives in `swatplus_studio_v1/runs/sensitivity/v<N>`: `sensitivity.json` (the analysis, a hash of the input files and of the observed flow), `runs.sqlite`, and once it ends `parameters.csv`, `design.csv` (the trajectories in the unit hypercube), `runs.csv` (each run's trajectory, step, status, parameter values and responses), `effects.csv` (each elementary effect), `morris.csv` (mu*, sigma, the number of effects and the class per parameter and response) and `observed_flow.csv`. Running the same analysis on the same input files and observed flow resumes, or reopens, the same folder; anything else starts `v<N+1>`. Its worker folders are in `swatplus_studio_v1/app/cache/workers/sensitivity-v<N>/` while it runs and removed when it ends.
+- In Python: `swatplus_studio.calibration.sensitivity.run_sensitivity(SensitivityConfig(...))`.
 
 ## Evaluation: ET by landscape unit
 
-Observed ET is imported on Home, once per project: one CSV with the mean ET of each LSU polygon by month (the format of `observed.et` above), such as the Weather Extractor's polygon download over the QSWAT+ LSU shapefile, from MODIS or OpenET. A file with several datasets (`modis_et_mm`, `openet_et_mm`) keeps one, chosen on Home; months its `<dataset>_valid_fraction` puts below 0.5 are left out, and LSUs the project does not have are listed and left out. The import is kept in `swatplusai/observed/et/et_lsu.csv` (`lsu,date,et_mm`) with `et_lsu.json`.
+Observed ET is imported on Home, once per project: one CSV with the mean ET of each LSU polygon by month (the format of `observed.et` above), such as the Weather Extractor's polygon download over the QSWAT+ LSU shapefile, from MODIS or OpenET. A file with several datasets (`modis_et_mm`, `openet_et_mm`) keeps one, chosen on Home; months its `<dataset>_valid_fraction` puts below 0.5 are left out, and LSUs the project does not have are listed and left out. The import is kept in `swatplus_studio_v1/observed/et/et_lsu.csv` (`lsu,date,et_mm`) with `et_lsu.json`.
 
 The Evaluation screen's Evapotranspiration section sets it against the simulated ET of every LSU (`lsunit_wb_mon`: the run must print `lsunit_wb` monthly, which the Run screen's recommended outputs do). For each LSU it shows the mean ET of each calendar month and month by month, the mean month observed and simulated, and the bias `(simulated - observed) / observed` over the months both series have; the median of the absolute biases is the calibration's `e_ET`. When an LSU has no month in common, each curve is drawn over its own years and no bias is computed. No threshold is applied.
 

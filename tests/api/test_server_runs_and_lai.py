@@ -11,14 +11,14 @@ import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
 
-import swatplus_ai.api.server as server
-from swatplus_ai.api.calibration_runs import (
+import swatplus_studio.api.server as server
+from swatplus_studio.api.calibration_runs import (
     BlockNotReady,
     calibration_hydrograph,
     calibration_runs,
 )
-from swatplus_ai.api.models import CalibrationHydrographVM, CalibrationRunsVM, LaiCurvesVM
-from swatplus_ai.calibration.results import read_stored_config
+from swatplus_studio.api.models import CalibrationHydrographVM, CalibrationRunsVM, LaiCurvesVM
+from swatplus_studio.calibration.results import read_stored_config
 from tests.diagnostics.test_rule_lu_lai_curve import _forest, _month_ends, _write
 
 FIXTURE = Path(__file__).parents[1] / "fixtures" / "txtinout_minimal"

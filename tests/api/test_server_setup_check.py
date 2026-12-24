@@ -9,10 +9,10 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 
-import swatplus_ai.api.server as server
-from swatplus_ai.diagnostics import DiagnosticEngine
-from swatplus_ai.parser.txtinout import TxtInOutProject
-from swatplus_ai.prompts.builder import EVIDENCE_CHARS
+import swatplus_studio.api.server as server
+from swatplus_studio.diagnostics import DiagnosticEngine
+from swatplus_studio.parser.txtinout import TxtInOutProject
+from swatplus_studio.prompts.builder import EVIDENCE_CHARS
 
 FIXTURE = Path(__file__).parents[1] / "fixtures" / "txtinout_minimal"
 
@@ -65,7 +65,7 @@ def test_the_check_reads_the_files_again(tmp_path: Path) -> None:
     client.post("/api/setup-check", json={})
     before = {f["ruleId"] for f in _wait(client)["findings"]}  # type: ignore[union-attr]
     assert "setup.files_present" not in before
-    (project / "object.cnt").unlink()  # edited outside SWAT+ai after the project opened
+    (project / "object.cnt").unlink()  # edited outside SWAT+ Studio after the project opened
     client.post("/api/setup-check", json={})
     after = {f["ruleId"] for f in _wait(client)["findings"]}  # type: ignore[union-attr]
     assert "setup.files_present" in after
@@ -114,29 +114,29 @@ def test_the_last_check_is_kept_in_the_project(tmp_path: Path) -> None:
 
 
 def test_the_saved_check_lives_in_the_txtinout(tmp_path: Path) -> None:
-    from swatplus_ai.project_state import project_setup_check_file
+    from swatplus_studio.project_state import project_setup_check_file
 
     root = tmp_path / "Basin"
     txtinout = root / "Scenarios" / "Default" / "TxtInOut"
     txtinout.mkdir(parents=True)
     assert (
         project_setup_check_file(txtinout)
-        == txtinout / "swatplusai" / "app" / "results" / "setup_check.json"
+        == txtinout / "swatplus_studio_v1" / "app" / "results" / "setup_check.json"
     )
     assert (
         project_setup_check_file(root)
-        == txtinout / "swatplusai" / "app" / "results" / "setup_check.json"
+        == txtinout / "swatplus_studio_v1" / "app" / "results" / "setup_check.json"
     )
     bare = tmp_path / "TxtInOut"
     bare.mkdir()
     assert (
         project_setup_check_file(bare)
-        == bare / "swatplusai" / "app" / "results" / "setup_check.json"
+        == bare / "swatplus_studio_v1" / "app" / "results" / "setup_check.json"
     )
 
 
 def test_the_ai_details_one_finding(tmp_path: Path, no_real_retrieval: None) -> None:
-    from swatplus_ai.llm.backends.mock import MockBackend
+    from swatplus_studio.llm.backends.mock import MockBackend
 
     project = _copy(tmp_path)
     (project / "object.cnt").unlink()  # a finding to detail: setup.files_present
@@ -160,8 +160,8 @@ def test_detailing_needs_an_llm_backend(tmp_path: Path) -> None:
 
 
 def test_the_detail_prompt_is_one_fixed_question() -> None:
-    from swatplus_ai.diagnostics.finding import Finding
-    from swatplus_ai.prompts import ProjectSummary, build_finding_detail_prompt
+    from swatplus_studio.diagnostics.finding import Finding
+    from swatplus_studio.prompts import ProjectSummary, build_finding_detail_prompt
 
     finding = Finding(
         id="setup.files_present#1",
@@ -217,7 +217,7 @@ def test_opening_a_project_does_not_run_the_setup_rules(tmp_path: Path, monkeypa
 
 
 def test_the_last_check_is_read_back_when_the_project_opens(tmp_path: Path) -> None:
-    from swatplus_ai.project_state import project_setup_findings_file
+    from swatplus_studio.project_state import project_setup_findings_file
 
     txtinout = _copy(tmp_path)
     client = TestClient(server.create_app(txtinout))

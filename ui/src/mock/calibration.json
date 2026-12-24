@@ -1,7 +1,7 @@
 {
  "name": "app",
  "folder": "v1",
- "root": "C:/SWAT/Robit/swatplusai/runs/calibration/v1",
+ "root": "C:/SWAT/Robit/swatplus_studio_v1/runs/calibration/v1",
  "seed": 123,
  "sampling": "lhs",
  "workers": 4,

@@ -1,10 +1,10 @@
 """Integration tests for telemetry emission from the parser and engine.
 
-The core module provides :func:`swatplus_ai.telemetry.emit`
+The core module provides :func:`swatplus_studio.telemetry.emit`
 and is exercised in ``test_emit.py``. This file verifies the call sites:
-:meth:`swatplus_ai.parser.txtinout.TxtInOutProject.read` emits
+:meth:`swatplus_studio.parser.txtinout.TxtInOutProject.read` emits
 ``file_parsed`` / ``parse_error`` and
-:meth:`swatplus_ai.diagnostics.engine.DiagnosticEngine.run` emits
+:meth:`swatplus_studio.diagnostics.engine.DiagnosticEngine.run` emits
 ``rule_evaluated`` / ``finding_emitted``, with no behavioral change to
 either method.
 """
@@ -16,13 +16,13 @@ from pathlib import Path
 
 import pytest
 
-import swatplus_ai.telemetry as telemetry
-from swatplus_ai.diagnostics import DiagnosticEngine
-from swatplus_ai.diagnostics.finding import Finding
-from swatplus_ai.parser._base import ParseError
-from swatplus_ai.parser.txtinout import TxtInOutProject
-from swatplus_ai.telemetry.events import Event
-from swatplus_ai.telemetry.sinks import InMemorySink, NullSink
+import swatplus_studio.telemetry as telemetry
+from swatplus_studio.diagnostics import DiagnosticEngine
+from swatplus_studio.diagnostics.finding import Finding
+from swatplus_studio.parser._base import ParseError
+from swatplus_studio.parser.txtinout import TxtInOutProject
+from swatplus_studio.telemetry.events import Event
+from swatplus_studio.telemetry.sinks import InMemorySink, NullSink
 
 FIXTURES_DIR = Path(__file__).parent.parent / "fixtures"
 MINIMAL = FIXTURES_DIR / "txtinout_minimal"
@@ -174,8 +174,8 @@ def test_engine_ordering_findings_before_rule_evaluated(
 ) -> None:
     # Use a synthetic rule that yields exactly two findings so we can pin
     # the emission order: N finding_emitted → one rule_evaluated.
-    from swatplus_ai.diagnostics import Rule, register_check
-    from swatplus_ai.diagnostics.registry import _CHECKS, CheckResult
+    from swatplus_studio.diagnostics import Rule, register_check
+    from swatplus_studio.diagnostics.registry import _CHECKS, CheckResult
 
     check_name = "_test_two_findings"
     try:
@@ -216,8 +216,8 @@ def test_engine_ordering_findings_before_rule_evaluated(
 def test_instrumentation_noop_when_telemetry_disabled(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    # SWATPLUS_AI_NO_LOG=1 short-circuits emit() before any Event is built.
-    monkeypatch.setenv("SWATPLUS_AI_NO_LOG", "1")
+    # SWATPLUS_STUDIO_NO_LOG=1 short-circuits emit() before any Event is built.
+    monkeypatch.setenv("SWATPLUS_STUDIO_NO_LOG", "1")
     sink = InMemorySink()
     telemetry.configure(sink)
     project = TxtInOutProject.read(MINIMAL)
@@ -264,8 +264,8 @@ def test_parser_file_parsed_emits_for_output_file(enable_telemetry: None) -> Non
 def test_engine_finding_severity_uses_effective_value(enable_telemetry: None) -> None:
     # A CheckResult with an explicit severity override should propagate
     # to the finding_emitted event (not the rule's declared default).
-    from swatplus_ai.diagnostics import Rule, register_check
-    from swatplus_ai.diagnostics.registry import _CHECKS, CheckResult
+    from swatplus_studio.diagnostics import Rule, register_check
+    from swatplus_studio.diagnostics.registry import _CHECKS, CheckResult
 
     check_name = "_test_severity_override"
     try:

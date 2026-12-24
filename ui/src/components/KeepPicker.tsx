@@ -231,7 +231,7 @@ export default function KeepCell({
       ) : (
         <span
           className="text-[11.5px] text-muted-foreground"
-          title="SWAT+ai cannot keep this output in the runs of an analysis or a calibration yet; Run SWAT+ prints it."
+          title="SWAT+ Studio cannot keep this output in the runs of an analysis or a calibration yet; Run SWAT+ prints it."
         >
           Not kept
         </span>

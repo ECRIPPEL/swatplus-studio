@@ -1,4 +1,4 @@
-"""Tests for what the chat knows of the app (``swatplus_ai.prompts.app_context``)."""
+"""Tests for what the chat knows of the app (``swatplus_studio.prompts.app_context``)."""
 
 from __future__ import annotations
 
@@ -7,8 +7,8 @@ from pathlib import Path
 
 import pytest
 
-from swatplus_ai.prompts.app_context import render_app_guide, render_project_settings
-from swatplus_ai.runner.model_options import OPTIONS, write_model_options
+from swatplus_studio.prompts.app_context import render_app_guide, render_project_settings
+from swatplus_studio.runner.model_options import OPTIONS, write_model_options
 
 MINIMAL = Path(__file__).parent.parent / "fixtures" / "txtinout_minimal"
 

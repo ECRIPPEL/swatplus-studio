@@ -1,4 +1,4 @@
-"""Tests for :func:`swatplus_ai.runner.prints.set_period` and the per-batch reset of edited inputs."""
+"""Tests for :func:`swatplus_studio.runner.prints.set_period` and the per-batch reset of edited inputs."""
 
 from __future__ import annotations
 
@@ -8,16 +8,16 @@ from pathlib import Path
 
 import pytest
 
-from swatplus_ai.parser.inputs.print_prt import parse_print_prt
-from swatplus_ai.parser.inputs.time_sim import parse_time_sim
-from swatplus_ai.runner import (
+from swatplus_studio.parser.inputs.print_prt import parse_print_prt
+from swatplus_studio.parser.inputs.time_sim import parse_time_sim
+from swatplus_studio.runner import (
     Parameter,
     first_printed_year,
     read_object_flows,
     run_batch,
     write_object_prt,
 )
-from swatplus_ai.runner.prints import set_period
+from swatplus_studio.runner.prints import set_period
 
 FIXTURE = Path(__file__).parents[1] / "fixtures" / "txtinout_minimal"
 FAKE = [sys.executable, str(Path(__file__).with_name("fake_swatplus.py"))]

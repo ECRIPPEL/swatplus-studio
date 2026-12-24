@@ -17,11 +17,11 @@ from pathlib import Path
 
 import pytest
 
-from swatplus_ai.diagnostics import DiagnosticEngine, Finding
-from swatplus_ai.metrics.vegetation import lai_curves, land_uses
-from swatplus_ai.parser.inputs.plants_plt import PlantsPlt, PlantsPltRow
-from swatplus_ai.parser.outputs.hru_pw_aa import COLUMNS
-from swatplus_ai.parser.txtinout import TxtInOutProject
+from swatplus_studio.diagnostics import DiagnosticEngine, Finding
+from swatplus_studio.metrics.vegetation import lai_curves, land_uses
+from swatplus_studio.parser.inputs.plants_plt import PlantsPlt, PlantsPltRow
+from swatplus_studio.parser.outputs.hru_pw_aa import COLUMNS
+from swatplus_studio.parser.txtinout import TxtInOutProject
 
 FIXTURE = Path(__file__).parents[1] / "fixtures" / "txtinout_minimal"
 TITLE = " TestBasin                 SWAT+ 2026-01-16        MODULAR Rev 2026.61.0.2.61"

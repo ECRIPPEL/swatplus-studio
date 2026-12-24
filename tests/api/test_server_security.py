@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from swatplus_ai.api import server
+from swatplus_studio.api import server
 
 FIXTURE = Path(__file__).parents[1] / "fixtures" / "txtinout_minimal"
 _KEY = "a-session-key-for-the-tests"

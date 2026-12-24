@@ -1,17 +1,17 @@
-"""Tests for the About facts and the rule catalog (``swatplus_ai.api.resources``)."""
+"""Tests for the About facts and the rule catalog (``swatplus_studio.api.resources``)."""
 
 from __future__ import annotations
 
 from fastapi.testclient import TestClient
 
-import swatplus_ai.api.server as server
-from swatplus_ai.api.resources import about, rule_catalog
-from swatplus_ai.diagnostics.engine import DiagnosticEngine
+import swatplus_studio.api.server as server
+from swatplus_studio.api.resources import about, rule_catalog
+from swatplus_studio.diagnostics.engine import DiagnosticEngine
 
 
 def test_about_names_the_project() -> None:
     facts = about()
-    assert facts["name"] == "SWAT+ai"
+    assert facts["name"] == "SWAT+ Studio"
     assert facts["repository"].startswith("https://github.com/")
     assert facts["issues"] == facts["repository"] + "/issues"
     assert facts["version"] != "0+unknown"  # an unknown version is left out, not shown
@@ -34,6 +34,6 @@ def test_the_catalog_lists_every_built_in_rule_in_plain_words() -> None:
 
 def test_both_answer_before_a_project_is_open() -> None:
     client = TestClient(server.create_app(None))
-    assert client.get("/api/about").json()["name"] == "SWAT+ai"
+    assert client.get("/api/about").json()["name"] == "SWAT+ Studio"
     rules = client.get("/api/rules").json()
     assert len(rules) == len(rule_catalog())

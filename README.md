@@ -1,8 +1,8 @@
-# SWAT+ai
+# SWAT+ Studio
 
 **Version 1.2.0 (alpha)**
 
-SWAT+ai is software for the calibration and analysis of SWAT+ models. The program offers a complete setup, sensitivity analysis, calibration based on a soft/hard approach and a complete evaluation of model outputs. You can also include your own AI API key to explore all the model outputs for a better and faster understanding of warnings and errors faced during the modeling process.
+SWAT+ Studio is software for the calibration and analysis of SWAT+ models. The program offers a complete setup, sensitivity analysis, calibration based on a soft/hard approach and a complete evaluation of model outputs. An optional AI assistant, SWAT+ai, can be connected with your own API key to explore the model outputs for a better and faster understanding of warnings and errors faced during the modeling process.
 
 > **Alpha version.**
 
@@ -31,7 +31,7 @@ Reads the SWAT+ input files and lists what looks wrong before you run: errors th
 
 ### 3. Calibration
 
-SWAT+ai offers the HMSCal method, a hierarchical multiscale calibration that starts with the annual water balance (runoff coefficient, multisite baseflow index and/or evapotranspiration targets) and then progresses to monthly and daily streamflow targets (NSE, KGE). The method also runs the Morris screening at each scale. The calibration also includes a standard hard calibration approach, with streamflow targets chosen by the user.
+SWAT+ Studio offers the HMSCal method, a hierarchical multiscale calibration that starts with the annual water balance (runoff coefficient, multisite baseflow index and/or evapotranspiration targets) and then progresses to monthly and daily streamflow targets (NSE, KGE). The method also runs the Morris screening at each scale. The calibration also includes a standard hard calibration approach, with streamflow targets chosen by the user.
 
 ![Calibration](docs/images/calibration.png)
 *Fig. 04 - Calibration: the six HMSCal blocks, from the annual water balance to monthly and daily streamflow.*
@@ -53,21 +53,21 @@ Water, nitrogen, phosphorus and carbon balance diagrams for the basin, a subbasi
 ![Model outputs](docs/images/model_outputs.png)
 *Fig. 07 - Model outputs: monthly flow of four SWAT-DEG channels.*
 
-## AI assistant (optional)
+## AI assistant: SWAT+ai (optional)
 
-SWAT+ai works fully without AI. However, the user has the option of including an OpenAI or Anthropic API key, or of signing in with a ChatGPT Plus or Pro account. The AI is connected to help explain the findings of the Setup Check and make the process faster. Each API request is a fixed question about one screen: SWAT+ai sends the findings, a short summary of the project and passages of the SWAT+ I/O documentation, and the answer cites those passages.
+SWAT+ Studio works fully without AI. Its AI assistant, SWAT+ai, is developed as a separate tool; to use it, include an OpenAI or Anthropic API key, or sign in with a ChatGPT Plus or Pro account. The AI is connected to help explain the findings of the Setup Check and make the process faster. Each API request is a fixed question about one screen: SWAT+ai sends the findings, a short summary of the project and passages of the SWAT+ I/O documentation, and the answer cites those passages.
 
-To add your key, click the *AI assistant* box at the bottom of the sidebar (or open Settings), choose the provider and paste the key, or choose ChatGPT and sign in. SWAT+ai keeps your API key in the Windows Credential Manager and a ChatGPT session encrypted for your Windows user, never in the project.
+To add your key, click the *SWAT+ai* box at the bottom of the sidebar (or open Settings), choose the provider and paste the key, or choose ChatGPT and sign in. SWAT+ Studio keeps your API key in the Windows Credential Manager and a ChatGPT session encrypted for your Windows user, never in the project.
 
 SWAT+ai answers with the AI you choose, and says before each question which one it is and how it is paid (your ChatGPT plan, or an API key billed per request). Signing out of ChatGPT or removing the key in use turns the AI off: another saved key is never used in its place until you choose it in the same box, where you can also turn the AI off.
 
 
 ## Installation
 
-**Portable app (Windows 10 and 11).** Download `SWATplus-ai-1.2.0-win64.zip` from [Releases](https://github.com/ECRIPPEL/swatplus-ai/releases), unzip it and run `SWATplus-ai.exe`. The app is not signed yet; if Windows blocks it, run in PowerShell:
+**Portable app (Windows 10 and 11).** Download `SWATplus-Studio-<version>-win64.zip` from [Releases](https://github.com/ECRIPPEL/swatplus-studio/releases), unzip it and run `SWATplus-Studio.exe`. The app is not signed yet; if Windows blocks it, run in PowerShell:
 
 ```powershell
-Get-ChildItem -Path "C:\path\to\SWATplus-ai" -Recurse | Unblock-File
+Get-ChildItem -Path "C:\path\to\SWATplus-Studio" -Recurse | Unblock-File
 ```
 
 ## Compatibility
@@ -78,9 +78,9 @@ Get-ChildItem -Path "C:\path\to\SWATplus-ai" -Recurse | Unblock-File
 
 ## Citation
 
-If you use SWAT+ai, please cite:
+If you use SWAT+ Studio, please cite:
 
-> Rippel, E. C. (2026). *SWAT+ai* (version 1.2.0) [Computer software]. https://github.com/ECRIPPEL/swatplus-ai
+> Rippel, E. C. (2026). *SWAT+ Studio* (version 1.2.0) [Computer software]. https://github.com/ECRIPPEL/swatplus-studio
 
 The HMSCal calibration method:
 

@@ -68,7 +68,7 @@ export class EndpointNotImplementedError extends Error {
   constructor(endpoint: string, detail: string | null = null) {
     super(
       detail ??
-        `${endpoint} is not implemented by the current swatplus-ai serve. ` +
+        `${endpoint} is not implemented by the current swatplus-studio serve. ` +
           `Re-run with VITE_USE_MOCK=1 for a local mock; the endpoint will be added in a later release.`
     );
     this.name = "EndpointNotImplementedError";
@@ -176,7 +176,7 @@ export async function peekObserved(path: string): Promise<FlowFilePeek> {
 /**
  * The Weather Extractor downloads in `folder` and up to three levels below it;
  * without a folder, in the one searched last for this project, else the
- * project's swatplusai/observed/ folder.
+ * project's swatplus_studio_v1/observed/ folder.
  */
 export async function findObservedData(folder?: string): Promise<ObservedSearch> {
   // A POST: the server remembers the folder searched.
@@ -197,7 +197,7 @@ export async function importObservedDownloads(
   return postJson<ObservedStations>("/api/observed/import", { downloads });
 }
 
-/** Open the project's swatplusai/observed/ folder in the file manager. */
+/** Open the project's swatplus_studio_v1/observed/ folder in the file manager. */
 export async function revealObservedFolder(): Promise<void> {
   await postJson<{ folder: string }>("/api/observed/reveal", {});
 }
@@ -321,17 +321,17 @@ export async function setStationChannel(
 }
 
 /** Read the project in `path` and make it the open one. */
-/** Open the project at `path`; `subproject` picks one of its SWAT+ai projects (1 is swatplusai). */
+/** Open the project at `path`; `subproject` picks one of its SWAT+ Studio projects (1 is swatplus_studio_v1). */
 export async function openProject(path: string, subproject?: number): Promise<ProjectMeta> {
   return postJson<ProjectMeta>("/api/project/open", subproject ? { path, subproject } : { path });
 }
 
-/** The SWAT+ai projects of the folder at `path` (swatplusai, swatplusai2...), v1 first. */
+/** The SWAT+ Studio projects of the folder at `path` (swatplus_studio_v1, swatplus_studio_v2...), v1 first. */
 export async function listSubprojects(path: string): Promise<Subproject[]> {
   return postJson<Subproject[]>("/api/project/subprojects", { path });
 }
 
-/** Start the open project again from zero, in a new SWAT+ai project of its folder. */
+/** Start the open project again from zero, in a new SWAT+ Studio project of its folder. */
 export async function restartProject(): Promise<ProjectMeta> {
   return postJson<ProjectMeta>("/api/project/restart", {});
 }
@@ -480,12 +480,12 @@ export async function getRecentActivity(): Promise<ActivityEntry[]> {
 
 export class AssistantNotConnectedError extends Error {
   constructor() {
-    super("The AI assistant is not connected to the swatplus-ai server yet.");
+    super("The AI assistant is not connected to the swatplus-studio server yet.");
     this.name = "AssistantNotConnectedError";
   }
 }
 
-/** `swatplus-ai serve` always answers: with the configured LLM, or its mock backend. */
+/** `swatplus-studio serve` always answers: with the configured LLM, or its mock backend. */
 export const assistantConnected = true;
 
 export async function getAssistantInfo(): Promise<AssistantInfo> {

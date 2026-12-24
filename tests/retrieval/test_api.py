@@ -1,4 +1,4 @@
-"""End-to-end pins for :func:`swatplus_ai.retrieval.retrieve`.
+"""End-to-end pins for :func:`swatplus_studio.retrieval.retrieve`.
 
 Every test primes the cache directory with the committed fixture and
 a matching manifest (``primed_cache`` in ``tests/conftest.py``) so the
@@ -18,10 +18,10 @@ from pathlib import Path
 
 import pytest
 
-from swatplus_ai.retrieval import RetrievedPassage, api, retrieve
-from swatplus_ai.retrieval.index.bm25 import BM25Index
-from swatplus_ai.retrieval.sources.io_docs import IO_DOCS_URL
-from swatplus_ai.retrieval.types import Chunk
+from swatplus_studio.retrieval import RetrievedPassage, api, retrieve
+from swatplus_studio.retrieval.index.bm25 import BM25Index
+from swatplus_studio.retrieval.sources.io_docs import IO_DOCS_URL
+from swatplus_studio.retrieval.types import Chunk
 
 
 def test_retrieve_end_to_end_returns_passages(primed_cache: Path) -> None:
@@ -152,5 +152,7 @@ def test_a_pickle_in_a_project_cache_is_never_loaded(
 
 def test_default_cache_dir_is_inside_the_project_state_dir(tmp_path: Path) -> None:
     # The conftest makes tmp_path the cwd: a bare folder, so the state dir
-    # is <cwd>/swatplusai.
-    assert api._default_cache_dir() == tmp_path / "swatplusai" / "app" / "cache" / "retrieval"
+    # is <cwd>/swatplus_studio_v1.
+    assert (
+        api._default_cache_dir() == tmp_path / "swatplus_studio_v1" / "app" / "cache" / "retrieval"
+    )

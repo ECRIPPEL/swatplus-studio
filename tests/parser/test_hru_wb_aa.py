@@ -1,4 +1,4 @@
-"""Tests for ``swatplus_ai.parser.outputs.hru_wb_aa``."""
+"""Tests for ``swatplus_studio.parser.outputs.hru_wb_aa``."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from swatplus_ai.parser.outputs.hru_wb_aa import parse_hru_wb_aa
+from swatplus_studio.parser.outputs.hru_wb_aa import parse_hru_wb_aa
 
 
 def test_parse_minimal(minimal_project: Path) -> None:

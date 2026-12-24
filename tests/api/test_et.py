@@ -11,9 +11,9 @@ import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
 
-import swatplus_ai.api.server as server
-from swatplus_ai.api.calibration_options import standard_values
-from swatplus_ai.api.calibration_setup import (
+import swatplus_studio.api.server as server
+from swatplus_studio.api.calibration_options import standard_values
+from swatplus_studio.api.calibration_setup import (
     Period,
     SetupStation,
     StoredSetup,
@@ -21,15 +21,15 @@ from swatplus_ai.api.calibration_setup import (
     setup_issues,
     setup_view,
 )
-from swatplus_ai.api.et import (
+from swatplus_studio.api.et import (
     clear_et,
     et_comparison,
     import_et,
     observed_et_file,
     read_et_import,
 )
-from swatplus_ai.parser.outputs.basin_wb_aa import COLUMNS as WB
-from swatplus_ai.parser.txtinout import TxtInOutProject
+from swatplus_studio.parser.outputs.basin_wb_aa import COLUMNS as WB
+from swatplus_studio.parser.txtinout import TxtInOutProject
 from tests.parser._series_files import Obj, rows_for, write_txt
 
 FIXTURE = Path(__file__).parents[1] / "fixtures" / "txtinout_minimal"  # one LSU, LSUID 1

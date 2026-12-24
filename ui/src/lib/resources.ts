@@ -40,14 +40,14 @@ async function getJson<T>(path: string): Promise<T> {
 }
 
 const MOCK_ABOUT: AboutInfo = {
-  name: "SWAT+ai",
+  name: "SWAT+ Studio",
   version: "1.2.0",
   description: "Calibration and analysis of SWAT+ models: Setup check, Sensitivity analysis, Calibration, Evaluation and LLM-Assisted Diagnostics.",
   status: "Alpha: expect changes between versions.",
   author: "Elzon Rippel",
   license: "MIT",
-  repository: "https://github.com/ECRIPPEL/swatplus-ai",
-  issues: "https://github.com/ECRIPPEL/swatplus-ai/issues",
+  repository: "https://github.com/ECRIPPEL/swatplus-studio",
+  issues: "https://github.com/ECRIPPEL/swatplus-studio/issues",
   python: "3.14.4",
   platform: "Windows 11",
 };

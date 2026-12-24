@@ -13,16 +13,16 @@ from pathlib import Path
 
 import pytest
 
-from swatplus_ai.diagnostics.engine import INTERNAL_ERROR_KEY
-from swatplus_ai.diagnostics.finding import Finding
-from swatplus_ai.prompts.builder import ProjectSummary, StaticPassage
-from swatplus_ai.prompts.formatter import collect_handles, format_module1_response
-from swatplus_ai.prompts.grounding import (
+from swatplus_studio.diagnostics.engine import INTERNAL_ERROR_KEY
+from swatplus_studio.diagnostics.finding import Finding
+from swatplus_studio.prompts.builder import ProjectSummary, StaticPassage
+from swatplus_studio.prompts.formatter import collect_handles, format_module1_response
+from swatplus_studio.prompts.grounding import (
     DEFAULT_MAX_PASSAGES,
     build_grounded_module1_prompt,
     retrieve_passages_for_findings,
 )
-from swatplus_ai.retrieval import RetrievedPassage
+from swatplus_studio.retrieval import RetrievedPassage
 
 
 def _passage(handle: str, score: float, text: str = "body text") -> RetrievedPassage:
@@ -379,8 +379,8 @@ def test_cache_dir_is_forwarded_to_default_retriever(
         seen.append((query, k, cache_dir))
         return (_passage("doc:io:time.sim:day-start", 1.0),)
 
-    monkeypatch.setattr("swatplus_ai.prompts.grounding.retrieve", _fake_retrieve)
-    cache = tmp_path / "project" / "swatplusai" / "app" / "cache" / "retrieval"
+    monkeypatch.setattr("swatplus_studio.prompts.grounding.retrieve", _fake_retrieve)
+    cache = tmp_path / "project" / "swatplus_studio_v1" / "app" / "cache" / "retrieval"
 
     passages = retrieve_passages_for_findings([error_a], cache_dir=cache)
     _, grounded = build_grounded_module1_prompt([error_a], summary, cache_dir=cache)

@@ -1,4 +1,4 @@
-"""Tests for the pure helpers in :mod:`swatplus_ai.telemetry.logs`.
+"""Tests for the pure helpers in :mod:`swatplus_studio.telemetry.logs`.
 
 The helpers are exercised directly (no ``CliRunner``) so failure messages
 point at ``resolve_session`` / ``find_sessions`` / ``load_session`` rather
@@ -13,8 +13,8 @@ from pathlib import Path
 
 import pytest
 
-from swatplus_ai.telemetry.events import Event
-from swatplus_ai.telemetry.logs import (
+from swatplus_studio.telemetry.events import Event
+from swatplus_studio.telemetry.logs import (
     default_logs_dir,
     find_sessions,
     load_session,
@@ -28,7 +28,7 @@ def _mk_event(minute: int, event_type: str = "user_action") -> Event:
         event_type=event_type,  # type: ignore[arg-type]
         session_id="sess",
         timestamp=datetime(2026, 4, 18, 12, minute, 0, tzinfo=UTC),
-        swatplus_ai_version="0.0.1",
+        swatplus_studio_version="0.0.1",
         fields={"i": minute},
     )
 
@@ -44,7 +44,7 @@ def test_default_logs_dir_is_project_relative(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.chdir(tmp_path)
-    assert default_logs_dir() == tmp_path / "swatplusai" / "app" / "logs"
+    assert default_logs_dir() == tmp_path / "swatplus_studio_v1" / "app" / "logs"
 
 
 def test_session_id_from_path_strips_prefix_and_suffix(tmp_path: Path) -> None:
@@ -196,4 +196,4 @@ def test_default_logs_dir_inside_editor_scenario_uses_its_txtinout(
     txtinout = tmp_path / "MyBasin" / "Scenarios" / "Default" / "TxtInOut"
     txtinout.mkdir(parents=True)
     monkeypatch.chdir(txtinout)
-    assert default_logs_dir() == txtinout / "swatplusai" / "app" / "logs"
+    assert default_logs_dir() == txtinout / "swatplus_studio_v1" / "app" / "logs"

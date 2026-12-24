@@ -1,4 +1,4 @@
-"""Tests for the project's record (``swatplus_ai.project_record``)."""
+"""Tests for the project's record (``swatplus_studio.project_record``)."""
 
 from __future__ import annotations
 
@@ -8,8 +8,8 @@ from pathlib import Path
 
 import pytest
 
-from swatplus_ai.diagnostics.finding import Finding
-from swatplus_ai.project_record import (
+from swatplus_studio.diagnostics.finding import Finding
+from swatplus_studio.project_record import (
     note_analysis,
     note_opening,
     note_run,
@@ -18,7 +18,7 @@ from swatplus_ai.project_record import (
     render_for_assistant,
     same_revision,
 )
-from swatplus_ai.project_state import open_project_state
+from swatplus_studio.project_state import open_project_state
 
 ROBIT_CIO = "file.cio: written by SWAT+ editor v4.0.1 on 2026-11-23 16:55 for SWAT+ rev. 62\n"
 
@@ -33,7 +33,7 @@ def project(tmp_path: Path) -> Path:
 
 
 def _record(project: Path) -> dict:
-    return json.loads((project / "swatplusai" / "project.json").read_text(encoding="utf-8"))
+    return json.loads((project / "swatplus_studio_v1" / "project.json").read_text(encoding="utf-8"))
 
 
 def _finding(severity: str) -> Finding:
@@ -140,8 +140,8 @@ def test_writers_in_several_threads_lose_nothing(project: Path) -> None:
     assert sorted(r["n"] for r in _record(project)["runs"]) == list(range(20))
 
 
-def test_nothing_is_kept_in_a_project_swatplus_ai_did_not_open(tmp_path: Path) -> None:
-    # Opening creates swatplusai/; keeping never does (a test opening a
+def test_nothing_is_kept_in_a_project_swatplus_studio_did_not_open(tmp_path: Path) -> None:
+    # Opening creates swatplus_studio_v1/; keeping never does (a test opening a
     # committed fixture must not leave a record in it either).
     txtinout = tmp_path / "Never"
     txtinout.mkdir()
@@ -150,7 +150,7 @@ def test_nothing_is_kept_in_a_project_swatplus_ai_did_not_open(tmp_path: Path) -
     note_setup_check(txtinout, [_finding("warning")])
     note_run(txtinout, {"status": "done"})
     note_analysis(txtinout, "calibrations", {"id": "v1"}, block={"block": "b"})
-    assert not (txtinout / "swatplusai").exists()
+    assert not (txtinout / "swatplus_studio_v1").exists()
 
 
 def test_the_assistant_reads_the_top_of_each_ranking(project: Path) -> None:

@@ -24,7 +24,7 @@ const ASSISTANT_BAR: { group: string; parts: Part[] }[] = [
       },
       {
         name: "The app's screens",
-        what: "The screens of SWAT+ai and their steps. The model options and their choices are looked up when a question needs them.",
+        what: "The screens of SWAT+ Studio and their steps. The model options and their choices are looked up when a question needs them.",
       },
     ],
   },
@@ -33,7 +33,7 @@ const ASSISTANT_BAR: { group: string; parts: Part[] }[] = [
     parts: [
       {
         name: "Project record",
-        what: "swatplusai/project.json: the versions (SWAT+ai, the Editor that wrote the files, the SWAT+ revision they are for), the last Setup Check, and the latest 5 runs, sensitivity analyses and calibrations with what they gave (the parameter rankings, the sets accepted, the best scores, the narrowed ranges), without the folder's path.",
+        what: "swatplus_studio_v1/project.json: the versions (SWAT+ Studio, the Editor that wrote the files, the SWAT+ revision they are for), the last Setup Check, and the latest 5 runs, sensitivity analyses and calibrations with what they gave (the parameter rankings, the sets accepted, the best scores, the narrowed ranges), without the folder's path.",
         fresh: true,
       },
       {
@@ -48,7 +48,7 @@ const ASSISTANT_BAR: { group: string; parts: Part[] }[] = [
     ],
   },
   {
-    group: "Level 2 · Status, by SWAT+ai (first in the prompt)",
+    group: "Level 2 · Status, by SWAT+ Studio (first in the prompt)",
     parts: [
       {
         name: "Blocking",
@@ -194,7 +194,7 @@ export default function AiContextInfoDialog({ onClose }: { onClose: () => void }
           OpenAI or your ChatGPT plan, as you chose in LLM access. A question sends about 6,000
           tokens on a small project, more when the AI looks something up. The lookups only read
           what SWAT+ai already has; they never run SWAT+ or change a file. The assistant bar&apos;s
-          conversation, its lookups included, is kept in the project, in swatplusai/app/chats.
+          conversation, its lookups included, is kept in the project, in swatplus_studio_v1/app/chats.
         </p>
 
         <div className="mt-4 grid gap-4 md:grid-cols-[3fr_2fr]">

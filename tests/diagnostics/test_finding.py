@@ -1,11 +1,11 @@
-"""Tests for ``swatplus_ai.diagnostics.finding.Finding``."""
+"""Tests for ``swatplus_studio.diagnostics.finding.Finding``."""
 
 from __future__ import annotations
 
 import pytest
 from pydantic import ValidationError
 
-from swatplus_ai.diagnostics import Finding
+from swatplus_studio.diagnostics import Finding
 
 
 def test_finding_construction() -> None:

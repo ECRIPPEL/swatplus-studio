@@ -42,7 +42,7 @@ const POSITIONS: { value: ChannelPosition; label: string }[] = [
   { value: "outlet", label: "End · flo_out" },
 ];
 
-const OPEN_KEY = "swatplusai.observedStations.open";
+const OPEN_KEY = "swatplus_studio_v1.observedStations.open";
 
 function readOpen(): boolean {
   try {

@@ -11,17 +11,17 @@ import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
 
-import swatplus_ai.api.server as server
-from swatplus_ai.api.calibration import (
+import swatplus_studio.api.server as server
+from swatplus_studio.api.calibration import (
     block_summary,
     calibration_view,
     find_calibration,
     read_stored_config,
 )
-from swatplus_ai.api.models import CalibrationBlockVM, CalibrationViewVM, SensitivityBlockVM
-from swatplus_ai.calibration.config import load_config
-from swatplus_ai.calibration.driver import reset_steps
-from swatplus_ai.parser.txtinout import TxtInOutProject
+from swatplus_studio.api.models import CalibrationBlockVM, CalibrationViewVM, SensitivityBlockVM
+from swatplus_studio.calibration.config import load_config
+from swatplus_studio.calibration.driver import reset_steps
+from swatplus_studio.parser.txtinout import TxtInOutProject
 from tests.calibration.project import FIXTURE, write_setup
 
 MOCK = Path(__file__).parents[2] / "ui" / "src" / "mock" / "calibration.json"

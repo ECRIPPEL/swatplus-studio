@@ -8,7 +8,7 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from swatplus_ai.parser.outputs import OutputSeries, SeriesAccessor, pivot_objects
+from swatplus_studio.parser.outputs import OutputSeries, SeriesAccessor, pivot_objects
 from tests.parser._series_files import (
     AQUIFER,
     SDMORPH,

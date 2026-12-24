@@ -1,4 +1,4 @@
-"""Tests for ``swatplus_ai.parser.inputs.time_sim``."""
+"""Tests for ``swatplus_studio.parser.inputs.time_sim``."""
 
 from __future__ import annotations
 
@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from swatplus_ai.parser._base import ParseError
-from swatplus_ai.parser.inputs.time_sim import TimeSim, parse_time_sim
+from swatplus_studio.parser._base import ParseError
+from swatplus_studio.parser.inputs.time_sim import TimeSim, parse_time_sim
 
 
 def test_parse_minimal(minimal_project: Path) -> None:

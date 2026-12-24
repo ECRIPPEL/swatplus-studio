@@ -1,4 +1,4 @@
-"""Tests for the ``swatplus-ai review`` command (Module 2, a calibration's review)."""
+"""Tests for the ``swatplus-studio review`` command (Module 2, a calibration's review)."""
 
 from __future__ import annotations
 
@@ -9,8 +9,8 @@ from pathlib import Path
 
 from typer.testing import CliRunner
 
-from swatplus_ai.calibration.results import read_stored_config
-from swatplus_ai.cli import app as root_app
+from swatplus_studio.calibration.results import read_stored_config
+from swatplus_studio.cli import app as root_app
 from tests.calibration.project import write_setup
 
 _ANSI = re.compile(r"\x1b\[[0-9;]*m")
@@ -40,7 +40,7 @@ def test_review_a_calibration_folder_without_the_llm(
         assert rule in text
     assert "LLM response" not in text
     project = Path(read_stored_config(root).project)
-    sessions = sorted((project / "swatplusai" / "app" / "logs").glob("session-*.jsonl"))
+    sessions = sorted((project / "swatplus_studio_v1" / "app" / "logs").glob("session-*.jsonl"))
     start = json.loads(sessions[-1].read_text(encoding="utf-8").splitlines()[0])
     assert start["fields"]["command"] == "review"
 

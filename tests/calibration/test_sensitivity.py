@@ -1,4 +1,4 @@
-"""End-to-end tests of :func:`swatplus_ai.calibration.sensitivity.run_sensitivity` with a fake SWAT+."""
+"""End-to-end tests of :func:`swatplus_studio.calibration.sensitivity.run_sensitivity` with a fake SWAT+."""
 
 from __future__ import annotations
 
@@ -10,8 +10,8 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from swatplus_ai.calibration.morris import HIGH, HIGH_INTERACTION, LOW
-from swatplus_ai.calibration.sensitivity import (
+from swatplus_studio.calibration.morris import HIGH, HIGH_INTERACTION, LOW
+from swatplus_studio.calibration.sensitivity import (
     CONFIG_NAME,
     MORRIS_FILE,
     SensitivityConfig,
@@ -21,9 +21,9 @@ from swatplus_ai.calibration.sensitivity import (
     sensitivity_root,
     versions,
 )
-from swatplus_ai.runner.keep import KeptOutput
-from swatplus_ai.runner.sampling import ParameterRange
-from swatplus_ai.runner.store import STORE_NAME, RunStore
+from swatplus_studio.runner.keep import KeptOutput
+from swatplus_studio.runner.sampling import ParameterRange
+from swatplus_studio.runner.store import STORE_NAME, RunStore
 
 FIXTURE = Path(__file__).parents[1] / "fixtures" / "txtinout_minimal"
 FAKE = Path(__file__).with_name("fake_swatplus_cal.py")

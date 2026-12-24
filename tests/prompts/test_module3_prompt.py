@@ -8,10 +8,10 @@ from typing import Any
 
 import pytest
 
-import swatplus_ai.modules.setup_check as setup_check
-from swatplus_ai.diagnostics.finding import Finding
-from swatplus_ai.llm.backends.mock import MockBackend
-from swatplus_ai.prompts import (
+import swatplus_studio.modules.setup_check as setup_check
+from swatplus_studio.diagnostics.finding import Finding
+from swatplus_studio.llm.backends.mock import MockBackend
+from swatplus_studio.prompts import (
     ProjectSummary,
     build_module1_prompt,
     build_module3_prompt,
@@ -33,7 +33,9 @@ def _finding() -> Finding:
 
 
 def test_template_has_the_three_placeholders() -> None:
-    text = files("swatplus_ai.prompts").joinpath("module3_system.md").read_text(encoding="utf-8")
+    text = (
+        files("swatplus_studio.prompts").joinpath("module3_system.md").read_text(encoding="utf-8")
+    )
     for placeholder in ("{{PROJECT_SUMMARY}}", "{{FINDINGS}}", "{{STATIC_PASSAGES}}"):
         assert text.count(placeholder) == 1
 

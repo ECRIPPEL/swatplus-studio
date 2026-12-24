@@ -1,4 +1,4 @@
-"""Tests for ``swatplus_ai.parser.inputs.print_prt``."""
+"""Tests for ``swatplus_studio.parser.inputs.print_prt``."""
 
 from __future__ import annotations
 
@@ -6,9 +6,9 @@ from pathlib import Path
 
 import pytest
 
-from swatplus_ai.diagnostics.drift import DriftRegistry
-from swatplus_ai.parser._base import ParseError
-from swatplus_ai.parser.inputs.print_prt import PrintPrt, parse_print_prt
+from swatplus_studio.diagnostics.drift import DriftRegistry
+from swatplus_studio.parser._base import ParseError
+from swatplus_studio.parser.inputs.print_prt import PrintPrt, parse_print_prt
 
 _CROP_YLD_PRT = """\
 print.prt: synthetic rev.61.0.1 sample (SWAT+ Editor writer)

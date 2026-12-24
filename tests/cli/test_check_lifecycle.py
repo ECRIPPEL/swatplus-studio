@@ -1,4 +1,4 @@
-"""``swatplus-ai check`` session bookkeeping, backend cleanup and keychain fallbacks.
+"""``swatplus-studio check`` session bookkeeping, backend cleanup and keychain fallbacks.
 
 * The session log records the real exit status: the ``typer.Exit`` code
   as raised, and 130 for Ctrl-C (it used to log 1 and 0 respectively).
@@ -21,11 +21,11 @@ import pytest
 import typer
 from typer.testing import CliRunner
 
-from swatplus_ai.cli import app as root_app
-from swatplus_ai.llm.backends.api_key import AnthropicBackend, OpenAIBackend
-from swatplus_ai.llm.credentials import key_name
-from swatplus_ai.llm.interface import LLMError, LLMResponse, Message
-from swatplus_ai.llm.tokens import MemoryTokenStore
+from swatplus_studio.cli import app as root_app
+from swatplus_studio.llm.backends.api_key import AnthropicBackend, OpenAIBackend
+from swatplus_studio.llm.credentials import key_name
+from swatplus_studio.llm.interface import LLMError, LLMResponse, Message
+from swatplus_studio.llm.tokens import MemoryTokenStore
 
 _ANSI = re.compile(r"\x1b\[[0-9;]*m")
 
@@ -74,7 +74,7 @@ class ClosableBackend:
 @pytest.fixture
 def closable_backends(monkeypatch: pytest.MonkeyPatch) -> type[ClosableBackend]:
     ClosableBackend.instances = []
-    monkeypatch.setattr("swatplus_ai.llm.credentials.AnthropicBackend", ClosableBackend)
+    monkeypatch.setattr("swatplus_studio.llm.credentials.AnthropicBackend", ClosableBackend)
     return ClosableBackend
 
 
@@ -90,7 +90,7 @@ class _LockedKeychain:
 
 
 def _session_events(project: Path) -> list[dict[str, Any]]:
-    sessions = sorted((project / "swatplusai" / "app" / "logs").glob("session-*.jsonl"))
+    sessions = sorted((project / "swatplus_studio_v1" / "app" / "logs").glob("session-*.jsonl"))
     assert len(sessions) == 1, sessions
     return [
         json.loads(line)
@@ -154,11 +154,11 @@ def test_session_id_is_printed_when_a_log_was_written(minimal_project_path: Path
 def test_session_id_is_not_printed_when_telemetry_is_off(
     minimal_project_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("SWATPLUS_AI_NO_LOG", "1")
+    monkeypatch.setenv("SWATPLUS_STUDIO_NO_LOG", "1")
     result = CliRunner().invoke(root_app, ["check", str(minimal_project_path), "--skip-llm"])
     assert result.exit_code == 0, result.output
     assert "session:" not in result.stdout
-    assert not (minimal_project_path / "swatplusai" / "app" / "logs").exists()
+    assert not (minimal_project_path / "swatplus_studio_v1" / "app" / "logs").exists()
 
 
 def test_session_log_records_the_typer_exit_code(
@@ -167,7 +167,7 @@ def test_session_log_records_the_typer_exit_code(
     def _exit_three(*_args: Any, **_kwargs: Any) -> Any:
         raise typer.Exit(code=3)
 
-    monkeypatch.setattr("swatplus_ai.cli._select_backend", _exit_three)
+    monkeypatch.setattr("swatplus_studio.cli._select_backend", _exit_three)
     result = CliRunner().invoke(root_app, ["check", str(minimal_project_path)])
     assert result.exit_code == 3
     assert _logged_exit_code(minimal_project_path) == 3
@@ -179,7 +179,7 @@ def test_session_log_records_ctrl_c_as_130(
     def _interrupt(*_args: Any, **_kwargs: Any) -> Any:
         raise KeyboardInterrupt
 
-    monkeypatch.setattr("swatplus_ai.cli._select_backend", _interrupt)
+    monkeypatch.setattr("swatplus_studio.cli._select_backend", _interrupt)
     result = CliRunner().invoke(root_app, ["check", str(minimal_project_path)])
     assert result.exit_code != 0
     assert _logged_exit_code(minimal_project_path) == 130
@@ -188,7 +188,7 @@ def test_session_log_records_ctrl_c_as_130(
 def test_auto_detect_falls_back_to_mock_when_keychain_fails(
     minimal_project_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr("swatplus_ai.llm.credentials.default_store", _LockedKeychain)
+    monkeypatch.setattr("swatplus_studio.llm.credentials.default_store", _LockedKeychain)
     result = CliRunner().invoke(root_app, ["check", str(minimal_project_path), "--no-stream"])
     assert result.exit_code == 0, result.output
     assert "falling back to MockBackend" in result.stdout
@@ -201,7 +201,7 @@ def test_auto_detect_falls_back_to_mock_when_keychain_cannot_open(
     def _no_backend() -> MemoryTokenStore:
         raise LLMError("The OS keychain is not available (no recommended keyring backend).")
 
-    monkeypatch.setattr("swatplus_ai.llm.credentials.default_store", _no_backend)
+    monkeypatch.setattr("swatplus_studio.llm.credentials.default_store", _no_backend)
     result = CliRunner().invoke(root_app, ["check", str(minimal_project_path), "--no-stream"])
     assert result.exit_code == 0, result.output
     assert "falling back to MockBackend" in result.stdout

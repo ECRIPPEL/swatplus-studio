@@ -7,8 +7,8 @@ from pathlib import Path
 
 import pytest
 
-from swatplus_ai.parser.inputs.time_sim import parse_time_sim
-from swatplus_ai.runner.model_options import (
+from swatplus_studio.parser.inputs.time_sim import parse_time_sim
+from swatplus_studio.runner.model_options import (
     OPTIONS,
     option_views,
     precipitation_steps,
@@ -16,7 +16,7 @@ from swatplus_ai.runner.model_options import (
     unmet,
     write_model_options,
 )
-from swatplus_ai.runner.project_run import read_run_setup, write_run_setup
+from swatplus_studio.runner.project_run import read_run_setup, write_run_setup
 
 FIXTURE = Path(__file__).parents[1] / "fixtures" / "txtinout_minimal"
 
@@ -54,7 +54,7 @@ def test_writes_only_what_changed_and_keeps_the_originals(project: Path) -> None
     values = _values(project / "codes.bsn")
     assert (values[13], values[10], values[2]) == ("2", "1", "1")
     assert read_model_options(project)["carbon"] == "2"
-    original = project / "swatplusai" / "runs" / "simulation" / "original"
+    original = project / "swatplus_studio_v1" / "runs" / "simulation" / "original"
     assert _values(original / "codes.bsn")[13] == "0"
     write_model_options(project, {"carbon": "1"})
     assert _values(original / "codes.bsn")[13] == "0"  # the first version stays
@@ -121,7 +121,7 @@ def test_the_time_step_is_read_and_written(project: Path) -> None:
 def test_the_run_writes_the_options_or_says_what_is_missing(project: Path, tmp_path: Path) -> None:
     from fastapi.testclient import TestClient
 
-    import swatplus_ai.api.server as server
+    import swatplus_studio.api.server as server
     from tests.runner.test_project_run import _DAYS, _fake_swat
 
     client = TestClient(server.create_app(project))

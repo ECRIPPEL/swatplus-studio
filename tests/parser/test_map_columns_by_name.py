@@ -1,4 +1,4 @@
-"""Unit tests for :func:`swatplus_ai.parser.outputs._base.map_columns_by_name`."""
+"""Unit tests for :func:`swatplus_studio.parser.outputs._base.map_columns_by_name`."""
 
 from __future__ import annotations
 
@@ -6,9 +6,9 @@ from pathlib import Path
 
 import pytest
 
-from swatplus_ai.diagnostics.drift import DriftRegistry
-from swatplus_ai.parser._base import Line, record_unknown_columns
-from swatplus_ai.parser.outputs._base import (
+from swatplus_studio.diagnostics.drift import DriftRegistry
+from swatplus_studio.parser._base import Line, record_unknown_columns
+from swatplus_studio.parser.outputs._base import (
     STRICT_CORE,
     OutputParseError,
     map_columns_by_name,

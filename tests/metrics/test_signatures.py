@@ -1,4 +1,4 @@
-"""Unit tests for swatplus_ai.metrics.signatures (HMSCal port).
+"""Unit tests for swatplus_studio.metrics.signatures (HMSCal port).
 
 Test strategy: hand-computed cases for each function, plus reference
 values produced by the HMSCal R code itself (R 4.3.3, 2026-10-29),
@@ -20,7 +20,7 @@ remaining gap is R's ``lm()`` QR solve and long-double ``sum()``);
 ``_R_REL`` leaves margin for other platforms while staying far inside
 the 1e-9 port tolerance.
 
-The real observed series are not committed. Set ``SWATPLUS_AI_HMSCAL_DIR``
+The real observed series are not committed. Set ``SWATPLUS_STUDIO_HMSCAL_DIR``
 to a local swatplus-hmscal checkout to run the check against its
 ``data/obs`` files and ``data/bfi_targets.csv``; it skips otherwise.
 """
@@ -35,7 +35,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from swatplus_ai.metrics import (
+from swatplus_studio.metrics import (
     ObservedBFI,
     aquifer_bfi,
     bfi_max_from_q90_q50,
@@ -601,9 +601,9 @@ _REAL_GAUGES = {
 
 
 def _hmscal_dir() -> Path:
-    raw = os.environ.get("SWATPLUS_AI_HMSCAL_DIR")
+    raw = os.environ.get("SWATPLUS_STUDIO_HMSCAL_DIR")
     if not raw or not (Path(raw) / "data" / "obs").is_dir():
-        pytest.skip("SWATPLUS_AI_HMSCAL_DIR not set to a swatplus-hmscal checkout (optional)")
+        pytest.skip("SWATPLUS_STUDIO_HMSCAL_DIR not set to a swatplus-hmscal checkout (optional)")
     return Path(raw)
 
 

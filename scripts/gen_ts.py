@@ -1,4 +1,4 @@
-"""Emit a JSON Schema document covering every :mod:`swatplus_ai.api.models`
+"""Emit a JSON Schema document covering every :mod:`swatplus_studio.api.models`
 view-model, to be piped through ``json2ts`` (json-schema-to-typescript).
 
 Usage:
@@ -39,7 +39,7 @@ sys.path.insert(0, str(_REPO_ROOT / "src"))
 
 from pydantic.json_schema import models_json_schema  # noqa: E402
 
-from swatplus_ai.api.models import (  # noqa: E402
+from swatplus_studio.api.models import (  # noqa: E402
     AssistantInfoVM,
     BalanceOptionsVM,
     BalanceViewVM,
@@ -116,7 +116,7 @@ def build_schema() -> dict[str, object]:
         "title": "SwatplusAiApi",
         "type": "object",
         "description": (
-            "Auto-generated from src/swatplus_ai/api/models.py. "
+            "Auto-generated from src/swatplus_studio/api/models.py. "
             "Do not edit — run `pnpm -C ui gen:types` to refresh."
         ),
         "$defs": defs,

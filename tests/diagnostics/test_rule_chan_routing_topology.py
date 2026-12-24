@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-from swatplus_ai.diagnostics import DiagnosticEngine, Finding
-from swatplus_ai.parser.inputs.chandeg_con import ChandegConRow
-from swatplus_ai.parser.models import ConConnection
-from swatplus_ai.parser.txtinout import TxtInOutProject
+from swatplus_studio.diagnostics import DiagnosticEngine, Finding
+from swatplus_studio.parser.inputs.chandeg_con import ChandegConRow
+from swatplus_studio.parser.models import ConConnection
+from swatplus_studio.parser.txtinout import TxtInOutProject
 
 
 def _engine() -> DiagnosticEngine:

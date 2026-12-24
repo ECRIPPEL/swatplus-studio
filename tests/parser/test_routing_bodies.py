@@ -14,18 +14,18 @@ from pathlib import Path
 
 import pytest
 
-from swatplus_ai.parser._base import ParseError
-from swatplus_ai.parser.inputs.aquifer_aqu import parse_aquifer_aqu
-from swatplus_ai.parser.inputs.channel_lte_cha import parse_channel_lte_cha
-from swatplus_ai.parser.inputs.hyd_sed_lte_cha import parse_hyd_sed_lte_cha
-from swatplus_ai.parser.inputs.hydrology_res import parse_hydrology_res
-from swatplus_ai.parser.inputs.hydrology_wet import parse_hydrology_wet
-from swatplus_ai.parser.inputs.initial_any import parse_initial_any
-from swatplus_ai.parser.inputs.nutrients_cha import parse_nutrients_cha
-from swatplus_ai.parser.inputs.nutrients_res import parse_nutrients_res
-from swatplus_ai.parser.inputs.reservoir_res import parse_reservoir_res
-from swatplus_ai.parser.inputs.sediment_res import parse_sediment_res
-from swatplus_ai.parser.inputs.wetland_wet import parse_wetland_wet
+from swatplus_studio.parser._base import ParseError
+from swatplus_studio.parser.inputs.aquifer_aqu import parse_aquifer_aqu
+from swatplus_studio.parser.inputs.channel_lte_cha import parse_channel_lte_cha
+from swatplus_studio.parser.inputs.hyd_sed_lte_cha import parse_hyd_sed_lte_cha
+from swatplus_studio.parser.inputs.hydrology_res import parse_hydrology_res
+from swatplus_studio.parser.inputs.hydrology_wet import parse_hydrology_wet
+from swatplus_studio.parser.inputs.initial_any import parse_initial_any
+from swatplus_studio.parser.inputs.nutrients_cha import parse_nutrients_cha
+from swatplus_studio.parser.inputs.nutrients_res import parse_nutrients_res
+from swatplus_studio.parser.inputs.reservoir_res import parse_reservoir_res
+from swatplus_studio.parser.inputs.sediment_res import parse_sediment_res
+from swatplus_studio.parser.inputs.wetland_wet import parse_wetland_wet
 
 # --- initial.{aqu,cha,res} shared parser ---------------------------------
 

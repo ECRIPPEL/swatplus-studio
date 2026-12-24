@@ -9,10 +9,10 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-import swatplus_ai.api.server as server
-from swatplus_ai.observed import read_gauge_index
-from swatplus_ai.observed._csv import ObservedDataError
-from swatplus_ai.observed.stations import peek_flow_csv, read_flow_series, read_saved_flow
+import swatplus_studio.api.server as server
+from swatplus_studio.observed import read_gauge_index
+from swatplus_studio.observed._csv import ObservedDataError
+from swatplus_studio.observed.stations import peek_flow_csv, read_flow_series, read_saved_flow
 
 FIXTURE = Path(__file__).parents[1] / "fixtures" / "txtinout_minimal"
 
@@ -92,7 +92,7 @@ def test_a_monthly_series_through_the_api(tmp_path: Path) -> None:
     assert res.status_code == 200, res.text
     (row,) = res.json()["stations"]
     assert (row["code"], row["channelId"], row["match"]) == ("observedFlow", 1, "manual")
-    folder = project / "swatplusai" / "observed" / "streamflow"
+    folder = project / "swatplus_studio_v1" / "observed" / "streamflow"
     with (folder / "obs_index.csv").open(encoding="utf-8") as fh:
         (entry,) = list(csv.DictReader(fh))
     assert entry["obs_file_daily"] == "" and entry["obs_file_monthly"].startswith("cha001_obs_mon_")
@@ -131,7 +131,7 @@ def test_a_second_csv_adds_its_station_and_keeps_the_first(tmp_path: Path) -> No
     assert rows["upper"]["match"] == "excluded"  # still left out
     assert (rows["lower"]["channelId"], rows["lower"]["match"]) == (1, "manual")
     # Each keeps its own step: the monthly one has no daily file, the daily one has.
-    folder = project / "swatplusai" / "observed" / "streamflow"
+    folder = project / "swatplus_studio_v1" / "observed" / "streamflow"
     saved = read_saved_flow(folder)
     assert saved is not None
     steps = {s.code: saved.is_monthly(s) for s in saved.stations}

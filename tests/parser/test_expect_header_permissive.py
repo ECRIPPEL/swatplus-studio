@@ -1,4 +1,4 @@
-"""Unit tests for :func:`swatplus_ai.parser._base.expect_header_permissive`."""
+"""Unit tests for :func:`swatplus_studio.parser._base.expect_header_permissive`."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from swatplus_ai.parser._base import Line, ParseError, expect_header_permissive
+from swatplus_studio.parser._base import Line, ParseError, expect_header_permissive
 
 
 def _line(header: str) -> Line:

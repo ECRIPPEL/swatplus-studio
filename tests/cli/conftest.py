@@ -1,4 +1,4 @@
-"""Shared fixtures for ``swatplus-ai`` CLI tests.
+"""Shared fixtures for ``swatplus-studio`` CLI tests.
 
 Home-directory isolation, telemetry state reset and the in-memory token
 store (so CLI tests never reach the OS keychain) are suite-wide autouse
@@ -29,7 +29,7 @@ def minimal_project_path(tmp_path: Path) -> Path:
     """Per-test copy of the committed synthetic SWAT+ project (a bare TxtInOut).
 
     A copy, not the committed folder: ``check`` writes its session log
-    and retrieval cache into the analysed project's ``swatplusai/``.
+    and retrieval cache into the analysed project's ``swatplus_studio_v1/``.
     """
     project = tmp_path / "txtinout_minimal"
     shutil.copytree(FIXTURES_DIR / "txtinout_minimal", project)

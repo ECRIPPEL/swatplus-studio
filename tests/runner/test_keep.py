@@ -1,4 +1,4 @@
-"""Tests for what every run of a batch keeps of the printed outputs (``swatplus_ai.runner.keep``)."""
+"""Tests for what every run of a batch keeps of the printed outputs (``swatplus_studio.runner.keep``)."""
 
 from __future__ import annotations
 
@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from swatplus_ai.calibration.outputs import RunOutputs
-from swatplus_ai.runner.keep import KEEPABLE, KeptOutput, check_kept, read_kept
+from swatplus_studio.calibration.outputs import RunOutputs
+from swatplus_studio.runner.keep import KEEPABLE, KeptOutput, check_kept, read_kept
 
 
 def _write_output(path: Path, columns: tuple[str, ...], rows: list[dict[str, object]]) -> None:

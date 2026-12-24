@@ -11,8 +11,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from swatplus_ai.metrics import nash_sutcliffe
-from swatplus_ai.observed import AlignedPairs, align_series, read_observed_series
+from swatplus_studio.metrics import nash_sutcliffe
+from swatplus_studio.observed import AlignedPairs, align_series, read_observed_series
 
 WriteCsv = Callable[..., Path]
 NA = math.nan

@@ -1,4 +1,4 @@
-"""Launcher of the portable SWAT+ai app for Windows (``SWATplus-ai.exe``).
+"""Launcher of the portable SWAT+ Studio app for Windows (``SWATplus-Studio.exe``).
 
 A desktop window, with no browser and no console. A small splash window
 (the name and the version) shows at once, while the app loads behind it:
@@ -9,7 +9,7 @@ which the main window provides to the UI
 (``window.pywebview.api.pick_folder``). The API runs on a free local
 port in a background thread, and the UI shows in the app's own window:
 pywebview on the Microsoft Edge WebView2 runtime that ships with Windows
-10 and 11. Closing the main window stops SWAT+ai.
+10 and 11. Closing the main window stops SWAT+ Studio.
 
 What a console would show goes to
 ``%LOCALAPPDATA%\\SWATplus-ai\\SWATplus-ai.log``, and the last project
@@ -35,7 +35,7 @@ if TYPE_CHECKING:
     import uvicorn
     from fastapi import FastAPI
 
-_TITLE = "SWAT+ai"
+_TITLE = "SWAT+ Studio"
 _PREFERRED_PORT = 8765
 _START_TIMEOUT_S = 60.0
 # The splash window, width by height in pixels.
@@ -71,7 +71,7 @@ def _redirect_output() -> None:
     """A windowed executable has no console: write stdout and stderr to the log."""
     stream = _log_path().open("a", encoding="utf-8", buffering=1)
     sys.stdout = sys.stderr = stream
-    print(f"\n--- SWAT+ai started {time.strftime('%Y-%m-%d %H:%M:%S')}")
+    print(f"\n--- SWAT+ Studio started {time.strftime('%Y-%m-%d %H:%M:%S')}")
 
 
 def _error(text: str) -> None:
@@ -88,11 +88,11 @@ def _last_project() -> Path | None:
 
 
 def _exports_dir() -> Path | None:
-    """``swatplusai/exports`` of the project open now (the one used last), created; else None."""
+    """``swatplus_studio_v1/exports`` of the project open now (the one used last), created; else None."""
     folder = _last_project()
     if folder is None:
         return None
-    from swatplus_ai.project_state import project_exports_dir
+    from swatplus_studio.project_state import project_exports_dir
 
     exports = project_exports_dir(folder)
     try:
@@ -135,7 +135,7 @@ class _WindowApi:
         """The SWAT+ executable the user browses to; the dialog opens in the Editor's folder."""
         import webview
 
-        from swatplus_ai.runner.project_run import editor_executables_folder
+        from swatplus_studio.runner.project_run import editor_executables_folder
 
         editor = editor_executables_folder()
         chosen = self._window.create_file_dialog(
@@ -148,7 +148,7 @@ class _WindowApi:
     def save_csv(self, filename: str, content: str) -> str | None:
         """Ask where to save ``content`` and write it; the dialog opens in the project's exports.
 
-        The default folder is ``swatplusai/exports`` of the open project
+        The default folder is ``swatplus_studio_v1/exports`` of the open project
         (created when missing). Returns the path written, or None when the
         dialog was closed.
         """
@@ -179,14 +179,14 @@ class _WindowApi:
 
 
 def _build_app(folder: Path | None, window_api: _WindowApi, token: str) -> FastAPI:
-    """The API app, built as ``swatplus-ai serve`` builds it, with ``folder`` open.
+    """The API app, built as ``swatplus-studio serve`` builds it, with ``folder`` open.
 
     ``token`` is the session key: only the main window, which opens with it
     in its address, can use the API.
     """
-    from swatplus_ai.api.server import allowed_hosts_for, create_app
-    from swatplus_ai.llm.credentials import stored_backend
-    from swatplus_ai.project_state import resolve_txtinout_dir
+    from swatplus_studio.api.server import allowed_hosts_for, create_app
+    from swatplus_studio.llm.credentials import stored_backend
+    from swatplus_studio.project_state import resolve_txtinout_dir
 
     def opened(path: Path) -> None:
         _last_project_file().write_text(str(path), encoding="utf-8")
@@ -265,8 +265,8 @@ def _font_face(weight: int) -> str:
 
 
 def _splash_html() -> str:
-    """The splash page: SWAT+ai in the app's font and colours, and the version."""
-    from swatplus_ai import __version__
+    """The splash page: SWAT+ Studio in the app's font and colours, and the version."""
+    from swatplus_studio import __version__
 
     version = __version__.split("+")[0]
     return _SPLASH_HTML.replace("/*FONTS*/", _font_face(700) + _font_face(400)).replace(
@@ -290,14 +290,14 @@ class _Startup:
             self._run()
         except Exception as exc:  # whatever fails, the splash must not stay forever
             print(f"startup failed: {exc!r}")
-            _error(f"SWAT+ai could not start. See the log:\n{_log_path()}\n\n{exc}")
+            _error(f"SWAT+ Studio could not start. See the log:\n{_log_path()}\n\n{exc}")
             self.code = 1
             self._splash.destroy()
 
     def _run(self) -> None:
         import webview
 
-        from swatplus_ai.api.server import ProjectLoadError
+        from swatplus_studio.api.server import ProjectLoadError
 
         folder = self._given or _last_project()
         window_api = _WindowApi()
@@ -307,7 +307,7 @@ class _Startup:
         except (ValueError, ProjectLoadError) as exc:
             print(f"cannot open {folder}: {exc}")
             if self._given is not None:
-                _error(f"SWAT+ai cannot open\n{folder}\n\n{exc}")
+                _error(f"SWAT+ Studio cannot open\n{folder}\n\n{exc}")
             folder = None  # start with no project; the sidebar opens another one
             app = _build_app(None, window_api, token)
         else:
@@ -317,7 +317,7 @@ class _Startup:
         port = _free_port()
         self._server, self._thread = _start_server(app, port)
         if not self._server.started:
-            _error(f"The SWAT+ai server did not start. See the log:\n{_log_path()}")
+            _error(f"The SWAT+ Studio server did not start. See the log:\n{_log_path()}")
             self.code = 1
             self._splash.destroy()
             return
@@ -377,7 +377,9 @@ def _only_web_links(event: str, args: tuple[Any, ...]) -> None:
     if event == "webbrowser.open" and args:
         scheme = urllib.parse.urlsplit(str(args[0])).scheme.lower()
         if scheme not in _WEB_SCHEMES:
-            raise PermissionError(f"SWAT+ai opens only web links in the browser, not {args[0]!r}")
+            raise PermissionError(
+                f"SWAT+ Studio opens only web links in the browser, not {args[0]!r}"
+            )
 
 
 def _guard_navigation(window: Any, home: str) -> None:
@@ -454,7 +456,7 @@ def main(argv: list[str]) -> int:
     except Exception as exc:  # no WebView2 runtime, or it failed to start
         print(f"window failed: {exc!r}")
         _error(
-            "SWAT+ai needs the Microsoft Edge WebView2 Runtime, which ships with "
+            "SWAT+ Studio needs the Microsoft Edge WebView2 Runtime, which ships with "
             f"Windows 10 and 11.\n\n{exc}"
         )
         return 1
@@ -463,7 +465,7 @@ def main(argv: list[str]) -> int:
     return startup.code
 
 
-# The splash: the name, with "ai" in the app's blue, and the version; nothing else.
+# The splash: the name, with "Studio" in the app's blue, and the version; nothing else.
 _SPLASH_HTML = """<!doctype html>
 <html><head><meta charset="utf-8"><style>
 /*FONTS*/
@@ -474,10 +476,10 @@ body { display: flex; flex-direction: column; align-items: center; justify-conte
   font-family: Geist, "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; }
 .name { font-size: 58px; font-weight: 700; letter-spacing: -0.035em; line-height: 1;
   color: hsl(240 10% 9%); }
-.ai { color: hsl(222 68% 30%); }
+.accent { color: hsl(222 68% 30%); font-size: 0.7em; }
 .version { font-size: 20px; font-weight: 400; color: hsl(240 3.8% 52%); }
 </style></head><body>
-<div class="name">SWAT+<span class="ai">ai</span></div>
+<div class="name">SWAT+ <span class="accent">Studio</span></div>
 <div class="version">VERSION</div>
 </body></html>
 """

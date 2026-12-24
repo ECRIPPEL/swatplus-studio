@@ -8,17 +8,17 @@ from typing import Any
 
 import pytest
 
-import swatplus_ai.modules.setup_check as setup_check
-from swatplus_ai.diagnostics.finding import Finding
-from swatplus_ai.llm.backends.mock import MockBackend
-from swatplus_ai.prompts import (
+import swatplus_studio.modules.setup_check as setup_check
+from swatplus_studio.diagnostics.finding import Finding
+from swatplus_studio.llm.backends.mock import MockBackend
+from swatplus_studio.prompts import (
     ProjectSummary,
     build_grounded_module2_prompt,
     build_module2_prompt,
     build_module3_prompt,
     retrieve_passages_for_terms,
 )
-from swatplus_ai.retrieval import RetrievedPassage
+from swatplus_studio.retrieval import RetrievedPassage
 
 
 def _finding(rule: str, message: str, severity: str = "info") -> Finding:
@@ -51,7 +51,9 @@ def _retriever(script: dict[str, tuple[RetrievedPassage, ...]], seen: list[str])
 
 
 def test_template_has_the_three_placeholders() -> None:
-    text = files("swatplus_ai.prompts").joinpath("module2_system.md").read_text(encoding="utf-8")
+    text = (
+        files("swatplus_studio.prompts").joinpath("module2_system.md").read_text(encoding="utf-8")
+    )
     for placeholder in ("{{PROJECT_SUMMARY}}", "{{FINDINGS}}", "{{STATIC_PASSAGES}}"):
         assert text.count(placeholder) == 1
     assert chr(0x2014) not in text  # the house style writes no em-dashes
@@ -143,7 +145,7 @@ async def test_run_reviews_a_calibration_with_the_module2_prompt(
     tmp_path: Path,
 ) -> None:
     del no_real_retrieval
-    from swatplus_ai.calibration.results import read_stored_config
+    from swatplus_studio.calibration.results import read_stored_config
 
     root = finished_calibration[1]
     calls: list[dict[str, Any]] = []

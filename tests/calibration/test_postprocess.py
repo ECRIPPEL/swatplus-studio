@@ -1,4 +1,4 @@
-"""Tests for the post-processing of a finished calibration (``swatplus_ai.calibration.postprocess``)."""
+"""Tests for the post-processing of a finished calibration (``swatplus_studio.calibration.postprocess``)."""
 
 from __future__ import annotations
 
@@ -8,8 +8,8 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from swatplus_ai.calibration.config import load_config
-from swatplus_ai.calibration.postprocess import (
+from swatplus_studio.calibration.config import load_config
+from swatplus_studio.calibration.postprocess import (
     _mean_of_runs,
     model_label,
     postprocess,

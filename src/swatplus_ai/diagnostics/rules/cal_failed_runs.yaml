@@ -1,8 +1,0 @@
-id: cal.failed_runs
-severity: warning
-origin: swatplus_ai
-category: calibration_diagnostics
-stage: [calibration]
-requires: [calibration]
-check: cal_failed_runs
-message: "{step}: {failed} runs failed and {timeout} timed out, of {total}.{messages} A finished step keeps these runs out of its scores; an unfinished step retries them when calibrate resumes."

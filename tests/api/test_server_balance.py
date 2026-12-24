@@ -9,9 +9,9 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-import swatplus_ai.api.server as server
-from swatplus_ai.api.models import BalanceOptionsVM, BalanceViewVM
-from swatplus_ai.parser.outputs import OutputsNamespace
+import swatplus_studio.api.server as server
+from swatplus_studio.api.models import BalanceOptionsVM, BalanceViewVM
+from swatplus_studio.parser.outputs import OutputsNamespace
 
 MINIMAL = Path(__file__).parents[1] / "fixtures" / "txtinout_minimal"
 MOCK = Path(__file__).parents[2] / "ui" / "src" / "mock" / "balance.json"

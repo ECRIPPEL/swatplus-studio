@@ -11,12 +11,12 @@ from pathlib import Path
 
 import pytest
 
-from swatplus_ai.parser._base import ParseError
-from swatplus_ai.parser.inputs.aquifer_con import parse_aquifer_con
-from swatplus_ai.parser.inputs.chandeg_con import parse_chandeg_con
-from swatplus_ai.parser.inputs.hru_con import parse_hru_con
-from swatplus_ai.parser.inputs.reservoir_con import parse_reservoir_con
-from swatplus_ai.parser.inputs.rout_unit_con import parse_rout_unit_con
+from swatplus_studio.parser._base import ParseError
+from swatplus_studio.parser.inputs.aquifer_con import parse_aquifer_con
+from swatplus_studio.parser.inputs.chandeg_con import parse_chandeg_con
+from swatplus_studio.parser.inputs.hru_con import parse_hru_con
+from swatplus_studio.parser.inputs.reservoir_con import parse_reservoir_con
+from swatplus_studio.parser.inputs.rout_unit_con import parse_rout_unit_con
 
 
 def test_parse_hru_con(minimal_project: Path) -> None:

@@ -1,4 +1,4 @@
-"""Tests for ``swatplus_ai.diagnostics.engine.DiagnosticEngine``."""
+"""Tests for ``swatplus_studio.diagnostics.engine.DiagnosticEngine``."""
 
 from __future__ import annotations
 
@@ -9,17 +9,17 @@ from typing import Any
 
 import pytest
 
-import swatplus_ai.diagnostics.engine as engine_module
-import swatplus_ai.telemetry as telemetry
-from swatplus_ai.diagnostics import (
+import swatplus_studio.diagnostics.engine as engine_module
+import swatplus_studio.telemetry as telemetry
+from swatplus_studio.diagnostics import (
     INTERNAL_ERROR_KEY,
     CheckResult,
     DiagnosticEngine,
     Rule,
     register_check,
 )
-from swatplus_ai.parser.txtinout import TxtInOutProject
-from swatplus_ai.telemetry import InMemorySink
+from swatplus_studio.parser.txtinout import TxtInOutProject
+from swatplus_studio.telemetry import InMemorySink
 
 
 def _read_without_slr(folder: Path) -> TxtInOutProject:
@@ -377,7 +377,7 @@ def engine_events(monkeypatch: pytest.MonkeyPatch) -> InMemorySink:
     def _always_enabled(*_args: Any, **_kwargs: Any) -> bool:
         return True
 
-    monkeypatch.setattr("swatplus_ai.telemetry.config.is_enabled", _always_enabled)
+    monkeypatch.setattr("swatplus_studio.telemetry.config.is_enabled", _always_enabled)
     sink = InMemorySink()
     telemetry.configure(sink)
     return sink
@@ -445,7 +445,7 @@ def test_engine_isolates_a_failing_rule(
     assert internal.location is None
     assert internal.evidence[INTERNAL_ERROR_KEY] is True
     assert detail in internal.evidence["detail"]
-    assert "Internal error in swatplus-ai" in internal.message
+    assert "Internal error in SWAT+ Studio" in internal.message
     assert "test.failing" in internal.message
     assert "not a problem found in your project" in internal.message
     # Telemetry: a rule_evaluated carrying the error marker, and the usual

@@ -11,8 +11,8 @@ import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
 
-import swatplus_ai.api.server as server
-from swatplus_ai.observed.weather_extractor import (
+import swatplus_studio.api.server as server
+from swatplus_studio.observed.weather_extractor import (
     _projection,
     find_downloads,
     read_downloads,
@@ -175,7 +175,7 @@ def test_a_folder_outside_the_project_is_searched_and_remembered(tmp_path: Path)
     assert found.status_code == 200, found.text
     assert found.json()["folder"] == str((tmp_path / "downloads").resolve())
     assert [d["path"] for d in found.json()["downloads"]] == [str(folder)]
-    assert found.json()["projectFolder"] == str(project / "swatplusai" / "observed")
+    assert found.json()["projectFolder"] == str(project / "swatplus_studio_v1" / "observed")
     # A file names its folder.
     by_file = client.post("/api/observed/find", json={"folder": str(folder / "README.txt")})
     assert by_file.json()["folder"] == str(folder.resolve())
@@ -221,7 +221,7 @@ def test_find_import_and_edit_through_the_api(
 ) -> None:
     project = Path(shutil.copytree(FIXTURE, tmp_path / "TxtInOut"))
     client = TestClient(server.create_app(project))
-    observed = project / "swatplusai" / "observed"
+    observed = project / "swatplus_studio_v1" / "observed"
     assert observed.is_dir()  # made on opening, for the user to put the download in
     found = client.post("/api/observed/find", json={}).json()
     assert found == {"folder": str(observed), "projectFolder": str(observed), "downloads": []}
@@ -263,8 +263,8 @@ def test_find_import_and_edit_through_the_api(
 def test_an_api_key_given_in_the_app_is_kept_and_used(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from swatplus_ai.llm import credentials
-    from swatplus_ai.llm.tokens import MemoryTokenStore
+    from swatplus_studio.llm import credentials
+    from swatplus_studio.llm.tokens import MemoryTokenStore
 
     store = MemoryTokenStore()
     monkeypatch.setattr(credentials, "default_store", lambda: store)

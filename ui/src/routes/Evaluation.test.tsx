@@ -55,7 +55,7 @@ const nseCard = () => screen.queryAllByText("NSE")[0]?.parentElement ?? null;
 describe("Streamflow at gauges", () => {
   beforeEach(() => {
     pending.clear();
-    window.localStorage.setItem("swatplusai.section.gauges.open", "1");
+    window.localStorage.setItem("swatplus_studio_v1.section.gauges.open", "1");
     vi.mocked(client.getObservedStations).mockImplementation(() => new Promise(() => {}));
     vi.mocked(client.getEvaluationSources).mockImplementation(() => deferred("sources"));
     vi.mocked(client.getGauges).mockImplementation((source = "last") => deferred(`gauges:${source}`));

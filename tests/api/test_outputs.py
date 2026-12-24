@@ -1,4 +1,4 @@
-"""Tests for the model outputs the Evaluation screen plots (``swatplus_ai.api.outputs``)."""
+"""Tests for the model outputs the Evaluation screen plots (``swatplus_studio.api.outputs``)."""
 
 from __future__ import annotations
 
@@ -7,8 +7,8 @@ from pathlib import Path
 
 import pytest
 
-from swatplus_ai.api.outputs import output_files, output_series
-from swatplus_ai.parser.txtinout import TxtInOutProject
+from swatplus_studio.api.outputs import output_files, output_series
+from swatplus_studio.parser.txtinout import TxtInOutProject
 from tests.parser._series_files import channel_sdmorph_day
 
 FIXTURE = Path(__file__).parents[1] / "fixtures" / "txtinout_minimal"
@@ -62,7 +62,7 @@ def test_bad_requests_say_what_is_wrong(
 def test_the_outputs_through_the_api(tmp_path: Path) -> None:
     from fastapi.testclient import TestClient
 
-    import swatplus_ai.api.server as server
+    import swatplus_studio.api.server as server
 
     folder = Path(shutil.copytree(FIXTURE, tmp_path / "TxtInOut"))
     channel_sdmorph_day(folder, days=3)
@@ -86,7 +86,7 @@ def test_balance_files_whose_rows_stop_before_the_text_labels(tmp_path: Path) ->
     """Basin and landscape-unit rows stop before ``plant_cov`` / ``mgt_ops`` of their header."""
     from datetime import date
 
-    from swatplus_ai.parser.outputs.basin_wb_aa import COLUMNS as WB
+    from swatplus_studio.parser.outputs.basin_wb_aa import COLUMNS as WB
     from tests.parser._series_files import CHANNELS, rows_for, write_txt
 
     folder = Path(shutil.copytree(FIXTURE, tmp_path / "TxtInOut"))

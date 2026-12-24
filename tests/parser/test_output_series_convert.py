@@ -9,12 +9,12 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 
-from swatplus_ai.parser.outputs import OutputSeries, SeriesAccessor, read_output_header
-from swatplus_ai.parser.outputs._base import OutputParseError, reconcile_row
-from swatplus_ai.parser.outputs._convert import convert_to_parquet
-from swatplus_ai.parser.outputs.aquifer_aa import COLUMNS as AQUIFER_COLUMNS
-from swatplus_ai.parser.outputs.channel_sd_aa import COLUMNS as CHANNEL_SD_COLUMNS
-from swatplus_ai.parser.outputs.channel_sdmorph_aa import COLUMNS as SDMORPH_COLUMNS
+from swatplus_studio.parser.outputs import OutputSeries, SeriesAccessor, read_output_header
+from swatplus_studio.parser.outputs._base import OutputParseError, reconcile_row
+from swatplus_studio.parser.outputs._convert import convert_to_parquet
+from swatplus_studio.parser.outputs.aquifer_aa import COLUMNS as AQUIFER_COLUMNS
+from swatplus_studio.parser.outputs.channel_sd_aa import COLUMNS as CHANNEL_SD_COLUMNS
+from swatplus_studio.parser.outputs.channel_sdmorph_aa import COLUMNS as SDMORPH_COLUMNS
 from tests.parser._series_files import (
     AQUIFER,
     AQUIFERS,

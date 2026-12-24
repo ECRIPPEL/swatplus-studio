@@ -10,13 +10,13 @@ filtering correctly separates pre-run (``setup``) from post-run
 
 from __future__ import annotations
 
-from swatplus_ai.diagnostics import DiagnosticEngine
-from swatplus_ai.parser.inputs.management_sch import (
+from swatplus_studio.diagnostics import DiagnosticEngine
+from swatplus_studio.parser.inputs.management_sch import (
     ManagementSchedule,
     ScheduledOp,
 )
-from swatplus_ai.parser.outputs import OutputsNamespace
-from swatplus_ai.parser.txtinout import TxtInOutProject
+from swatplus_studio.parser.outputs import OutputsNamespace
+from swatplus_studio.parser.txtinout import TxtInOutProject
 
 _EXPECTED_RULE_IDS = {
     "cal.acceptance",

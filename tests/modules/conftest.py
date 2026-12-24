@@ -1,4 +1,4 @@
-"""Shared fixtures for the ``swatplus_ai.modules`` test package.
+"""Shared fixtures for the ``swatplus_studio.modules`` test package.
 
 Telemetry reset, home isolation and ``enable_telemetry`` come from the
 root ``tests/conftest.py``. This file only adds what is specific to the
@@ -7,7 +7,7 @@ module tests:
 * ``_stub_retrieval``: autouses the root ``no_real_retrieval`` fixture
   so no module test reaches the gitbook fetcher or the BM25 cache on
   disk. Tests that want specific retrieved passages re-patch
-  :func:`swatplus_ai.prompts.grounding.retrieve_passages_for_findings`
+  :func:`swatplus_studio.prompts.grounding.retrieve_passages_for_findings`
   in their own body (later ``monkeypatch.setattr`` wins).
 * ``minimal_project_path``: a per-test copy of the synthetic project.
 """
@@ -33,7 +33,7 @@ def minimal_project_path(tmp_path: Path) -> Path:
     """Per-test copy of the committed synthetic SWAT+ project (a bare TxtInOut).
 
     A copy, not the committed folder: ``check`` writes its session log
-    and retrieval cache into the analysed project's ``swatplusai/``.
+    and retrieval cache into the analysed project's ``swatplus_studio_v1/``.
     """
     project = tmp_path / "txtinout_minimal"
     shutil.copytree(FIXTURES_DIR / "txtinout_minimal", project)

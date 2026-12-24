@@ -29,19 +29,19 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from swatplus_ai.diagnostics.drift import DriftRegistry
-from swatplus_ai.parser.outputs._base import OutputParseError
-from swatplus_ai.parser.outputs.aquifer_aa import parse_aquifer_aa
-from swatplus_ai.parser.outputs.basin_ls_aa import parse_basin_ls_aa
-from swatplus_ai.parser.outputs.basin_nb_aa import parse_basin_nb_aa
-from swatplus_ai.parser.outputs.basin_wb_aa import parse_basin_wb_aa
-from swatplus_ai.parser.outputs.channel_sdmorph_aa import parse_channel_sdmorph_aa
-from swatplus_ai.parser.outputs.hru_ls_aa import parse_hru_ls_aa
-from swatplus_ai.parser.outputs.hru_nb_aa import parse_hru_nb_aa
-from swatplus_ai.parser.outputs.hru_pw_aa import parse_hru_pw_aa
-from swatplus_ai.parser.outputs.hru_wb_aa import parse_hru_wb_aa
-from swatplus_ai.parser.outputs.reservoir_aa import parse_reservoir_aa
-from swatplus_ai.parser.outputs.wetland_aa import parse_wetland_aa
+from swatplus_studio.diagnostics.drift import DriftRegistry
+from swatplus_studio.parser.outputs._base import OutputParseError
+from swatplus_studio.parser.outputs.aquifer_aa import parse_aquifer_aa
+from swatplus_studio.parser.outputs.basin_ls_aa import parse_basin_ls_aa
+from swatplus_studio.parser.outputs.basin_nb_aa import parse_basin_nb_aa
+from swatplus_studio.parser.outputs.basin_wb_aa import parse_basin_wb_aa
+from swatplus_studio.parser.outputs.channel_sdmorph_aa import parse_channel_sdmorph_aa
+from swatplus_studio.parser.outputs.hru_ls_aa import parse_hru_ls_aa
+from swatplus_studio.parser.outputs.hru_nb_aa import parse_hru_nb_aa
+from swatplus_studio.parser.outputs.hru_pw_aa import parse_hru_pw_aa
+from swatplus_studio.parser.outputs.hru_wb_aa import parse_hru_wb_aa
+from swatplus_studio.parser.outputs.reservoir_aa import parse_reservoir_aa
+from swatplus_studio.parser.outputs.wetland_aa import parse_wetland_aa
 
 # Canonical order (as declared in the module's ``_CORE_HEADER``).
 _CANONICAL_HEADER = (

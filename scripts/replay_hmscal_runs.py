@@ -1,8 +1,8 @@
-"""Replay HMSCal (R) runs with the SWAT+ai runner and compare the results run by run.
+"""Replay HMSCal (R) runs with the SWAT+ Studio runner and compare the results run by run.
 
 Takes the parameter sets of an HMSCal batch (the SWATrunR ``inputs.sqlite``),
-runs some or all of them through :func:`swatplus_ai.runner.run_batch` on the
-same project, and compares what SWAT+ai computes with HMSCal's
+runs some or all of them through :func:`swatplus_studio.runner.run_batch` on the
+same project, and compares what SWAT+ Studio computes with HMSCal's
 ``simulation_results_<TAG>.csv``:
 
 * ``rc_sim``: the outfall's mean flow over the printed years, in mm over the
@@ -33,17 +33,17 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from swatplus_ai.calibration.outputs import (
+from swatplus_studio.calibration.outputs import (
     RunOutputs,
     configure_worker,
     flows_by_channel,
     make_extractor,
     simulated_bfi,
 )
-from swatplus_ai.parser.outputs.basin_wb_aa import parse_basin_wb_aa
-from swatplus_ai.parser.txtinout import TxtInOutProject
-from swatplus_ai.project_state import resolve_txtinout_dir
-from swatplus_ai.runner import read_swatrunr_inputs, run_batch
+from swatplus_studio.parser.outputs.basin_wb_aa import parse_basin_wb_aa
+from swatplus_studio.parser.txtinout import TxtInOutProject
+from swatplus_studio.project_state import resolve_txtinout_dir
+from swatplus_studio.runner import read_swatrunr_inputs, run_batch
 
 _SECONDS_PER_YEAR = 86400 * 365
 
@@ -159,7 +159,7 @@ def main(argv: list[str] | None = None) -> int:
                 for g in args.bfi_gauges
             },
         }
-        print("largest |SWAT+ai - HMSCal|:", {k: f"{v:.2e}" for k, v in worst.items()})
+        print("largest |SWAT+ Studio - HMSCal|:", {k: f"{v:.2e}" for k, v in worst.items()})
         print("same acceptance:", bool((done["accepted_py"] == done["accepted_r"]).all()))
     return 0
 

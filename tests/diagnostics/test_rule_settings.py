@@ -1,9 +1,9 @@
 """The rules' metadata and a project's own choices about them.
 
 Every built-in rule names its origin (the SWAT+ Editor's model check, or
-SWAT+ai) and its category; a rule that tests a value against limits
+SWAT+ Studio) and its category; a rule that tests a value against limits
 declares them as thresholds, which a project may change, and any rule can
-be turned off (``swatplusai/app/settings/rules.json``).
+be turned off (``swatplus_studio_v1/app/settings/rules.json``).
 """
 
 from __future__ import annotations
@@ -13,15 +13,15 @@ from pathlib import Path
 
 import pytest
 
-from swatplus_ai.diagnostics.engine import INTERNAL_ERROR_KEY, DiagnosticEngine
-from swatplus_ai.diagnostics.rule_settings import (
+from swatplus_studio.diagnostics.engine import INTERNAL_ERROR_KEY, DiagnosticEngine
+from swatplus_studio.diagnostics.rule_settings import (
     RuleSettings,
     problems,
     read_rule_settings,
     values_in_force,
     write_rule_settings,
 )
-from swatplus_ai.parser.txtinout import TxtInOutProject
+from swatplus_studio.parser.txtinout import TxtInOutProject
 
 FIXTURES = Path(__file__).parents[1] / "fixtures"
 URU = FIXTURES / "txtinout_uru_min"
@@ -96,13 +96,13 @@ def test_the_choices_travel_with_the_project(engine: DiagnosticEngine, tmp_path:
     project = TxtInOutProject.read(folder)
     assert "setup.unused_inputs" in _rule_ids(engine.run(project))
     write_rule_settings(folder, RuleSettings(disabled=frozenset({"setup.unused_inputs"})))
-    assert (folder / "swatplusai" / "app" / "settings" / "rules.json").is_file()
+    assert (folder / "swatplus_studio_v1" / "app" / "settings" / "rules.json").is_file()
     assert read_rule_settings(folder).disabled == {"setup.unused_inputs"}
     assert "setup.unused_inputs" not in _rule_ids(engine.run(project))
 
 
 def test_an_unreadable_settings_file_changes_nothing(tmp_path: Path) -> None:
-    path = tmp_path / "swatplusai" / "app" / "settings" / "rules.json"
+    path = tmp_path / "swatplus_studio_v1" / "app" / "settings" / "rules.json"
     path.parent.mkdir(parents=True)
     path.write_text("{not json", encoding="utf-8")
     assert read_rule_settings(tmp_path).empty
@@ -134,7 +134,7 @@ def test_settings_that_cannot_be_kept_say_why(engine: DiagnosticEngine) -> None:
 
 
 def test_the_assistant_is_told_what_the_project_changed(tmp_path: Path) -> None:
-    from swatplus_ai.prompts.app_context import render_project_settings
+    from swatplus_studio.prompts.app_context import render_project_settings
 
     folder = Path(shutil.copytree(FIXTURES / "txtinout_minimal", tmp_path / "TxtInOut"))
     assert "Rules this project" not in render_project_settings(folder)

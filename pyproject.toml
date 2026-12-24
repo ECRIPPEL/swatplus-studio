@@ -3,7 +3,7 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [project]
-name = "swatplus-ai"
+name = "swatplus-studio"
 version = "1.2.0"
 description = "Calibration and analysis of SWAT+ models: setup check, sensitivity analysis, calibration and evaluation."
 readme = "README.md"
@@ -44,7 +44,7 @@ dev = [
   "mypy>=1.10",
   "pre-commit>=3.7",
   "types-PyYAML",
-  "swatplus-ai[serve]",
+  "swatplus-studio[serve]",
 ]
 secrets = [
   "keyring>=24",
@@ -55,15 +55,15 @@ serve = [
 ]
 
 [project.scripts]
-swatplus-ai = "swatplus_ai.cli:app"
+swatplus-studio = "swatplus_studio.cli:app"
 
 [project.urls]
-Homepage = "https://github.com/ECRIPPEL/swatplus-ai"
-Repository = "https://github.com/ECRIPPEL/swatplus-ai"
-Issues = "https://github.com/ECRIPPEL/swatplus-ai/issues"
+Homepage = "https://github.com/ECRIPPEL/swatplus-studio"
+Repository = "https://github.com/ECRIPPEL/swatplus-studio"
+Issues = "https://github.com/ECRIPPEL/swatplus-studio/issues"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/swatplus_ai"]
+packages = ["src/swatplus_studio"]
 
 [tool.ruff]
 line-length = 100

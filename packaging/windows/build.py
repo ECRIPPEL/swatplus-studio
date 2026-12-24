@@ -1,16 +1,16 @@
-"""Build the portable SWAT+ai folder and zip for Windows.
+"""Build the portable SWAT+ Studio folder and zip for Windows.
 
 Run from the repository root, with PyInstaller pinned:
 
     uv run --with pyinstaller==6.22.3 --with pywebview==6.2.1 python packaging/windows/build.py --out C:/SWAT
 
 pywebview (with pythonnet) gives the app its own window and is needed
-only here, not by the ``swatplus-ai`` package. The script builds the UI
+only here, not by the ``swatplus-studio`` package. The script builds the UI
 (``pnpm -C ui build``, skipped with ``--skip-ui``), freezes
 ``launcher.py`` with PyInstaller as a windowed app into
-``<out>/SWATplus-ai/``
-(``SWATplus-ai.exe`` plus its ``_internal`` folder) and zips that folder
-as ``<out>/SWATplus-ai-<version>-win64.zip``. PyInstaller's work files
+``<out>/SWATplus-Studio/``
+(``SWATplus-Studio.exe`` plus its ``_internal`` folder) and zips that folder
+as ``<out>/SWATplus-Studio-<version>-win64.zip``. PyInstaller's work files
 go to the system temporary folder (``--work`` for another). Keep
 ``--out`` outside a synced folder (Dropbox): the folder holds a few
 hundred MB.
@@ -27,19 +27,19 @@ import tomllib
 from pathlib import Path
 
 _REPO = Path(__file__).resolve().parents[2]
-_NAME = "SWATplus-ai"
+_NAME = "SWATplus-Studio"
 
 _README = """\
-SWAT+ai {version} (portable, Windows 64-bit)
+SWAT+ Studio {version} (portable, Windows 64-bit)
 
-Run SWATplus-ai.exe. SWAT+ai opens in its own window with the project you
+Run SWATplus-Studio.exe. SWAT+ Studio opens in its own window with the project you
 used last, or with none. To open a project, click the project box at the top
 of the sidebar and choose the folder: a SWAT+ Editor project folder or its
-TxtInOut folder. Closing the window stops SWAT+ai. It needs the Microsoft
+TxtInOut folder. Closing the window stops SWAT+ Studio. It needs the Microsoft
 Edge WebView2 Runtime, which ships with Windows 10 and 11.
 
 You can also give the folder on the command line:
-    SWATplus-ai.exe C:\\SWAT\\MyProject
+    SWATplus-Studio.exe C:\\SWAT\\MyProject
 
 If Windows shows "Windows protected your PC", click "More info" and "Run
 anyway". To avoid the message, right-click the downloaded zip before
@@ -47,13 +47,13 @@ extracting it, choose Properties, tick "Unblock" and click OK. When the
 message offers only "Don't run" (a computer whose policy allows no
 exception), unblock the extracted folder from PowerShell, with the
 folder's own path:
-    Get-ChildItem -Path "C:\\SWAT\\SWATplus-ai" -Recurse | Unblock-File
+    Get-ChildItem -Path "C:\\SWAT\\SWATplus-Studio" -Recurse | Unblock-File
 
-SWAT+ai keeps everything it writes for a project (project.json, the last
-setup check, logs, caches, calibrations) in a swatplusai folder inside the
+SWAT+ Studio keeps everything it writes for a project (project.json, the last
+setup check, logs, caches, calibrations) in a swatplus_studio_v1 folder inside the
 project's TxtInOut.
 The app's own log is %LOCALAPPDATA%\\SWATplus-ai\\SWATplus-ai.log.
-https://github.com/ECRIPPEL/swatplus-ai
+https://github.com/ECRIPPEL/swatplus-studio
 """
 
 
@@ -82,6 +82,9 @@ def _freeze(out: Path, work: Path) -> Path:
             _NAME,
             "--onedir",
             "--windowed",
+            # The capybara, on the exe in Explorer and the taskbar.
+            "--icon",
+            str(_REPO / "packaging" / "windows" / "capybara.ico"),
             "--noconfirm",
             "--clean",
             "--distpath",
@@ -95,9 +98,9 @@ def _freeze(out: Path, work: Path) -> Path:
             # Rule YAMLs, prompt templates and every check module (the
             # engine finds checks by import side effect).
             "--collect-data",
-            "swatplus_ai",
+            "swatplus_studio",
             "--collect-submodules",
-            "swatplus_ai",
+            "swatplus_studio",
             # uvicorn picks its loop, protocol and lifespan modules at run time.
             "--collect-submodules",
             "uvicorn",
@@ -116,7 +119,7 @@ def _freeze(out: Path, work: Path) -> Path:
             "keyring",
             # The version the app shows comes from its own package metadata.
             "--copy-metadata",
-            "swatplus-ai",
+            "swatplus-studio",
             "--add-data",
             f"{ui_dist}{';' if sys.platform == 'win32' else ':'}ui",
         ]
@@ -131,7 +134,7 @@ def main() -> None:
     parser.add_argument(
         "--work",
         type=Path,
-        default=Path(tempfile.gettempdir()) / "swatplus-ai-pyinstaller",
+        default=Path(tempfile.gettempdir()) / "swatplus-studio-pyinstaller",
         help="PyInstaller work folder",
     )
     args = parser.parse_args()

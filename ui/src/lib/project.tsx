@@ -3,9 +3,9 @@
 // The app starts with the project the server has open (the last one used),
 // or none. Clicking the project box in the sidebar asks to confirm, then the
 // Windows folder dialog asks for the folder, and the server reads it; a
-// folder with several SWAT+ai projects (swatplusai, swatplusai2...) asks
+// folder with several SWAT+ Studio projects (swatplus_studio_v1, swatplus_studio_v2...) asks
 // which one first. "Restart project" starts the open one again from zero,
-// in a new SWAT+ai project of the same folder. Every screen is mounted
+// in a new SWAT+ Studio project of the same folder. Every screen is mounted
 // again under a new `version` once a project opens, so each one fetches
 // the new project's data.
 
@@ -86,7 +86,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
       setOpenStep({ step: "closed" });
       return;
     }
-    // A folder with several SWAT+ai projects: which one, first.
+    // A folder with several SWAT+ Studio projects: which one, first.
     const found = await listSubprojects(path).catch(() => [] as Subproject[]);
     if (found.length > 1) {
       setOpenStep({ step: "choosing", path, subprojects: found });

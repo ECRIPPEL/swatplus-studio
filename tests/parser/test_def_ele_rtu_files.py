@@ -11,13 +11,13 @@ from pathlib import Path
 
 import pytest
 
-from swatplus_ai.parser._base import ParseError
-from swatplus_ai.parser.inputs.aqu_catunit_ele import parse_aqu_catunit_ele
-from swatplus_ai.parser.inputs.ls_unit_def import parse_ls_unit_def
-from swatplus_ai.parser.inputs.ls_unit_ele import parse_ls_unit_ele
-from swatplus_ai.parser.inputs.rout_unit_def import parse_rout_unit_def
-from swatplus_ai.parser.inputs.rout_unit_ele import parse_rout_unit_ele
-from swatplus_ai.parser.inputs.rout_unit_rtu import parse_rout_unit_rtu
+from swatplus_studio.parser._base import ParseError
+from swatplus_studio.parser.inputs.aqu_catunit_ele import parse_aqu_catunit_ele
+from swatplus_studio.parser.inputs.ls_unit_def import parse_ls_unit_def
+from swatplus_studio.parser.inputs.ls_unit_ele import parse_ls_unit_ele
+from swatplus_studio.parser.inputs.rout_unit_def import parse_rout_unit_def
+from swatplus_studio.parser.inputs.rout_unit_ele import parse_rout_unit_ele
+from swatplus_studio.parser.inputs.rout_unit_rtu import parse_rout_unit_rtu
 
 
 def test_parse_ls_unit_def(minimal_project: Path) -> None:

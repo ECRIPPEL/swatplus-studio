@@ -1,0 +1,20 @@
+id: wx.lapse_elevations
+severity: warning
+origin: swatplus_studio
+category: physical
+parameters:
+  elevation_low: {value: 100.0, unit: "m", label: "Mean HRU elevation above which a gauge at 0 m is reported"}
+stage: [setup]
+requires: [weather_sta, hru_con]
+check: wx_lapse_elevations
+message: >-
+  With the elevation lapse rates on (codes.bsn lapse = 1; parameters.bsn plaps
+  = {plaps:g} mm/km, tlaps = {tlaps:g} °C/km), {count} weather station
+  variable(s) come from a gauge at 0 m while their HRUs lie well above it:
+  {stations}. SWAT+ corrects every day by the elevation difference, so a
+  missing gauge elevation gives a large correction. Set the elevation in the
+  weather file header (or of the weather generator).
+references: []
+sources:
+  - https://github.com/swat-model/swatplus/blob/61.0.2.61/src/cli_lapse.f90
+  - https://github.com/swat-model/swatplus/blob/61.0.2.61/src/hru_control.f90

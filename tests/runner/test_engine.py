@@ -1,4 +1,4 @@
-"""Tests for :func:`swatplus_ai.runner.run_batch`, with a fake SWAT+ in Python."""
+"""Tests for :func:`swatplus_studio.runner.run_batch`, with a fake SWAT+ in Python."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from typing import Any
 import pandas as pd
 import pytest
 
-from swatplus_ai.runner import (
+from swatplus_studio.runner import (
     BatchAbortedError,
     BatchMismatchError,
     Parameter,
@@ -22,7 +22,7 @@ from swatplus_ai.runner import (
     trim_print_prt,
     write_object_prt,
 )
-from swatplus_ai.runner.engine import STDOUT_NAME, WORKERS_DIR
+from swatplus_studio.runner.engine import STDOUT_NAME, WORKERS_DIR
 
 FIXTURE = Path(__file__).parents[1] / "fixtures" / "txtinout_minimal"
 FAKE = [sys.executable, str(Path(__file__).with_name("fake_swatplus.py"))]
@@ -73,7 +73,7 @@ def test_runs_every_set_and_keeps_the_gauge_flows(project: Path, tmp_path: Path)
     assert by_run.loc[3, "cha002"] == pytest.approx(15.0)  # m3/day turned into m3/s
     workers = sorted(p.name for p in (tmp_path / "batch" / WORKERS_DIR).iterdir())
     assert workers == ["w01", "w02"]
-    assert not (project / "swatplusai").exists()
+    assert not (project / "swatplus_studio_v1").exists()
 
 
 def test_the_worker_copies_skip_outputs_and_the_source_is_untouched(

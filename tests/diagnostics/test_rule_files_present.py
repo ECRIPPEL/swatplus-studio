@@ -7,8 +7,8 @@ from pathlib import Path
 
 import pytest
 
-from swatplus_ai.diagnostics import DiagnosticEngine, Finding
-from swatplus_ai.parser.txtinout import TxtInOutProject
+from swatplus_studio.diagnostics import DiagnosticEngine, Finding
+from swatplus_studio.parser.txtinout import TxtInOutProject
 
 _RULE = "setup.files_present"
 
@@ -67,7 +67,7 @@ def test_without_object_cnt_swatplus_stops(clean_setup_project: TxtInOutProject)
 def test_a_file_named_in_file_cio_that_is_not_there_is_an_error(
     minimal_project: Path, tmp_path: Path
 ) -> None:
-    # Case 2: even a complementary file (management.sch), and one SWAT+ai does not read.
+    # Case 2: even a complementary file (management.sch), and one SWAT+ Studio does not read.
     project = TxtInOutProject.read(_stage(minimal_project, tmp_path, "management.sch", "sweep.ops"))
     (f,) = _findings(project)
     assert f.severity == "error"

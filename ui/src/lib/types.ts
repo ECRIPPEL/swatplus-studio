@@ -1,5 +1,5 @@
-// Shapes generated from `src/swatplus_ai/api/models.py` are the canonical
-// wire contract for the three endpoints `swatplus-ai serve` implements
+// Shapes generated from `src/swatplus_studio/api/models.py` are the canonical
+// wire contract for the three endpoints `swatplus-studio serve` implements
 // (project, findings, landuse). We re-export them here under the names components
 // have always imported so none of the consumers need to rename on migration.
 // `FindingVM → Finding` and `LanduseSlice → LanduseClass` are purely
@@ -77,7 +77,7 @@ export interface ActivityEntry {
   timestamp: string;
 }
 
-// ---- Calibration (Module 2): one calibration folder, as `swatplus-ai calibrate` writes it ----
+// ---- Calibration (Module 2): one calibration folder, as `swatplus-studio calibrate` writes it ----
 //
 // A sensitivity analysis (Morris) and a calibration per iteration, at the
 // annual, monthly and daily scales. A block that has not run yet can be
@@ -251,7 +251,7 @@ export interface FlowSeriesChoice {
   channelId: number;
 }
 
-// Weather Extractor downloads found in the project's swatplusai/observed/
+// Weather Extractor downloads found in the project's swatplus_studio_v1/observed/
 // (GET /api/observed/find) and the flow datasets each holds.
 export interface ObservedDataset {
   key: string;
@@ -274,7 +274,7 @@ export interface ObservedDownload {
 export interface ObservedSearch {
   // the folder searched (it and three levels below)
   folder: string;
-  // the project's own swatplusai/observed folder
+  // the project's own swatplus_studio_v1/observed folder
   projectFolder: string;
   downloads: ObservedDownload[];
 }
@@ -439,7 +439,7 @@ export interface ValidationMetrics {
 
 // A finished calibration whose last block's accepted sets can be validated.
 export interface ValidationCalibration {
-  // "calibration/v2": the folder in swatplusai/runs
+  // "calibration/v2": the folder in swatplus_studio_v1/runs
   id: string;
   label: string;
   finishedAt: string | null;

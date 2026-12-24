@@ -148,7 +148,7 @@ export default function EvaluationGate({ overline, title, desc, children }: Eval
           ) : nothing ? (
             <GateBox icon={<MinusCircle className="h-4 w-4 text-muted-foreground" />} title="Nothing to evaluate yet">
               <p className="mt-2 text-[13px] text-muted-foreground">
-                SWAT+ai found no model outputs to evaluate. Run SWAT+ first, with the outputs to
+                SWAT+ Studio found no model outputs to evaluate. Run SWAT+ first, with the outputs to
                 print set on Run SWAT+.
               </p>
               <div className="mt-5 flex justify-end gap-2">

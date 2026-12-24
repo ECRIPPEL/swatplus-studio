@@ -1,4 +1,4 @@
-"""Tests for :mod:`swatplus_ai.observed.et`: observed monthly ET by landscape unit."""
+"""Tests for :mod:`swatplus_studio.observed.et`: observed monthly ET by landscape unit."""
 
 from __future__ import annotations
 
@@ -7,8 +7,8 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from swatplus_ai.observed import ObservedDataError
-from swatplus_ai.observed.et import EtSource, et_sources, read_et_lsu
+from swatplus_studio.observed import ObservedDataError
+from swatplus_studio.observed.et import EtSource, et_sources, read_et_lsu
 
 _WEATHER_EXTRACTOR = (
     "lsu,date,modis_et_mm,modis_pet_mm,modis_valid_fraction,openet_et_mm,openet_valid_fraction\n"

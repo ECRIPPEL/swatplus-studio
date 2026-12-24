@@ -1,0 +1,11 @@
+id: setup.object_count_consistency
+severity: error
+origin: swatplus_studio
+category: structural
+stage: [setup]
+requires: [object_cnt]
+check: setup_object_count_consistency
+message: "{reason}."
+references: []
+sources:
+  - https://github.com/swat-model/swatplus/blob/61.0.2.61/src/basin_read_objs.f90

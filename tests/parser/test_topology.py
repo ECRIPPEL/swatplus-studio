@@ -1,12 +1,12 @@
-"""Tests for ``swatplus_ai.parser.topology.TopologyAccessor``."""
+"""Tests for ``swatplus_studio.parser.topology.TopologyAccessor``."""
 
 from __future__ import annotations
 
 import shutil
 from pathlib import Path
 
-from swatplus_ai.parser.topology import TopologyAccessor
-from swatplus_ai.parser.txtinout import TxtInOutProject
+from swatplus_studio.parser.topology import TopologyAccessor
+from swatplus_studio.parser.txtinout import TxtInOutProject
 
 
 def test_outfall_channels_on_minimal(minimal_project: Path) -> None:

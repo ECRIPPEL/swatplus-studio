@@ -1,4 +1,4 @@
-"""Tests for ``swatplus_ai.diagnostics.rule.Rule``."""
+"""Tests for ``swatplus_studio.diagnostics.rule.Rule``."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from swatplus_ai.diagnostics import Rule
+from swatplus_studio.diagnostics import Rule
 
 
 def test_rule_load_minimal(rule_fixtures_dir: Path) -> None:
@@ -177,8 +177,8 @@ def test_rule_rejects_non_url_source(tmp_path: Path) -> None:
 def test_builtin_rule_references_are_citable(rule_fixtures_dir: Path) -> None:
     # Every bundled rule loads (validators run) and each reference matches
     # the formatter's citation pattern end to end.
-    from swatplus_ai.diagnostics import DiagnosticEngine
-    from swatplus_ai.prompts.formatter import format_module1_response
+    from swatplus_studio.diagnostics import DiagnosticEngine
+    from swatplus_studio.prompts.formatter import format_module1_response
 
     rules = (
         *DiagnosticEngine.from_builtin_rules().rules,

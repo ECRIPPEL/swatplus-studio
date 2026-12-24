@@ -1,11 +1,11 @@
-"""Tests for ``swatplus_ai.diagnostics.registry``."""
+"""Tests for ``swatplus_studio.diagnostics.registry``."""
 
 from __future__ import annotations
 
 import pytest
 
-from swatplus_ai.diagnostics import CheckResult, register_check
-from swatplus_ai.diagnostics.registry import get_check
+from swatplus_studio.diagnostics import CheckResult, register_check
+from swatplus_studio.diagnostics.registry import get_check
 
 
 def test_register_and_lookup(clean_registry: None) -> None:

@@ -1,4 +1,4 @@
-"""Tests for the project's status the assistant reads first (``swatplus_ai.prompts.project_status``)."""
+"""Tests for the project's status the assistant reads first (``swatplus_studio.prompts.project_status``)."""
 
 from __future__ import annotations
 
@@ -11,18 +11,18 @@ from pathlib import Path
 
 import pytest
 
-from swatplus_ai.diagnostics.finding import Finding
-from swatplus_ai.parser.txtinout import TxtInOutProject
-from swatplus_ai.project_record import note_run, note_setup_check
-from swatplus_ai.project_state import open_project_state, project_setup_check_file
-from swatplus_ai.prompts.project_status import (
+from swatplus_studio.diagnostics.finding import Finding
+from swatplus_studio.parser.txtinout import TxtInOutProject
+from swatplus_studio.project_record import note_run, note_setup_check
+from swatplus_studio.project_state import open_project_state, project_setup_check_file
+from swatplus_studio.prompts.project_status import (
     ProjectStatus,
     documentation_terms,
     project_status,
     render_status,
     swatplus_names,
 )
-from swatplus_ai.runner.model_options import read_model_options, write_model_options
+from swatplus_studio.runner.model_options import read_model_options, write_model_options
 
 MINIMAL = Path(__file__).parents[1] / "fixtures" / "txtinout_minimal"
 
@@ -116,7 +116,7 @@ def test_a_failed_run_and_another_revision_block(project: Path) -> None:
             "swatplus_revision": "61.0.1",
         },
     )
-    record_path = project / "swatplusai" / "project.json"
+    record_path = project / "swatplus_studio_v1" / "project.json"
     record = json.loads(record_path.read_text(encoding="utf-8"))
     record["runs"][-1]["input_files_swatplus_revision"] = "62"
     record["runs"][-1]["same_revision_as_input_files"] = False

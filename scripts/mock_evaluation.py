@@ -28,11 +28,11 @@ import pandas as pd
 _REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_REPO_ROOT / "src"))
 
-from swatplus_ai.api.adapters import to_gauge_fit_vms, to_hydrograph_points  # noqa: E402
-from swatplus_ai.metrics import band_factors  # noqa: E402
-from swatplus_ai.observed import align_series, read_gauge_index  # noqa: E402
-from swatplus_ai.observed.evaluate import gauge_fits, monthly_means  # noqa: E402
-from swatplus_ai.observed.gauges import ChannelCheck  # noqa: E402
+from swatplus_studio.api.adapters import to_gauge_fit_vms, to_hydrograph_points  # noqa: E402
+from swatplus_studio.metrics import band_factors  # noqa: E402
+from swatplus_studio.observed import align_series, read_gauge_index  # noqa: E402
+from swatplus_studio.observed.evaluate import gauge_fits, monthly_means  # noqa: E402
+from swatplus_studio.observed.gauges import ChannelCheck  # noqa: E402
 
 SOURCE = _REPO_ROOT / "ui" / "src" / "mock" / "hydrograph.json"
 TARGET = _REPO_ROOT / "ui" / "src" / "mock" / "evaluation.json"

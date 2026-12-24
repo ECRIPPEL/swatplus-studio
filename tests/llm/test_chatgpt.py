@@ -18,8 +18,8 @@ from pathlib import Path
 import httpx
 import pytest
 
-from swatplus_ai.llm.backends import chatgpt
-from swatplus_ai.llm.interface import AuthError, Message, RateLimitError
+from swatplus_studio.llm.backends import chatgpt
+from swatplus_studio.llm.interface import AuthError, Message, RateLimitError
 
 _ISSUED = "client_issued_123"
 

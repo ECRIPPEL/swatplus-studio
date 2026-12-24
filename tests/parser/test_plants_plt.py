@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from swatplus_ai.parser.inputs.plants_plt import _HEADER, parse_plants_plt
+from swatplus_studio.parser.inputs.plants_plt import _HEADER, parse_plants_plt
 
 
 def _row(name: str, typ: str, days_mat: str, harv_idx: str) -> str:

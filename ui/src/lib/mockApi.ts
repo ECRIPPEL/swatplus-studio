@@ -106,7 +106,7 @@ function mockProject(path: string): ProjectMeta {
   };
 }
 
-// The SWAT+ai projects of the example folder ("Restart project" adds one),
+// The SWAT+ Studio projects of the example folder ("Restart project" adds one),
 // kept like the open project, so a reload shows the same.
 const MOCK_SUBPROJECTS_KEY = "swatplus-ai.mock.subprojects";
 
@@ -133,7 +133,7 @@ export async function listSubprojects(_path: string): Promise<Subproject[]> {
   const { count } = mockSubprojects();
   return Array.from({ length: count }, (_, i) => ({
     number: i + 1,
-    folder: i === 0 ? "swatplusai" : `swatplusai${i + 1}`,
+    folder: i === 0 ? "swatplus_studio_v1" : `swatplus_studio_v1${i + 1}`,
     firstOpened: `2026-12-${String(10 + i * 3).padStart(2, "0")}T09:00:00`,
     lastOpened: `2026-12-${String(12 + i * 3).padStart(2, "0")}T17:30:00`,
     runs: i === 0 ? 4 : 1,
@@ -141,7 +141,7 @@ export async function listSubprojects(_path: string): Promise<Subproject[]> {
   }));
 }
 
-/** A new SWAT+ai project in the example folder, started from zero and opened. */
+/** A new SWAT+ Studio project in the example folder, started from zero and opened. */
 export async function restartProject(): Promise<ProjectMeta> {
   await sleep(1200);
   const { count } = mockSubprojects();
@@ -270,14 +270,14 @@ const MOCK_STATIONS: ObservedStation[] = [
 }));
 let mockObserved: ObservedStations = { source: null, stations: [] };
 
-const MOCK_OBSERVED_DIR = "C:\\SWAT\\Mobile_Bay\\model\\Mobile18\\TxtInOut\\swatplusai\\observed";
+const MOCK_OBSERVED_DIR = "C:\\SWAT\\Mobile_Bay\\model\\Mobile18\\TxtInOut\\swatplus_studio_v1\\observed";
 
 const MOCK_SEARCH: ObservedSearch = {
   folder: MOCK_OBSERVED_DIR,
   projectFolder: MOCK_OBSERVED_DIR,
   downloads: [
     {
-      path: "C:\\SWAT\\Mobile_Bay\\model\\Mobile18\\TxtInOut\\swatplusai\\observed\\usgs_water_data",
+      path: "C:\\SWAT\\Mobile_Bay\\model\\Mobile18\\TxtInOut\\swatplus_studio_v1\\observed\\usgs_water_data",
       name: "usgs_water_data",
       accessed: "2026-11-06",
       period: "2015-01-01 through 2025-12-31",
@@ -303,7 +303,7 @@ export async function findObservedData(folder?: string): Promise<ObservedSearch>
     mockSearchFolder = cleaned;
   }
   // The mock download lies under the project's TxtInOut: another folder finds nothing.
-  const txtinout = MOCK_OBSERVED_DIR.replace(/\\swatplusai\\observed$/, "").toLowerCase();
+  const txtinout = MOCK_OBSERVED_DIR.replace(/\\swatplus_studio_v1\\observed$/, "").toLowerCase();
   const inside = mockSearchFolder.toLowerCase().startsWith(txtinout);
   return { ...MOCK_SEARCH, folder: mockSearchFolder, downloads: inside ? MOCK_SEARCH.downloads : [] };
 }

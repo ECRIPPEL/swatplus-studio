@@ -1,4 +1,4 @@
-"""Cross-parser rules shared through :mod:`swatplus_ai.parser._base`.
+"""Cross-parser rules shared through :mod:`swatplus_studio.parser._base`.
 
 - input files decode as UTF-8, falling back to cp1252 with a drift;
 - declared record counts are trusted the way the SWAT+ readers trust them;
@@ -14,19 +14,19 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from swatplus_ai.diagnostics.drift import DriftRegistry
-from swatplus_ai.parser._base import DECLARED_COUNT_COLUMN, ParseError
-from swatplus_ai.parser.inputs.cal_parms_cal import parse_cal_parms_cal
-from swatplus_ai.parser.inputs.cons_practice_lum import parse_cons_practice_lum
-from swatplus_ai.parser.inputs.fertilizer_frt import parse_fertilizer_frt
-from swatplus_ai.parser.inputs.hyd_sed_lte_cha import parse_hyd_sed_lte_cha
-from swatplus_ai.parser.inputs.management_sch import parse_management_sch
-from swatplus_ai.parser.inputs.plant_ini import parse_plant_ini
-from swatplus_ai.parser.inputs.res_rel_dtl import parse_res_rel_dtl
-from swatplus_ai.parser.inputs.soils_sol import parse_soils_sol
-from swatplus_ai.parser.inputs.water_balance_sft import parse_water_balance_sft
-from swatplus_ai.parser.inputs.weather_wgn_cli import parse_weather_wgn_cli
-from swatplus_ai.parser.outputs.hru_wb_aa import parse_hru_wb_aa
+from swatplus_studio.diagnostics.drift import DriftRegistry
+from swatplus_studio.parser._base import DECLARED_COUNT_COLUMN, ParseError
+from swatplus_studio.parser.inputs.cal_parms_cal import parse_cal_parms_cal
+from swatplus_studio.parser.inputs.cons_practice_lum import parse_cons_practice_lum
+from swatplus_studio.parser.inputs.fertilizer_frt import parse_fertilizer_frt
+from swatplus_studio.parser.inputs.hyd_sed_lte_cha import parse_hyd_sed_lte_cha
+from swatplus_studio.parser.inputs.management_sch import parse_management_sch
+from swatplus_studio.parser.inputs.plant_ini import parse_plant_ini
+from swatplus_studio.parser.inputs.res_rel_dtl import parse_res_rel_dtl
+from swatplus_studio.parser.inputs.soils_sol import parse_soils_sol
+from swatplus_studio.parser.inputs.water_balance_sft import parse_water_balance_sft
+from swatplus_studio.parser.inputs.weather_wgn_cli import parse_weather_wgn_cli
+from swatplus_studio.parser.outputs.hru_wb_aa import parse_hru_wb_aa
 
 _FRT_HEADER = "name min_n min_p org_n org_p nh3_n pathogens description\n"
 

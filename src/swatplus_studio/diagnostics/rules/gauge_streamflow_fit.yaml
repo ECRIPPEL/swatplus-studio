@@ -1,0 +1,13 @@
+id: gauge.streamflow_fit
+severity: info
+origin: swatplus_studio
+category: observational
+caveat: >-
+  The Moriasi et al. (2015) ratings are general guidance for watershed models; they say nothing about why a fit is poor.
+stage: [evaluation]
+requires: [observed]
+check: gauge_streamflow_fit
+message: "{summary}"
+references: [moriasi_2015]
+sources:
+  - https://web.ics.purdue.edu/~mgitau/pdf/Moriasi%20et%20al%202015.pdf

@@ -9,8 +9,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from swatplus_ai.diagnostics import DiagnosticEngine, Finding
-from swatplus_ai.parser.txtinout import TxtInOutProject
+from swatplus_studio.diagnostics import DiagnosticEngine, Finding
+from swatplus_studio.parser.txtinout import TxtInOutProject
 
 _YEARS = range(2000, 2010)  # the clean project's run (nyskip 3: prints 2003-2009)
 

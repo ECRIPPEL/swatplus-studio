@@ -1,4 +1,4 @@
-"""Tests for the worker output settings in :mod:`swatplus_ai.runner.prints`."""
+"""Tests for the worker output settings in :mod:`swatplus_studio.runner.prints`."""
 
 from __future__ import annotations
 
@@ -7,8 +7,8 @@ from pathlib import Path
 
 import pytest
 
-from swatplus_ai.parser.inputs.print_prt import parse_print_prt
-from swatplus_ai.runner import (
+from swatplus_studio.parser.inputs.print_prt import parse_print_prt
+from swatplus_studio.runner import (
     first_printed_year,
     read_object_flows,
     trim_print_prt,

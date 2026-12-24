@@ -19,11 +19,11 @@ from typing import Any
 import httpx
 import pytest
 
-import swatplus_ai.telemetry as telemetry
-from swatplus_ai.llm.backends.api_key import AnthropicBackend, OpenAIBackend
-from swatplus_ai.llm.backends.mock import MockBackend
-from swatplus_ai.llm.interface import AuthError, Message, RateLimitError
-from swatplus_ai.telemetry.sinks import InMemorySink
+import swatplus_studio.telemetry as telemetry
+from swatplus_studio.llm.backends.api_key import AnthropicBackend, OpenAIBackend
+from swatplus_studio.llm.backends.mock import MockBackend
+from swatplus_studio.llm.interface import AuthError, Message, RateLimitError
+from swatplus_studio.telemetry.sinks import InMemorySink
 
 _MESSAGES = [
     Message(role="system", content="be terse"),
@@ -150,7 +150,7 @@ async def test_complete_with_telemetry_disabled_emits_nothing(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     # Env-var override short-circuits before any Event is built.
-    monkeypatch.setenv("SWATPLUS_AI_NO_LOG", "1")
+    monkeypatch.setenv("SWATPLUS_STUDIO_NO_LOG", "1")
     sink = InMemorySink()
     telemetry.configure(sink)
     client = httpx.AsyncClient(transport=httpx.MockTransport(_anthropic_ok))
@@ -222,16 +222,16 @@ async def test_contract_identity_across_telemetry_toggle(
     client_a = httpx.AsyncClient(transport=httpx.MockTransport(_openai_ok))
     client_b = httpx.AsyncClient(transport=httpx.MockTransport(_openai_ok))
     try:
-        monkeypatch.setenv("SWATPLUS_AI_NO_LOG", "1")
+        monkeypatch.setenv("SWATPLUS_STUDIO_NO_LOG", "1")
         backend_off = OpenAIBackend(api_key="sk-test", client=client_a)
         baseline = await backend_off.complete(_MESSAGES)
 
-        monkeypatch.delenv("SWATPLUS_AI_NO_LOG", raising=False)
+        monkeypatch.delenv("SWATPLUS_STUDIO_NO_LOG", raising=False)
 
         def _on(*_a: Any, **_k: Any) -> bool:
             return True
 
-        monkeypatch.setattr("swatplus_ai.telemetry.config.is_enabled", _on)
+        monkeypatch.setattr("swatplus_studio.telemetry.config.is_enabled", _on)
         telemetry.configure(InMemorySink())
         backend_on = OpenAIBackend(api_key="sk-test", client=client_b)
         instrumented = await backend_on.complete(_MESSAGES)

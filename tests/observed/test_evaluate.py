@@ -1,4 +1,4 @@
-"""Tests for observed vs simulated fits at the gauges (``swatplus_ai.observed.evaluate``)."""
+"""Tests for observed vs simulated fits at the gauges (``swatplus_studio.observed.evaluate``)."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from swatplus_ai.observed import (
+from swatplus_studio.observed import (
     ChannelCheck,
     GaugeIndex,
     Timestep,
@@ -19,9 +19,9 @@ from swatplus_ai.observed import (
     project_gauge_fits,
     read_gauge_index,
 )
-from swatplus_ai.observed.evaluate import monthly_means
-from swatplus_ai.parser import parse_chandeg_con
-from swatplus_ai.parser.inputs.chandeg_con import ChandegCon
+from swatplus_studio.observed.evaluate import monthly_means
+from swatplus_studio.parser import parse_chandeg_con
+from swatplus_studio.parser.inputs.chandeg_con import ChandegCon
 
 
 @pytest.fixture
@@ -213,7 +213,7 @@ def test_project_fits_without_outputs(index: GaugeIndex, chandeg: ChandegCon) ->
 
 
 def test_project_gauge_pairs_for_one_gauge(index: GaugeIndex, chandeg: ChandegCon) -> None:
-    from swatplus_ai.observed import project_gauge_pairs
+    from swatplus_studio.observed import project_gauge_pairs
 
     accessor = _StubAccessor({"channel_sdmorph_day": _daily_output(index)})
     gauge = index.by_code("11110000")
@@ -230,7 +230,7 @@ def test_project_gauge_pairs_for_one_gauge(index: GaugeIndex, chandeg: ChandegCo
 def test_project_gauge_simulated_is_the_flow_at_the_gauge(
     index: GaugeIndex, chandeg: ChandegCon
 ) -> None:
-    from swatplus_ai.observed import project_gauge_pairs, project_gauge_simulated
+    from swatplus_studio.observed import project_gauge_pairs, project_gauge_simulated
 
     output = _daily_output(index)
     accessor = _StubAccessor({"channel_sdmorph_day": output})
@@ -250,7 +250,7 @@ def test_project_gauge_simulated_is_the_flow_at_the_gauge(
 
 def test_the_gauge_position_sets_the_simulated_flow(index: GaugeIndex, chandeg: ChandegCon) -> None:
     """flo_in at the start of the channel, the mean in its middle, flo_out at its end."""
-    from swatplus_ai.observed import project_gauge_pairs
+    from swatplus_studio.observed import project_gauge_pairs
 
     output = _daily_output(index)
     output._long["flo_in"] = output._long["flo_out"] * 3

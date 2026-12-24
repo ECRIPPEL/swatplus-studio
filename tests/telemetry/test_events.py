@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 import pytest
 from pydantic import ValidationError
 
-from swatplus_ai.telemetry.events import Event
+from swatplus_studio.telemetry.events import Event
 
 
 def _base_kwargs() -> dict[str, object]:
@@ -15,7 +15,7 @@ def _base_kwargs() -> dict[str, object]:
         "event_type": "session_start",
         "session_id": "abc123",
         "timestamp": datetime(2026, 4, 18, 12, 0, 0, tzinfo=UTC),
-        "swatplus_ai_version": "0.0.1",
+        "swatplus_studio_version": "0.0.1",
         "fields": {"hello": "world"},
     }
 

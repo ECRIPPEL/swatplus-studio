@@ -4,7 +4,7 @@
 //
 // `VITE_USE_MOCK=1` (see `ui/.env.development`) forces the mock.
 // Without the flag every call goes through the FastAPI
-// `swatplus-ai serve` backend.
+// `swatplus-studio serve` backend.
 //
 // The two adapters expose the same function names on purpose; the only
 // extra symbol is `EndpointNotImplementedError`, which components can

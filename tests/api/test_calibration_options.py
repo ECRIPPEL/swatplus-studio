@@ -1,4 +1,4 @@
-"""Tests for the advanced calibration options (``swatplus_ai.api.calibration_options``)."""
+"""Tests for the advanced calibration options (``swatplus_studio.api.calibration_options``)."""
 
 from __future__ import annotations
 
@@ -10,16 +10,16 @@ import pytest
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
-import swatplus_ai.api.server as server
-from swatplus_ai.api.calibration_options import (
+import swatplus_studio.api.server as server
+from swatplus_studio.api.calibration_options import (
     CalibrationOptions,
     options_file,
     read_options,
     standard_values,
     write_options,
 )
-from swatplus_ai.calibration import morris
-from swatplus_ai.calibration.config import IterationConfig, MorrisSettings
+from swatplus_studio.calibration import morris
+from swatplus_studio.calibration.config import IterationConfig, MorrisSettings
 
 FIXTURE = Path(__file__).parents[1] / "fixtures" / "txtinout_minimal"
 

@@ -1,4 +1,4 @@
-"""Tests for ``swatplus-ai serve`` CLI wiring.
+"""Tests for ``swatplus-studio serve`` CLI wiring.
 
 We can't actually start uvicorn inside pytest without either blocking
 the test or leaking a port/thread — the things worth pinning here are:
@@ -22,7 +22,7 @@ from unittest.mock import patch
 import pytest
 from typer.testing import CliRunner
 
-from swatplus_ai.cli import app as root_app
+from swatplus_studio.cli import app as root_app
 
 # Typer forces Rich styling when GITHUB_ACTIONS is set, so on CI the help
 # text carries ANSI escape codes between characters of option names.
@@ -149,23 +149,23 @@ def test_serve_exits_with_install_hint_when_fastapi_missing(
     minimal_project_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Simulate ``pip install swatplus-ai`` without the ``serve`` extra."""
+    """Simulate ``pip install swatplus-studio`` without the ``serve`` extra."""
     runner = CliRunner()
 
     real_import = __import__
 
     def _blocking_import(name: str, *args: Any, **kwargs: Any) -> Any:
-        if name == "uvicorn" or name.startswith("swatplus_ai.api.server"):
+        if name == "uvicorn" or name.startswith("swatplus_studio.api.server"):
             raise ImportError(f"blocked for test: {name}")
         return real_import(name, *args, **kwargs)
 
     # Evict any cached import so the ``try: import uvicorn`` path re-runs.
     monkeypatch.delitem(sys.modules, "uvicorn", raising=False)
-    monkeypatch.delitem(sys.modules, "swatplus_ai.api.server", raising=False)
+    monkeypatch.delitem(sys.modules, "swatplus_studio.api.server", raising=False)
     monkeypatch.setattr("builtins.__import__", _blocking_import)
 
     result = runner.invoke(root_app, ["serve", str(minimal_project_path)])
 
     assert result.exit_code == 1
     # Typer prints stderr through Rich, which CliRunner merges into output.
-    assert "swatplus-ai[serve]" in result.output
+    assert "swatplus-studio[serve]" in result.output

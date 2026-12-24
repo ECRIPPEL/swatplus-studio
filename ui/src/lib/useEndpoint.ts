@@ -2,7 +2,7 @@
 //
 // Components used to do `getX().then(setX)` and render a skeleton while
 // the value was null. A rejected promise never set anything, so in real
-// mode the endpoints that `swatplus-ai serve` answers with HTTP 501
+// mode the endpoints that `swatplus-studio serve` answers with HTTP 501
 // (`EndpointNotImplementedError`) left their skeletons spinning forever.
 // This hook settles every call into one of four states, and the
 // `EndpointPlaceholder` component renders the two failure states.

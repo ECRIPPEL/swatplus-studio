@@ -2,20 +2,16 @@ import { useEffect, useState } from "react";
 import { ExternalLink, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { getAbout, type AboutInfo } from "@/lib/resources";
+import capybara from "@/assets/capybara.png";
 
 const HMSCAL_DOI = "https://doi.org/10.5281/zenodo.19793606";
 const IO_DOCS = "https://swatplus.gitbook.io/io-docs";
 
-/** The app's logo mark, shared by the sidebar and this window. */
+/** The app's logo mark, a capybara on a white tile, shared by the sidebar and this window. */
 export function LogoMark({ className = "h-8 w-8" }: { className?: string }) {
   return (
-    <div
-      className={`relative grid grid-cols-2 gap-[2px] rounded-[8px] bg-foreground p-[5px] ${className}`}
-    >
-      <span className="rounded-[1.5px] bg-background" />
-      <span className="rounded-[1.5px] bg-background/55" />
-      <span className="rounded-[1.5px] bg-background/55" />
-      <span className="rounded-[1.5px] bg-background" />
+    <div className={`grid place-items-center rounded-[8px] bg-white p-[3px] ring-1 ring-black/10 ${className}`}>
+      <img src={capybara} alt="" draggable={false} className="h-full w-full object-contain" />
     </div>
   );
 }
@@ -96,7 +92,7 @@ export default function AboutDialog({ onClose }: { onClose: () => void }) {
           <LogoMark className="h-10 w-10" />
           <div className="min-w-0 flex-1">
             <div id="about-title" className="text-[17px] font-semibold tracking-tight">
-              SWAT+ai
+              SWAT+ Studio
             </div>
             <div className="font-mono text-[11px] text-muted-foreground">
               {info ? versionLabel(info.version) : failed ? "version unknown" : "…"}
@@ -125,11 +121,11 @@ export default function AboutDialog({ onClose }: { onClose: () => void }) {
           <Row label="Licence" value={`${info?.license ?? "MIT"} (open source)`} />
           <ExternalRow
             label="Source code"
-            href={info?.repository ?? "https://github.com/ECRIPPEL/swatplus-ai"}
+            href={info?.repository ?? "https://github.com/ECRIPPEL/swatplus-studio"}
           />
           <ExternalRow
             label="Report a problem"
-            href={info?.issues ?? "https://github.com/ECRIPPEL/swatplus-ai/issues"}
+            href={info?.issues ?? "https://github.com/ECRIPPEL/swatplus-studio/issues"}
             text="GitHub issues"
           />
           <ExternalRow

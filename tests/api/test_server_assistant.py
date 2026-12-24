@@ -10,10 +10,10 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from swatplus_ai.api.server import create_app
-from swatplus_ai.llm.backends.mock import MockBackend
-from swatplus_ai.llm.interface import LLMError, Message
-from swatplus_ai.modules.chat import BRIEF_INSTRUCTION
+from swatplus_studio.api.server import create_app
+from swatplus_studio.llm.backends.mock import MockBackend
+from swatplus_studio.llm.interface import LLMError, Message
+from swatplus_studio.modules.chat import BRIEF_INSTRUCTION
 
 MINIMAL = Path(__file__).parent.parent / "fixtures" / "txtinout_minimal"
 
@@ -53,7 +53,7 @@ def _ask(client: TestClient, text: str, mode: str = "free") -> Any:
 
 
 def _transcript(project: Path) -> list[dict[str, Any]]:
-    (path,) = (project / "swatplusai" / "app" / "chats").glob("chat-*.jsonl")
+    (path,) = (project / "swatplus_studio_v1" / "app" / "chats").glob("chat-*.jsonl")
     return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
 
 
@@ -133,7 +133,7 @@ def test_a_backend_failure_is_reported_in_the_answer(project: Path) -> None:
     res = _ask(client, "hello")
     assert res.status_code == 200
     assert "LLM unavailable: provider down" in res.text
-    assert not (project / "swatplusai" / "app" / "chats").exists()
+    assert not (project / "swatplus_studio_v1" / "app" / "chats").exists()
 
 
 def test_the_question_names_the_screen_it_was_asked_on(project: Path) -> None:
@@ -153,7 +153,7 @@ def test_an_error_in_the_app_is_reported_in_the_answer(
     # 1.0 unzipped over 0.6 kept a rule file whose check 1.0 dropped: the
     # rules raised while the answer streamed, and the cut stream reached
     # the AskBar only as "network error".
-    from swatplus_ai.diagnostics.engine import DiagnosticEngine
+    from swatplus_studio.diagnostics.engine import DiagnosticEngine
 
     def broken(cls: type[DiagnosticEngine]) -> DiagnosticEngine:
         raise KeyError("No check registered under name 'gone'")
@@ -177,7 +177,7 @@ def test_the_chat_knows_the_app_and_the_projects_settings(project: Path) -> None
 
 
 def test_the_chat_reads_the_projects_record(project: Path) -> None:
-    from swatplus_ai.project_record import note_run
+    from swatplus_studio.project_record import note_run
 
     backend = _Recording(replies=["Run with rev 62."])
     client = TestClient(create_app(project, backend=backend))
@@ -196,7 +196,7 @@ def test_the_chat_reads_the_projects_record(project: Path) -> None:
 def test_the_status_comes_first_and_the_documentation_follows_swat_names(
     project: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from swatplus_ai.prompts import grounding
+    from swatplus_studio.prompts import grounding
 
     searched: list[list[str]] = []
     monkeypatch.setattr(

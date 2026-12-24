@@ -9,9 +9,9 @@ from __future__ import annotations
 
 import pandas as pd
 
-from swatplus_ai.diagnostics import DiagnosticEngine
-from swatplus_ai.diagnostics.finding import Finding
-from swatplus_ai.parser.txtinout import TxtInOutProject
+from swatplus_studio.diagnostics import DiagnosticEngine
+from swatplus_studio.diagnostics.finding import Finding
+from swatplus_studio.parser.txtinout import TxtInOutProject
 
 RULE = "mgt.harvest_zero_yield"
 

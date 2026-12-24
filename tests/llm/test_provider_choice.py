@@ -14,11 +14,11 @@ from pathlib import Path
 
 import pytest
 
-from swatplus_ai.llm import credentials
-from swatplus_ai.llm.backends import chatgpt
-from swatplus_ai.llm.backends.api_key import AnthropicBackend, OpenAIBackend
-from swatplus_ai.llm.interface import LLMError
-from swatplus_ai.llm.tokens import MemoryTokenStore
+from swatplus_studio.llm import credentials
+from swatplus_studio.llm.backends import chatgpt
+from swatplus_studio.llm.backends.api_key import AnthropicBackend, OpenAIBackend
+from swatplus_studio.llm.interface import LLMError
+from swatplus_studio.llm.tokens import MemoryTokenStore
 
 
 def _sign_in_chatgpt() -> None:

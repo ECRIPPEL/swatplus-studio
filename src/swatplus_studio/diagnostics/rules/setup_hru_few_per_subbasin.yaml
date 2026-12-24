@@ -1,0 +1,22 @@
+id: setup.hru.few_per_subbasin
+severity: warning
+origin: swatplus_studio
+category: run_configuration
+caveat: >-
+  The number of HRUs is a choice of the delineation; few HRUs is right for a homogeneous basin.
+parameters:
+  low: {value: 10.0, unit: "HRUs per subbasin", label: "Fewest HRUs per subbasin on average"}
+stage: [setup]
+requires: [hru_data, rout_unit_def, rout_unit_ele]
+check: setup_hru_few_per_subbasin
+message: >-
+  The subbasins have {mean} HRUs on average ({hrus} HRUs in {subbasins}
+  subbasins; basin {area_km2} km², {subbasin_km2} km² per subbasin), below
+  {threshold}. Each HRU is one combination of land use, soil and slope, so few
+  HRUs per subbasin represent each subbasin's landscape with few combinations
+  (QSWAT+'s dominant land use, soil, slope and dominant HRU options give one HRU
+  per subbasin). Consider lower HRU thresholds in QSWAT+, or fewer, larger
+  subbasins.
+references: []
+sources:
+  - https://swat.tamu.edu/media/nhynvgpm/qswat-manual_v20.pdf

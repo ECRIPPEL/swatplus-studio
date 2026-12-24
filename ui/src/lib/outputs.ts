@@ -1,5 +1,5 @@
 // Model outputs the user picks to plot on the Evaluation screen: the
-// output files SWAT+ai reads by day or month, with their variables and
+// output files SWAT+ Studio reads by day or month, with their variables and
 // objects (GET /api/outputs), and one variable of some objects over time
 // (GET /api/outputs/series). The mock (VITE_USE_MOCK=1) draws seasonal
 // curves for the Mobile Bay example.
@@ -149,7 +149,7 @@ async function mockSeries(file: string, variable: string, objects: string[]): Pr
 
 /**
  * Save a CSV: the desktop app asks where, in a Windows dialog that opens in
- * the project's swatplusai/exports folder, and returns the path written (null
+ * the project's swatplus_studio_v1/exports folder, and returns the path written (null
  * when the dialog is closed); in a browser it is downloaded under ``filename``.
  */
 export async function saveCsv(filename: string, content: string): Promise<string | null> {

@@ -1,4 +1,4 @@
-"""Tests for ``swatplus_ai.parser.txtinout`` — the whole-project orchestrator."""
+"""Tests for ``swatplus_studio.parser.txtinout`` — the whole-project orchestrator."""
 
 from __future__ import annotations
 
@@ -8,9 +8,9 @@ from typing import Any
 
 import pytest
 
-import swatplus_ai.telemetry as telemetry
-from swatplus_ai.parser._base import ParseError
-from swatplus_ai.parser.txtinout import TxtInOutProject
+import swatplus_studio.telemetry as telemetry
+from swatplus_studio.parser._base import ParseError
+from swatplus_studio.parser.txtinout import TxtInOutProject
 
 
 def _stage(tmp_path: Path, minimal_project: Path) -> Path:

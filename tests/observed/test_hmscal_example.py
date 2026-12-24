@@ -1,6 +1,6 @@
 """Optional: read HMSCal's shipped example data when a local checkout is present.
 
-The checkout is ``$SWATPLUS_AI_HMSCAL_DIR`` if set (the same variable
+The checkout is ``$SWATPLUS_STUDIO_HMSCAL_DIR`` if set (the same variable
 ``tests/metrics/test_signatures.py`` reads), else the author's layout,
 ``SWAT tools R/swatplus-hmscal`` next to this repository; its
 ``data/obs`` folder is read. The tests skip when it is absent (CI, fresh
@@ -16,8 +16,8 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from swatplus_ai.observed import check_channels, read_gauge_index
-from swatplus_ai.parser import parse_chandeg_con
+from swatplus_studio.observed import check_channels, read_gauge_index
+from swatplus_studio.parser import parse_chandeg_con
 
 _REPO = Path(__file__).resolve().parents[2]
 _DEFAULT = _REPO.parent / "SWAT tools R" / "swatplus-hmscal"
@@ -29,7 +29,7 @@ _GAUGES = {"74100000": 33, "73350000": 79, "70200000": 194, "71498000": 73}
 
 @pytest.fixture(scope="module")
 def hmscal_obs() -> Path:
-    folder = Path(os.environ.get("SWATPLUS_AI_HMSCAL_DIR") or _DEFAULT) / "data" / "obs"
+    folder = Path(os.environ.get("SWATPLUS_STUDIO_HMSCAL_DIR") or _DEFAULT) / "data" / "obs"
     if not (folder / "obs_index.csv").is_file():
         pytest.skip("HMSCal example data not available (optional, local dev only)")
     return folder

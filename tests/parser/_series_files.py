@@ -17,10 +17,10 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from pathlib import Path
 
-from swatplus_ai.parser.outputs._base import STRICT_CORE, _dedupe_columns
-from swatplus_ai.parser.outputs.aquifer_aa import COLUMNS as AQUIFER_COLUMNS
-from swatplus_ai.parser.outputs.channel_sd_aa import COLUMNS as CHANNEL_SD_COLUMNS
-from swatplus_ai.parser.outputs.channel_sdmorph_aa import COLUMNS as SDMORPH_COLUMNS
+from swatplus_studio.parser.outputs._base import STRICT_CORE, _dedupe_columns
+from swatplus_studio.parser.outputs.aquifer_aa import COLUMNS as AQUIFER_COLUMNS
+from swatplus_studio.parser.outputs.channel_sd_aa import COLUMNS as CHANNEL_SD_COLUMNS
+from swatplus_studio.parser.outputs.channel_sdmorph_aa import COLUMNS as SDMORPH_COLUMNS
 
 TITLE_61 = " TestBasin                 SWAT+ 2026-01-16        MODULAR Rev 2026.61.0.2.61"
 TITLE_62 = " TestBasin                 SWAT+ 2026-06-15        MODULAR Rev 2026.62"

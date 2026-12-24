@@ -9,8 +9,8 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from swatplus_ai.parser.inputs.cal_parms_cal import parse_cal_parms_cal
-from swatplus_ai.runner import (
+from swatplus_studio.parser.inputs.cal_parms_cal import parse_cal_parms_cal
+from swatplus_studio.runner import (
     BatchMismatchError,
     Parameter,
     ParameterChange,
@@ -22,7 +22,7 @@ from swatplus_ai.runner import (
     is_output_file,
     prepare_worker,
 )
-from swatplus_ai.runner.sampling import rounded
+from swatplus_studio.runner.sampling import rounded
 
 FIXTURE = Path(__file__).parents[1] / "fixtures" / "txtinout_minimal"
 

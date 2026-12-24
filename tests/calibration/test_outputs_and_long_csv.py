@@ -1,4 +1,4 @@
-"""Tests for :mod:`swatplus_ai.calibration.outputs` and :mod:`swatplus_ai.observed.long`."""
+"""Tests for :mod:`swatplus_studio.calibration.outputs` and :mod:`swatplus_studio.observed.long`."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from swatplus_ai.calibration import (
+from swatplus_studio.calibration import (
     RunOutputs,
     check_outputs,
     flows_by_channel,
@@ -15,9 +15,9 @@ from swatplus_ai.calibration import (
     observed_flows,
     simulated_bfi,
 )
-from swatplus_ai.observed import ObservedDataError
-from swatplus_ai.observed.long import read_flow_long
-from swatplus_ai.parser.basin_graph import BasinGraph
+from swatplus_studio.observed import ObservedDataError
+from swatplus_studio.observed.long import read_flow_long
+from swatplus_studio.parser.basin_graph import BasinGraph
 from tests.parser.test_basin_graph import _basin, _graph
 
 _AQUIFER_HEADER = (

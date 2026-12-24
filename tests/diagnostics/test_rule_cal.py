@@ -10,9 +10,9 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from swatplus_ai.calibration.results import read_calibration, read_stored_config
-from swatplus_ai.diagnostics import DiagnosticEngine, Finding
-from swatplus_ai.parser.txtinout import TxtInOutProject
+from swatplus_studio.calibration.results import read_calibration, read_stored_config
+from swatplus_studio.diagnostics import DiagnosticEngine, Finding
+from swatplus_studio.parser.txtinout import TxtInOutProject
 
 
 def _findings(root: Path, *, now: float | None = None) -> dict[str, list[Finding]]:

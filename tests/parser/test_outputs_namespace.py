@@ -1,4 +1,4 @@
-"""Tests for ``swatplus_ai.parser.outputs.OutputsNamespace``."""
+"""Tests for ``swatplus_studio.parser.outputs.OutputsNamespace``."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from swatplus_ai.parser.outputs import OutputsNamespace
+from swatplus_studio.parser.outputs import OutputsNamespace
 
 
 def test_read_minimal(minimal_project: Path) -> None:

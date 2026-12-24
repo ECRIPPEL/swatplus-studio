@@ -10,7 +10,7 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from swatplus_ai.observed import ObservedDataError, ObservedSeries, read_observed_series
+from swatplus_studio.observed import ObservedDataError, ObservedSeries, read_observed_series
 
 WriteCsv = Callable[..., Path]
 

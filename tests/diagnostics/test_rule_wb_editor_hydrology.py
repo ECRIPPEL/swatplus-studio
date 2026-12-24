@@ -15,9 +15,9 @@ import math
 import pandas as pd
 import pytest
 
-from swatplus_ai.diagnostics import DiagnosticEngine, Finding
-from swatplus_ai.parser.outputs import OutputsNamespace
-from swatplus_ai.parser.txtinout import TxtInOutProject
+from swatplus_studio.diagnostics import DiagnosticEngine, Finding
+from swatplus_studio.parser.outputs import OutputsNamespace
+from swatplus_studio.parser.txtinout import TxtInOutProject
 
 _EDITOR_FILE_URL = (
     "https://github.com/swat-model/swatplus-editor/blob/"

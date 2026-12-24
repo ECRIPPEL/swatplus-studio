@@ -7,9 +7,9 @@ import type { ProjectMeta, Subproject } from "@/lib/types";
 
 // The modal of the "open another project" flow: the confirmation (with
 // "Restart project", which starts the open project again from zero in a
-// new SWAT+ai project of its folder), the wait while the Windows folder
+// new SWAT+ Studio project of its folder), the wait while the Windows folder
 // dialog is open and while the project is read, the choice among the
-// SWAT+ai projects of a folder that has several, and the reason when a
+// SWAT+ Studio projects of a folder that has several, and the reason when a
 // folder cannot be opened.
 
 export default function OpenProjectDialog({
@@ -63,7 +63,7 @@ export default function OpenProjectDialog({
             <p className="mt-2 text-[13px] text-muted-foreground">
               {current ? (
                 <>
-                  SWAT+ai will close <span className="font-medium text-foreground">{current.name}</span>{" "}
+                  SWAT+ Studio will close <span className="font-medium text-foreground">{current.name}</span>{" "}
                   and read the folder you choose next.
                 </>
               ) : (
@@ -99,7 +99,7 @@ export default function OpenProjectDialog({
           <>
             <Title icon={<RotateCcw className="h-4 w-4 text-destructive" />}>Restart project?</Title>
             <p className="mt-2 text-[13px] text-muted-foreground">
-              A new SWAT+ai project will be created in the current TxtInOut folder.
+              A new SWAT+ Studio project will be created in the current TxtInOut folder.
             </p>
             <Actions>
               <Button variant="outline" size="sm" onClick={onCancel}>
@@ -111,7 +111,7 @@ export default function OpenProjectDialog({
             </Actions>
           </>
         ) : step.step === "restarting" ? (
-          <Waiting title="Starting the new SWAT+ai project">
+          <Waiting title="Starting the new SWAT+ Studio project">
             The input files go back to their original copies.
           </Waiting>
         ) : step.step === "choosing" ? (
@@ -154,7 +154,7 @@ export default function OpenProjectDialog({
   );
 }
 
-/** "v2 · opened 2026-12-15 · 1 run": what a SWAT+ai project of the folder holds. */
+/** "v2 · opened 2026-12-15 · 1 run": what a SWAT+ Studio project of the folder holds. */
 function subprojectLine(s: Subproject): string {
   const parts = [`v${s.number}`];
   if (s.lastOpened) parts.push(`opened ${s.lastOpened.slice(0, 10)}`);
@@ -179,12 +179,12 @@ function ChooseSubproject({
   const [chosen, setChosen] = useState(latest?.number ?? 1);
   return (
     <>
-      <Title icon={<Layers className="h-4 w-4" />}>Which SWAT+ai project?</Title>
+      <Title icon={<Layers className="h-4 w-4" />}>Which SWAT+ Studio project?</Title>
       <p className="mt-2 text-[13px] text-muted-foreground">
-        This folder has {subprojects.length} SWAT+ai projects.
+        This folder has {subprojects.length} SWAT+ Studio projects.
       </p>
       <p className="mt-1 break-all font-mono text-[11.5px] text-muted-foreground">{path}</p>
-      <div className="mt-3 space-y-1.5" role="radiogroup" aria-label="SWAT+ai project">
+      <div className="mt-3 space-y-1.5" role="radiogroup" aria-label="SWAT+ Studio project">
         {[...subprojects].reverse().map((s) => (
           <label
             key={s.number}

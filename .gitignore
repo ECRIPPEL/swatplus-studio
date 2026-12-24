@@ -1,4 +1,4 @@
-# --- SWAT+ai personal/planning files (kept local, not committed) ---
+# --- SWAT+ Studio personal/planning files (kept local, not committed) ---
 /swatplus-ai_project.md
 /swatplus-ai_architecture.md
 /swatplus-ai_roadmap.md
@@ -72,9 +72,10 @@ tests/fixtures/txtinout_uru_min/
 # --- Per-project state: session logs and caches (never committed) ---
 .swatplus-ai/
 swatplusai/
+swatplus_studio_v*/
 
 # --- Dogfood workspace (local only: real user projects + run notes) ---
 dogfood/
 
 # --- LLM static-passage cache (local only, fetched on demand) ---
-src/swatplus_ai/prompts/static_passages/
+src/swatplus_studio/prompts/static_passages/
