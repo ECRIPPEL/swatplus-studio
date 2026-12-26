@@ -413,9 +413,10 @@ export async function stopCalibrationBlock(): Promise<CalibrationJob> {
   return postJson<CalibrationJob>("/api/calibration/stop", {});
 }
 
-/** Set up a new calibration: the results so far stay in their folder. */
-export async function newCalibration(): Promise<CalibrationView> {
-  return postJson<CalibrationView>("/api/calibration/new", {});
+/** Reset all: every block's runs, the calibrated models and the validations are
+ * deleted; the setup (Data, Criteria, Parameters) stays and block 1 waits again. */
+export async function resetCalibration(): Promise<CalibrationView> {
+  return postJson<CalibrationView>("/api/calibration/reset-all", {});
 }
 
 /** Start a stopped or finished block again: its runs and the later blocks' are deleted. */

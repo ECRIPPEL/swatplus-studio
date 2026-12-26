@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import {
   getCalibration,
   getCalibrationJob,
-  newCalibration,
+  resetCalibration,
   resetCalibrationBlock,
   startCalibrationBlock,
   stopCalibrationBlock,
@@ -125,9 +125,9 @@ export function useBlockActions(
     await resetCalibrationBlock(blocks[index].id);
     onChanged();
   };
-  const startOver = async () => {
-    await newCalibration();
+  const resetAll = async () => {
+    await resetCalibration();
     onChanged();
   };
-  return { starting, error, run, stop, reset, startOver };
+  return { starting, error, run, stop, reset, resetAll };
 }

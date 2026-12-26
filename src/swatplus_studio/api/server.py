@@ -146,6 +146,7 @@ from swatplus_studio.calibration.postprocess import (
     model_id,
     read_models,
 )
+from swatplus_studio.calibration.reset import delete_screen_calibrations
 from swatplus_studio.diagnostics import DiagnosticEngine
 from swatplus_studio.diagnostics.finding import Finding
 from swatplus_studio.diagnostics.rule import CATEGORY_LABELS, ORIGIN_LABELS
@@ -1795,6 +1796,57 @@ def _project_app(
             _LOG.warning("cannot keep the reset in %s's record", project_path, exc_info=True)
         fresh = calibration_view(config, root, channel_names=channel_names())
         return JSONResponse(content=with_job(fresh, root, job).model_dump(by_alias=True))
+
+    @app.post("/api/calibration/reset-all")
+    async def _reset_all_calibrations(request: Request) -> JSONResponse:
+        """Delete every calibration set up on the screen, and the validations.
+
+        The blocks' runs, the calibrated models they gave the Evaluation and
+        the validations go; the setup (Data, Criteria, Parameters) stays,
+        and the screen shows the plan again, from block 1.
+        """
+        refused = json_only(request)
+        if refused is not None:
+            return refused
+        job = calibration_job()
+        if job is not None and job.running():
+            detail = "a calibration block is running: stop it before resetting the calibration"
+            return JSONResponse(status_code=409, content={"detail": detail})
+        if calibration is not None:
+            detail = "a calibration given on the command line is not reset from the screen"
+            return JSONResponse(status_code=409, content={"detail": detail})
+        found = find_calibration(project_path, None)
+        try:
+            deleted = await asyncio.to_thread(
+                delete_screen_calibrations, project_path, series_cache_dir(project_path)
+            )
+        except OSError as exc:
+            detail = f"the calibration could not be deleted: {exc}"
+            return JSONResponse(status_code=409, content={"detail": detail})
+        saved = read_setup(project_path)
+        if saved.new_calibration:
+            await asyncio.to_thread(
+                write_setup, project_path, saved.model_copy(update={"new_calibration": False})
+            )
+        now = datetime.datetime.now().astimezone().isoformat(timespec="seconds")
+        for name in deleted:
+            entry: dict[str, Any] = {"id": name, "folder": name, "deleted": True}
+            if found is not None and found[1].name == name:
+                entry |= {
+                    "folder": in_state(project_path, found[1]),
+                    **ran_with(found[0]),
+                }
+            try:
+                note_analysis(
+                    project_path,
+                    "calibrations",
+                    entry,
+                    block={"block": "all", "status": "reset", "finished_at": now},
+                )
+            except OSError:
+                _LOG.warning("cannot keep the reset in %s's record", project_path, exc_info=True)
+        plan = plan_view(calibration_setup(), read_options(project_path).effective)
+        return JSONResponse(content=plan.model_dump(by_alias=True))
 
     def final_view(config: CalibrationConfig, root: Path) -> dict[str, Any]:
         """The post-processing of the screen's calibration: its final ranges and model."""

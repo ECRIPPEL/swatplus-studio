@@ -15,6 +15,7 @@ from fastapi.testclient import TestClient
 
 import swatplus_studio.api.run_routes as run_routes
 import swatplus_studio.api.server as server
+from swatplus_studio.api.calibration_job import CalibrationJob
 from swatplus_studio.api.calibration_options import (
     CalibrationOptions,
     MethodValues,
@@ -306,6 +307,43 @@ def test_a_start_runs_the_blocks_in_order_to_the_last(project: Path) -> None:
         / "runs"
         / "scores.csv"
     ).is_file()
+
+    # Reset all: both calibrations go, with their calibrated models; the setup stays.
+    state = project / "swatplus_studio_v1"
+    cache = state / "app" / "cache"
+    models = list(cache.rglob("calibrated-v*.json"))
+    assert {p.stem for p in models} == {"calibrated-v1", "calibrated-v2"}
+    validation = state / "runs" / "validation" / "v1"
+    validation.mkdir(parents=True)
+    (validation / "scores.csv").write_text("run_id\n1\n", encoding="utf-8")
+    before = client.get("/api/calibration/setup").json()
+    assert client.post("/api/calibration/reset-all").status_code == 415  # JSON only
+    plan = client.post("/api/calibration/reset-all", headers=JSON).json()
+    assert plan["folder"] == "not started" and len(plan["blocks"]) == 6
+    assert not any((state / "runs" / "calibration").iterdir())
+    assert not validation.exists()
+    assert not list(cache.rglob("*calibrated-v*"))
+    assert client.get("/api/calibration/setup").json() == before
+    record = json.loads((state / "project.json").read_text(encoding="utf-8"))
+    reset = [c for c in record["calibrations"] if c.get("deleted")]
+    assert {c["id"] for c in reset} == {"v1", "v2"}
+    assert all(
+        c["blocks"][-1] == c["blocks"][-1] | {"block": "all", "status": "reset"} for c in reset
+    )
+    # The next start begins from block 1 in a folder of its own again.
+    client.post("/api/calibration/start", json={"block": "iteration1/morris"}, headers=JSON)
+    assert _wait(client)["state"] == "done"
+    assert client.get("/api/calibration").json()["folder"] == "v1"
+
+
+def test_reset_all_waits_for_the_block_running(
+    project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Nothing is deleted while a block runs: the user stops it first."""
+    client = TestClient(server.create_app(project))
+    monkeypatch.setattr(CalibrationJob, "running", lambda self: True)
+    refused = client.post("/api/calibration/reset-all", headers=JSON)
+    assert refused.status_code == 409 and "stop it" in refused.json()["detail"]
 
 
 def test_a_later_scale_to_fix_refuses_the_start_of_block_1(project: Path) -> None:

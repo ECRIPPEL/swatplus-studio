@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { AlertTriangle, ArrowLeft, ArrowRight, Check, ChevronRight, ListPlus, Lock, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import ObservedDataNotice, { OBSERVED_ON_HOME } from "@/components/ObservedDataNotice";
+import { OBSERVED_ON_HOME } from "@/components/ObservedDataNotice";
 import ParameterPickerDialog from "@/components/ParameterPickerDialog";
 import {
   activeParameters,
@@ -13,7 +13,6 @@ import {
   outsideLegalRange,
   scaleRows,
   SCALES,
-  simulatedYears,
   type CalibrationSetup,
   type ChangeType,
   type ScaleRow,
@@ -24,6 +23,8 @@ import NumberField from "@/components/NumberField";
 import type { CalibrationScale } from "@/lib/types";
 import { cn, formatNumber } from "@/lib/utils";
 import { sourceLabel } from "@/lib/et";
+import { getRunSetup } from "@/lib/client";
+import { printedCounts, withDraft } from "@/lib/runSetup";
 
 // The Calibration screen as four steps, with Back and Next: the observed
 // data, the criteria, the parameters of each scale, then the blocks. This
@@ -145,7 +146,8 @@ export function StepCard({
 }: {
   index: number;
   title: string;
-  desc: string;
+  desc?: string;
+  // a block ran with these choices: the step is shown read-only, without its open issues
   lock: string | null;
   // what must change before block 1 can run
   issues: string[];
@@ -162,13 +164,7 @@ export function StepCard({
         <CardTitle className="text-[16px] font-semibold">
           {index} · {title}
         </CardTitle>
-        <p className="text-[12.5px] text-muted-foreground">{desc}</p>
-        {lock ? (
-          <p className="flex items-center gap-1.5 pt-1 text-[12px] text-muted-foreground">
-            <Lock className="h-3.5 w-3.5" />
-            {lock}
-          </p>
-        ) : null}
+        {desc ? <p className="text-[12.5px] text-muted-foreground">{desc}</p> : null}
       </CardHeader>
       <CardContent>
         {children}
@@ -208,6 +204,45 @@ function Issues({ issues }: { issues: string[] }) {
 
 // ---- step 1: data ----
 
+// What the Run screen sets and every run of the calibration uses: its period,
+// SWAT+ program and printed outputs, shown here and changed there.
+interface RunSummary {
+  start: string;
+  end: string;
+  warmupYears: number;
+  executable: string | null;
+  printed: ReturnType<typeof printedCounts>;
+}
+
+function useRunSummary(): { run: RunSummary | null; error: string | null } {
+  const [run, setRun] = useState<RunSummary | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    getRunSetup().then(
+      (s) => {
+        const d = s.draft ?? null; // the Run screen as the user left it
+        setRun({
+          start: d?.start ?? s.start,
+          end: d?.end ?? s.end,
+          warmupYears: d?.warmupYears ?? s.warmupYears,
+          executable: s.executable,
+          printed: printedCounts(withDraft(s.outputs, d?.outputs)),
+        });
+      },
+      (err: unknown) => setError(err instanceof Error ? err.message : String(err))
+    );
+  }, []);
+  return { run, error };
+}
+
+function SectionTitle({ children }: { children: ReactNode }) {
+  return (
+    <h3 className="text-[10.5px] font-medium uppercase tracking-[0.14em] text-muted-foreground">{children}</h3>
+  );
+}
+
+const HEAD = "border-b text-left text-[10.5px] uppercase tracking-[0.1em] text-muted-foreground";
+
 export function DataStep({
   setup,
   onChange,
@@ -218,46 +253,49 @@ export function DataStep({
   locked: boolean;
 }) {
   const et = setup.et;
+  const { run, error } = useRunSummary();
+  const exeName = run?.executable ? run.executable.split(/[\\/]/).pop() : null;
   return (
-    <div className="space-y-4">
-      <ObservedDataNotice paired={setup.stations.length} use="ready for the calibration" />
-      {setup.stations.length ? (
-        <table className="w-full text-[12.5px]">
-          <thead>
-            <tr className="border-b text-left text-[10.5px] uppercase tracking-[0.1em] text-muted-foreground">
-              <th className="py-2 pr-3 font-medium">Station</th>
-              <th className="py-2 pr-3 font-medium">Channel</th>
-              <th className="py-2 pr-3 font-medium">Position</th>
-              <th className="py-2 pr-3 text-right font-medium">Area km²</th>
-              <th className="py-2 font-medium">Observed</th>
-            </tr>
-          </thead>
-          <tbody>
-            {setup.stations.map((s) => {
-              const covered = coversWindow(s, setup);
-              return (
-                <tr key={s.code} className="border-b last:border-0">
-                  <td className="py-2 pr-3 font-mono text-[12px]">{s.code}</td>
-                  <td className="py-2 pr-3 font-mono text-[12px]">{s.channelName}</td>
-                  <td className="py-2 pr-3 text-[12px]">{POSITION_LABEL[s.position]}</td>
-                  <td className="py-2 pr-3 text-right font-mono text-[12px] tabular-nums">
-                    {s.areaKm2 === null ? "–" : formatNumber(s.areaKm2, 0)}
-                  </td>
-                  <td
-                    className={cn(
-                      "py-2 font-mono text-[12px]",
-                      covered ? "text-muted-foreground" : "text-amber-700 dark:text-amber-300"
-                    )}
-                  >
-                    {s.firstDate.slice(0, 7)} → {s.lastDate.slice(0, 7)}
-                    {covered ? "" : " · outside the period"}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      ) : null}
+    <div className="space-y-5">
+      <section className="space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <SectionTitle>Model run</SectionTitle>
+          <Link to="/run" className="flex items-center gap-1 text-[12px] text-primary underline-offset-2 hover:underline">
+            Change on the Run screen
+            <ArrowRight className="h-3.5 w-3.5" />
+          </Link>
+        </div>
+        {run ? (
+          <div className="grid gap-x-6 gap-y-2 rounded-lg border bg-muted/30 px-3 py-2.5 text-[12.5px] md:grid-cols-[max-content_1fr]">
+            <span className="text-muted-foreground">Period</span>
+            <span>
+              <span className="font-mono text-[12px]">{run.start}</span> to{" "}
+              <span className="font-mono text-[12px]">{run.end}</span>
+              <span className="text-muted-foreground">
+                {" "}
+                · warm-up {run.warmupYears} {run.warmupYears === 1 ? "year" : "years"}
+              </span>
+            </span>
+            <span className="text-muted-foreground">Executable</span>
+            <span className={cn("font-mono text-[12px]", !exeName && "text-amber-700 dark:text-amber-300")} title={run.executable ?? undefined}>
+              {exeName ?? "none chosen yet"}
+            </span>
+            <span className="text-muted-foreground">Outputs to print</span>
+            <span className="flex flex-wrap gap-x-3 gap-y-1">
+              {run.printed.map((s) => (
+                <span key={s.key}>
+                  {s.label} <span className="font-mono text-[12px] tabular-nums">{s.count}</span>
+                </span>
+              ))}
+            </span>
+          </div>
+        ) : (
+          <p className={cn("text-[12px]", error ? "text-destructive" : "text-muted-foreground")}>
+            {error ? `The Run screen's settings could not be read: ${error}` : "Reading the Run screen's settings…"}
+          </p>
+        )}
+      </section>
+
       <div className="grid gap-3 text-[12.5px] md:grid-cols-[max-content_1fr] md:items-center md:gap-x-6">
         <span className="font-medium">Period compared</span>
         <span className="flex flex-wrap items-center gap-2">
@@ -280,42 +318,90 @@ export function DataStep({
             <span className="text-muted-foreground">{setup.warmupYears === 1 ? "year" : "years"}</span>
           </span>
         </span>
-        <span className="font-medium">Model run</span>
-        <span className="text-muted-foreground">
-          {(() => {
-            const [first, last] = simulatedYears(setup);
-            return (
-              <>
-                each run simulates <span className="font-mono text-[12px]">{first}</span> to{" "}
-                <span className="font-mono text-[12px]">{last}</span>
-                {setup.run ? (
-                  <>
-                    , inside the Run screen&apos;s{" "}
-                    <span className="font-mono text-[12px]">{setup.run.start.slice(0, 4)}</span> to{" "}
-                    <span className="font-mono text-[12px]">{setup.run.end.slice(0, 4)}</span>
-                  </>
-                ) : null}{" "}
-                ·{" "}
-              </>
-            );
-          })()}
-          <Link to="/run" className="text-primary underline-offset-2 hover:underline">
-            period and executable on the Run screen
+      </div>
+
+      <section className="space-y-1.5">
+        <SectionTitle>Observed streamflow ({setup.stations.length})</SectionTitle>
+        {setup.stations.length ? (
+          <table className="w-full text-[12.5px]">
+            <thead>
+              <tr className={HEAD}>
+                <th className="py-2 pr-3 font-medium">Station</th>
+                <th className="py-2 pr-3 font-medium">Channel</th>
+                <th className="py-2 pr-3 font-medium">Position</th>
+                <th className="py-2 pr-3 text-right font-medium">Area km²</th>
+                <th className="py-2 font-medium">Observed</th>
+              </tr>
+            </thead>
+            <tbody>
+              {setup.stations.map((s) => {
+                const covered = coversWindow(s, setup);
+                return (
+                  <tr key={s.code} className="border-b last:border-0">
+                    <td className="py-2 pr-3 font-mono text-[12px]">{s.code}</td>
+                    <td className="py-2 pr-3 font-mono text-[12px]">{s.channelName}</td>
+                    <td className="py-2 pr-3 text-[12px]">{POSITION_LABEL[s.position]}</td>
+                    <td className="py-2 pr-3 text-right font-mono text-[12px] tabular-nums">
+                      {s.areaKm2 === null ? "–" : formatNumber(s.areaKm2, 0)}
+                    </td>
+                    <td
+                      className={cn(
+                        "py-2 font-mono text-[12px]",
+                        covered ? "text-muted-foreground" : "text-amber-700 dark:text-amber-300"
+                      )}
+                    >
+                      {s.firstDate.slice(0, 7)} → {s.lastDate.slice(0, 7)}
+                      {covered ? "" : " · outside the period"}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        ) : (
+          <p className="text-[12.5px] text-muted-foreground">No observed station paired with a channel.</p>
+        )}
+      </section>
+
+      <section className="space-y-1.5">
+        <SectionTitle>Observed ET</SectionTitle>
+        {et ? (
+          <table className="w-full text-[12.5px]">
+            <thead>
+              <tr className={HEAD}>
+                <th className="py-2 pr-3 font-medium">Source</th>
+                <th className="py-2 pr-3 text-right font-medium">LSUs</th>
+                <th className="py-2 font-medium">Observed</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td className="py-2 pr-3 text-[12px]">{sourceLabel(et.source)}</td>
+                <td className="py-2 pr-3 text-right font-mono text-[12px] tabular-nums">{et.lsus}</td>
+                <td
+                  className={cn(
+                    "py-2 font-mono text-[12px]",
+                    etCoversWindow(et, setup) ? "text-muted-foreground" : "text-amber-700 dark:text-amber-300"
+                  )}
+                >
+                  {et.firstDate.slice(0, 7)} → {et.lastDate.slice(0, 7)}
+                  {etCoversWindow(et, setup) ? "" : " · outside the period"}
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        ) : (
+          <p className="text-[12.5px] text-muted-foreground">No observed ET in the project.</p>
+        )}
+      </section>
+
+      <div>
+        <Button asChild size="sm" variant="outline" className="h-8 gap-1.5 text-[12.5px]">
+          <Link to={OBSERVED_ON_HOME}>
+            Import more data on Home
+            <ArrowRight className="h-3.5 w-3.5" />
           </Link>
-        </span>
-        <span className="font-medium">Observed ET</span>
-        <span className={et && !etCoversWindow(et, setup) ? "text-amber-700 dark:text-amber-300" : "text-muted-foreground"}>
-          {et ? (
-            `${sourceLabel(et.source)}, ${et.lsus} LSUs, ${et.firstDate.slice(0, 7)} → ${et.lastDate.slice(0, 7)}${etCoversWindow(et, setup) ? "" : " · outside the period"}`
-          ) : (
-            <>
-              none in the project ·{" "}
-              <Link to={OBSERVED_ON_HOME} className="text-primary underline-offset-2 hover:underline">
-                import it on Home
-              </Link>
-            </>
-          )}
-        </span>
+        </Button>
       </div>
     </div>
   );

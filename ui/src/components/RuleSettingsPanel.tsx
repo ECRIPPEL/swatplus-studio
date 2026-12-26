@@ -6,6 +6,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import NumberField from "@/components/NumberField";
 import { getRuleSettings, saveRuleSettings } from "@/lib/client";
 import { useProject } from "@/lib/project";
+import { RULE_GROUPS } from "@/lib/ruleGroups";
 import type { RuleChoices, RuleSetting, RuleSettings } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -18,18 +19,7 @@ import { cn } from "@/lib/utils";
 
 const SAVE_DELAY_MS = 500;
 
-const GROUPS: { origin: RuleSetting["origin"]; title: string; note: string }[] = [
-  {
-    origin: "swatplus_studio",
-    title: "SWAT+ Studio rules",
-    note: "Written for this app, from the SWAT+ source code and modelling practice.",
-  },
-  {
-    origin: "swatplus_check_editor_original",
-    title: "SWAT+ Editor model check",
-    note: "Reproduced from the SWAT+ Editor's model check, with its limits and its texts as the Editor's code has them (some of its texts quote other numbers than the ones it tests).",
-  },
-];
+const GROUPS = RULE_GROUPS;
 
 const CATEGORY_ORDER = [
   "structural",
@@ -174,13 +164,12 @@ export default function RuleSettingsPanel() {
         </Button>
       </div>
 
-      <div className="flex items-start gap-2 text-[12px] text-muted-foreground">
-        <SaveStatus state={saveState} />
-        <span>
-          Kept in this project and with it wherever it goes. The Setup Check uses them from its next
-          run; the assistant at once.
-        </span>
-      </div>
+      {saveState === "saving" || saveState === "saved" ? (
+        <div className="flex items-start gap-2 text-[12px] text-muted-foreground">
+          <SaveStatus state={saveState} />
+          <span>{saveState === "saving" ? "Saving…" : "Saved."}</span>
+        </div>
+      ) : null}
       {saveError ? (
         <p className="flex items-start gap-1.5 text-[12px] text-destructive">
           <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />

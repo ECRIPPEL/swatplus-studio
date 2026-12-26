@@ -24,7 +24,9 @@ that control writes.
 - **Calibration** (step 3 of 5), in four steps: Data, Criteria (which
   stations score the water volume, the flow fit and the baseflow index, and
   whether ET is scored), Parameters, Calibrate. It runs with the model options
-  as they are in the project.
+  as they are in the project. "Reset all", the round button after the six
+  blocks, deletes the runs of every block and the validations and keeps
+  Data, Criteria and Parameters; to keep a calibration, start a new project.
 - **Validation** (step 4 of 5): the accepted sets of a finished calibration
   run over years the calibration did not use. Not available yet with a real
   project.

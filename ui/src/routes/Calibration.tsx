@@ -1,6 +1,5 @@
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import StopButton from "@/components/StopButton";
-import CalibrationFinalCard from "@/components/CalibrationFinalCard";
 import { Link } from "react-router-dom";
 import { AlertTriangle, ArrowRight, ChevronDown, ChevronRight, Loader2, Lock, Play, RotateCcw, Sliders } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -80,7 +79,7 @@ import { cn, formatNumber } from "@/lib/utils";
 // it has finished, and after a calibration only if it accepted parameter
 // sets; the open block shows its plan and a Run button, a running one a
 // Stop button, a stopped one Resume. A setup step locks once a block has
-// run with it; "Set up a new calibration" starts over in a new folder. A
+// run with it. A
 // calibration started from the command line shows its blocks only.
 
 const MOCK = import.meta.env.VITE_USE_MOCK === "1";
@@ -374,14 +373,8 @@ function CalibrationBody({
 
   // Start, stop and reset a block (lib/useCalibrationJob).
   const actions = useBlockActions(setup, raw, onStarted);
-  const { starting, run, stop, reset } = actions;
+  const { starting, run, stop, reset, resetAll } = actions;
   const startError = actions.error;
-  const startOver = async () => {
-    await actions.startOver();
-    setSelected(0);
-    setStep("data");
-    setScale("annual");
-  };
   // The block that goes on when asked: the next one, or the one stopped here.
   const resumable = own && stopped >= 0 && running < 0 ? stopped : -1;
   const actionable = resumable >= 0 ? resumable : nextIndex;
@@ -397,7 +390,20 @@ function CalibrationBody({
           follows it.
         </p>
       )}
-      <Stepper blocks={raw} closed={closed} next={nextIndex} selected={selected} onSelect={setSelected} />
+      <div className="flex items-center gap-3">
+        <div className="min-w-0 flex-1">
+          <Stepper blocks={raw} closed={closed} next={nextIndex} selected={selected} onSelect={setSelected} />
+        </div>
+        {own && !nothingRan ? (
+          <ResetAll
+            disabled={running >= 0}
+            onReset={async () => {
+              await resetAll();
+              setSelected(0);
+            }}
+          />
+        ) : null}
+      </div>
       {block ? (
         <BlockCard
           key={block.id}
@@ -428,16 +434,6 @@ function CalibrationBody({
         />
       ) : null}
       {view.validation ? <ValidationCard view={view} /> : null}
-      {/* After the last block; always on the mock data, whose last block never ends. */}
-      {own && raw.length && (MOCK || raw[raw.length - 1].status === "finished") ? (
-        <CalibrationFinalCard
-          finishedAt={`${raw.length}|${job?.state ?? ""}|${job?.block ?? ""}`}
-          disabled={running >= 0}
-        />
-      ) : null}
-      {setup !== null && !nothingRan ? (
-        <NewCalibration folder={view.folder} disabled={running >= 0} onConfirm={startOver} />
-      ) : null}
     </div>
   );
 
@@ -483,7 +479,6 @@ function CalibrationBody({
         <StepCard
           index={1}
           title="Data"
-          desc="The observed streamflow imported on Home, and the days the runs are scored on."
           lock={locks.criteria}
           issues={dIssues}
           onBack={null}
@@ -496,7 +491,6 @@ function CalibrationBody({
         <StepCard
           index={2}
           title="Criteria"
-          desc="What the runs are judged on, and at which stations. Hover a criterion for its meaning."
           lock={locks.criteria}
           issues={cIssues}
           warnings={cWarnings}
@@ -510,7 +504,7 @@ function CalibrationBody({
         <StepCard
           index={3}
           title="Parameters"
-          desc="What the runs change at each scale; the standard set comes ticked. Hover a name for its meaning."
+          desc="What the runs change at each scale."
           lock={null}
           issues={[]}
           onBack={() => go("criteria")}
@@ -636,7 +630,74 @@ function Stepper({
   );
 }
 
-/** "Set up a new calibration", asked twice: the results so far stay in their folder. */
+// Reset all, at the end of the blocks: asks first, since every block's runs,
+// the calibrated model and the validations are deleted. The setup stays.
+function ResetAll({ disabled, onReset }: { disabled: boolean; onReset: () => Promise<void> }) {
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const confirm = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await onReset();
+      setAsking(false);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="relative shrink-0">
+      <button
+        type="button"
+        onClick={() => setAsking(true)}
+        disabled={disabled || asking}
+        title={disabled ? "Stop the block running first" : "Reset all"}
+        aria-label="Reset all"
+        className="flex h-10 w-10 items-center justify-center rounded-full border border-destructive/40 bg-card text-destructive transition-colors hover:bg-destructive/10 disabled:cursor-not-allowed disabled:opacity-50"
+      >
+        <RotateCcw className="h-4 w-4" />
+      </button>
+      {asking ? (
+        <div
+          role="alertdialog"
+          aria-label="Reset all"
+          className="absolute right-0 top-12 z-20 w-[340px] space-y-2.5 rounded-lg border border-destructive/40 bg-card p-3 text-[12.5px] shadow-lg"
+        >
+          <p className="font-medium">Delete all calibration data?</p>
+          <p className="text-muted-foreground">
+            To keep the current calibration, start a new project on Home.
+          </p>
+          {error ? <p className="text-destructive">{error}</p> : null}
+          <div className="flex justify-end gap-2">
+            <Button
+              size="sm"
+              variant="destructive"
+              className="h-7 text-[12px]"
+              onClick={() => void confirm()}
+              disabled={busy}
+            >
+              {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
+              Reset
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              className="h-7 text-[12px]"
+              onClick={() => setAsking(false)}
+              disabled={busy}
+            >
+              Cancel
+            </Button>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 // Reset block N: asks first, since the block's runs (and the later blocks') are deleted.
 function ResetBlock({
   index,
@@ -703,57 +764,6 @@ function ResetBlock({
       <Button size="sm" variant="outline" className="h-7 text-[12px]" onClick={() => setAsking(false)} disabled={busy}>
         Cancel
       </Button>
-    </div>
-  );
-}
-
-function NewCalibration({
-  folder,
-  disabled,
-  onConfirm,
-}: {
-  folder: string;
-  disabled: boolean;
-  onConfirm: () => Promise<void>;
-}) {
-  const [asking, setAsking] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const confirm = async () => {
-    setError(null);
-    try {
-      await onConfirm();
-      setAsking(false);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    }
-  };
-  return (
-    <div className="flex flex-wrap items-center gap-2 text-[12px] text-muted-foreground">
-      {asking ? (
-        <>
-          <span>
-            Set up a new calibration? The results so far stay in the folder{" "}
-            <span className="font-mono">{folder}</span>.
-          </span>
-          <Button size="sm" className="h-7 text-[12px]" onClick={() => void confirm()}>
-            Yes, a new one
-          </Button>
-          <Button size="sm" variant="outline" className="h-7 text-[12px]" onClick={() => setAsking(false)}>
-            Cancel
-          </Button>
-        </>
-      ) : (
-        <button
-          type="button"
-          disabled={disabled}
-          title={disabled ? "Stop the block running first" : undefined}
-          onClick={() => setAsking(true)}
-          className="underline-offset-2 hover:text-foreground hover:underline disabled:opacity-50"
-        >
-          Set up a new calibration
-        </button>
-      )}
-      {error ? <span className="text-destructive">{error}</span> : null}
     </div>
   );
 }
@@ -1065,7 +1075,6 @@ function SensitivitySummary({ block }: { block: SensitivityBlock }) {
           {count(g)} {GROUP_STYLE[g].label}
         </Badge>
       ))}
-      <span className="text-muted-foreground">the more a parameter matters, the less its range is narrowed next</span>
     </div>
   );
 }

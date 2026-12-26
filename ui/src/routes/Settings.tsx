@@ -101,18 +101,14 @@ function ParallelRuns() {
     return () => window.clearTimeout(timer);
   }, [settings, value]);
 
-  const cores = settings?.cores ?? null;
   return (
     <Setting
       icon={Cpu}
-      title="Parallel runs"
+      title="Parallel processing (CPUs)"
       desc={
         <>
-          How many SWAT+ runs go at once in a sensitivity analysis, a calibration block or a
-          validation. {settings?.standardParallelRuns ?? 4} by default
-          {cores ? `; this computer has ${cores} logical cores, the most it can run at once` : ""}.
-          More at once finish sooner but leave less of the computer for other work. A block
-          already running keeps its number until it ends.
+          More CPUs make SWAT+ run faster. However, using all available CPUs can slow down your
+          computer.
           {error ? <span className="mt-1 block text-destructive">{error}</span> : null}
         </>
       }
@@ -123,7 +119,7 @@ function ParallelRuns() {
             integer
             value={value}
             onChange={(v) => setValue(Math.min(settings.cores, Math.max(1, Math.round(v))))}
-            label="Parallel runs"
+            label="Parallel processing (CPUs)"
             title={`1 to ${settings.cores}`}
             className="h-8 w-[72px] text-[12.5px]"
           />

@@ -125,7 +125,7 @@ Every block rejects keys it does not know, so a typo stops the command with a me
 | `executable` | path, or a list `[program, arg, ...]` | required | The SWAT+ executable, or a program and its arguments. |
 | `seed` | integer | required | The base seed; every step derives its own seed from it. |
 | `sampling` | `lhs` or `random` | `lhs` | Latin Hypercube, or plain uniform sampling, for the runs of each iteration. |
-| `workers` | integer, at least 1 | the Settings screen's "Parallel runs" (4 by default) | Parallel runs (never more than the runs left in a step). |
+| `workers` | integer, at least 1 | the Settings screen's "Parallel processing (CPUs)" (4 by default) | Parallel runs (never more than the runs left in a step). |
 | `timeout_s` | number above 0 | no limit | Seconds a run may take; a run past it is stopped and counted as `timeout`. |
 | `runs_dir` | path | `swatplus_studio_v1/runs/calibration` in the project's `TxtInOut` | Where the `<name>_v<N>` folders go (see [Where results go](#where-results-go)). |
 | `window` | mapping | no limits | The evaluation window (below). |
@@ -439,7 +439,7 @@ The rules report facts from the folder and set no targets of their own (for the 
 Measured on the author's 8-thread laptop with URU (211 channels, 12,458 HRUs):
 
 - **Run time**: about 90 s per simulated year per run, warm-up years included. URU simulates 14 years (1976-1989), about 21 min per run.
-- **Parallel runs**: 7 workers (8 logical cores) give about 3 times the throughput of one run at a time, so about 7 min per run on average. The app runs 4 at once unless "Parallel runs" in Settings says otherwise (up to the computer's logical cores).
+- **Parallel runs**: 7 workers (8 logical cores) give about 3 times the throughput of one run at a time, so about 7 min per run on average. The app runs 4 at once unless "Parallel processing (CPUs)" in Settings says otherwise (up to the computer's logical cores).
 - **Run count**: a screened iteration makes `trajectories * (p + 1) + runs` runs. The example below makes 225 + 250 (iteration 1, 14 parameters), 225 + 250 (iteration 2), 285 + 250 (iteration 3, 18 parameters) and 250 (iteration 4): 1,735 runs, roughly 200 hours of computing on that laptop. The validation adds one run per accepted set of the last iteration (at most its `runs`), each simulating `last_year - first_year + 1` years (14 for 1986-1999).
 - **Outputs**: the trimmed prints write about 3 MB per 2-year run instead of 340 MB with the project's own `print.prt`. Each worker holds the outputs of its last run only.
 - **Workers**: each worker is a copy of the input files, about 69 MB on URU, so 7 workers take about 0.5 GB. The command asks for that much free space plus 1 GB before creating them.
@@ -455,7 +455,7 @@ project: C:/SWAT/URU
 executable: C:/SWAT/URU/swatplus-61.0.2.61-ifx-win_amd64-Rel.exe
 seed: 123
 sampling: lhs                   # lhs (default) | random
-# workers: 7                    # default: Settings, "Parallel runs" (4 unless changed)
+# workers: 7                    # default: Settings, "Parallel processing (CPUs)" (4 unless changed)
 # timeout_s: 3600               # default: no time limit per run
 window: {start: 1980-01-01, end: 1989-12-31}
 
@@ -532,7 +532,7 @@ The Calibration screen of the app runs the same engine without a YAML file, one 
 - The SWAT+ executable is the one chosen on the Run screen, and the runs simulate the period set there: the period compared must lie inside the days the model prints.
 - "Run block N" starts the next block in the background; it can be stopped and resumed, and the screen follows it as it follows a calibration started from the command line. A block opens when the one before it has finished, and after a calibration only when it accepted at least two parameter sets.
 - The ET criterion uses the observed ET imported on Home (by LSU, see [Evaluation: ET by landscape unit](#evaluation-et-by-landscape-unit)); it compares every LSU of that file.
-- The calibration lives in `swatplus_studio_v1/runs/calibration/v<N>`, with its `calibration.json`, the observed flow of its stations (`observed_flow.csv`) and, with the ET criterion on, the observed ET (`observed_et.csv`), so `swatplus-studio runs` and `swatplus-studio review` read it like any other. "Set up a new calibration" keeps that folder and starts the next one in `v<N+1>`. The observed BFI of the stations, as the calibration uses it, is kept in `swatplus_studio_v1/observed/bfi/bfi_proxy.csv` (channel, station, period, BFI).
+- The calibration lives in `swatplus_studio_v1/runs/calibration/v<N>`, with its `calibration.json`, the observed flow of its stations (`observed_flow.csv`) and, with the ET criterion on, the observed ET (`observed_et.csv`), so `swatplus-studio runs` and `swatplus-studio review` read it like any other. "Reset all" (the round button after the six blocks) deletes it, with the runs of every block, the calibrated model it gave the Evaluation and the validations, and keeps the setup (Data, Criteria, Parameters): the next calibration starts from block 1. To keep a calibration and start another, start a new project on Home. The observed BFI of the stations, as the calibration uses it, is kept in `swatplus_studio_v1/observed/bfi/bfi_proxy.csv` (channel, station, period, BFI).
 - Not in the app yet: the split-sample validation, `morris: null` iterations and automatic parameter dropping.
 
 ## From the app: a sensitivity analysis on its own
@@ -540,7 +540,7 @@ The Calibration screen of the app runs the same engine without a YAML file, one 
 The Run step's Sensitivity Analysis screen runs one Morris screening (the LH-OAT design of [`morris`](#morris)) outside a calibration, to see which parameters move the model before calibrating it:
 
 - The parameters start as ten standard ones (`cn2`, `awc`, `esco`, `epco`, `perco`, `latq_co`, `alpha` as `alpha_bf`, `flo_min`, `revap_co`, `surlag`, with the calibration's starting ranges); any other parameter of the project's `cal_parms.cal` can be added, and each one's change type and range edited. The design is the trajectories `r` and the step (a fraction of each range); the seed is 123. SWAT+ runs `r (p + 1)` times.
-- The runs use the executable, period and warm-up of the Run SWAT+ screen and as many workers as a calibration ("Parallel runs" in Settings, 4 by default); a calibration block or a single run waits while the analysis runs.
+- The runs use the executable, period and warm-up of the Run SWAT+ screen and as many workers as a calibration ("Parallel processing (CPUs)" in Settings, 4 by default); a calibration block or a single run waits while the analysis runs.
 - Each run is read for the basin's average annual water yield, ET, surface runoff, lateral flow and percolation (`basin_wb_aa`), and at each observed station paired on Home for its mean daily flow and, with observed daily flow, the NSE and KGE of the daily flows and of their monthly means and the PBIAS, over the days both series have. mu*, sigma and the Morris class (as in a calibration: above the means of the parameters) are computed for each of these responses.
 - The analysis lives in `swatplus_studio_v1/runs/sensitivity/v<N>`: `sensitivity.json` (the analysis, a hash of the input files and of the observed flow), `runs.sqlite`, and once it ends `parameters.csv`, `design.csv` (the trajectories in the unit hypercube), `runs.csv` (each run's trajectory, step, status, parameter values and responses), `effects.csv` (each elementary effect), `morris.csv` (mu*, sigma, the number of effects and the class per parameter and response) and `observed_flow.csv`. Running the same analysis on the same input files and observed flow resumes, or reopens, the same folder; anything else starts `v<N+1>`. Its worker folders are in `swatplus_studio_v1/app/cache/workers/sensitivity-v<N>/` while it runs and removed when it ends.
 - In Python: `swatplus_studio.calibration.sensitivity.run_sensitivity(SensitivityConfig(...))`.

@@ -27,6 +27,8 @@ export interface CatalogRule {
   description: string;
   // e.g. "SWAT+ Editor model check" for rules ported from it
   origin: string | null;
+  // e.g. "Structural consistency"; null for a rule with no category
+  category: string | null;
   // upstream pages that back the rule (SWAT+ source files, changelogs)
   sources: string[];
 }
@@ -61,6 +63,7 @@ const MOCK_RULES: CatalogRule[] = [
     stages: ["setup"],
     description: "Flag every structural problem in chandeg.con routing topology.",
     origin: null,
+    category: "Structural consistency",
     sources: [],
   },
   {
@@ -69,6 +72,7 @@ const MOCK_RULES: CatalogRule[] = [
     stages: ["setup", "calibration"],
     description: "Warn when every HRU has the same can_max across several plant communities.",
     origin: null,
+    category: "Empirical screening",
     sources: [`${SRC}/sq_canopyint.f90`, `${SRC}/et_act.f90`],
   },
   {
@@ -77,6 +81,7 @@ const MOCK_RULES: CatalogRule[] = [
     stages: ["setup"],
     description: "Compare object.cnt declared counts against *.con actual rows.",
     origin: null,
+    category: "Structural consistency",
     sources: [],
   },
   {
@@ -85,6 +90,7 @@ const MOCK_RULES: CatalogRule[] = [
     stages: ["setup"],
     description: "Warn when the warm-up is shorter than 3 years; an error when it covers the whole run.",
     origin: null,
+    category: "Run configuration",
     sources: ["https://github.com/swat-model/swatplus/blob/main/src/time_control.f90"],
   },
   {
@@ -94,6 +100,7 @@ const MOCK_RULES: CatalogRule[] = [
     description:
       "One result per finished calibration step: accepted runs, why the others were rejected, the best run.",
     origin: null,
+    category: "Calibration diagnostics",
     sources: [],
   },
   {
@@ -102,6 +109,7 @@ const MOCK_RULES: CatalogRule[] = [
     stages: ["evaluation"],
     description: "Observed vs simulated streamflow at each gauge, daily and monthly.",
     origin: null,
+    category: "Observational consistency",
     sources: [],
   },
   {
@@ -110,6 +118,7 @@ const MOCK_RULES: CatalogRule[] = [
     stages: ["evaluation"],
     description: "A land use's curve number above 95 or below 35.",
     origin: EDITOR,
+    category: "Empirical screening",
     sources: [],
   },
   {
@@ -119,6 +128,7 @@ const MOCK_RULES: CatalogRule[] = [
     description:
       "Surface runoff more than 1.5 or less than 0.5 times the CN-based expectation.",
     origin: EDITOR,
+    category: "Empirical screening",
     sources: [],
   },
 ];

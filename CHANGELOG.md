@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **The Rule catalog in the two groups of Settings.** The catalog lists the rules as Settings > Setup Check rules does: SWAT+ Studio rules (written for this app) and SWAT+ Editor model check (reproduced from the Editor), each by category, so it is clear which checks are the app's own and which are the Editor's. The Setup check, Calibration and Evaluation buttons still filter the list, and each rule shows every stage it runs at. Both screens take the two groups' names and notes from one place.
+- **Shorter texts.** The line under the search in Settings > Setup Check rules is gone (a short "Saving…" / "Saved." shows while a change is kept), and so are the line under Parameters on the Sensitivity Analysis' Configuration and the note beside the Morris classes of a finished sensitivity block on the Calibration screen.
+- **The Calibration screen without its Calibrated model card and "Set up a new calibration".** The post-processing still runs by itself after the last block and gives the Evaluation its calibrated model; the card that showed its final ranges, "Post-process again" and "Go to Evaluation", and the link that started a calibration in a new folder, are gone. The Parameters step says only "What the runs change at each scale."
+- **"Reset all" on the Calibration screen.** A round button after the six blocks deletes every calibration set up on the screen: the runs of every block, their worker copies, the calibrated models they gave the Evaluation and the validations (`POST /api/calibration/reset-all`). Data, Criteria and Parameters stay as they are and can be changed again, and block 1 waits to run. It asks first ("Delete all calibration data? To keep the current calibration, start a new project on Home.", Reset or Cancel), waits for a block running to be stopped, and keeps the reset in the project's record. A calibration started from the command line stays.
+- **The Calibration's Data step, in order.** First what the Run screen sets and every run uses (the period and its warm-up, the SWAT+ executable and the outputs printed at each step), with a link to change it there; then the period compared; then two tables, the observed streamflow stations and the observed ET; and last "Import more data on Home". The Data and Criteria steps lose their line under the title and the "Block 1 ran with these choices" note (they still show read-only once a block has run).
+- **"Parallel processing (CPUs)" in Settings.** The setting called Parallel runs has this name and one line: "More CPUs make SWAT+ run faster. However, using all available CPUs can slow down your computer." The number and its limit (of the computer's logical cores) are as before; the calibration guide uses the new name.
+
 ## [1.3.0] - 2026-12-23
 
 ### Changed

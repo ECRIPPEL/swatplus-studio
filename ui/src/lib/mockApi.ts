@@ -978,8 +978,8 @@ export async function resetCalibrationBlock(block: string): Promise<CalibrationV
   return mockCalibration;
 }
 
-/** A new calibration: every block waiting again. */
-export async function newCalibration(): Promise<CalibrationView> {
+/** Reset all: every block waiting again, with the setup as it is. */
+export async function resetCalibration(): Promise<CalibrationView> {
   await sleep(200);
   mockCalibrationMode = "new";
   mockBlockStarts.clear();

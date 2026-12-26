@@ -197,10 +197,6 @@ export default function Sensitivity() {
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
                   <CardTitle className="text-[14px] font-semibold">Parameters</CardTitle>
-                  <div className="text-[11.5px] text-muted-foreground">
-                    {setup.parameters.length} parameter{setup.parameters.length === 1 ? "" : "s"}, each screened over
-                    its range. Hover a name for what it does.
-                  </div>
                 </div>
                 <div className="flex gap-2">
                   <Button

@@ -6,28 +6,43 @@ import { Skeleton } from "@/components/ui/skeleton";
 import PageHeader from "@/components/PageHeader";
 import EndpointPlaceholder from "@/components/EndpointPlaceholder";
 import { getRuleCatalog, type CatalogRule, type RuleStage } from "@/lib/resources";
+import { RULE_GROUPS, type RuleOrigin } from "@/lib/ruleGroups";
 import { dataOf, useEndpoint } from "@/lib/useEndpoint";
 import { cn } from "@/lib/utils";
 
-const STAGES: { id: RuleStage; label: string; desc: string }[] = [
+const STAGES: { id: RuleStage; label: string }[] = [
   {
     id: "setup",
     label: "Setup check",
-    desc: "Run on the input files, before SWAT+ runs.",
   },
   {
     id: "calibration",
     label: "Calibration",
-    desc: "Describe the plan and the results of a calibration.",
   },
   {
     id: "evaluation",
     label: "Evaluation",
-    desc: "Run on the outputs of a finished SWAT+ run.",
   },
 ];
 
 const SEVERITY_VARIANT = { error: "destructive", warning: "warning", info: "info" } as const;
+
+// The categories in the order Settings shows them (labels as the API sends them).
+const CATEGORY_ORDER = [
+  "Structural consistency",
+  "Numerical consistency",
+  "Physical consistency",
+  "Run configuration",
+  "Empirical screening",
+  "Observational consistency",
+  "Model characterization",
+  "Calibration diagnostics",
+];
+const OTHER_CATEGORY = "Other";
+
+// The API names the origin only for the rules reproduced from the Editor's check.
+const originOf = (rule: CatalogRule): RuleOrigin =>
+  rule.origin ? "swatplus_check_editor_original" : "swatplus_studio";
 
 /** The last path part of a source link, e.g. "sq_canopyint.f90". */
 function sourceLabel(url: string): string {
@@ -49,12 +64,13 @@ export default function Rules() {
   const [stage, setStage] = useState<RuleStage | "all">("all");
   const [query, setQuery] = useState("");
 
-  // A rule that runs at several stages is listed under its first one.
+  // Two groups, as in Settings: the app's own rules and the Editor's model
+  // check; inside each, the rules by category. The stage buttons filter.
   const groups = useMemo(() => {
-    const shown = (rules ?? []).filter((r) => matches(r, query.trim()));
-    return STAGES.map((s) => ({ ...s, rules: shown.filter((r) => r.stages[0] === s.id) })).filter(
-      (g) => stage === "all" || g.id === stage
+    const shown = (rules ?? []).filter(
+      (r) => matches(r, query.trim()) && (stage === "all" || r.stages.includes(stage))
     );
+    return RULE_GROUPS.map((g) => ({ ...g, rules: shown.filter((r) => originOf(r) === g.origin) }));
   }, [rules, query, stage]);
   const total = groups.reduce((n, g) => n + g.rules.length, 0);
 
@@ -81,7 +97,7 @@ export default function Rules() {
             {s.label}
             {rules ? (
               <span className="ml-1.5 font-mono text-[10.5px] opacity-70">
-                {s.id === "all" ? rules.length : rules.filter((r) => r.stages[0] === s.id).length}
+                {s.id === "all" ? rules.length : rules.filter((r) => r.stages.includes(s.id)).length}
               </span>
             ) : null}
           </button>
@@ -106,22 +122,27 @@ export default function Rules() {
           groups
             .filter((g) => g.rules.length > 0)
             .map((group) => (
-              <section key={group.id} className="space-y-2">
-                <div className="flex items-baseline gap-2.5">
-                  <h2 className="text-[14px] font-semibold">{group.label}</h2>
-                  <span className="text-[12px] text-muted-foreground">
-                    {group.rules.length} {group.rules.length === 1 ? "rule" : "rules"} ·{" "}
-                    {group.desc}
-                  </span>
-                </div>
-                <Card className="shadow-card">
-                  <CardContent className="divide-y divide-border/60 px-5 py-1">
-                    {group.rules.map((rule) => (
-                      <RuleRow key={rule.id} rule={rule} />
-                    ))}
-                  </CardContent>
-                </Card>
-              </section>
+              <Card key={group.origin} className="shadow-card">
+                <CardContent className="px-5 py-4">
+                  <h2 className="text-[14px] font-semibold">
+                    {group.title}{" "}
+                    <span className="font-normal text-muted-foreground">({group.rules.length})</span>
+                  </h2>
+                  <p className="mt-0.5 text-[12px] text-muted-foreground">{group.note}</p>
+                  {byCategory(group.rules).map(([category, rows]) => (
+                    <section key={category} className="mt-4">
+                      <h3 className="text-[10.5px] font-medium uppercase tracking-[0.14em] text-muted-foreground">
+                        {category}
+                      </h3>
+                      <div className="mt-1 divide-y divide-border/60">
+                        {rows.map((rule) => (
+                          <RuleRow key={rule.id} rule={rule} />
+                        ))}
+                      </div>
+                    </section>
+                  ))}
+                </CardContent>
+              </Card>
             ))
         )
       ) : (
@@ -136,6 +157,15 @@ export default function Rules() {
   );
 }
 
+/** The rules of one group by category, in the order Settings uses; "Other" last. */
+function byCategory(rules: CatalogRule[]): [string, CatalogRule[]][] {
+  const named = (r: CatalogRule) => r.category ?? OTHER_CATEGORY;
+  const order = [...CATEGORY_ORDER, ...new Set(rules.map(named).filter((c) => !CATEGORY_ORDER.includes(c)))];
+  return order
+    .map((c) => [c, rules.filter((r) => named(r) === c)] as [string, CatalogRule[]])
+    .filter(([, rows]) => rows.length > 0);
+}
+
 function RuleRow({ rule }: { rule: CatalogRule }) {
   return (
     <div className="flex items-start gap-4 py-3">
@@ -146,8 +176,7 @@ function RuleRow({ rule }: { rule: CatalogRule }) {
         <div className="text-[13px] leading-snug">{rule.description}</div>
         <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
           <span className="font-mono">{rule.id}</span>
-          {rule.stages.length > 1 ? <span>also at: {rule.stages.slice(1).join(", ")}</span> : null}
-          {rule.origin ? <span>from the {rule.origin}</span> : null}
+          <span>{rule.stages.join(", ")}</span>
           {rule.sources.map((url) => (
             <a
               key={url}

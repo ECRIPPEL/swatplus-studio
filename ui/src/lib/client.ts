@@ -73,7 +73,7 @@ export const {
   getCalibrationJob,
   stopCalibrationBlock,
   resetCalibrationBlock,
-  newCalibration,
+  resetCalibration,
   getCalibrationHydrograph,
   getCalibrationRuns,
   getBalance,
