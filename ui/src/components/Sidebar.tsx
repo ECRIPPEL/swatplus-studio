@@ -74,7 +74,7 @@ const NAV: NavItem[] = [
     badge: null,
     parts: [
       { to: "/evaluation/balance", label: "Water and Nutrient Balance" },
-      { to: "/evaluation/streamflow", label: "Time series" },
+      { to: "/evaluation/streamflow", label: "Time Series" },
     ],
   },
 ];
@@ -196,15 +196,18 @@ export default function Sidebar() {
         <div className="min-w-0 leading-tight">
           <div className="flex items-baseline gap-1.5 whitespace-nowrap">
             <span className="text-[13.5px] font-semibold tracking-tight">SWAT+ Studio</span>
-            {/* The mock UI (VITE_USE_MOCK=1) shows example data, never a project's. */}
-            {DEMO ? (
-              <span
-                className="rounded bg-amber-400/20 px-1 font-mono text-[9px] uppercase tracking-[0.12em] text-amber-200"
-                title="Example data: this window shows no project, its numbers are made up"
-              >
-                Demo
-              </span>
-            ) : null}
+            {/* An alpha release, said beside the name; the mock UI (VITE_USE_MOCK=1)
+                says Demo instead: example data, never a project's. */}
+            <span
+              className="rounded bg-amber-400/20 px-1 font-mono text-[9px] uppercase tracking-[0.12em] text-amber-200"
+              title={
+                DEMO
+                  ? "Example data: this window shows no project, its numbers are made up"
+                  : "Alpha version: still in development, expect changes"
+              }
+            >
+              {DEMO ? "Demo" : "Alpha"}
+            </span>
           </div>
           {/* The version and the way to About, under the name (it no longer fits beside it). */}
           <div className="font-mono text-[9.5px] uppercase tracking-[0.14em] text-muted-foreground">

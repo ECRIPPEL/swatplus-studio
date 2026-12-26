@@ -273,10 +273,9 @@ export async function getRunStatus(): Promise<RunStatus> {
   return fetchJson<RunStatus>("/api/run/status");
 }
 
-/** The Validation tab: the calibrations to validate, the period proposed, the job and the results. */
-export async function getValidation(calibration?: string): Promise<ValidationView> {
-  const query = calibration ? `?calibration=${encodeURIComponent(calibration)}` : "";
-  return fetchJson<ValidationView>(`/api/validation${query}`);
+/** The Validation tab: the models to validate, the Run screen's choices to start from, and the job. */
+export async function getValidation(): Promise<ValidationView> {
+  return fetchJson<ValidationView>("/api/validation");
 }
 
 /** Run the accepted sets of a calibration over the period chosen. */
@@ -469,9 +468,12 @@ export async function getBalanceOptions(): Promise<BalanceOptions> {
   return fetchJson<BalanceOptions>("/api/balance/options");
 }
 
-/** The average annual water and nutrient balance of the basin, a subbasin or an HRU. */
-export async function getBalance(scope: BalanceScope, id: string): Promise<BalanceView> {
-  const params = new URLSearchParams({ scope, id });
+/**
+ * The average annual water and nutrient balance of the basin, a subbasin or an
+ * HRU: of the last run, or of a model ("calibrated-v1"), the mean of its runs.
+ */
+export async function getBalance(scope: BalanceScope, id: string, source = "last"): Promise<BalanceView> {
+  const params = new URLSearchParams({ scope, id, ...(source === "last" ? {} : { source }) });
   return fetchJson<BalanceView>(`/api/balance?${params.toString()}`);
 }
 

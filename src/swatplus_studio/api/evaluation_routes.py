@@ -256,8 +256,14 @@ def register_evaluation_routes(
 
     @app.get("/api/balance")
     def _balance(
-        scope: Literal["basin", "subbasin", "hru"] = "basin", id: str = "basin"
+        scope: Literal["basin", "subbasin", "hru"] = "basin",
+        id: str = "basin",
+        source: str = "last",
     ) -> JSONResponse:
+        if source != "last":
+            # A model's mean balance (of its runs) is built on the UI's mock first.
+            detail = "/api/balance of a calibrated or validated model is not available yet."
+            return JSONResponse(status_code=501, content={"detail": detail})
         missing = _no_hru_outputs("/api/balance")
         if missing is not None:
             return missing

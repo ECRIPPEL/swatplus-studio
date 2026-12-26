@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -36,19 +36,27 @@ const CYCLES: { key: Cycle; label: string; unit: string }[] = [
 
 const MAX_HRUS_LISTED = 200;
 
+// While the list of sources is loading, a model named in the link fetches nothing.
+const NEVER = new Promise<never>(() => {});
+
 const selectClass =
   "h-8 rounded-md border border-input bg-background px-2 text-[12.5px] outline-none focus:ring-1 focus:ring-primary";
 
 /**
  * ``bare``: on a page of its own, without the card around it; its title is
- * then the page's header, under ``overline``.
+ * then the page's header, under ``overline``, with ``below`` under the title.
+ * ``source``: whose outputs, the last run ("last") or a model's mean of its runs.
  */
 export default function BalancePanel({
   bare = false,
   overline,
+  below,
+  source = "last",
 }: {
   bare?: boolean;
   overline?: string;
+  below?: ReactNode;
+  source?: string | null;
 }) {
   const optionsState = useEndpoint(getBalanceOptions);
   const options = dataOf(optionsState);
@@ -74,9 +82,15 @@ export default function BalancePanel({
       : scope === "subbasin"
         ? (subbasin ?? options?.subbasins[0]?.id ?? null)
         : (hru ?? options?.hrus[0]?.id ?? null);
+  // A model named in the link waits for the list of sources (source null).
   const viewState = useEndpoint(
-    () => (id ? getBalance(scope, id) : Promise.reject(new Error(`no ${scope} to show`))),
-    `${scope}|${id ?? ""}`
+    () =>
+      source === null
+        ? NEVER
+        : id
+          ? getBalance(scope, id, source)
+          : Promise.reject(new Error(`no ${scope} to show`)),
+    `${scope}|${id ?? ""}|${source ?? ""}`
   );
   const view = dataOf(viewState);
   const unit = CYCLES.find((c) => c.key === cycle)?.unit ?? "";
@@ -92,8 +106,9 @@ export default function BalancePanel({
                 </div>
               ) : null}
               <h1 className="text-[26px] font-semibold leading-[1.15] tracking-[-0.02em]">
-                Water and Nutrient balance
+                Water and Nutrient Balance
               </h1>
+              {below ? <div className="mt-3">{below}</div> : null}
             </div>
           ) : (
             <div>

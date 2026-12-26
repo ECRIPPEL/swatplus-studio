@@ -1,4 +1,5 @@
 import modelOptionsData from "@/mock/model_options.json";
+import { withDraft } from "@/lib/runSetup";
 import projectData from "@/mock/project.json";
 import findingsData from "@/mock/findings.json";
 import evaluationData from "@/mock/evaluation.json";
@@ -17,10 +18,7 @@ import type {
   ActivityEntry,
   AssistantInfo,
   ValidationChoice,
-  ValidationGauge,
-  ValidationHydroPoint,
   ValidationJob,
-  ValidationResult,
   ValidationView,
   BalanceOptions,
   BalanceScope,
@@ -764,7 +762,7 @@ const MOCK_EVALUATION = evaluationData as unknown as MockEvaluation;
 
 export async function getGauges(source = "last"): Promise<GaugeFit[]> {
   await sleep(300);
-  const found = MOCK_EVALUATION[source];
+  const found = MOCK_EVALUATION[mockBaseSource(source)];
   if (!found) throw new Error(`no calibrated model ${JSON.stringify(source)}`);
   return found.gauges;
 }
@@ -775,7 +773,7 @@ export async function getHydrograph(
   source = "last"
 ): Promise<HydrographPoint[]> {
   await sleep(400);
-  const found = MOCK_EVALUATION[source];
+  const found = MOCK_EVALUATION[mockBaseSource(source)];
   if (!found) throw new Error(`no calibrated model ${JSON.stringify(source)} with ${timestep} flow`);
   if (gauge !== undefined && !found.gauges.some((g) => g.code === gauge)) {
     throw new Error(`unknown gauge ${JSON.stringify(gauge)}`);
@@ -790,7 +788,7 @@ const MOCK_SOURCES: EvaluationSource[] = [
 
 export async function getEvaluationSources(): Promise<EvaluationSource[]> {
   await sleep(150);
-  return MOCK_SOURCES;
+  return [...MOCK_SOURCES, ...mockValidated.map((m) => m.source)];
 }
 
 const MOCK_FINAL: CalibrationFinal = {
@@ -1011,11 +1009,16 @@ export async function getBalanceOptions(): Promise<BalanceOptions> {
   return { subbasins: balances.subbasins, hrus: balances.hrus };
 }
 
-export async function getBalance(scope: BalanceScope, id: string): Promise<BalanceView> {
+export async function getBalance(scope: BalanceScope, id: string, source = "last"): Promise<BalanceView> {
   await sleep(250);
   const view = balances.views[`${scope}:${id}`];
   if (!view) throw new Error(`no ${scope} ${id} in the example data`);
-  return view;
+  if (source === "last") return view;
+  const model = (await getEvaluationSources()).find((s) => s.id === source);
+  if (!model) throw new Error(`no model ${JSON.stringify(source)}`);
+  // The example has one run's outputs: a model's mean is shown with the same values.
+  const runs = model.accepted === null ? "its run" : `the mean of its ${model.accepted} runs`;
+  return { ...view, notes: [`${model.label}: ${runs} (example data: the last run's values).`, ...view.notes] };
 }
 
 export async function getLanduse(): Promise<LanduseClass[]> {
@@ -1322,143 +1325,99 @@ export async function clearObservedEt(): Promise<void> {
 }
 
 // --- Validation ---------------------------------------------------------------------
-// Made up: calibration v2 (46 accepted sets) validated once over 2010-2019 at
-// the Robit example's station; a new validation runs for MOCK_VALIDATION_SECONDS.
-
-const MOCK_VALIDATION_STATIONS = [
-  { code: "syntheticDailyFlow", name: "syntheticDailyFlow", channelId: 63, coverage: 0.97 },
-];
-
-const MOCK_CALIBRATION_METRICS: Record<string, ValidationGauge["calibration"]> = {
-  syntheticDailyFlow: { nse: 0.81, kge: 0.78, pbias: -4.2, r2: 0.84 },
-};
-
-function mockHydrograph(scale: number, seed: number): ValidationHydroPoint[] {
-  const points: ValidationHydroPoint[] = [];
-  let state = seed;
-  const noise = () => {
-    state = (state * 16807) % 2147483647;
-    return state / 2147483647 - 0.5;
-  };
-  for (let year = 2010; year <= 2019; year++) {
-    for (let month = 1; month <= 12; month++) {
-      const season = 1 + 0.65 * Math.sin(((month - 3) / 12) * 2 * Math.PI);
-      const wet = 1 + 0.35 * Math.sin((year - 2010) * 1.3);
-      const median = scale * season * wet * (1 + 0.15 * noise());
-      points.push({
-        date: `${year}-${String(month).padStart(2, "0")}`,
-        observed: month === 7 && year === 2014 ? null : median * (1 + 0.35 * noise()),
-        median,
-        low: median * (0.72 + 0.08 * noise()),
-        high: median * (1.3 + 0.1 * noise()),
-      });
-    }
-  }
-  return points;
-}
-
-function mockValidationResult(id: string, sets: number, accepted: number): ValidationResult {
-  const spread = (value: number | null, width: number) =>
-    value === null ? { median: null, min: null, max: null } : { median: value, min: value - width, max: value + width };
-  return {
-    id,
-    calibration: "calibration/v2",
-    period: { firstYear: 2008, lastYear: 2019, warmupYears: 2 },
-    finishedAt: "2026-11-21T18:42:00",
-    sets,
-    ok: sets - 2,
-    accepted,
-    gauges: MOCK_VALIDATION_STATIONS.map((s, i) => {
-      const cal = MOCK_CALIBRATION_METRICS[s.code];
-      const drop = 0.06 + 0.05 * i;
-      return {
-        code: s.code,
-        name: s.name,
-        channelId: s.channelId,
-        calibration: cal,
-        nse: spread(cal.nse === null ? null : cal.nse - drop, 0.09),
-        kge: spread(cal.kge === null ? null : cal.kge - drop * 0.8, 0.08),
-        pbias: spread(cal.pbias === null ? null : cal.pbias + 3.5 + 2 * i, 4.5),
-        r2: spread(cal.r2 === null ? null : cal.r2 - drop * 0.7, 0.07),
-      };
-    }),
-    hydrographs: Object.fromEntries(
-      MOCK_VALIDATION_STATIONS.map((s, i) => [s.code, mockHydrograph(0.33 / (i + 1), 7 + i * 11)])
-    ),
-  };
-}
+// The models of the Evaluation's mock (the last run, calibrated model v1) can
+// be validated; a validation runs for MOCK_VALIDATION_SECONDS and then shows
+// in the Evaluation as one more source, with the example data of its model.
 
 const MOCK_VALIDATION_SECONDS = 20;
-let mockValidationResults: ValidationResult[] = [mockValidationResult("validation/v1", 46, 38)];
-let mockValidation: { startedAt: number; stoppedAt: number | null; total: number; id: string } | null =
-  null;
+// The finished validations, oldest first: their Evaluation source and the model they ran.
+const mockValidated: { source: EvaluationSource; model: string }[] = [];
+let mockValidation: {
+  startedAt: number;
+  stoppedAt: number | null;
+  total: number;
+  model: string;
+  n: number;
+} | null = null;
+
+function validatedLabel(model: string, n: number, runs: number): string {
+  return model === "last" ? `Validated last run v${n} (Run SWAT+)` : `Validated model v${n} (${runs} runs)`;
+}
 
 function mockValidationJob(): ValidationJob {
   if (!mockValidation) {
-    return { state: "idle", folder: null, done: 0, total: 0, ok: 0, startedAt: null, message: null };
+    return { state: "idle", folder: null, done: 0, total: 0, ok: 0, startedAt: null, message: null, source: null };
   }
-  const end = mockValidation.stoppedAt ?? Date.now();
-  const fraction = Math.min(1, (end - mockValidation.startedAt) / (MOCK_VALIDATION_SECONDS * 1000));
-  const done = Math.round(fraction * mockValidation.total);
-  const state = mockValidation.stoppedAt !== null ? "stopped" : fraction >= 1 ? "done" : "running";
-  if (state === "done" && !mockValidationResults.some((r) => r.id === mockValidation!.id)) {
-    mockValidationResults = [
-      mockValidationResult(mockValidation.id, mockValidation.total, mockValidation.total - 9),
-      ...mockValidationResults,
-    ];
+  const v = mockValidation;
+  const end = v.stoppedAt ?? Date.now();
+  const fraction = Math.min(1, (end - v.startedAt) / (MOCK_VALIDATION_SECONDS * 1000));
+  const done = Math.round(fraction * v.total);
+  const state = v.stoppedAt !== null ? "stopped" : fraction >= 1 ? "done" : "running";
+  const source = `validated-v${v.n}`;
+  if (state === "done" && !mockValidated.some((m) => m.source.id === source)) {
+    mockValidated.push({
+      source: { id: source, label: validatedLabel(v.model, v.n, v.total), accepted: v.model === "last" ? null : v.total },
+      model: v.model,
+    });
   }
   return {
     state,
-    folder: mockValidation.id,
+    folder: `validation/v${v.n}`,
     done,
-    total: mockValidation.total,
-    ok: Math.max(0, done - (done > 10 ? 1 : 0)),
-    startedAt: new Date(mockValidation.startedAt).toISOString(),
+    total: v.total,
+    ok: done,
+    startedAt: new Date(v.startedAt).toISOString(),
     message: null,
+    source: state === "done" ? source : null,
   };
 }
 
-export async function getValidation(_calibration?: string): Promise<ValidationView> {
+/** The model a validated source ran ("calibrated-v1"), for the example data it shows. */
+function mockBaseSource(source: string): string {
+  return mockValidated.find((m) => m.source.id === source)?.model ?? source;
+}
+
+export async function getValidation(): Promise<ValidationView> {
   await sleep(300);
+  const run = await getRunSetup();
+  const printedFrom = `${Number(run.start.slice(0, 4)) + run.warmupYears}-01-01`;
   return {
     setup: {
-      calibrations: [
+      models: [
         {
-          id: "calibration/v2",
-          label: "Calibration v2",
-          finishedAt: "2026-11-21T09:15:00",
-          window: { start: "2000-01-01", end: "2009-12-31" },
-          blocks: 6,
-          acceptedSets: 46,
+          id: "last",
+          label: "Last run (Run SWAT+)",
+          runs: 1,
+          window: { start: printedFrom, end: run.end },
+          proposed: { start: "2012-01-01", end: "2019-12-31", warmupYears: 2 },
         },
         {
-          id: "calibration/v1",
-          label: "Calibration v1",
-          finishedAt: "2026-11-12T17:02:00",
-          window: { start: "2000-01-01", end: "2004-12-31" },
-          blocks: 6,
-          acceptedSets: 12,
+          id: "calibrated-v1",
+          label: "Calibrated model v1 (73 accepted runs)",
+          runs: 73,
+          window: { start: "2000-01-01", end: "2009-12-31" },
+          proposed: { start: "2008-01-01", end: "2019-12-31", warmupYears: 2 },
         },
       ],
-      calibration: "calibration/v2",
-      simulated: { start: "1995-01-01", end: "2019-12-31" },
-      period: { firstYear: 2008, lastYear: 2019, warmupYears: 2 },
-      stations: MOCK_VALIDATION_STATIONS.map((s) => ({ ...s, calibration: MOCK_CALIBRATION_METRICS[s.code] })),
-      executable: "C:\SWAT\SWATPlus\SWATPlusEditor\resources\app.asar.unpacked\static\swat_exe\rev61.0.2.61_64rel.exe",
+      simulated: { start: "1990-01-01", end: "2019-12-31" },
+      step: run.step,
+      outputs: withDraft(run.outputs, run.draft?.outputs),
+      options: run.draft?.options ?? run.options,
+      keepOptions: run.keepOptions,
+      executable: run.executable,
     },
     job: mockValidationJob(),
-    results: mockValidationResults,
   };
 }
 
 export async function startValidation(choice: ValidationChoice): Promise<ValidationJob> {
   await sleep(300);
-  const total = choice.calibration === "calibration/v1" ? 12 : 46;
   mockValidation = {
     startedAt: Date.now(),
     stoppedAt: null,
-    total,
-    id: `validation/v${mockValidationResults.length + 1}`,
+    total: choice.model === "last" ? 1 : 73,
+    model: choice.model,
+    n: mockValidated.length + 1,
   };
   return mockValidationJob();
 }

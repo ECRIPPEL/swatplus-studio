@@ -38,13 +38,13 @@ import {
   type MetricKind,
   type MoriasiClass,
 } from "@/lib/moriasi";
-import { useSearchParams } from "react-router-dom";
+import EvaluationSourceSelect from "@/components/EvaluationSourceSelect";
 import {
-  getEvaluationSources,
   getGauges,
   getHydrograph,
   getObservedStations,
 } from "@/lib/client";
+import { useEvaluationSource } from "@/lib/useEvaluationSource";
 import { lastDays, toBand } from "@/lib/hydrograph";
 import type { GaugeFit, Timestep } from "@/lib/types";
 import { dataOf, useEndpoint } from "@/lib/useEndpoint";
@@ -85,24 +85,16 @@ export default function EvaluationStreamflow() {
   // reads them, and the gauges, each time it opens.
   const stations = dataOf(useEndpoint(getObservedStations));
 
-  // Whose results: the last Run SWAT+, or a calibrated model (?source=calibrated-v1).
-  const sourcesState = useEndpoint(getEvaluationSources);
-  const sources = dataOf(sourcesState);
-  const [params, setParams] = useSearchParams();
-  const wanted = params.get("source") ?? "last";
-  // A calibrated model in the link waits for the list (the last run does
-  // not); one the list does not have, or a list that failed, means the last run.
-  const source: string | null =
-    wanted === "last"
-      ? "last"
-      : sourcesState.status === "loading"
-        ? null
-        : sources?.some((s) => s.id === wanted)
-          ? wanted
-          : "last";
-  const chooseSource = (id: string) =>
-    setParams(id === "last" ? {} : { source: id }, { replace: true });
-  const calibrated = source !== null && source !== "last";
+  // Whose results: the last Run SWAT+, a calibrated or a validated model,
+  // chosen under the title and shared with the balance page.
+  const sourceChoice = useEvaluationSource();
+  const { source } = sourceChoice;
+  // A model of several runs (calibrated, or a validation of one) shows their
+  // mean and band; the last run, or a validation of it, is one run.
+  const calibrated =
+    source !== null &&
+    source !== "last" &&
+    (sourceChoice.sources?.find((s) => s.id === source)?.accepted ?? null) !== null;
 
   const gaugesState = useEndpoint(
     () => (source === null ? NEVER : getGauges(source)),
@@ -124,9 +116,9 @@ export default function EvaluationStreamflow() {
     () =>
       rows.find((g) => g.code === picked) ??
       rows.find((g) => g.note === null) ??
-      (calibrated ? undefined : rows.find((g) => g.channel !== null)) ??
+      (source === "last" ? rows.find((g) => g.channel !== null) : undefined) ??
       null,
-    [rows, picked, calibrated]
+    [rows, picked, source]
   );
   const scored = selected !== null && selected.note === null;
 
@@ -149,11 +141,6 @@ export default function EvaluationStreamflow() {
     () => [...new Set((gauges ?? []).flatMap((g) => (g.channel ? [g.channel] : [])))],
     [gauges]
   );
-
-  const overall = useMemo<MoriasiClass | null>(() => {
-    if (!metrics) return null;
-    return overallClass(metrics.map((m) => classify(m.value, m.kind)));
-  }, [metrics]);
 
   // What the chart shows: the last 365 calendar days (daily) or the whole
   // window (monthly), with the gaps left in place as nulls. The metrics and
@@ -180,52 +167,33 @@ export default function EvaluationStreamflow() {
 
   return (
     <div className="mx-auto max-w-[1280px] space-y-6">
-      <PageHeader
-        overline="Step 5 of 5"
-        title="Evaluation"
-      />
+      <div className="space-y-3">
+        <PageHeader
+          overline="Step 5 of 5"
+          title="Time Series"
+          actions={
+            <div className="flex gap-1">
+              {(["daily", "monthly"] as const).map((step) => (
+                <Button
+                  key={step}
+                  size="sm"
+                  variant={step === timestep ? "default" : "outline"}
+                  onClick={() => setTimestep(step)}
+                >
+                  {STEP_LABEL[step]}
+                </Button>
+              ))}
+            </div>
+          }
+        />
+        <EvaluationSourceSelect choice={sourceChoice} />
+      </div>
 
       <CollapsibleSection
         id="gauges"
         title="Streamflow at gauges"
         desc="Observed vs simulated flow and fit metrics"
       >
-        <div className="flex flex-wrap items-center gap-1.5">
-          {sources && sources.length > 1 ? (
-            <label className="mr-3 flex items-center gap-1.5 text-[12px] text-muted-foreground">
-              Results of
-              <select
-                value={source ?? wanted}
-                onChange={(e) => chooseSource(e.target.value)}
-                className="h-8 rounded-md border border-input bg-background px-2 text-[12.5px] text-foreground"
-                aria-label="Results of"
-              >
-                {sources.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-          ) : null}
-          <span className="mr-1 text-[12px] text-muted-foreground">Time step</span>
-          {(["daily", "monthly"] as const).map((step) => (
-            <Button
-              key={step}
-              size="sm"
-              variant={step === timestep ? "default" : "outline"}
-              onClick={() => setTimestep(step)}
-            >
-              {STEP_LABEL[step]}
-            </Button>
-          ))}
-          {overall ? (
-            <Badge variant={classBadgeVariant(overall)} className="ml-2">
-              {selected?.code} · {classLabel(overall)}
-            </Badge>
-          ) : null}
-        </div>
-
         <ObservedDataNotice
           paired={
             (stations?.stations ?? []).filter((s) => s.match !== "excluded" && s.channelId !== null)

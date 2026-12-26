@@ -54,6 +54,8 @@ const nseCard = () => screen.queryAllByText("NSE")[0]?.parentElement ?? null;
 
 describe("Streamflow at gauges", () => {
   beforeEach(() => {
+    // The source chosen in one test is kept for the session: each test starts without it.
+    window.sessionStorage.clear();
     pending.clear();
     window.localStorage.setItem("swatplus_studio_v1.section.gauges.open", "1");
     vi.mocked(client.getObservedStations).mockImplementation(() => new Promise(() => {}));
@@ -67,6 +69,18 @@ describe("Streamflow at gauges", () => {
   it("does not show the last run while a calibrated model in the link is confirmed", async () => {
     open("/evaluation?source=calibrated-v1");
     expect(pending.has("gauges:last")).toBe(false);
+    await release("sources", SOURCES);
+    expect(pending.has("gauges:calibrated-v1")).toBe(true);
+    expect(pending.has("gauges:last")).toBe(false);
+  });
+
+  it("keeps the source chosen for the other Evaluation page, opened without the link", async () => {
+    open();
+    await release("sources", SOURCES);
+    await userEvent.selectOptions(screen.getByLabelText("Results of"), "calibrated-v1");
+    expect(window.sessionStorage.getItem("swatplus_studio_v1.evaluation.source")).toBe("calibrated-v1");
+    pending.clear();
+    open("/evaluation/balance");
     await release("sources", SOURCES);
     expect(pending.has("gauges:calibrated-v1")).toBe(true);
     expect(pending.has("gauges:last")).toBe(false);

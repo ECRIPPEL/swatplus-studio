@@ -427,53 +427,40 @@ export interface RunStatus {
   error: string | null;
 }
 
-// The Validation tab: the accepted parameter sets of a calibration, run over
-// years the calibration did not use, and how well they still fit.
+// The Validation tab: a model (the last run, or a calibrated model's accepted
+// sets) run over years it was not fitted on. The results are read on the
+// Evaluation pages, where the validation is one more source.
 
-export interface ValidationMetrics {
-  nse: number | null;
-  kge: number | null;
-  pbias: number | null;
-  r2: number | null;
-}
-
-// A finished calibration whose last block's accepted sets can be validated.
-export interface ValidationCalibration {
-  // "calibration/v2": the folder in swatplus_studio_v1/runs
+// A model that can be validated, by the Evaluation's source ids.
+export interface ValidationModel {
+  // "last" or "calibrated-v1"
   id: string;
+  // as the Evaluation names it: "Calibrated model v1 (7 accepted runs)"
   label: string;
-  finishedAt: string | null;
-  // the years the calibration compared
+  // the runs a validation of it starts: 1, or the accepted sets
+  runs: number;
+  // the years the model was fitted on (a calibration's window) or printed (the last run)
   window: { start: string; end: string };
-  blocks: number;
-  acceptedSets: number;
-}
-
-export interface ValidationStation {
-  code: string;
-  name: string;
-  channelId: number;
-  // share of the days with observed flow in the period chosen, 0 to 1
-  coverage: number;
-  // the medians over the accepted sets in the calibration period
-  calibration: ValidationMetrics;
+  // the period proposed for it: the years after its window, with a warm-up
+  proposed: ValidationPeriod;
 }
 
 export interface ValidationPeriod {
-  firstYear: number;
-  lastYear: number;
+  start: string;
+  end: string;
   warmupYears: number;
 }
 
 export interface ValidationSetup {
-  calibrations: ValidationCalibration[];
-  // the calibration shown (its stations below), null when there is none
-  calibration: string | null;
+  models: ValidationModel[];
   // the years the project's weather can simulate
   simulated: { start: string; end: string } | null;
-  // the period proposed: the years after the calibration's, with a warm-up
-  period: ValidationPeriod;
-  stations: ValidationStation[];
+  // the Run screen's time step
+  step: number;
+  // the Run screen's print.prt choices: where the validation's own start
+  outputs: PrintObject[];
+  options: PrintOptions;
+  keepOptions?: Record<string, KeepOptions>;
   executable: string | null;
 }
 
@@ -488,59 +475,20 @@ export interface ValidationJob {
   ok: number;
   startedAt: string | null;
   message: string | null;
-}
-
-export interface ValidationRange {
-  median: number | null;
-  min: number | null;
-  max: number | null;
-}
-
-export interface ValidationGauge {
-  code: string;
-  name: string;
-  channelId: number;
-  calibration: ValidationMetrics;
-  nse: ValidationRange;
-  kge: ValidationRange;
-  pbias: ValidationRange;
-  r2: ValidationRange;
-}
-
-export interface ValidationHydroPoint {
-  date: string;
-  observed: number | null;
-  median: number;
-  low: number;
-  high: number;
-}
-
-export interface ValidationResult {
-  // "validation/v1"
-  id: string;
-  calibration: string;
-  period: ValidationPeriod;
-  finishedAt: string | null;
-  sets: number;
-  ok: number;
-  // still within the calibration's tolerances in the validation years
-  accepted: number;
-  gauges: ValidationGauge[];
-  // monthly flow (m3/s) per station: the band of the sets and the observed
-  hydrographs: Record<string, ValidationHydroPoint[]>;
+  // the Evaluation's source of the finished validation ("validated-v3")
+  source: string | null;
 }
 
 export interface ValidationView {
   setup: ValidationSetup;
   job: ValidationJob;
-  // newest first
-  results: ValidationResult[];
 }
 
 export interface ValidationChoice {
-  calibration: string;
+  model: string;
   period: ValidationPeriod;
-  stations: string[];
+  outputs: PrintObject[];
+  options: PrintOptions;
 }
 
 // What the Settings tab sends to keep a project's choices about the rules.

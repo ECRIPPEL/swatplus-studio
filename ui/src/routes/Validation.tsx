@@ -1,84 +1,84 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import StopButton from "@/components/StopButton";
 import { Link } from "react-router-dom";
-import {
-  Area,
-  CartesianGrid,
-  ComposedChart,
-  Line,
-  ResponsiveContainer,
-  Tooltip as RTooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
-import { CheckCircle2, Loader2, Play, Square, TriangleAlert, XCircle } from "lucide-react";
+import { Boxes, CalendarDays, CheckCircle2, FileText, Loader2, Play, Square, XCircle } from "lucide-react";
+import StopButton from "@/components/StopButton";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import PageHeader from "@/components/PageHeader";
-import ChartTooltip from "@/components/ChartTooltip";
 import EndpointPlaceholder from "@/components/EndpointPlaceholder";
 import NumberField from "@/components/NumberField";
-import { Badge } from "@/components/ui/badge";
-import { classBadgeVariant, classify, classLabel, overallClass } from "@/lib/moriasi";
+import {
+  Callout,
+  Chip,
+  OutputsTable,
+  Part,
+  span,
+  StateBadge,
+  stepText,
+  TextButton,
+  useOpenPart,
+  yearsText,
+} from "@/components/RunParts";
 import { getValidation, getValidationJob, startValidation, stopValidation } from "@/lib/client";
+import { missingOutputs, printedCounts, runYears, withRecommended, type Step } from "@/lib/runSetup";
+import { keepEvaluationSource } from "@/lib/useEvaluationSource";
 import type {
+  KeepChoice,
+  PrintObject,
+  PrintOptions,
   ValidationJob,
-  ValidationMetrics,
+  ValidationModel,
   ValidationPeriod,
-  ValidationRange,
-  ValidationResult,
-  ValidationView,
 } from "@/lib/types";
 import { dataOf, useEndpoint } from "@/lib/useEndpoint";
-import { cn, formatNumber } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 
-// The Validation tab: the accepted parameter sets of a finished calibration
-// run over years the calibration did not compare (a split-sample check of
-// the ensemble), and how well they still fit at each station. Every
-// accepted set runs; the results keep the band of the sets, not one run.
+// The Validation tab: a model (the last run, or every accepted set of a
+// calibrated model, in parallel) run over years it was not fitted on. Three
+// white boxes as on the Run screen: the model, the simulation period (a bar
+// of the model's years, the warm-up and the validation years) and the
+// outputs to print (the Run screen's choices to start from). The results are
+// read on the Evaluation pages, where the validation is one more source.
 
-function StepTitle({ n, children }: { n: number; children: React.ReactNode }) {
-  return (
-    <CardTitle className="flex items-center gap-2 text-[14px] font-semibold">
-      <span className="flex h-5 w-5 items-center justify-center rounded-full bg-muted font-mono text-[10.5px] text-muted-foreground">
-        {n}
-      </span>
-      {children}
-    </CardTitle>
-  );
-}
+const PERIOD_HINT =
+  "The years the validation simulates. The warm-up years run first and are not compared; the validation years should be years the model was not fitted on.";
+const MODEL_HINT =
+  "The model to validate: the last Run SWAT+, or a calibrated model, whose accepted sets all run (in parallel, as many at a time as Settings allows).";
+const OUTPUTS_HINT =
+  "What SWAT+ prints in the validation runs (print.prt). It starts from the Run screen's choices; a change here applies to the validation only.";
+
+const OUTPUTS_KEY = "swatplus_studio_v1.section.validation-outputs.open";
 
 const year = (iso: string) => Number(iso.slice(0, 4));
+
+/** The first day of the years compared: the period's first day plus the warm-up years. */
+function comparedStart(period: ValidationPeriod): string {
+  return `${year(period.start) + period.warmupYears}${period.start.slice(4)}`;
+}
 
 export default function Validation() {
   const [reload, setReload] = useState(0);
   const state = useEndpoint(() => getValidation(), String(reload), { keepPrevious: true });
   const view = dataOf(state);
-  const [calibration, setCalibration] = useState<string | null>(null);
+  const [modelId, setModelId] = useState<string | null>(null);
   const [period, setPeriod] = useState<ValidationPeriod | null>(null);
-  const [stations, setStations] = useState<string[]>([]);
+  const [outputs, setOutputs] = useState<PrintObject[] | null>(null);
+  const [options, setOptions] = useState<PrintOptions | null>(null);
   const [job, setJob] = useState<ValidationJob | null>(null);
-  const [shown, setShown] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [editingPeriod, setEditingPeriod] = useState(false);
+  const [outputsOpen, setOutputsOpen] = useOpenPart(OUTPUTS_KEY);
   const poll = useRef<number | null>(null);
 
   // The setup's proposal, once loaded (the user's choices stay after a reload).
   useEffect(() => {
     if (!view) return;
-    setCalibration((c) => c ?? view.setup.calibration);
-    setPeriod((p) => p ?? view.setup.period);
-    setStations((s) => (s.length ? s : view.setup.stations.map((x) => x.code)));
+    const first = view.setup.models.at(-1) ?? null;
+    setModelId((m) => m ?? first?.id ?? null);
+    setPeriod((p) => p ?? first?.proposed ?? null);
+    setOutputs((o) => o ?? view.setup.outputs);
+    setOptions((o) => o ?? view.setup.options);
     setJob(view.job);
-    setShown((r) => r ?? view.results[0]?.id ?? null);
   }, [view]);
 
   const running = job?.state === "running";
@@ -87,10 +87,7 @@ export default function Validation() {
     poll.current = window.setInterval(() => {
       getValidationJob().then((next) => {
         setJob(next);
-        if (next.state !== "running") {
-          setShown(next.folder);
-          setReload((n) => n + 1);
-        }
+        if (next.state !== "running") setReload((n) => n + 1);
       }, () => undefined);
     }, 1000);
     return () => {
@@ -98,7 +95,18 @@ export default function Validation() {
     };
   }, [running]);
 
-  if (!view) {
+  const model = view?.setup.models.find((m) => m.id === modelId) ?? null;
+  const problems = useMemo(
+    () =>
+      view && period
+        ? periodProblems(period, model, view.setup.simulated)
+        : { errors: [], warnings: [], overlap: null, drawable: false },
+    [view, period, model]
+  );
+  const printed = useMemo(() => printedCounts(outputs ?? []), [outputs]);
+  const missingNames = useMemo(() => missingOutputs(outputs ?? [], options), [outputs, options]);
+
+  if (!view || !period || !outputs || !options) {
     return (
       <div className="mx-auto max-w-[1280px] space-y-6">
         <Header />
@@ -107,20 +115,34 @@ export default function Validation() {
     );
   }
 
-  const chosen = view.setup.calibrations.find((c) => c.id === calibration) ?? null;
-  const problems = periodProblems(view, period, chosen);
-  const blocked =
-    (!chosen && "Finish a calibration on the Calibration screen first.") ||
+  const blocker =
+    (!model && "Run SWAT+ or finish a calibration first.") ||
     (!view.setup.executable && "Choose the SWAT+ program on the Run screen first.") ||
     problems.errors[0] ||
-    (!stations.length && "Choose at least one station.") ||
+    problems.overlap ||
     null;
 
+  const chooseModel = (id: string) => {
+    setModelId(id);
+    const next = view.setup.models.find((m) => m.id === id);
+    if (next) setPeriod(next.proposed);
+  };
+  const toggle = (name: string, step: Step) =>
+    setOutputs((rows) => (rows ?? []).map((r) => (r.name === name ? { ...r, [step]: !r[step] } : r)));
+  const setColumn = (step: Step, value: boolean, names: string[]) =>
+    setOutputs((rows) => (rows ?? []).map((r) => (names.includes(r.name) ? { ...r, [step]: value } : r)));
+  const setKeep = (name: string, keep: KeepChoice) =>
+    setOutputs((rows) => (rows ?? []).map((r) => (r.name === name ? { ...r, keep } : r)));
+  const tickWhatWeRead = () => {
+    setOutputs((rows) => withRecommended(rows ?? []));
+    setOptions((o) => (o ? { ...o, cropYld: true, mgtout: true } : o));
+  };
+
   const start = async () => {
-    if (!chosen || !period || blocked) return;
+    if (!model || blocker) return;
     setError(null);
     try {
-      setJob(await startValidation({ calibration: chosen.id, period, stations }));
+      setJob(await startValidation({ model: model.id, period, outputs, options }));
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     }
@@ -133,505 +155,381 @@ export default function Validation() {
     }
   };
 
-  const result = view.results.find((r) => r.id === shown) ?? view.results[0] ?? null;
+  const years = runYears(period.start, period.end);
+  const wholeYears = period.start.slice(5) === "01-01" && period.end.slice(5) === "12-31";
+  const runsText = model ? (model.runs === 1 ? "1 run" : `${model.runs} runs`) : "";
 
   return (
-    <div className="mx-auto max-w-[1280px] space-y-6">
+    <div className="mx-auto max-w-[1280px]">
       <Header
         actions={
-          running ? (
-            <StopButton onStop={stop} />
-          ) : (
-            <Button className="gap-1.5" onClick={() => void start()} disabled={Boolean(blocked)} title={blocked ?? undefined}>
-              <Play className="h-3.5 w-3.5" />
-              {chosen ? `Validate ${chosen.acceptedSets} sets` : "Validate"}
-            </Button>
-          )
+          <div className="flex flex-col items-end gap-2">
+            {running ? (
+              <StopButton onStop={stop} />
+            ) : (
+              <Button className="gap-1.5" onClick={() => void start()} disabled={blocker !== null} title={blocker ?? undefined}>
+                <Play className="h-3.5 w-3.5" />
+                Validate
+              </Button>
+            )}
+            {!running ? (
+              <StateBadge good={blocker === null} title={blocker ?? undefined}>
+                {blocker === null ? `Ready: ${runsText}` : "Not ready"}
+              </StateBadge>
+            ) : null}
+          </div>
         }
       />
+      {error ? <p className="mt-3 text-[12.5px] text-destructive">{error}</p> : null}
 
-      {error ? <p className="text-[12.5px] text-destructive">{error}</p> : null}
-      {job && job.state !== "idle" && job.state !== "done" ? <JobProgress job={job} /> : null}
+      <div className="mt-6 space-y-3">
+        {job && job.state !== "idle" ? <JobProgress job={job} /> : null}
 
-      <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
-        <Card className="min-w-0 shadow-card">
-          <CardHeader className="pb-2">
-            <StepTitle n={1}>Calibration</StepTitle>
-            <div className="text-[11.5px] text-muted-foreground">
-              The accepted sets of its last block are the ones validated.
-            </div>
-          </CardHeader>
-          <CardContent className="space-y-1.5">
-            {view.setup.calibrations.length ? (
-              view.setup.calibrations.map((c) => (
-                <button
-                  key={c.id}
-                  type="button"
-                  onClick={() => setCalibration(c.id)}
+        <Part
+          icon={Boxes}
+          title="Model"
+          hint={MODEL_HINT}
+          open={false}
+          summary={
+            view.setup.models.length ? (
+              <div className="flex flex-wrap items-center gap-3">
+                <select
+                  value={modelId ?? ""}
+                  onChange={(e) => chooseModel(e.target.value)}
                   disabled={running}
-                  className={cn(
-                    "w-full rounded-md border px-3 py-2 text-left transition-colors hover:bg-accent/60",
-                    calibration === c.id && "border-primary/60 bg-primary/5"
-                  )}
+                  className="h-9 min-w-[280px] rounded-md border border-input bg-background px-2 text-[13px]"
+                  aria-label="Model to validate"
                 >
-                  <div className="flex items-baseline justify-between gap-2">
-                    <span className="text-[13px] font-medium">{c.label}</span>
-                    <span className="font-mono text-[11px] text-muted-foreground">{c.id}</span>
-                  </div>
-                  <div className="mt-0.5 text-[11.5px] text-muted-foreground">
-                    {c.acceptedSets} accepted sets · calibrated {year(c.window.start)} to {year(c.window.end)}
-                  </div>
-                </button>
-              ))
+                  {view.setup.models.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.label}
+                    </option>
+                  ))}
+                </select>
+                {model ? (
+                  <Chip>
+                    {runsText}
+                    {model.runs > 1 ? <span className="text-muted-foreground">in parallel</span> : null}
+                  </Chip>
+                ) : null}
+              </div>
             ) : (
               <p className="text-[12.5px] text-muted-foreground">
-                No finished calibration yet. Run one on the{" "}
-                <Link to="/calibration" className="text-primary underline-offset-2 hover:underline">
-                  Calibration
+                Nothing to validate yet: run SWAT+ on the{" "}
+                <Link to="/run" className="text-primary underline-offset-2 hover:underline">
+                  Run
                 </Link>{" "}
-                screen; its accepted sets show here.
+                screen or finish a calibration.
               </p>
-            )}
-          </CardContent>
-        </Card>
-
-        <Card className="min-w-0 shadow-card">
-          <CardHeader className="pb-2">
-            <StepTitle n={2}>Period</StepTitle>
-            <div className="text-[11.5px] text-muted-foreground">
-              Years the calibration did not use. The warm-up years run first and are not compared.
-            </div>
-          </CardHeader>
-          <CardContent className="space-y-3 text-[12.5px]">
-            {period ? (
-              <>
-                <div className="grid grid-cols-3 gap-2">
-                  {(
-                    [
-                      ["First year", "firstYear"],
-                      ["Last year", "lastYear"],
-                      ["Warm-up years", "warmupYears"],
-                    ] as const
-                  ).map(([label, key]) => (
-                    <div key={key} className="space-y-1">
-                      <div className="text-[11px] text-muted-foreground">{label}</div>
-                      <NumberField
-                        label={label}
-                        integer
-                        value={period[key]}
-                        onChange={(v) => setPeriod({ ...period, [key]: v })}
-                        disabled={running}
-                        invalid={key !== "warmupYears" && problems.errors.length > 0}
-                      />
-                    </div>
-                  ))}
-                </div>
-                <div className="text-muted-foreground">
-                  Compared:{" "}
-                  <span className="font-medium text-foreground">
-                    {period.firstYear + period.warmupYears} to {period.lastYear}
-                  </span>
-                  {view.setup.simulated ? (
-                    <>
-                      {" "}
-                      · the weather covers {year(view.setup.simulated.start)} to {year(view.setup.simulated.end)}
-                    </>
-                  ) : null}
-                </div>
-                {[...problems.errors, ...problems.warnings].map((p) => (
-                  <div key={p} className="flex items-start gap-1.5 text-[12px] text-amber-700 dark:text-amber-300">
-                    <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                    {p}
-                  </div>
-                ))}
-              </>
-            ) : null}
-          </CardContent>
-        </Card>
-
-        <Card className="min-w-0 shadow-card">
-          <CardHeader className="pb-2">
-            <StepTitle n={3}>Stations</StepTitle>
-            <div className="text-[11.5px] text-muted-foreground">
-              The calibration&apos;s fit stations, with the share of days observed in the period.
-            </div>
-          </CardHeader>
-          <CardContent className="space-y-1">
-            {view.setup.stations.map((s) => (
-              <label key={s.code} className="flex cursor-pointer items-center gap-2.5 rounded-md px-1.5 py-1 hover:bg-accent/60">
-                <input
-                  type="checkbox"
-                  checked={stations.includes(s.code)}
-                  disabled={running}
-                  onChange={(e) =>
-                    setStations((now) => (e.target.checked ? [...now, s.code] : now.filter((c) => c !== s.code)))
-                  }
-                />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[12.5px] font-medium">{s.name}</span>
-                  <span className="block font-mono text-[10.5px] text-muted-foreground">
-                    {s.code} · cha{String(s.channelId).padStart(3, "0")}
-                  </span>
-                </span>
-                <span
-                  className={cn(
-                    "font-mono text-[11px] tabular-nums",
-                    s.coverage < 0.7 ? "text-amber-700 dark:text-amber-300" : "text-muted-foreground"
-                  )}
-                  title="Share of the compared days with observed flow"
-                >
-                  {Math.round(s.coverage * 100)}%
-                </span>
-              </label>
-            ))}
-          </CardContent>
-        </Card>
-      </div>
-
-      {result ? (
-        <Results
-          result={result}
-          results={view.results}
-          onShow={setShown}
-          label={view.setup.calibrations.find((c) => c.id === result.calibration)?.label ?? result.calibration}
+            )
+          }
         />
-      ) : (
-        <Card className="shadow-card">
-          <CardContent className="py-10 text-center text-[12.5px] text-muted-foreground">
-            No validation yet. Choose the calibration, the period and the stations, then Validate.
-          </CardContent>
-        </Card>
-      )}
+
+        <Part
+          icon={CalendarDays}
+          title="Simulation period"
+          hint={PERIOD_HINT}
+          open={editingPeriod || problems.errors.length > 0}
+          onOpen={setEditingPeriod}
+          disabled={problems.errors.length > 0}
+          summary={
+            <>
+              <div className="flex flex-wrap items-center gap-3">
+                <span className="text-[24px] font-semibold leading-none tracking-[-0.02em] tabular-nums">
+                  {year(period.start)} – {year(period.end)}
+                </span>
+                <span className="rounded-md bg-muted px-2 py-0.5 text-[11.5px] text-muted-foreground">
+                  {!wholeYears ? `${period.start} to ${period.end} · ` : ""}
+                  {years > 0 ? `${yearsText(years)} · ` : ""}
+                  {stepText(view.setup.step)}
+                </span>
+              </div>
+              {model && problems.drawable ? <ValidationBar model={model} period={period} /> : null}
+              {problems.errors.map((p) => (
+                <p key={p} className="mt-3 text-[12.5px] text-destructive">
+                  {p}
+                </p>
+              ))}
+            </>
+          }
+          notes={[...(problems.overlap ? [problems.overlap] : []), ...problems.warnings].map((w) => (
+            <Callout key={w}>{w}</Callout>
+          ))}
+        >
+          <div className="grid max-w-[560px] grid-cols-[minmax(0,1fr)_minmax(0,1fr)_100px] gap-3 text-[12.5px]">
+            <label className="space-y-1">
+              <span className="text-[11px] text-muted-foreground">First day</span>
+              <input
+                type="date"
+                value={period.start}
+                onChange={(e) => setPeriod({ ...period, start: e.target.value })}
+                disabled={running}
+                className="h-9 w-full rounded-md border border-input bg-background px-2 font-mono text-[12px]"
+              />
+            </label>
+            <label className="space-y-1">
+              <span className="text-[11px] text-muted-foreground">Last day</span>
+              <input
+                type="date"
+                value={period.end}
+                onChange={(e) => setPeriod({ ...period, end: e.target.value })}
+                disabled={running}
+                className="h-9 w-full rounded-md border border-input bg-background px-2 font-mono text-[12px]"
+              />
+            </label>
+            <label className="space-y-1">
+              <span className="text-[11px] text-muted-foreground">Warm-up years</span>
+              <NumberField
+                integer
+                value={period.warmupYears}
+                onChange={(v) => setPeriod({ ...period, warmupYears: Math.max(0, v) })}
+                disabled={running}
+                label="Warm-up years"
+                title="Years simulated before the validation years, not compared"
+                className="h-9 w-full text-[12px]"
+              />
+            </label>
+          </div>
+          <p className="mt-3 text-[12px] text-muted-foreground">
+            The time step is the Run screen&apos;s.
+          </p>
+        </Part>
+
+        <Part
+          icon={FileText}
+          title="Outputs to print"
+          hint={OUTPUTS_HINT}
+          open={outputsOpen}
+          onOpen={setOutputsOpen}
+          summary={
+            <div className="flex flex-wrap gap-2">
+              {printed.map((s) => (
+                <Chip key={s.key}>
+                  {s.label}
+                  <span
+                    className={cn(
+                      "rounded-full px-1.5 text-[11px] font-medium tabular-nums",
+                      s.count ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground"
+                    )}
+                  >
+                    {s.count}
+                  </span>
+                </Chip>
+              ))}
+            </div>
+          }
+          notes={
+            missingNames.length ? (
+              <Callout
+                title={`Not ticked: ${missingNames.join(", ")}. SWAT+ Studio reads them after a run; without them some balances or plots stay empty.`}
+              >
+                {missingNames.length} recommended {missingNames.length === 1 ? "output" : "outputs"} missing.
+                <TextButton className="ml-2" onClick={tickWhatWeRead} disabled={running}>
+                  Add missing outputs
+                </TextButton>
+              </Callout>
+            ) : null
+          }
+        >
+          <p className="text-[12px] text-muted-foreground">
+            Starts from the Run screen&apos;s choices; a change here applies to this validation only.
+          </p>
+          <OutputsTable
+            outputs={outputs}
+            options={options}
+            keepOptions={view.setup.keepOptions}
+            disabled={running}
+            onToggle={toggle}
+            onColumn={setColumn}
+            onKeep={setKeep}
+            onOptions={setOptions}
+          />
+        </Part>
+      </div>
     </div>
   );
 }
 
 function Header({ actions }: { actions?: React.ReactNode }) {
-  return (
-    <PageHeader
-      overline="Step 4 of 5"
-      title="Validation"
-      actions={actions}
-    />
-  );
+  return <PageHeader overline="Step 4 of 5" title="Validation" actions={actions} />;
 }
 
 function periodProblems(
-  view: ValidationView,
-  period: ValidationPeriod | null,
-  chosen: ValidationView["setup"]["calibrations"][number] | null
-): { errors: string[]; warnings: string[] } {
+  period: ValidationPeriod,
+  model: ValidationModel | null,
+  simulated: { start: string; end: string } | null
+): { errors: string[]; warnings: string[]; overlap: string | null; drawable: boolean } {
   const errors: string[] = [];
   const warnings: string[] = [];
-  if (!period) return { errors, warnings };
-  const compared = period.firstYear + period.warmupYears;
-  if (compared > period.lastYear) errors.push("The period has no year left after the warm-up.");
-  const simulated = view.setup.simulated;
-  if (simulated && (period.firstYear < year(simulated.start) || period.lastYear > year(simulated.end))) {
+  if (!period.start || !period.end) errors.push("Give the first and the last day of the validation.");
+  else if (period.end < period.start) errors.push("The validation ends before it starts.");
+  else if (comparedStart(period) > period.end) errors.push("The period has no year left after the warm-up.");
+  if (simulated && period.start && period.end && (period.start < simulated.start || period.end > simulated.end)) {
     errors.push(`The weather covers ${year(simulated.start)} to ${year(simulated.end)} only.`);
   }
-  if (chosen && compared <= year(chosen.window.end) && period.lastYear >= year(chosen.window.start)) {
-    warnings.push(
-      `The compared years overlap the calibration's (${year(chosen.window.start)} to ${year(chosen.window.end)}): a validation needs years the calibration did not use.`
-    );
-  }
+  // The validation years may not fall on the model's (the warm-up may): an
+  // amber notice in the box, and Validate stays off until they do not.
+  const what = model?.id === "last" ? "the last run's period" : "the calibration period";
+  const overlap =
+    model && errors.length === 0 && comparedStart(period) <= model.window.end && period.end >= model.window.start
+      ? `Validation can't overlap ${what} (${year(model.window.start)} to ${year(model.window.end)}). Choose years before or after it.`
+      : null;
   if (period.warmupYears < 1) warnings.push("Without a warm-up year the first months start from the initial storages.");
-  return { errors, warnings };
+  // The bar is drawn when the dates make sense, the overlap included (it shows where).
+  const drawable = Boolean(period.start && period.end) && comparedStart(period) <= period.end;
+  return { errors, warnings, overlap, drawable };
+}
+
+// --- The period bar ---------------------------------------------------------------
+// One bar over all the years shown: the model's years in green (the
+// calibration's window, or the last run's printed years; not editable), the
+// warm-up in gray and the validation years in red. Where the warm-up or the
+// validation falls on the model's years the two colours alternate in thick
+// diagonal stripes.
+
+const GREEN = "rgb(5 150 105 / 0.85)";
+const GRAY = "hsl(var(--muted-foreground) / 0.3)";
+const RED = "rgb(220 38 38 / 0.85)";
+const stripes = (a: string, b: string) => `repeating-linear-gradient(135deg, ${a} 0 6px, ${b} 6px 12px)`;
+
+type Piece = "model" | "warm" | "val" | "warm-model" | "val-model";
+
+const PIECE_STYLE: Record<Piece, string> = {
+  model: GREEN,
+  warm: GRAY,
+  val: RED,
+  "warm-model": stripes(GREEN, GRAY),
+  "val-model": stripes(RED, GREEN),
+};
+
+const day = (iso: string) => Date.parse(`${iso}T00:00:00Z`);
+const DAY_MS = 86_400_000;
+
+function ValidationBar({ model, period }: { model: ValidationModel; period: ValidationPeriod }) {
+  const m: [number, number] = [day(model.window.start), day(model.window.end) + DAY_MS];
+  const w: [number, number] = [day(period.start), day(comparedStart(period))];
+  const v: [number, number] = [day(comparedStart(period)), day(period.end) + DAY_MS];
+  const t0 = Math.min(m[0], w[0]);
+  const t1 = Math.max(m[1], v[1]);
+  const inside = (t: number, [a, b]: [number, number]) => t >= a && t < b;
+  const cuts = [...new Set([t0, t1, ...m, ...w, ...v])].filter((t) => t >= t0 && t <= t1).sort((a, b) => a - b);
+  const pieces: { kind: Piece; from: number; to: number }[] = [];
+  for (let i = 0; i + 1 < cuts.length; i++) {
+    const mid = (cuts[i] + cuts[i + 1]) / 2;
+    const inModel = inside(mid, m);
+    const kind: Piece | null = inside(mid, v)
+      ? inModel
+        ? "val-model"
+        : "val"
+      : inside(mid, w)
+        ? inModel
+          ? "warm-model"
+          : "warm"
+        : inModel
+          ? "model"
+          : null;
+    if (!kind) continue;
+    const last = pieces.at(-1);
+    if (last && last.kind === kind && last.to === cuts[i]) last.to = cuts[i + 1];
+    else pieces.push({ kind, from: cuts[i], to: cuts[i + 1] });
+  }
+  const pct = (t: number) => ((t - t0) / (t1 - t0)) * 100;
+  const modelName = model.id === "last" ? "Last run" : "Calibration";
+  const lastYear = (end: number) => new Date(end - DAY_MS).getUTCFullYear();
+  const legend: { label: string; color: string; from: number; to: number; title: string }[] = [
+    { label: modelName, color: GREEN, from: m[0], to: m[1], title: model.id === "last" ? "The years the last run printed." : "The years the calibration compared; fixed." },
+    ...(period.warmupYears > 0
+      ? [{ label: "Warm-up", color: GRAY, from: w[0], to: w[1], title: "Simulated first, not compared: the years let the model settle." }]
+      : []),
+    { label: "Validation", color: RED, from: v[0], to: v[1], title: "The years compared with the observed data." },
+  ];
+
+  return (
+    <>
+      <div
+        className="relative mt-4 h-4 rounded-full bg-muted/50"
+        role="img"
+        aria-label={legend.map((l) => `${l.label} ${span(new Date(l.from).getUTCFullYear(), lastYear(l.to))}`).join(", ")}
+      >
+        {pieces.map((p) => (
+          <div
+            key={`${p.kind}-${p.from}`}
+            className="absolute inset-y-0 rounded-full"
+            style={{
+              left: `calc(${pct(p.from)}% + 2px)`,
+              width: `max(0px, calc(${pct(p.to) - pct(p.from)}% - 4px))`,
+              background: PIECE_STYLE[p.kind],
+            }}
+          />
+        ))}
+      </div>
+      <div className="mt-2.5 flex flex-wrap gap-x-8 gap-y-1 text-[12px] text-muted-foreground">
+        {legend.map((l) => {
+          const a = new Date(l.from).getUTCFullYear();
+          const b = lastYear(l.to);
+          return (
+            <span key={l.label} className="flex items-center gap-1.5" title={l.title}>
+              <span className="h-2 w-2 rounded-full" style={{ background: l.color }} />
+              <span>
+                {l.label}: <span className="tabular-nums text-foreground">{span(a, b)}</span> ({yearsText(b - a + 1)})
+              </span>
+            </span>
+          );
+        })}
+      </div>
+    </>
+  );
 }
 
 function JobProgress({ job }: { job: ValidationJob }) {
   const fraction = job.total ? job.done / job.total : 0;
   return (
-    <Card className="shadow-card">
-      <CardContent className="space-y-2 p-4">
-        <div className="flex items-center justify-between gap-3 text-[13px]">
-          <div className="flex items-center gap-2 font-medium">
-            {job.state === "running" ? (
-              <>
-                <Loader2 className="h-4 w-4 animate-spin text-primary" />
-                Validating · {job.done} of {job.total} sets
-              </>
-            ) : job.state === "stopped" ? (
-              <>
-                <Square className="h-4 w-4 text-muted-foreground" />
-                Stopped after {job.done} of {job.total} sets: Validate again resumes it
-              </>
-            ) : (
-              <>
-                <XCircle className="h-4 w-4 text-destructive" />
-                The validation stopped with an error
-              </>
-            )}
-          </div>
-          {job.folder ? <span className="font-mono text-[11.5px] text-muted-foreground">{job.folder}</span> : null}
+    <section className="space-y-2 rounded-xl border border-border/70 bg-card p-5 shadow-card">
+      <div className="flex items-center justify-between gap-3 text-[13px]">
+        <div className="flex items-center gap-2 font-medium">
+          {job.state === "running" ? (
+            <>
+              <Loader2 className="h-4 w-4 animate-spin text-primary" />
+              Validating · {job.done} of {job.total} {job.total === 1 ? "run" : "runs"}
+            </>
+          ) : job.state === "done" ? (
+            <>
+              <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+              Validation finished · {job.ok} of {job.total} {job.total === 1 ? "run" : "runs"} ended without an error
+            </>
+          ) : job.state === "stopped" ? (
+            <>
+              <Square className="h-4 w-4 text-muted-foreground" />
+              Stopped after {job.done} of {job.total} runs: Validate again resumes it
+            </>
+          ) : (
+            <>
+              <XCircle className="h-4 w-4 text-destructive" />
+              The validation stopped with an error
+            </>
+          )}
         </div>
-        <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
-          <div className="h-full bg-primary transition-[width]" style={{ width: `${Math.round(fraction * 100)}%` }} />
-        </div>
-        {job.message ? <p className="text-[12px] text-destructive">{job.message}</p> : null}
-      </CardContent>
-    </Card>
-  );
-}
-
-const METRICS: { key: "nse" | "kge" | "pbias" | "r2"; label: string; digits: number }[] = [
-  { key: "nse", label: "NSE", digits: 2 },
-  { key: "kge", label: "KGE", digits: 2 },
-  { key: "pbias", label: "PBIAS %", digits: 1 },
-  { key: "r2", label: "R²", digits: 2 },
-];
-
-function fmt(value: number | null, digits: number): string {
-  return value === null ? "–" : formatNumber(value, digits);
-}
-
-function Results({
-  result,
-  results,
-  onShow,
-  label,
-}: {
-  result: ValidationResult;
-  results: ValidationResult[];
-  onShow: (id: string) => void;
-  label: string;
-}) {
-  const [station, setStation] = useState<string>(result.gauges[0]?.code ?? "");
-  useEffect(() => setStation(result.gauges[0]?.code ?? ""), [result.id]);
-  const share = result.ok ? result.accepted / result.ok : 0;
-  const points = result.hydrographs[station] ?? [];
-  const chart = useMemo(() => points.map((p) => ({ ...p, band: [p.low, p.high] as [number, number] })), [points]);
-  const compared = `${result.period.firstYear + result.period.warmupYears} to ${result.period.lastYear}`;
-
-  return (
-    <div className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-[15px] font-semibold">Results</h2>
-        {results.length > 1 ? (
-          <select
-            value={result.id}
-            onChange={(e) => onShow(e.target.value)}
-            className="h-8 rounded-md border border-input bg-background px-2 text-[12.5px]"
-            aria-label="Validation shown"
-          >
-            {results.map((r) => (
-              <option key={r.id} value={r.id}>
-                {r.id} · {r.calibration} · {r.period.firstYear + r.period.warmupYears} to {r.period.lastYear}
-              </option>
-            ))}
-          </select>
-        ) : (
-          <span className="font-mono text-[11.5px] text-muted-foreground">{result.id}</span>
-        )}
+        {job.state === "done" && job.source ? (
+          <Button asChild size="sm">
+            <Link
+              to={`/evaluation/balance?source=${encodeURIComponent(job.source)}`}
+              onClick={() => keepEvaluationSource(job.source!)}
+            >
+              Open Evaluation
+            </Link>
+          </Button>
+        ) : null}
       </div>
-
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Kpi label="Sets run" value={`${result.ok} of ${result.sets}`} note="ended without an error" />
-        <Kpi
-          label="Still accepted"
-          value={`${result.accepted} of ${result.ok}`}
-          note={`${Math.round(share * 100)}% within the calibration's tolerances`}
-          tone={share >= 0.7 ? "good" : share >= 0.4 ? "fair" : "poor"}
+      <div className="h-1.5 overflow-hidden rounded-full bg-muted">
+        <div
+          className={cn(
+            "h-full rounded-full transition-[width] duration-500",
+            job.state === "failed" ? "bg-destructive" : "bg-primary"
+          )}
+          style={{ width: `${Math.max(2, fraction * 100)}%` }}
         />
-        <Kpi label="Years compared" value={compared} note={`${result.period.warmupYears} warm-up years before`} />
-        <Kpi label="Calibration" value={label} note={result.calibration} />
       </div>
-
-      <Card className="shadow-card">
-        <CardHeader className="pb-2">
-          <CardTitle className="text-[14px] font-semibold">Fit at the stations</CardTitle>
-          <div className="text-[11.5px] text-muted-foreground">
-            Monthly flow. Per metric: the median over the accepted sets in the validation years, their range below,
-            and the calibration&apos;s median beside it. Rating: the weakest Moriasi et al. (2015) class of the medians.
-          </div>
-        </CardHeader>
-        <CardContent className="p-0">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead className="pl-5">Station</TableHead>
-                {METRICS.map((m) => (
-                  <TableHead key={m.key} className="text-right">
-                    {m.label}
-                  </TableHead>
-                ))}
-                <TableHead className="pr-5 text-right">Rating</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {result.gauges.map((g) => {
-                const rating = overallClass(
-                  METRICS.map((m) => (g[m.key].median === null ? null : classify(g[m.key].median!, m.key)))
-                );
-                return (
-                  <TableRow
-                    key={g.code}
-                    onClick={() => setStation(g.code)}
-                    className={cn("cursor-pointer", station === g.code && "bg-primary/5")}
-                  >
-                    <TableCell className="pl-5">
-                      <div className="text-[12.5px] font-medium">{g.name}</div>
-                      <div className="font-mono text-[10.5px] text-muted-foreground">
-                        {g.code} · cha{String(g.channelId).padStart(3, "0")}
-                      </div>
-                    </TableCell>
-                    {METRICS.map((m) => (
-                      <MetricCell key={m.key} range={g[m.key]} calibration={g.calibration} metric={m} />
-                    ))}
-                    <TableCell className="pr-5 text-right">
-                      <Badge variant={classBadgeVariant(rating)}>{classLabel(rating)}</Badge>
-                    </TableCell>
-                  </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
-        </CardContent>
-      </Card>
-
-      <Card className="shadow-card">
-        <CardHeader className="pb-2">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <CardTitle className="text-[14px] font-semibold">
-              Monthly flow at {result.gauges.find((g) => g.code === station)?.name ?? station}
-            </CardTitle>
-            <div className="flex flex-wrap gap-1">
-              {result.gauges.map((g) => (
-                <Button
-                  key={g.code}
-                  size="sm"
-                  variant={station === g.code ? "default" : "outline"}
-                  className="h-7 px-2 text-[12px]"
-                  onClick={() => setStation(g.code)}
-                >
-                  {g.name}
-                </Button>
-              ))}
-            </div>
-          </div>
-          <div className="text-[11.5px] text-muted-foreground">
-            The band spans the accepted sets (lowest to highest), the line is their median.
-          </div>
-        </CardHeader>
-        <CardContent>
-          <div className="h-[300px]">
-            <ResponsiveContainer width="100%" height="100%">
-              <ComposedChart data={chart} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="hsl(var(--chart-grid))" />
-                <XAxis
-                  dataKey="date"
-                  tickLine={false}
-                  axisLine={false}
-                  tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }}
-                  minTickGap={48}
-                />
-                <YAxis
-                  tickLine={false}
-                  axisLine={false}
-                  tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }}
-                  width={44}
-                />
-                <RTooltip
-                  content={<ChartTooltip format={(v) => formatNumber(v, 1)} unit="m³/s" />}
-                />
-                <Area
-                  type="monotone"
-                  dataKey="band"
-                  stroke="none"
-                  fill="hsl(var(--primary))"
-                  fillOpacity={0.15}
-                  name="Accepted sets"
-                  isAnimationActive={false}
-                />
-                <Line
-                  type="monotone"
-                  dataKey="median"
-                  stroke="hsl(var(--primary))"
-                  strokeWidth={1.5}
-                  dot={false}
-                  name="Median of the sets"
-                  isAnimationActive={false}
-                />
-                <Line
-                  type="monotone"
-                  dataKey="observed"
-                  stroke="hsl(var(--chart-2))"
-                  strokeWidth={1.4}
-                  dot={false}
-                  connectNulls={false}
-                  name="Observed"
-                  isAnimationActive={false}
-                />
-              </ComposedChart>
-            </ResponsiveContainer>
-          </div>
-          <div className="mt-3 flex items-center gap-4 text-[11px] text-muted-foreground">
-            <Swatch className="bg-primary/20" label="Accepted sets (range)" />
-            <Swatch className="bg-primary" label="Median of the sets" />
-            <Swatch className="bg-[hsl(var(--chart-2))]" label="Observed" />
-          </div>
-        </CardContent>
-      </Card>
-    </div>
-  );
-}
-
-function MetricCell({
-  range,
-  calibration,
-  metric,
-}: {
-  range: ValidationRange;
-  calibration: ValidationMetrics;
-  metric: (typeof METRICS)[number];
-}) {
-  const cal = calibration[metric.key];
-  return (
-    <TableCell className="text-right align-top">
-      <div className="font-mono text-[12.5px] tabular-nums">
-        {fmt(range.median, metric.digits)}
-        <span className="ml-1.5 text-[10.5px] text-muted-foreground" title="The calibration's median">
-          (cal {fmt(cal, metric.digits)})
-        </span>
-      </div>
-      <div className="font-mono text-[10.5px] tabular-nums text-muted-foreground">
-        {fmt(range.min, metric.digits)} to {fmt(range.max, metric.digits)}
-      </div>
-    </TableCell>
-  );
-}
-
-function Kpi({
-  label,
-  value,
-  note,
-  tone,
-}: {
-  label: string;
-  value: string;
-  note?: string;
-  tone?: "good" | "fair" | "poor";
-}) {
-  return (
-    <Card className="shadow-card">
-      <CardContent className="space-y-1 p-4">
-        <div className="text-[10.5px] font-medium uppercase tracking-[0.14em] text-muted-foreground">{label}</div>
-        <div className="flex items-center gap-1.5 text-[18px] font-semibold tracking-tight">
-          {tone === "good" ? <CheckCircle2 className="h-4 w-4 text-emerald-600" /> : null}
-          {tone === "poor" ? <TriangleAlert className="h-4 w-4 text-amber-600" /> : null}
-          {value}
-        </div>
-        {note ? <div className="text-[11.5px] text-muted-foreground">{note}</div> : null}
-      </CardContent>
-    </Card>
-  );
-}
-
-function Swatch({ className, label }: { className: string; label: string }) {
-  return (
-    <span className="inline-flex items-center gap-1.5">
-      <span className={cn("h-2.5 w-2.5 rounded-sm", className)} />
-      {label}
-    </span>
+      {job.message ? <p className="text-[12px] text-destructive">{job.message}</p> : null}
+    </section>
   );
 }

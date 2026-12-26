@@ -30,7 +30,7 @@ export default function App() {
           element={
             <EvaluationGate
               overline="Step 5 of 5"
-              title="Water and Nutrient balance"
+              title="Water and Nutrient Balance"
             >
               <EvaluationBalance />
             </EvaluationGate>
@@ -41,7 +41,7 @@ export default function App() {
           element={
             <EvaluationGate
               overline="Step 5 of 5"
-              title="Evaluation"
+              title="Time Series"
             >
               <EvaluationStreamflow />
             </EvaluationGate>

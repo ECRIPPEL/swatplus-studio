@@ -30,11 +30,15 @@ that control writes.
 - **Validation** (step 4 of 5): the accepted sets of a finished calibration
   run over years the calibration did not use. Not available yet with a real
   project.
-- **Evaluation** (step 5 of 5), the outputs of the last run, two pages:
+- **Evaluation** (step 5 of 5), two pages; under each title "Results of"
+  chooses whose outputs they show, the same on both: the last run or a
+  calibrated model (the mean of its accepted sets).
   - **Water and Nutrient Balance**: the average annual water, nitrogen,
-    phosphorus and carbon cycles of the basin, a subbasin or an HRU.
-  - **Streamflow**: the simulated against the observed flow at the gauges,
-    evapotranspiration, model outputs and plant growth.
+    phosphorus and carbon cycles of the basin, a subbasin or an HRU, of the
+    last run (a calibrated model's balance is not available yet).
+  - **Time Series**: the simulated against the observed flow at the gauges
+    (Daily or Monthly at the top right), evapotranspiration, model outputs
+    and plant growth.
 - **Rule catalog** and **Settings**, under Resources.
 
 ### Model options (Run SWAT+, step 3)
