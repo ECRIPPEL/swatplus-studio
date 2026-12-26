@@ -185,3 +185,15 @@ def test_next_batch_dir_counts_versions(tmp_path: Path) -> None:
     assert next_batch_dir(tmp_path, "ITER1") == tmp_path / "ITER1_v4"
     with pytest.raises(ValueError):
         next_batch_dir(tmp_path, "../x")
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows creation flags")
+def test_batch_runs_open_no_window_on_windows() -> None:
+    """SWAT+ is a console program: each run of a batch starts hidden, at low priority."""
+    import subprocess
+
+    from swatplus_studio.runner import engine
+
+    flags = engine._creation_flags()
+    assert flags & subprocess.CREATE_NO_WINDOW
+    assert flags & subprocess.BELOW_NORMAL_PRIORITY_CLASS

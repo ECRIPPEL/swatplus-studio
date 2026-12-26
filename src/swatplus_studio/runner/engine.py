@@ -406,7 +406,8 @@ def _run_one(
             cwd=worker.path,
             stdout=out,
             stderr=subprocess.STDOUT,
-            creationflags=_low_priority(),
+            stdin=subprocess.DEVNULL,
+            creationflags=_creation_flags(),
         )
         with lock:
             if stop.is_set():  # the batch stopped while this run was starting
@@ -450,9 +451,14 @@ def _run_one(
     )
 
 
-def _low_priority() -> int:
+def _creation_flags() -> int:
+    """On Windows: below normal priority, and no console window for each run.
+
+    SWAT+ is a console program; started from the desktop app (which has no
+    console) each run would open a window of its own over the user's.
+    """
     if sys.platform == "win32":
-        return subprocess.BELOW_NORMAL_PRIORITY_CLASS
+        return subprocess.BELOW_NORMAL_PRIORITY_CLASS | subprocess.CREATE_NO_WINDOW
     return 0
 
 
