@@ -477,6 +477,9 @@ export interface ValidationJob {
   message: string | null;
   // the Evaluation's source of the finished validation ("validated-v3")
   source: string | null;
+  // what the job validates, shown when the screen opens again
+  model?: string | null;
+  period?: ValidationPeriod | null;
 }
 
 export interface ValidationView {

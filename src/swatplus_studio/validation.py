@@ -134,11 +134,52 @@ class ValidationSpec(_Model):
         return RunOutputs(gauges=self.gauges, positions=self.positions, kept=self.kept)
 
 
-def validation_label(model: str, version: str, runs: int) -> str:
-    """``Validated model v1 (73 runs)``, or ``Validated last run v2 (Run SWAT+)``."""
+def validation_label(model: str, runs: int, years: str | None = None) -> str:
+    """``Validated model v1 (7 runs)`` for ``calibrated-v1``, or ``Validated last run (Run SWAT+)``.
+
+    The version is the calibrated model's, not the validation's folder.
+    ``years`` (``1996-2013``) tells apart two validations of one model.
+    """
+    when = f", {years}" if years else ""
     if model == LAST_RUN:
-        return f"Validated last run {version} (Run SWAT+)"
-    return f"Validated model {version} ({runs} {'run' if runs == 1 else 'runs'})"
+        return f"Validated last run{when} (Run SWAT+)"
+    version = model.removeprefix(MODEL_PREFIX)
+    return f"Validated model {version}{when} ({runs} {'run' if runs == 1 else 'runs'})"
+
+
+def _compared_years(meta: Mapping[str, Any]) -> str | None:
+    """``1996\u20132013``: the years a validation's ``.json`` compared (after its warm-up)."""
+    try:
+        period = ValidationPeriod.model_validate(meta["period"])
+    except (KeyError, ValueError):
+        return None
+    first, last = period.compared_start.year, period.end.year
+    return str(first) if first == last else f"{first}\u2013{last}"
+
+
+def labelled(metas: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """The validated models' ``.json`` with their names made from what they validated.
+
+    Two validations of one model show their years; two with the same
+    years also show their folder (``validation v2``).
+    """
+    out = [dict(m) for m in metas]
+    validated = [m for m in out if str(m.get("id", "")).startswith(VALIDATED_PREFIX)]
+    per_model: dict[str, int] = {}
+    for m in validated:
+        per_model[str(m.get("model"))] = per_model.get(str(m.get("model")), 0) + 1
+    for m in validated:
+        model = str(m.get("model", LAST_RUN))
+        runs = int(m.get("runs") or 1)
+        years = _compared_years(m) if per_model[model] > 1 else None
+        m["label"] = validation_label(model, runs, years)
+    seen: dict[str, int] = {}
+    for m in validated:
+        seen[m["label"]] = seen.get(m["label"], 0) + 1
+    for m in validated:
+        if seen[m["label"]] > 1:
+            m["label"] = f"{m['label']} (validation {m.get('validation', '')})"
+    return out
 
 
 def validated_id(root: Path) -> str:
@@ -289,7 +330,7 @@ def postprocess_validation(
             path = cache_dir / f"{name}.{model}.parquet"
             mean_of_runs(table).to_parquet(path, index=False)
             files.append(path)
-    label = validation_label(spec.model, root.name, len(ids))
+    label = validation_label(spec.model, len(ids))
     meta = {
         "id": model,
         "label": label,
@@ -325,6 +366,7 @@ __all__ = [
     "ValidationSpec",
     "calibrated_sets",
     "is_model_source",
+    "labelled",
     "merged_kept",
     "new_validation_dir",
     "postprocess_validation",

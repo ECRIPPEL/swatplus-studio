@@ -19,6 +19,7 @@ import type {
   AssistantInfo,
   ValidationChoice,
   ValidationJob,
+  ValidationPeriod,
   ValidationView,
   BalanceOptions,
   BalanceScope,
@@ -1337,11 +1338,20 @@ let mockValidation: {
   stoppedAt: number | null;
   total: number;
   model: string;
+  period: ValidationPeriod;
   n: number;
 } | null = null;
 
-function validatedLabel(model: string, n: number, runs: number): string {
-  return model === "last" ? `Validated last run v${n} (Run SWAT+)` : `Validated model v${n} (${runs} runs)`;
+// As the server names them: after the validated model (calibrated-v1 is
+// "model v1"), with the compared years when the model was validated before.
+function validatedLabel(model: string, runs: number, period: ValidationPeriod): string {
+  const again = mockValidated.some((m) => m.model === model);
+  const first = Number(period.start.slice(0, 4)) + period.warmupYears;
+  const last = Number(period.end.slice(0, 4));
+  const when = again ? `, ${first === last ? first : `${first}\u2013${last}`}` : "";
+  return model === "last"
+    ? `Validated last run${when} (Run SWAT+)`
+    : `Validated model ${model.replace("calibrated-", "")}${when} (${runs} runs)`;
 }
 
 function mockValidationJob(): ValidationJob {
@@ -1356,7 +1366,7 @@ function mockValidationJob(): ValidationJob {
   const source = `validated-v${v.n}`;
   if (state === "done" && !mockValidated.some((m) => m.source.id === source)) {
     mockValidated.push({
-      source: { id: source, label: validatedLabel(v.model, v.n, v.total), accepted: v.model === "last" ? null : v.total },
+      source: { id: source, label: validatedLabel(v.model, v.total, v.period), accepted: v.model === "last" ? null : v.total },
       model: v.model,
     });
   }
@@ -1369,6 +1379,8 @@ function mockValidationJob(): ValidationJob {
     startedAt: new Date(v.startedAt).toISOString(),
     message: null,
     source: state === "done" ? source : null,
+    model: v.model,
+    period: v.period,
   };
 }
 
@@ -1417,6 +1429,7 @@ export async function startValidation(choice: ValidationChoice): Promise<Validat
     stoppedAt: null,
     total: choice.model === "last" ? 1 : 73,
     model: choice.model,
+    period: choice.period,
     n: mockValidated.length + 1,
   };
   return mockValidationJob();

@@ -65,7 +65,7 @@ from swatplus_studio.observed.evaluate import gauge_fits as score_gauges
 from swatplus_studio.parser.basin_graph import BasinGraph
 from swatplus_studio.parser.outputs.series import series_cache_dir
 from swatplus_studio.parser.txtinout import TxtInOutProject
-from swatplus_studio.validation import VALIDATED_PREFIX
+from swatplus_studio.validation import VALIDATED_PREFIX, labelled
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -224,7 +224,7 @@ def register_evaluation_routes(
     def model_metas() -> list[dict[str, Any]]:
         """The calibrated models, then the validated ones, newest first (their ``.json``)."""
         cache = series_cache_dir(project_path)
-        return read_models(cache) + read_models(cache, VALIDATED_PREFIX)
+        return read_models(cache) + labelled(read_models(cache, VALIDATED_PREFIX))
 
     @app.get("/api/evaluation/sources")
     def _evaluation_sources() -> JSONResponse:

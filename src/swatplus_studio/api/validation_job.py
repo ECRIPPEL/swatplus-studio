@@ -23,11 +23,21 @@ from pydantic.alias_generators import to_camel
 from swatplus_studio.runner.engine import BatchCancelledError, RunResult
 from swatplus_studio.validation import ValidationSpec, run_validation
 
-__all__ = ["ValidationJob", "ValidationJobStatus"]
+__all__ = ["JobPeriod", "ValidationJob", "ValidationJobStatus"]
 
 _log = logging.getLogger(__name__)
 
 JobState = Literal["idle", "running", "done", "stopped", "failed"]
+
+
+class JobPeriod(BaseModel):
+    """The period the validation runs (the screen's ``ValidationPeriod``)."""
+
+    model_config = ConfigDict(frozen=True, alias_generator=to_camel, populate_by_name=True)
+
+    start: str
+    end: str
+    warmup_years: int
 
 
 class ValidationJobStatus(BaseModel):
@@ -43,6 +53,9 @@ class ValidationJobStatus(BaseModel):
     started_at: str | None = None
     message: str | None = None
     source: str | None = None  # the Evaluation's source once it ended well: "validated-v3"
+    # what it validates, so the screen shows the model and period of the job
+    model: str | None = None
+    period: JobPeriod | None = None
 
 
 def _now() -> str:
@@ -88,6 +101,12 @@ class ValidationJob:
                 folder=f"validation/{Path(root).name}",
                 total=len(spec.sets),
                 started_at=_now(),
+                model=spec.model,
+                period=JobPeriod(
+                    start=spec.period.start.isoformat(),
+                    end=spec.period.end.isoformat(),
+                    warmup_years=spec.period.warmup_years,
+                ),
             )
             cancel = self._cancel
         thread = threading.Thread(

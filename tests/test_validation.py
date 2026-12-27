@@ -5,18 +5,21 @@ from __future__ import annotations
 import json
 import shutil
 import sys
+import time
 from datetime import date
 from pathlib import Path
 
 import pandas as pd
 import pytest
 
+from swatplus_studio.api import validation_job
 from swatplus_studio.api.validation_routes import overlap_text, propose
 from swatplus_studio.calibration.config import load_config
 from swatplus_studio.calibration.postprocess import postprocess, read_band, read_models
 from swatplus_studio.metrics.balance import balance
 from swatplus_studio.metrics.model_balance import ModelBalanceUnavailableError, model_balance
 from swatplus_studio.parser.txtinout import TxtInOutProject
+from swatplus_studio.runner.engine import BatchCancelledError
 from swatplus_studio.runner.keep import KeptOutput
 from swatplus_studio.runner.project_run import PrintObject, read_run_setup
 from swatplus_studio.validation import (
@@ -25,6 +28,7 @@ from swatplus_studio.validation import (
     ValidationPeriod,
     ValidationSpec,
     calibrated_sets,
+    labelled,
     merged_kept,
     postprocess_validation,
     printed,
@@ -86,9 +90,44 @@ def test_the_runs_keep_the_balance_and_print_what_they_keep() -> None:
     assert not on["basin_wb"].avann and not on["hru_wb"].daily
 
 
-def test_labels() -> None:
-    assert validation_label("calibrated-v1", "v1", 73) == "Validated model v1 (73 runs)"
-    assert validation_label("last", "v2", 1) == "Validated last run v2 (Run SWAT+)"
+def test_labels_name_the_validated_model() -> None:
+    assert validation_label("calibrated-v1", 73) == "Validated model v1 (73 runs)"
+    assert validation_label("last", 1) == "Validated last run (Run SWAT+)"
+    assert (
+        validation_label("calibrated-v2", 1, "1996\u20132013")
+        == "Validated model v2, 1996\u20132013 (1 run)"
+    )
+
+
+def _meta(n: int, model: str, start: str, runs: int = 7) -> dict[str, object]:
+    return {
+        "id": f"validated-v{n}",
+        "validation": f"v{n}",
+        "model": model,
+        "runs": runs,
+        "period": {"start": start, "end": "2013-12-31", "warmup_years": 2},
+    }
+
+
+def test_labelled_shows_years_only_for_a_repeated_model() -> None:
+    # the folder number (v2) is not the calibrated model's version (v1)
+    one = labelled([_meta(1, "last", "1996-01-01", 1), _meta(2, "calibrated-v1", "1994-01-01")])
+    assert [m["label"] for m in one] == [
+        "Validated last run (Run SWAT+)",
+        "Validated model v1 (7 runs)",
+    ]
+    two = labelled(
+        [_meta(3, "calibrated-v1", "2000-01-01"), _meta(2, "calibrated-v1", "1994-01-01")]
+    )
+    assert [m["label"] for m in two] == [
+        "Validated model v1, 2002\u20132013 (7 runs)",
+        "Validated model v1, 1996\u20132013 (7 runs)",
+    ]
+    same = labelled([_meta(3, "last", "1996-01-01", 1), _meta(1, "last", "1996-01-01", 1)])
+    assert [m["label"] for m in same] == [
+        "Validated last run, 1998\u20132013 (Run SWAT+) (validation v3)",
+        "Validated last run, 1998\u20132013 (Run SWAT+) (validation v1)",
+    ]
 
 
 def _spec(project: Path, **changes: object) -> ValidationSpec:
@@ -122,7 +161,7 @@ def test_the_last_run_validated_shows_in_the_evaluation(tmp_path: Path) -> None:
         spec, root, cache_dir=cache, channel_names={1: "cha01"}, workers_dir=tmp_path / "workers"
     )
     assert meta["id"] == "validated-v1" and meta["accepted"] is None
-    assert meta["label"] == "Validated last run v1 (Run SWAT+)"
+    assert meta["label"] == "Validated last run (Run SWAT+)"
     assert not (tmp_path / "workers").exists()
     [listed] = read_models(cache, VALIDATED_PREFIX)
     assert listed["id"] == "validated-v1"
@@ -158,7 +197,10 @@ def test_a_calibrated_model_runs_its_accepted_sets(
     assert (store.runs()["status"] == "ok").sum() == len(sets)
     meta = postprocess_validation(spec, vroot, cache_dir=cache, channel_names={1: "cha01"})
     assert meta["accepted"] == len(sets)
-    assert meta["label"] == f"Validated model v3 ({len(sets)} runs)"
+    assert (
+        meta["label"]
+        == f"Validated model {model.id.removeprefix('calibrated-')} ({len(sets)} runs)"
+    )
 
 
 def test_a_set_must_give_the_model_parameters(tmp_path: Path) -> None:
@@ -214,3 +256,27 @@ def test_a_model_with_the_basin_kept_only_has_the_basin(tmp_path: Path) -> None:
         model_balance(project, cache, "validated-v1", "Validated model v1", 4, "hru", "hru00001")
     with pytest.raises(ModelBalanceUnavailableError, match="no average annual water balance"):
         model_balance(project, cache, "calibrated-v9", "Calibrated model v9", 4, "basin", "basin")
+
+
+def test_the_job_says_what_it_validates(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # the screen shows the job's model and period when it opens again
+    def cancelled(*_: object, **__: object) -> None:
+        raise BatchCancelledError
+
+    monkeypatch.setattr(validation_job, "run_validation", cancelled)
+    spec = _spec(MINIMAL)
+    job = validation_job.ValidationJob()
+    assert job.start(
+        spec, tmp_path / "v1", workers_dir=tmp_path / "w", graph=None, after=lambda: ""
+    )
+    for _ in range(100):
+        if not job.running():
+            break
+        time.sleep(0.05)
+    status = job.status().model_dump(by_alias=True)
+    assert status["state"] == "stopped" and status["model"] == spec.model
+    assert status["period"] == {
+        "start": spec.period.start.isoformat(),
+        "end": spec.period.end.isoformat(),
+        "warmupYears": spec.period.warmup_years,
+    }

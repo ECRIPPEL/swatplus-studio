@@ -71,11 +71,14 @@ export default function Validation() {
   const poll = useRef<number | null>(null);
 
   // The setup's proposal, once loaded (the user's choices stay after a reload).
+  // A validation started earlier shows its own model and period instead.
   useEffect(() => {
     if (!view) return;
-    const first = view.setup.models.at(-1) ?? null;
+    const job = view.job;
+    const ran = job.state !== "idle" ? (view.setup.models.find((m) => m.id === job.model) ?? null) : null;
+    const first = ran ?? view.setup.models.at(-1) ?? null;
     setModelId((m) => m ?? first?.id ?? null);
-    setPeriod((p) => p ?? first?.proposed ?? null);
+    setPeriod((p) => p ?? (ran && job.period ? job.period : first?.proposed) ?? null);
     setOutputs((o) => o ?? view.setup.outputs);
     setOptions((o) => o ?? view.setup.options);
     setJob(view.job);
@@ -481,6 +484,15 @@ function ValidationBar({ model, period }: { model: ValidationModel; period: Vali
   );
 }
 
+// "less than a minute", "1 min", "12 min", "1 h 05 min": how long the job
+// has run (the poll re-renders it every second, so it keeps moving).
+export function elapsed(startedAt: string, now: number = Date.now()): string {
+  const minutes = Math.max(0, Math.floor((now - Date.parse(startedAt)) / 60000));
+  if (minutes < 1) return "less than a minute";
+  if (minutes < 60) return `${minutes} min`;
+  return `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, "0")} min`;
+}
+
 function JobProgress({ job }: { job: ValidationJob }) {
   const fraction = job.total ? job.done / job.total : 0;
   return (
@@ -491,6 +503,9 @@ function JobProgress({ job }: { job: ValidationJob }) {
             <>
               <Loader2 className="h-4 w-4 animate-spin text-primary" />
               Validating · {job.done} of {job.total} {job.total === 1 ? "run" : "runs"}
+              {job.startedAt ? (
+                <span className="font-normal text-muted-foreground">· running for {elapsed(job.startedAt)}</span>
+              ) : null}
             </>
           ) : job.state === "done" ? (
             <>
