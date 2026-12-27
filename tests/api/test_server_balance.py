@@ -42,11 +42,11 @@ def test_a_balance_per_scope() -> None:
     BalanceViewVM.model_validate(sub.json())
 
 
-def test_a_model_balance_is_not_available_yet() -> None:
+def test_an_unknown_model_balance_is_a_404() -> None:
     client = TestClient(server.create_app(MINIMAL))
     res = client.get("/api/balance", params={"source": "calibrated-v1"})
-    assert res.status_code == 501
-    assert "not available yet" in res.json()["detail"]
+    assert res.status_code == 404
+    assert "calibrated-v1" in res.json()["detail"]
     assert client.get("/api/balance", params={"source": "last"}).status_code == 200
 
 

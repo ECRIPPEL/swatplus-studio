@@ -67,7 +67,7 @@ _TOOLBOX = re.compile(r"\bToolbox\s+v?(\d[\w.]*)", re.IGNORECASE)
 _WRITTEN_ON = re.compile(r"\bon\s+(\d{4}-\d{2}-\d{2}(?:\s+\d{1,2}:\d{2})?)")
 _FOR_REVISION = re.compile(r"\brev\.?\s*(\d+(?:\.\d+)*)", re.IGNORECASE)
 
-Analysis = Literal["sensitivity_analyses", "calibrations"]
+Analysis = Literal["sensitivity_analyses", "calibrations", "validations"]
 
 
 def _now() -> str:

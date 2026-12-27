@@ -10,7 +10,7 @@ import pytest
 
 from swatplus_studio.calibration.config import load_config
 from swatplus_studio.calibration.postprocess import (
-    _mean_of_runs,
+    mean_of_runs,
     model_label,
     postprocess,
     read_band,
@@ -94,7 +94,7 @@ def test_a_kept_table_is_averaged_over_the_accepted_runs() -> None:
             "run_id": [1, 1, 2, 2],
         }
     )
-    mean = _mean_of_runs(table)
+    mean = mean_of_runs(table)
     assert mean.to_dict(orient="list") == {
         "date": ["2001-01", "2001-01"],
         "name": ["hru1", "hru2"],

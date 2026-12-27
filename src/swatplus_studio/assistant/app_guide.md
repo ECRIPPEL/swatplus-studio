@@ -27,15 +27,17 @@ that control writes.
   as they are in the project. "Reset all", the round button after the six
   blocks, deletes the runs of every block and the validations and keeps
   Data, Criteria and Parameters; to keep a calibration, start a new project.
-- **Validation** (step 4 of 5): the accepted sets of a finished calibration
-  run over years the calibration did not use. Not available yet with a real
-  project.
+- **Validation** (step 4 of 5): a model (the last run, or a calibrated
+  model's accepted sets, in parallel) run over years it was not fitted on,
+  before or after them, never on them. When it ends, the validated model is
+  one more choice in the Evaluation's "Results of".
 - **Evaluation** (step 5 of 5), two pages; under each title "Results of"
-  chooses whose outputs they show, the same on both: the last run or a
-  calibrated model (the mean of its accepted sets).
+  chooses whose outputs they show, the same on both: the last run, a
+  calibrated model or a validated one (the mean of its runs).
   - **Water and Nutrient Balance**: the average annual water, nitrogen,
-    phosphorus and carbon cycles of the basin, a subbasin or an HRU, of the
-    last run (a calibrated model's balance is not available yet).
+    phosphorus and carbon cycles of the basin, a subbasin or an HRU; for a
+    model, the mean of its runs (the basin only when its runs kept just
+    the basin's balance; no carbon terms).
   - **Time Series**: the simulated against the observed flow at the gauges
     (Daily or Monthly at the top right), evapotranspiration, model outputs
     and plant growth.

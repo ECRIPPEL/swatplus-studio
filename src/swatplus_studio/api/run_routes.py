@@ -541,6 +541,9 @@ def register_run_routes(
                 "the Sensitivity Analysis screen, before running SWAT+ here"
             )
             return JSONResponse(status_code=409, content={"detail": detail})
+        if current.validation.running():
+            detail = "a validation is running in this project: wait for it, or stop it on the Validation screen"
+            return JSONResponse(status_code=409, content={"detail": detail})
         try:
             ask = _RunRequest.model_validate(await request.json())
         except ValueError as exc:
@@ -647,6 +650,9 @@ def register_run_routes(
         if current.sensitivity.running():
             detail = "a sensitivity analysis is running in this project: wait for it to end"
             return JSONResponse(status_code=409, content={"detail": detail})
+        if current.validation.running():
+            detail = "a validation is running in this project: wait for it, or stop it on the Validation screen"
+            return JSONResponse(status_code=409, content={"detail": detail})
         try:
             ask = _CalibrationStartRequest.model_validate(await request.json())
             source: ProjectSource = started.state.source
@@ -733,6 +739,8 @@ def register_run_routes(
             busy = "SWAT+ is running in this project (Run SWAT+ screen): wait for it to end"
         elif current.calibration.running():
             busy = "a calibration block is running in this project: wait for it to end"
+        elif current.validation.running():
+            busy = "a validation is running in this project: wait for it to end"
         if busy is not None:
             return JSONResponse(status_code=409, content={"detail": busy})
         source: ProjectSource = started.state.source

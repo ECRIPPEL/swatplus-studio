@@ -48,6 +48,7 @@ from swatplus_studio.calibration.postprocess import (
 )
 from swatplus_studio.metrics import balance as metrics_balance
 from swatplus_studio.metrics import band_factors
+from swatplus_studio.metrics.model_balance import ModelBalanceUnavailableError, model_balance
 from swatplus_studio.metrics.vegetation import lai_curves
 from swatplus_studio.observed import (
     AlignedPairs,
@@ -64,6 +65,7 @@ from swatplus_studio.observed.evaluate import gauge_fits as score_gauges
 from swatplus_studio.parser.basin_graph import BasinGraph
 from swatplus_studio.parser.outputs.series import series_cache_dir
 from swatplus_studio.parser.txtinout import TxtInOutProject
+from swatplus_studio.validation import VALIDATED_PREFIX
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -219,13 +221,20 @@ def register_evaluation_routes(
             content={"detail": f"no {timestep} observed and simulated flow to pair for {which}"},
         )
 
+    def model_metas() -> list[dict[str, Any]]:
+        """The calibrated models, then the validated ones, newest first (their ``.json``)."""
+        cache = series_cache_dir(project_path)
+        return read_models(cache) + read_models(cache, VALIDATED_PREFIX)
+
     @app.get("/api/evaluation/sources")
     def _evaluation_sources() -> JSONResponse:
-        """What the Evaluation can show: the last run, and each calibrated model."""
-        models = read_models(series_cache_dir(project_path))
+        """What the Evaluation can show: the last run, each calibrated and each validated model."""
         return JSONResponse(
             content=[{"id": "last", "label": "Last run (Run SWAT+)", "accepted": None}]
-            + [{"id": m["id"], "label": m["label"], "accepted": m["accepted"]} for m in models]
+            + [
+                {"id": m["id"], "label": m["label"], "accepted": m.get("accepted")}
+                for m in model_metas()
+            ]
         )
 
     def _no_hru_outputs(path: str) -> JSONResponse | None:
@@ -261,9 +270,27 @@ def register_evaluation_routes(
         source: str = "last",
     ) -> JSONResponse:
         if source != "last":
-            # A model's mean balance (of its runs) is built on the UI's mock first.
-            detail = "/api/balance of a calibrated or validated model is not available yet."
-            return JSONResponse(status_code=501, content={"detail": detail})
+            meta = next((m for m in model_metas() if m["id"] == source), None)
+            if meta is None:
+                return JSONResponse(
+                    status_code=404,
+                    content={"detail": f"no calibrated or validated model {source!r}"},
+                )
+            try:
+                result = model_balance(
+                    project,
+                    series_cache_dir(project_path),
+                    source,
+                    str(meta.get("label", source)),
+                    meta.get("accepted"),
+                    scope,
+                    id,
+                )
+            except ModelBalanceUnavailableError as exc:
+                return JSONResponse(status_code=501, content={"detail": str(exc)})
+            except (KeyError, ValueError) as exc:
+                return JSONResponse(status_code=404, content={"detail": str(exc).strip("'\"")})
+            return JSONResponse(content=to_balance_vm(result).model_dump(by_alias=True))
         missing = _no_hru_outputs("/api/balance")
         if missing is not None:
             return missing

@@ -257,7 +257,7 @@ def _flag(value: bool) -> str:
     return "y" if value else "n"
 
 
-def write_run_setup(txtinout: Path, setup: RunSetup) -> None:
+def write_run_setup(txtinout: Path, setup: RunSetup, *, keep_original: bool = True) -> None:
     """Write the period to ``time.sim`` and the warm-up and prints to ``print.prt``.
 
     ``time.sim`` gets the start and end as day of year (0 for a whole first
@@ -266,7 +266,8 @@ def write_run_setup(txtinout: Path, setup: RunSetup) -> None:
     period at 0 (the whole run), the object flags (rows not in ``setup``
     are kept as they are, in their order) and the options; ``crop_yld``
     keeps its ``a`` / ``y`` / ``b`` value when it stays on. A copy of both
-    files as they were first is kept in ``swatplus_studio_v1/runs/simulation/original/``.
+    files as they were first is kept in ``swatplus_studio_v1/runs/simulation/original/``
+    (``keep_original=False``: none, for a worker copy that a batch writes to).
     """
     if setup.end < setup.start:
         raise ValueError(f"the run ends ({setup.end}) before it starts ({setup.start})")
@@ -277,8 +278,9 @@ def write_run_setup(txtinout: Path, setup: RunSetup) -> None:
         raise ValueError(
             f"{setup.warmup_years} warm-up years leave no year to print in a {years}-year run"
         )
-    for name in ("time.sim", "print.prt"):
-        _keep_original(txtinout, name)
+    if keep_original:
+        for name in ("time.sim", "print.prt"):
+            _keep_original(txtinout, name)
 
     start_day = (
         0 if (setup.start.month, setup.start.day) == (1, 1) else setup.start.timetuple().tm_yday
@@ -290,6 +292,7 @@ def write_run_setup(txtinout: Path, setup: RunSetup) -> None:
         raise ValueError(f"{sim}: no value row")
     step = setup.step
     lines[2] = f"{start_day:>8}{setup.start.year:>10}{end_day:>10}{setup.end.year:>10}{step:>10}"
+    sim.unlink()  # a worker's file can be a hardlink to the project's: never write through it
     sim.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
     flags = {o.name: o for o in setup.outputs}
@@ -330,6 +333,7 @@ def write_run_setup(txtinout: Path, setup: RunSetup) -> None:
         elif tokens and tokens[0] == "objects":
             in_objects = True
         out.append(line)
+    prt.unlink()
     prt.write_text("\n".join(out) + "\n", encoding="utf-8")
 
 

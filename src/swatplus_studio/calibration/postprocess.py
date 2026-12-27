@@ -38,7 +38,7 @@ from typing import Any, Final
 import numpy as np
 import pandas as pd
 
-from swatplus_studio.calibration.config import CalibrationConfig
+from swatplus_studio.calibration.config import CalibrationConfig, Window
 from swatplus_studio.runner.sampling import DECIMALS, ParameterRange
 from swatplus_studio.runner.store import STORE_NAME, RunStore
 
@@ -107,7 +107,7 @@ def postprocess(
     cache_dir.mkdir(parents=True, exist_ok=True)
     for old in cache_dir.glob(f"*.{model}.parquet"):
         old.unlink()
-    files = list(_flow_bands(store, ids, config, cache_dir, model, channel_names))
+    files = list(flow_bands(store, ids, config.window, cache_dir, model, channel_names))
     for kept in config.keep:
         for step in kept.steps:
             name = kept.table(step)
@@ -116,7 +116,7 @@ def postprocess(
             except KeyError:
                 continue
             path = cache_dir / f"{name}.{model}.parquet"
-            _mean_of_runs(table).to_parquet(path, index=False)
+            mean_of_runs(table).to_parquet(path, index=False)
             files.append(path)
     label = model_label(root, len(ids))
     meta = {
@@ -168,17 +168,22 @@ def final_ranges(config: CalibrationConfig, accepted: pd.DataFrame) -> pd.DataFr
     )
 
 
-def read_models(cache_dir: Path) -> list[dict[str, Any]]:
-    """The calibrated models in ``cache_dir``, newest calibration first (their ``.json``)."""
+def read_models(cache_dir: Path, prefix: str = MODEL_PREFIX) -> list[dict[str, Any]]:
+    """The models in ``cache_dir`` whose id starts with ``prefix``, newest first (their ``.json``).
+
+    The calibrated models by default; the validations with ``validated-``.
+    """
     models = []
-    for path in Path(cache_dir).glob(f"{MODEL_PREFIX}*.json"):
+    for path in Path(cache_dir).glob(f"{prefix}*.json"):
         try:
             meta = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             continue
         if isinstance(meta, dict) and meta.get("id") == path.stem:
             models.append(meta)
-    return sorted(models, key=lambda m: _version(str(m.get("calibration", ""))), reverse=True)
+    return sorted(
+        models, key=lambda m: _version(str(m.get("calibration") or m.get("id", ""))), reverse=True
+    )
 
 
 def read_band(cache_dir: Path, model: str, timestep: str) -> pd.DataFrame | None:
@@ -192,14 +197,19 @@ def read_band(cache_dir: Path, model: str, timestep: str) -> pd.DataFrame | None
     return frame
 
 
-def _flow_bands(
+def flow_bands(
     store: RunStore,
     ids: Sequence[int],
-    config: CalibrationConfig,
+    window: Window,
     cache_dir: Path,
     model: str,
     channel_names: dict[int, str],
 ) -> list[Path]:
+    """Write a model's daily and monthly flow band (``channel_sdmorph_<step>.<model>.parquet``).
+
+    Per gauge channel and date over ``window``: the mean flow of the runs
+    ``ids`` and their 2.5 and 97.5 percentiles.
+    """
     from swatplus_studio.observed.evaluate import monthly_means
 
     try:
@@ -207,7 +217,7 @@ def _flow_bands(
     except KeyError:
         return []
     flow["date"] = pd.to_datetime(flow["date"])
-    start, end = config.window.start, config.window.end
+    start, end = window.start, window.end
     if start is not None:
         flow = flow[flow["date"] >= pd.Timestamp(start)]
     if end is not None:
@@ -241,7 +251,7 @@ def _flow_bands(
     return written
 
 
-def _mean_of_runs(table: pd.DataFrame) -> pd.DataFrame:
+def mean_of_runs(table: pd.DataFrame) -> pd.DataFrame:
     """The mean over runs of a kept table, per date (when it has one) and object."""
     keys = [c for c in ("date", "name") if c in table.columns]
     values = [c for c in table.columns if c not in (*keys, "run_id")]
@@ -258,7 +268,9 @@ __all__ = [
     "FINAL_RANGES",
     "CalibratedModel",
     "final_ranges",
+    "flow_bands",
     "last_step",
+    "mean_of_runs",
     "model_id",
     "model_label",
     "postprocess",

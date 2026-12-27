@@ -135,6 +135,8 @@ from swatplus_studio.api.run_routes import (
 from swatplus_studio.api.sensitivity import (
     SensitivityJob,
 )
+from swatplus_studio.api.validation_job import ValidationJob
+from swatplus_studio.api.validation_routes import register_validation_routes
 from swatplus_studio.assistant.context import StudioContext
 from swatplus_studio.assistant.project_status import swatplus_names
 from swatplus_studio.assistant.summary import summarize_project
@@ -221,7 +223,6 @@ _UNIMPLEMENTED_PATHS: tuple[str, ...] = (
     "/api/iterations",
     "/api/cal-parameters",
     "/api/activity",
-    "/api/validation",  # the Validation tab: built on the UI's mock first
 )
 
 _NOT_IMPLEMENTED_DETAIL = (
@@ -814,6 +815,7 @@ def create_app(
         return JSONResponse(content=_stations_view(source.path))
 
     register_run_routes(app, current=current, llm=llm, project_app=_project_app)
+    register_validation_routes(app, current=current)
 
     @app.get("/api/about")
     def _about() -> JSONResponse:
@@ -866,6 +868,7 @@ class _OpenProject:
         self.run = ProjectRun()  # one SWAT+ run at a time, in the open project
         self.calibration = CalibrationJob()  # one calibration block at a time
         self.sensitivity = SensitivityJob()  # one sensitivity analysis at a time
+        self.validation = ValidationJob()  # one validation at a time
 
 
 class _SetupCheck:
@@ -1069,6 +1072,10 @@ _SERVER_PATHS = frozenset(
         "/api/run/pick",
         "/api/calibration/job",
         "/api/calibration/start",
+        "/api/validation",
+        "/api/validation/job",
+        "/api/validation/start",
+        "/api/validation/stop",
         "/api/calibration/stop",
         "/api/sensitivity",
         "/api/sensitivity/start",
@@ -1403,6 +1410,7 @@ class _ProjectRoutes:
             and scope["path"] not in _SERVER_PATHS
         ):
             project_app.state.calibration_job = self.current.calibration
+            project_app.state.validation_job = self.current.validation
             await project_app(scope, receive, send)
             return
         await self.app(scope, receive, send)
@@ -1811,6 +1819,10 @@ def _project_app(
         job = calibration_job()
         if job is not None and job.running():
             detail = "a calibration block is running: stop it before resetting the calibration"
+            return JSONResponse(status_code=409, content={"detail": detail})
+        validation = getattr(app.state, "validation_job", None)
+        if validation is not None and validation.running():
+            detail = "a validation is running: stop it before resetting the calibration"
             return JSONResponse(status_code=409, content={"detail": detail})
         if calibration is not None:
             detail = "a calibration given on the command line is not reset from the screen"

@@ -11,7 +11,9 @@ project's ``swatplus_studio_v1``:
 * its worker copies, ``app/cache/workers/calibration-v<N>``;
 * the calibrated model it gave the Evaluation, in the results cache
   (``calibrated-v<N>.json`` and ``*.calibrated-v<N>.parquet``);
-* the validations of calibrated parameter sets, ``runs/validation/v<N>``.
+* the validations, ``runs/validation/v<N>``, their worker copies
+  (``app/cache/workers/validation-v<N>``) and the validated models they
+  gave the Evaluation (``validated-v<N>.json`` and ``*.validated-v<N>.parquet``).
 
 A calibration started from the command line (``<name>_v<N>``) is the
 user's own folder and stays.
@@ -30,6 +32,7 @@ from swatplus_studio.project_state import (
     project_validation_runs_dir,
     project_workers_dir,
 )
+from swatplus_studio.validation import VALIDATED_PREFIX
 
 SCREEN_FOLDER: Final = re.compile(r"v\d+")
 
@@ -56,14 +59,22 @@ def delete_screen_calibrations(project: Path, cache_dir: Path) -> tuple[str, ...
         shutil.rmtree(
             project_workers_dir(project) / f"calibration-{folder.name}", ignore_errors=True
         )
-        model = f"{MODEL_PREFIX}{folder.name}"
-        if cache_dir.is_dir():
-            for path in [cache_dir / f"{model}.json", *cache_dir.glob(f"*.{model}.parquet")]:
-                path.unlink(missing_ok=True)
+        _delete_model(cache_dir, f"{MODEL_PREFIX}{folder.name}")
         deleted.append(folder.name)
     for folder in _screen_folders(project_validation_runs_dir(project)):
         shutil.rmtree(folder)
+        shutil.rmtree(
+            project_workers_dir(project) / f"validation-{folder.name}", ignore_errors=True
+        )
+        _delete_model(cache_dir, f"{VALIDATED_PREFIX}{folder.name}")
     return tuple(deleted)
+
+
+def _delete_model(cache_dir: Path, model: str) -> None:
+    """A model's files in the results cache: its ``.json`` and its parquet files."""
+    if cache_dir.is_dir():
+        for path in [cache_dir / f"{model}.json", *cache_dir.glob(f"*.{model}.parquet")]:
+            path.unlink(missing_ok=True)
 
 
 __all__ = ["delete_screen_calibrations"]

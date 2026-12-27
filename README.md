@@ -36,7 +36,7 @@ SWAT+ Studio offers the HMSCal method, a hierarchical multiscale calibration tha
 
 ### 4. Validation
 
-Runs the accepted parameter sets of a calibration over years it did not use, and shows how well they still fit.
+Runs a model over years it was not fitted on: the last run, or every accepted parameter set of a calibration. The validated model then shows in the Evaluation beside the others.
 
 ### 5. Evaluation
 
