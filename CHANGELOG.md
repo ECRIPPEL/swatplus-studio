@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-27
+
 ### Changed
 - **The Rule catalog in the two groups of Settings.** The catalog lists the rules as Settings > Setup Check rules does: SWAT+ Studio rules (written for this app) and SWAT+ Editor model check (reproduced from the Editor), each by category, so it is clear which checks are the app's own and which are the Editor's. The Setup check, Calibration and Evaluation buttons still filter the list, and each rule shows every stage it runs at. Both screens take the two groups' names and notes from one place.
 - **Shorter texts.** The line under the search in Settings > Setup Check rules is gone (a short "Saving…" / "Saved." shows while a change is kept), and so are the line under Parameters on the Sensitivity Analysis' Configuration and the note beside the Morris classes of a finished sensitivity block on the Calibration screen.
