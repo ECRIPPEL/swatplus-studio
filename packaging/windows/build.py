@@ -32,14 +32,11 @@ _NAME = "SWATplus-Studio"
 _README = """\
 SWAT+ Studio {version} (portable, Windows 64-bit)
 
-Run SWATplus-Studio.exe. SWAT+ Studio opens in its own window with the project you
-used last, or with none. To open a project, click the project box at the top
-of the sidebar and choose the folder: a SWAT+ Editor project folder or its
-TxtInOut folder. Closing the window stops SWAT+ Studio. It needs the Microsoft
-Edge WebView2 Runtime, which ships with Windows 10 and 11.
-
-You can also give the folder on the command line:
-    SWATplus-Studio.exe C:\\SWAT\\MyProject
+Run SWATplus-Studio.exe. SWAT+ Studio opens in its own window with your last
+project. To open a project, click the project box at the top of the sidebar
+and choose the folder: a SWAT+ Editor project folder or its TxtInOut folder.
+It needs the Microsoft Edge WebView2 Runtime, which ships with Windows 10
+and 11.
 
 If Windows shows "Windows protected your PC", click "More info" and "Run
 anyway". To avoid the message, right-click the downloaded zip before
@@ -53,6 +50,7 @@ SWAT+ Studio keeps everything it writes for a project (project.json, the last
 setup check, logs, caches, calibrations) in a swatplus_studio_v1 folder inside the
 project's TxtInOut.
 The app's own log is %LOCALAPPDATA%\\SWATplus-ai\\SWATplus-ai.log.
+
 https://github.com/ECRIPPEL/swatplus-studio
 """
 

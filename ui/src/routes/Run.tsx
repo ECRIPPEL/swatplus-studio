@@ -23,7 +23,6 @@ import ModelOptionsCard, {
   type Requirement,
 } from "@/components/ModelOptionsCard";
 import NumberField from "@/components/NumberField";
-import { formatBytes, keptBytes } from "@/components/KeepPicker";
 import {
   Callout,
   Chip,
@@ -70,8 +69,6 @@ import { cn } from "@/lib/utils";
 // under their line). One button runs SWAT+, with its state under it; the
 // run's progress shows above the boxes.
 
-// The runs of a calibration block by default, for the size of what a block keeps.
-const BLOCK_RUNS = 250;
 
 // Whether the print.prt table and the model options are open, remembered in this browser.
 const OUTPUTS_KEY = "swatplus_studio_v1.section.run-outputs.open";
@@ -277,14 +274,7 @@ export default function Run() {
   const printed = useMemo(() => printedCounts(outputs), [outputs]);
   const missingNames = useMemo(() => missingOutputs(outputs, options), [outputs, options]);
   const missing = missingNames.length;
-  const heavyDaily = outputs.some((r) => r.daily && /^(hru|lsunit|channel)/.test(r.name));
   const keepOptions = setup?.keepOptions;
-  // What each run of a batch keeps, over the printed years, and a block of the standard 250 runs.
-  const printedYears = Math.max(0, years - warmup);
-  const keptPerRun = keepOptions
-    ? outputs.reduce((n, r) => n + keptBytes(r, keepOptions[r.name], printedYears), 0)
-    : 0;
-  const keptPerBlock = keptPerRun * BLOCK_RUNS;
 
   const exeName = executable.split(/[\\/]/).pop() ?? executable;
   const exeRevision = executableRevision(executable);
@@ -299,7 +289,6 @@ export default function Run() {
   const firstYear = start ? Number(start.slice(0, 4)) : null;
   const lastYear = end ? Number(end.slice(0, 4)) : null;
   const wholeYears = start.slice(5) === "01-01" && end.slice(5) === "12-31";
-  const keepNote = `Keep: every run of a sensitivity analysis, a calibration or a validation keeps about ${formatBytes(keptPerRun)} of these outputs; a block of ${BLOCK_RUNS} runs about ${formatBytes(keptPerBlock)}.`;
   const revisionMatch =
     exeRevision && setup?.projectRevision && exeRevision.startsWith(setup.projectRevision);
   // What stops the run, if anything (the Run button's state under it).
@@ -511,21 +500,11 @@ export default function Run() {
           }
         >
           <p className="text-[12px] text-muted-foreground">
-            Tick a group to print all its objects, or open it to choose them. A dot marks what
-            SWAT+ Studio reads.
+            Choose the files you want SWAT+ to print in the TxtInOut folder.
             {keepOptions
-              ? " Keep: what every run of a sensitivity analysis, a calibration or a validation keeps of a printed output (All unless you choose some)."
+              ? " The Keep column saves these outputs during the calibration process. Keeping all the files may need a large storage."
               : ""}
           </p>
-          {keepOptions && keptPerRun > 0 ? (
-            <p className="mt-1 text-[12px] text-muted-foreground">{keepNote}</p>
-          ) : null}
-          {heavyDaily ? (
-            <p className="mt-1 text-[12px] text-muted-foreground">
-              Daily outputs of every HRU, landscape unit or channel can take several GB on a large
-              basin.
-            </p>
-          ) : null}
           <OutputsTable
             outputs={outputs}
             options={options}

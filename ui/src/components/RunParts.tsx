@@ -226,13 +226,19 @@ export function OutputsTable({
     <table className="mt-3 w-full text-[12.5px]">
       <thead>
         <tr className="border-b text-left text-[10.5px] uppercase tracking-[0.1em] text-muted-foreground">
-          <th className="py-2 pr-3 font-medium">Object</th>
+          <th className={cn("py-2 pr-3 font-medium", keepOptions && "w-[36%]")}>Object</th>
           {STEPS.map((s) => (
             <th key={s.key} className="w-[96px] py-2 text-center font-medium">
               {s.label}
             </th>
           ))}
-          {keepOptions ? <th className="w-[330px] py-2 pl-3 font-medium">Keep</th> : null}
+          {keepOptions ? (
+            <>
+              {/* an empty column: Keep stands apart, at the right edge */}
+              <th aria-hidden />
+              <th className="w-[300px] py-2 pl-3 text-right font-medium">Keep</th>
+            </>
+          ) : null}
         </tr>
       </thead>
       {grouped.map((g) => {
@@ -272,7 +278,12 @@ export function OutputsTable({
                   </td>
                 );
               })}
-              {keepOptions ? <td /> : null}
+              {keepOptions ? (
+                <>
+                  <td />
+                  <td />
+                </>
+              ) : null}
             </tr>
             {open
               ? g.rows.map((r) => (
@@ -299,6 +310,7 @@ export function OutputsTable({
                         />
                       </td>
                     ))}
+                    {keepOptions ? <td /> : null}
                     {keepOptions ? (
                       <td className="py-1 pl-3">
                         <KeepCell

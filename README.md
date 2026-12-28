@@ -1,6 +1,6 @@
 # SWAT+ Studio
 
-**Version 1.4.0 (alpha)**
+**Version 1.4.1 (alpha)**
 
 SWAT+ Studio is software for the calibration and analysis of SWAT+ models. The program offers a complete setup, sensitivity analysis, calibration based on a soft/hard approach and a complete evaluation of model outputs. An optional AI assistant, SWAT+ai, can be connected with your own API key to explore the model outputs for a better and faster understanding of warnings and errors faced during the modeling process.
 
@@ -74,7 +74,7 @@ SWAT+ Studio is desktop window (pywebview) that hosts the user interface (React 
 
 ## Installation
 
-**Portable app (Windows 10 and 11).** Download `SWATplus-Studio-1.4.0-win64.zip` from [Releases](https://github.com/ECRIPPEL/swatplus-studio/releases), unzip it and run `SWATplus-Studio.exe`. The app is not signed yet; if Windows blocks it, run in PowerShell:
+**Portable app (Windows 10 and 11).** Download `SWATplus-Studio-1.4.1-win64.zip` from [Releases](https://github.com/ECRIPPEL/swatplus-studio/releases), unzip it and run `SWATplus-Studio.exe`. The app is not signed yet; if Windows blocks it, run in PowerShell:
 
 ```powershell
 Get-ChildItem -Path "C:\path\to\SWATplus-Studio" -Recurse | Unblock-File
@@ -90,7 +90,7 @@ Get-ChildItem -Path "C:\path\to\SWATplus-Studio" -Recurse | Unblock-File
 
 If you use SWAT+ Studio, please cite:
 
-> Rippel, E. C. (2026). *SWAT+ Studio* (version 1.4.0) [Computer software]. https://github.com/ECRIPPEL/swatplus-studio
+> Rippel, E. C. (2026). *SWAT+ Studio* (version 1.4.1) [Computer software]. https://github.com/ECRIPPEL/swatplus-studio
 
 The HMSCal calibration method (Original code in R)
 

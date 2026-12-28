@@ -184,30 +184,15 @@ export default function KeepCell({
   disabled: boolean;
   onChange: (keep: KeepChoice) => void;
 }) {
+  // Nothing for a row a batch cannot keep (or not printed); else the pickers
+  // (when kept) and the checkbox last, at the table's right edge.
   const printed = row.daily || row.monthly || row.yearly || row.avann;
-  if (!printed) return <span className="text-[11.5px] text-muted-foreground">–</span>;
+  if (!options || !printed) return null;
   const keep = keepOf(row);
   const kept = isKept(row);
   return (
-    <div className="flex items-center gap-1.5">
-      {options ? (
-        <>
-          <input
-            type="checkbox"
-            className="h-3.5 w-3.5 accent-[hsl(var(--primary))]"
-            checked={kept}
-            onChange={() => onChange({ ...keep, kept: !kept })}
-            disabled={disabled}
-            aria-label={`${row.name} kept by the runs of a batch`}
-            title="Kept by every run of a sensitivity analysis, a calibration or a validation"
-          />
-        </>
-      ) : null}
-      {options && !kept ? (
-        <span className="text-[11.5px] text-muted-foreground" title="Printed for Run SWAT+ only">
-          not kept
-        </span>
-      ) : options ? (
+    <div className="flex items-center justify-end gap-1.5">
+      {kept ? (
         <>
           <Picker
             title="Variables"
@@ -228,19 +213,21 @@ export default function KeepCell({
             />
           ) : null}
         </>
-      ) : (
-        <span
-          className="text-[11.5px] text-muted-foreground"
-          title="SWAT+ Studio cannot keep this output in the runs of an analysis or a calibration yet; Run SWAT+ prints it."
-        >
-          Not kept
-        </span>
-      )}
+      ) : null}
       {keepsAllDaily(row, options) ? (
         <span title={DAILY_ALL_WARNING} className="text-amber-600">
           <TriangleAlert className="h-3.5 w-3.5" aria-label={DAILY_ALL_WARNING} />
         </span>
       ) : null}
+      <input
+        type="checkbox"
+        className="h-3.5 w-3.5 accent-[hsl(var(--primary))]"
+        checked={kept}
+        onChange={() => onChange({ ...keep, kept: !kept })}
+        disabled={disabled}
+        aria-label={`${row.name} kept by the runs of a batch`}
+        title="Kept by every run of a sensitivity analysis, a calibration or a validation"
+      />
     </div>
   );
 }

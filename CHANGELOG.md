@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.4.1] - 2026-12-27
+
+### Changed
+- **The Run screen's outputs table says printing and keeping apart.** The Keep column moved to the right edge of the table, away from the four print steps, with its checkbox last; a row a batch cannot keep, or one not printed, shows nothing there (no "Not kept" or "not kept"). The lines above the table are one short text: "Choose the files you want SWAT+ to print in the TxtInOut folder. The Keep column saves these outputs during the calibration process. Keeping all the files may need a large storage." The estimate of what a run and a block keep and the note on daily outputs are gone.
+- **A shorter README.txt in the portable app.** It says how to open a project, how to get past the Windows warning and where the app writes; the command-line form and the note that closing the window stops the app are gone.
+
 ## [1.4.0] - 2026-12-27
 
 ### Changed
